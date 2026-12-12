@@ -20,7 +20,18 @@ fn the_table_declares_every_category_at_least_once() {
 /// the axis is separate from it because a viewport may choose one at runtime.
 #[test]
 fn the_flow_vocabulary_is_its_own_category() {
-    for name in ["gap", "gap_x", "gap_y", "justify", "items", "place", "cols", "content", "flow_wrap"] {
+    for name in [
+        "gap",
+        "gap_x",
+        "gap_y",
+        "justify",
+        "items",
+        "place",
+        "cols",
+        "rows",
+        "content",
+        "wrap",
+    ] {
         assert!(flow(name), "`{name}` states a flow");
         assert!(!axis(name), "`{name}` is not the axis");
     }

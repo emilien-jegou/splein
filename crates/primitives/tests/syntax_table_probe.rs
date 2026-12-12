@@ -17,7 +17,7 @@
 //! list is the published surface (`riode::grammar`), so a new call-site macro that skips it is a
 //! different review.
 
-use riode_macro_support::schema::{literal, GROUP_PROPERTIES};
+use riode_macro_support::schema::{literal, pair, GROUP_PROPERTIES};
 
 /// The compile-time half of the join: naming each wrapper module here means a wrapper that
 /// disappears fails this probe to build, instead of leaving `GRAMMAR_PROPS` with a dangling row.
@@ -28,7 +28,7 @@ use riode_macro_support::schema::{literal, GROUP_PROPERTIES};
 #[allow(unused_imports)]
 mod wrappers {
     pub(super) use riode_primitives::group::syntax::{
-        fill, filter, mask, outline, shadow, shape, stroke, transform,
+        at, fill, filter, mask, outline, shadow, shape, span, stroke, transform,
     };
 }
 
@@ -51,12 +51,31 @@ const GRAMMAR_PROPS: &[&str] = &[
     // `opacity`), so the wrappers went with the rows (2026-12-16).
     // `group/syntax/flow.rs`
     "cols",
+    "rows",
     // The spacing and value grammars share one tokenizer with the paint props.
     "p",
     "m",
     "gap",
     "rounded",
 ];
+
+/// The pair props: a grammar wrapper too, but their value is a tuple (`at=(0, _)`) rather than a
+/// string, so the table says `PAIR` and this is the join asserted against that flag instead.
+const PAIR_PROPS: &[&str] = &[
+    // `group/syntax/values.rs`
+    "span", "at",
+];
+
+#[test]
+fn every_published_pair_grammar_is_a_pair_row() {
+    for prop in PAIR_PROPS {
+        assert!(
+            pair(prop),
+            "`{prop}` has a pair wrapper but no `PAIR` row: `view!` will hand the setter a tuple \
+             instead of parsing it"
+        );
+    }
+}
 
 #[test]
 fn every_published_grammar_is_a_literal_row() {

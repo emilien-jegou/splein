@@ -69,7 +69,7 @@ fn selected_document_raw(selectable: bool) -> Engine {
                         .selectable(selectable);
                     // A leaf with no width measures to nothing and shapes no glyphs, so the band
                     // would have no line to cover: `w="fill"` is what the demo's lines use.
-                    leaf.props.width = Some(Size::Fill.into());
+                    leaf.props.width = Some(Size::fill().into());
                     leaf.into_element()
                 },
             )

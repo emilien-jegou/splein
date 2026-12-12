@@ -6,10 +6,12 @@ use std::rc::Rc;
 use super::axis::{Axes, Axis};
 use super::super::event::{EventStream, TypedListeners};
 use super::super::foundation::snapshot::GeometrySnapshot;
-use super::super::foundation::{Point, ResolvedRect};
+use super::super::foundation::ResolvedRect;
 use super::super::input::handlers::Propagation;
 use super::super::reactive::ReactiveRuntime;
 use super::super::tree::NodeId;
+
+mod geometry;
 
 /// A handle to an element in the tree, created before that element exists.
 ///
@@ -170,21 +172,8 @@ impl ElementRef {
         self.snapshot.get(self.node.get()?.packed())
     }
 
-    /// Top-left of the element this frame, in window coordinates.
-    pub fn position(&self) -> Option<Point> {
-        self.rect().map(|r| Point::new(r.x, r.y))
-    }
-
-    /// Centre of the element this frame.
-    pub fn center(&self) -> Option<Point> {
-        self.rect()
-            .map(|r| Point::new(r.x + r.width * 0.5, r.y + r.height * 0.5))
-    }
-
-    /// Size of the element this frame.
-    pub fn size(&self) -> Option<Point> {
-        self.rect().map(|r| Point::new(r.width, r.height))
-    }
+    // The named edges, extents and points are in `geometry.rs`: same answer, one name per fact
+    // (`top_left()` is what `position()` used to be, and `width()`/`height()` replace `size()`).
 
     /// The boxes of this element's children this frame, in child order.
     ///

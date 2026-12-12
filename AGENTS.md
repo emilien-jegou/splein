@@ -96,4 +96,10 @@ rm -rf /tmp/riode-check
 Check units carry metadata only (a few GB for the whole graph, versus the
 21 GB of linked artifacts), and a throwaway path cannot poison the warm tree.
 
+`/tmp` is a 16 GB tmpfs, so a throwaway tree is for `cargo check` or a single
+test target — a whole-crate `cargo test -p <crate>` links enough binaries to fill
+it, and the failure surfaces as `linking ... failed` rather than as a full disk.
+Read `df -h /tmp` before assuming a linker error is a toolchain problem, and
+delete the tree rather than growing it.
+
 

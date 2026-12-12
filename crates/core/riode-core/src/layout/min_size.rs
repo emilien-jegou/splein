@@ -52,11 +52,11 @@ fn measure_min_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
 
 fn min_group_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
     let (own_dir, gap, wrapping) = {
-        let layout = arena.get(id).style.layout;
+        let layout = arena.get(id).style.layout.clone();
         (
             layout.direction,
             layout.effective_gap(),
-            layout.flow_wrap == FlowWrap::Wrap,
+            layout.wrap == Wrap::Auto,
         )
     };
 

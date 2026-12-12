@@ -2,7 +2,9 @@
 
 use std::rc::Rc;
 
-use riode_core::foundation::{Alignment, Direction, Distribution, FlowWrap, Gap, LayoutConfig};
+use riode_core::foundation::{
+    Alignment, Direction, Distribution, Gap, LayoutConfig, Pack, Track, TrackList, Wrap,
+};
 use riode_core::reactive::prop::{IntoProp, Prop};
 
 /// The flow fields that can hold a live value, one `Prop` each.
@@ -24,7 +26,13 @@ pub(crate) struct FlowOverrides {
     pub gap: Option<Prop<Gap>>,
     pub gap_x: Option<Prop<Option<f32>>>,
     pub gap_y: Option<Prop<Option<f32>>>,
-    pub flow_wrap: Option<Prop<FlowWrap>>,
+    pub wrap: Option<Prop<Wrap>>,
+    pub cols: Option<Prop<Option<TrackList>>>,
+    pub rows: Option<Prop<Option<TrackList>>>,
+    pub auto_cols: Option<Prop<Option<Track>>>,
+    pub auto_rows: Option<Prop<Option<Track>>>,
+    pub pack: Option<Prop<Pack>>,
+    pub content: Option<Prop<Option<Distribution>>>,
 }
 
 impl FlowOverrides {
@@ -51,8 +59,26 @@ impl FlowOverrides {
         if let Some(prop) = &self.gap_y {
             layout.gap_y = prop.evaluate();
         }
-        if let Some(prop) = &self.flow_wrap {
-            layout.flow_wrap = prop.evaluate();
+        if let Some(prop) = &self.wrap {
+            layout.wrap = prop.evaluate();
+        }
+        if let Some(prop) = &self.cols {
+            layout.cols = prop.evaluate();
+        }
+        if let Some(prop) = &self.rows {
+            layout.rows = prop.evaluate();
+        }
+        if let Some(prop) = &self.auto_cols {
+            layout.auto_cols = prop.evaluate();
+        }
+        if let Some(prop) = &self.auto_rows {
+            layout.auto_rows = prop.evaluate();
+        }
+        if let Some(prop) = &self.pack {
+            layout.pack = prop.evaluate();
+        }
+        if let Some(prop) = &self.content {
+            layout.content = prop.evaluate();
         }
         layout
     }
@@ -66,7 +92,13 @@ impl FlowOverrides {
             self.gap.as_ref().is_some_and(Prop::is_dynamic),
             self.gap_x.as_ref().is_some_and(Prop::is_dynamic),
             self.gap_y.as_ref().is_some_and(Prop::is_dynamic),
-            self.flow_wrap.as_ref().is_some_and(Prop::is_dynamic),
+            self.wrap.as_ref().is_some_and(Prop::is_dynamic),
+            self.cols.as_ref().is_some_and(Prop::is_dynamic),
+            self.rows.as_ref().is_some_and(Prop::is_dynamic),
+            self.auto_cols.as_ref().is_some_and(Prop::is_dynamic),
+            self.auto_rows.as_ref().is_some_and(Prop::is_dynamic),
+            self.pack.as_ref().is_some_and(Prop::is_dynamic),
+            self.content.as_ref().is_some_and(Prop::is_dynamic),
         ]
         .into_iter()
         .any(|live| live)

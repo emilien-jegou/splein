@@ -119,6 +119,18 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
                 ));
             }
         }
+        // A pair prop carries its meaning in its parentheses, not in a string: `at=(0, _)` writes
+        // `_` where placement picks the axis, which is not Rust's `_`, so the grammar reads the
+        // tokens whatever shape the value has. It is the one family that does not need quotes.
+        if riode_macro_support::schema::pair(key) || riode_macro_support::schema::pair(&method) {
+            let primitives = primitives_path();
+            return Ok(grammar_call(
+                Grammar::Group,
+                quote! { #primitives::group::syntax },
+                &method,
+                attr,
+            ));
+        }
         // A group prop is spelled either as a literal or as a value of its own type; there is no
         // third shape. `material`, `overlay` and `effect` used to be listed here as stage arrays and
         // closures, and no schema row can ever name them — `fill` is the slot now (T5.1) — so the

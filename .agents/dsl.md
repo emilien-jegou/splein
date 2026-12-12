@@ -8,7 +8,7 @@
 > `Vec<Element>` is spliced in unchanged.
 > Typography on a container is always namespaced (`text:fs`, `text:fw`, `text:color`, …); the
 > text element speaks the bare names (`fs`, `fw`, …). The child-flow vocabulary (`gap`,
-> `justify`, `items`, `place`, `cols`, `content`, `flow_wrap`, and the static `col`/`row` flags)
+> `justify`, `items`, `place`, `cols`, `rows`, `content`, `wrap`, and the static `col`/`row` flags)
 > belongs to `<col>`/`<row>` — a `<g>` is a content box and refuses it. §7.5 of
 > `.agents/skills/riode-dsl.md` is the reference; this document describes the solver, which the
 > rename did not change. Every snippet below is written in the current surface: `<text fs=…
@@ -39,6 +39,10 @@ Start with §0 for a working skeleton, then §1 for the model everything is hung
 - §13 gotcha index
 - §14 short answers to the questions that fit no section
 - §15 extending the DSL: a new tag, a new paint stage, a new prop
+
+The layout surface — sizes, tracks, packing, alignment, `@available`, placement on components — is
+written code-first, with before/after pairs, in [`dsl-2.md`](../dsl-2.md). Where the two disagree about a
+layout prop, `dsl-2.md` is the current spelling and §3 below is the solver's description of it.
 
 Feature-parity gaps (things the web has and Riode does not) live in
 [`html-gap.md`](../docs/research/html-gap.md); the plan for closing them in
@@ -203,7 +207,7 @@ element and a component resolve a namespaced name the same way:
 | `<match>` / `<case>` | nothing | Rust `match`, adds no box, re-evaluates |
 | `<Focusable>` | `<button tabindex>` | a tab stop (see §7) |
 | `<scroll>` | `overflow-y-auto` (+ JS) | a scroll viewport (see §8) |
-| `<AutoGrid>` | `grid-template-columns:repeat(auto-fit,…)` | columns from a width (see §4) |
+| `cols="repeat(auto, …)"` | `grid-template-columns:repeat(auto-fit,…)` | an attribute, not a tag — a responsive column count needs no component (§3.11) |
 
 `"text"` or `{expr}` inside a box adds a child. `<if>`, `<for>` and `<match>`
 splice into the parent's flex line, so a `<for>` in a row yields row items.
@@ -223,7 +227,7 @@ One pass does:
 1. **measure** each child's intrinsic size (content-driven);
 2. **allocate the main axis** — who gets space, who shrinks;
 3. **allocate the cross axis** — placement across, or stretch to fill;
-4. **wrap**, if `flow-wrap="wrap"`, bucketing children into lines;
+4. **wrap**, if `wrap="auto"`, bucketing children into lines;
 5. **place absolute children** against the parent's content box;
 6. **finalise**: rects, caches, damage.
 
@@ -245,8 +249,49 @@ The axis is the *tag*: `<col>` is the vertical main axis, `<row>` the horizontal
 | `gap_y` | px | **physical vertical** gap → `row-gap`, whatever the flow |
 | `justify` | `start` `center` `end` `between` `around` `evenly` | **main** distribution = `justify-content` |
 | `items` | `start` `center` `end` `stretch` | **cross** alignment = `align-items` |
+| `self-align` | `start` `center` `end` `stretch` | one item's cross alignment = `align-self` |
+| `self-justify` | `start` `center` `end` `stretch` | one item's **main** placement inside its share = `justify-self` |
+| `self-place` | the four alignments | both per-item axes at once, a default the two axis props override |
 | `place` | either vocabulary, one or two words | `place-content` over both axes |
-| `flow_wrap` | `"wrap"` `"nowrap"` | `flex-wrap` |
+| `wrap` | `auto` `none` | `flex-wrap` |
+
+`self-align` is the one row written on the **child**, not on the container: it overrides the
+container's `items=` for that box alone, and an arm that stops holding gives the container its say
+back rather than freezing the value it last had. It is also the one row that `FLOW` does not gate, so
+`<g self-align="end">` is legal where `<g items="center">` is refused.
+
+```
+<row h=120 items="center" gap=12>
+    <g w=40 h=40 self-align="start" />
+    <g w=40 h=40 />                    // the container's `center`
+    <g w=40 h=40 self-align="end" />
+</row>
+```
+
+Sizing wins over alignment, in both directions: a box that already fills the band has nothing left to
+align against, so `h="fill" self-align="end"` is legal and `end` has no visible effect.
+
+`self-justify` is the same row on the other axis, and it is the answer to "one of these buttons goes
+on the right" — no spacer `<g w="fill" />` needed. A box that states it **claims its line's
+leftover**: the free space of the line is handed to the boxes that asked for it (split evenly when
+several did), so their siblings do not move. What the box then does inside that room is the alignment.
+
+```
+<row gap=8>
+    <Button />                        // stays where the flow put it
+    <Button self-justify="end" />    // claims the air and sits at the line's end
+</row>
+```
+
+Inside a track the share is the **cell**, so `self-justify` places a box that is narrower than its
+column without any claiming: a `w=200` box in a `fill` column is 200 wide, at the column's start by
+default and at its end with `self-justify="end"`. A `fill` box owns every pixel of its share and
+therefore never moves — the same reason `h="fill" self-align="end"` looks ignored.
+
+`self-place` is one word for both axes (`self-place="center"`), written as a *default*:
+`self-place=center self-align=end` is "centre along, end across" in either order, because the axis
+prop is asked first. One word and not the container's two: a single box distributes nothing between,
+so both of its axes take the four alignments — a corner is `self-align` beside `self-justify`.
 
 `justify`/`items` are **flow-relative, not screen-relative** — in a `col`,
 `justify="end"` pushes children *down* and `items="center"` centres them *across*.
@@ -267,24 +312,69 @@ cross-axis prop accepts `between` and silently resolves it to `start`. A rename 
 meaning text alignment only) is planned, along with `justify="around"`/`"evenly"`, which
 the solver does not have, and `content=` for the lines of a wrapped box.
 
+### 3.1b Shared bands — `share-rows` / `share-cols`
+
+Three cards in a row, and their buttons have to sit on one line whatever their titles do. That is a
+fact about the *group*, so it is stated on the member and answered by the container:
+
+```
+<row cols=3 gap=12>
+    <col share-rows="product"><Title /><Description /><Button /></col>
+    <col share-rows="product"><Title /><Description /><Button /></col>
+    <col share-rows="product"><Title /><Description /><Button /></col>
+</row>
+```
+
+Each row of the group takes the tallest row any member has, so every `Button />` starts at the same
+`y` — and every card ends up as tall as the tallest, which is what makes the row of cards line up at
+the bottom too. Nothing new runs downstream: the resolved extents are handed to each member as if it
+had written `rows="40 | 60 | 24"`, so `items` still aligns a child inside its row and `content` still
+distributes the stack. A `span` on a member's child counts rows of that list like any other.
+
+The two spellings are **physical**, like `gap_x`/`gap_y`: a `<col>` stacks rows and takes
+`share-rows`, a `<row>` stacks columns and takes `share-cols`. Naming the axis the box does not stack
+on is an incident and is ignored. A name beside a stated `rows=`/`cols=` is also an incident — the
+author who wrote the extents has already answered for that box — and a group of one (a name no
+sibling shares) behaves exactly like naming nothing.
+
 ### 3.2 Who gets the space
 
 | Child | What it gets |
 | :--- | :--- |
-| `w="fill"` | an **equal share** of what is left after the non-fill children |
+| `w="fill"`, `w="fill(2)"` | an **equal share** of what is left after the non-fill children — or `n` shares; in a track, the whole cell |
 | `w="fold"` | an equal share too, but with no content floor — it may shrink to nothing |
-| `w="fit"` (default) | its content |
-| `w={320}` | 320, as a *desire*, see 3.3 |
+| `w="auto"` (default) | its content, and a container's `items="stretch"` may fill it |
+| `w="fit"` | its content, stated: a stretch leaves it alone |
+| `w={320}` | 320, as a *desire*, see 3.3. Inside a **track** it is the width the box takes of its cell |
 | `w="50%"` | half the parent's content width |
 
-Three `fill` children split the leftover three ways; `grow={n}` is how you say it
-is not equal — `fill` is a weight of 1, so `grow=1` beside `grow=2` splits one to
-two. `w="50%"` is still how you express a ratio that is not about leftover space.
+Two words bound a size without naming a track: `w="min(100%, 600)"` is that size **never above** 600,
+and `w="max(30%, 200)"` is it **never below** 200. The two are symmetric, as they are in CSS, so the
+pixel operand may sit on either side. The bound must be a **pixel length**: `%` and `fill` have no
+value until the space is allocated, and a weighted size that is bounded is `clamp(floor, fill, …)` in
+a track. A bound is written onto the same style field `max_w`/`min_w` writes, so a bounded size and
+the two props are one box.
+
+`auto` is the value every box starts from — it is *nobody stated a size* — and `fit` is the same
+measurement written on purpose. They part ways in exactly one place: `items="stretch"` fills an
+`auto` cross size and leaves a `fit` one at its content size, because `fit` is the author deciding
+(§3.4). `w="auto"` is also how an arm gives a stated size back: `if @compact { w="auto" }`.
+
+Three `fill` children split the leftover three ways, and the weight is part of the
+size: `w="fill(2)"` takes two shares against `w="fill"`, which is `fill(1)`. One
+attribute says the fact — there is no `grow=` beside it. A weight is a whole number
+from 1, so `fill(0)` and `fill(2.5)` are refused. `w="50%"` is still how you express
+a ratio that is not about leftover space.
 
 **`fill` inside a `fit` parent** is not a cycle and not zero: the fill child asks
 for the available width, which drags the fit parent out to that width. The pair
-ends up as wide as the room they were given. When there is no finite bound (an
-unbounded axis), `fill` resolves to 0.
+ends up as wide as the room they were given.
+
+When the axis is genuinely unbounded there is no free space to divide, so `fill`
+reads its **content** — `Size::resolves_from_content`, the same answer a `fill`
+track gives on an indefinite axis. The other two readings are both wrong: zero
+loses a box that asked to be as big as it could, and the bound is infinity, which
+a parent that measured it would then adopt.
 
 ### 3.3 Who shrinks
 
@@ -300,23 +390,32 @@ The floor is the node's min-content size:
 | **any node with `clip`** | **0 — it can be squeezed to nothing** |
 | `fold` | 0 |
 
+The overflow is taken **in proportion to size**: a 300 px box gives three times what a
+100 px box gives, which is CSS's own rule once `flex-shrink` has left the model. There
+is no factor to write — `shrink=` is refused with the floor named — because how much
+overflow a box takes is decided by how big it is.
+
 Consequences worth internalising:
 
 - `w={320}` is a **starting size, not a guarantee**. Under pressure the box
   shrinks toward its content, and a `clip` box shrinks all the way to 0.
-- The only real "don't shrink me" is content that cannot shrink: `nowrap` text,
-  a picture, or an explicit `clip` on the *parent* so the row stops shrinking and
-  starts overflowing instead.
-- Three knobs adjust it: `shrink={0}` refuses to give way at all, `min_w`/`min_h`
-  raise the floor and `max_w`/`max_h` cap the desire (`min` beats `max` when they
-  cross). There is no `flex-basis` and no `order`/`align-self`.
+- The real "don't shrink me" is a **floor**: `min_w`/`min_h` is a size the line may
+  not cross, so a box that must keep its width states it there (or says `w="fit"`,
+  or holds content that cannot shrink: `nowrap` text, a picture). A `clip` on the
+  *parent* is the other answer — the row stops dividing and starts overflowing.
+- Two knobs adjust it: `min_w`/`min_h` raise the floor and `max_w`/`max_h` cap the
+  desire (`min` beats `max` when they cross). There is no `flex-basis` and no
+  `order`; per-item cross alignment is `self-align` (§3.1).
 
 ### 3.4 Cross axis and stretch
 
 Cross sizing is `fill` → parent's cross size; otherwise the child's own size. The
 cross *placement* is `items`. `stretch` grows a child to the parent's cross size
-**only when the child's cross size is not fixed** — the same exception as CSS
-`align-items: stretch` versus `height: 20px`.
+**only when nobody stated one** — an unspecified size is `auto`, and `auto` is the
+container's to fill, exactly as `align-items: stretch` treats a box with no
+`height`. Any stated size stops it, and `h="fit"` is stated: it says the content
+decides, so the stretch has nothing to add (`stretch_fills_the_unstated_size_and_
+leaves_a_stated_fit`, `crates/core/riode-core/src/layout/allocate_cross.rs`).
 
 ### 3.5 Percentages, and the one place they die
 
@@ -328,10 +427,16 @@ whole thing".
 ### 3.6 `aspect_ratio`
 
 One-directional: it derives **height from width**, never width from height. It
-applies only when **height is `fit`** and the width is a fixed px, a percentage or
-`fill` with a finite bound. If both sides are set, it is ignored. If the width is
-itself `fit`, it never fires — which is the usual reason "my aspect ratio does
-nothing".
+applies only when **height is `fit`** and the width is known: a fixed px, a
+percentage, a `fill`, or a `fit` width *inside a track cell* — a cell hands its
+child an exact width, and inside one "as wide as the content" and "as wide as
+the cell" are the same width. If both sides are set, it is ignored.
+
+What it cannot do is derive a width: a `fit` width *is* the content's, so a box
+with no content has no width to divide and stays 0 tall, and an intrinsic
+measurement (no cell, no allocated line) has none either. That is the usual reason
+"my aspect ratio does nothing" — the fix is to state a width (`w="fill"`) or put
+the box in a track.
 
 ```
 <g w="fill" aspect-ratio="16:9" />
@@ -390,24 +495,96 @@ against **its direct parent's content box** — there is no "nearest positioned
 ancestor" hunt, and the parent needs no `relative` flag. Move the node one level
 deeper and it pins to a different rectangle.
 
-Offsets come from **margins**, not from `top`/`left`:
+Offsets come from the six **inset** coordinates — `left`, `right`, `top`, `bottom`, `center-x`,
+`center-y` — each of which takes a `Coord`: a number, a handle's edge, or one shifted by a number.
 
 ```
-<g absolute ml={12} mt={12} />
+<g absolute left={12} top={12} />
+<g absolute left={start.right()} right={end.left()} h=2 />
 <div class="absolute left-3 top-3">
 ```
 
-`anchor` picks the edge pair and implies `absolute`. With `anchor="center"` a
-one-sided margin shifts the box by **half** its value, because the centring maths
-uses `(m_start − m_end) / 2`:
+A coordinate is stated **in the parent's content frame**, so `right=90` puts the box's trailing edge
+at 90 and `left=10 right=90` is 80 px wide. These are not CSS insets measured in from each edge, and
+the difference is load-bearing: a reading (`start.right()`) is a coordinate too, so the two spellings
+have to mean the same thing.
+
+`anchor` picks the edge pair and implies `absolute`. **An inset wins its own axis and `anchor`
+supplies the axis no inset states** — a specific coordinate beating a default alignment, the way
+`self-align` beats `items`:
+
+```
+<g absolute anchor="bottom-right" top={10} w=100 />   <!-- bottom-right across, 10 from the top -->
+```
+
+With `anchor="center"` a one-sided margin shifts the box by **half** its value, because the centring
+maths uses `(m_start − m_end) / 2`:
 
 ```
 <g absolute anchor="center" mr={20} />    <!-- 10px right of centre -->
 <div class="absolute inset-0 m-auto translate-x-[10px]">
 ```
 
+`anchor` is not a second placement path: it lowers to **one coordinate per axis** (the edge it
+positions, with the overflow clamp baked in) and the same ladder resolves it, so `anchor="bottom-right"`
+and `right={40}` are one question asked with a default and with a number. A box too big for its parent
+with its margins keeps its leading edge on the start margin rather than hanging off both sides.
+
+The ladder per axis, in order: two stated edges derive the extent between them; an edge plus a
+centre derives it too (a centre is half the distance to the far edge); a single coordinate keeps the
+box's own stated size. `center-x`/`center-y` are the spelling for a centre, and there is no `origin`
+prop: the inset's name is which of the box's own edges it moves. An axis an inset states ignores that
+box's **margins** on that axis — the coordinate is the answer, and a margin is only the anchor path's
+way of nudging one.
+
+A followed coordinate is read out of the tree **being placed** (`Insets::anchors_in` takes a
+`place::Reads` reader; `place_absolute` hands it the arena), not out of the published snapshot
+— `begin_geometry_frame` clears the snapshot before layout and `publish_geometry` fills it after, so a
+snapshot read inside a pass answers `None` for every box. The absolute children of one parent are then
+placed in **dependency order** (`layout/placement_order.rs`), so declaration order does not matter: a
+box lands after the boxes its coordinates name. Two of them reading each other is a loop — neither is
+placed for that pass and one incident names the loop, because a loop has no correct placement and
+silence would leave a box standing wherever the last frame happened to put it.
+
+### `within` — keep a box inside a region
+
+`within=` takes a **region**: `impl Into<Boundary>`, where `Boundary` is `Boundary::WINDOW` or a box's
+rectangle (`within={panel}` — a bare handle, because the prop takes `Into` rather than `IntoProp`: a
+region is a fact about where a box is, not a value that moves). After placement, a box that fits its
+region is moved back inside it on any axis it overflowed; a box **wider** than its region keeps its own
+coordinate and files one layout incident naming both extents, because pinning it to the leading edge
+would look placed.
+
+```
+<g position="fixed" w=300 left={x} top={y} within={Boundary::WINDOW} />   <!-- never past the edge -->
+<g absolute left={340} top={12} within={panel} />                         <!-- pulled back inside -->
+```
+
+The window needs no handle and no `use_window()` hook: a handle is an identity (a generational
+`NodeId`, listeners, axes) and the surface has none — it is a rectangle read off the engine each pass,
+answering `WINDOW.right()` as a `Coord` in the same vocabulary as `panel.right()`. The clamp lives in
+the engine because keeping a box inside a region needs its **measured** extent, which no coordinate
+states. A `within=` naming a box is a dependency, so it joins the ordering walk; `WINDOW` names no
+member. `within` on a box still in the flow is a macro refusal, the same one the insets get.
+
+`Boundary` rides the prelude with every other prop value an author writes, because
+`within={Boundary::WINDOW}` is app code.
+
+**A reading places a box; it never sizes one.** `handle.width()`/`height()` answer an `Extent`, and
+`value()` is the number — but no size prop takes an `Extent`, because a box whose width came from
+another box's *measured* width feeds a layout result back into the pass that produces it. A one-line
+`w={handle.width()}` does not compile; state the number, or let a track size both boxes. The gap is
+parked in `roadmap/dsl-deferred.md`.
+
+Two of those are compile errors rather than silent, and `engine/placement.rs` is where: an inset on a
+box that is still in the **flow** needs `absolute`/`position="absolute"` on the same tag, and one axis
+takes one answer — two coordinates set the extent between them, so a third coordinate or a stated
+`w`/`h` beside the pair is refused. A value the macro cannot read (`absolute={sig}`) counts as placed,
+because a refusal may only catch a fact.
+
 Absolute children are excluded from the parent's own intrinsic size, so they never
-widen or heighten it. They still need a `w`/`h` or they will `fit` onto their content.
+widen or heighten it. They still need a `w`/`h` or they will `fit` onto their content,
+unless the insets derive one.
 
 That exclusion is unconditional: there is currently **no** way to anchor a box and
 still have its size count towards its parent, so a corner badge cannot make its card
@@ -441,6 +618,144 @@ the same way an offscreen one is, so a hidden box costs no draw calls and no gly
 runs. `layout-presence="placeholder"` used to be a third value promising both at once
 and delivering neither; it is gone, and the two props above are what replaced it.
 
+### 3.10 `cols` and `rows`: partition by count
+
+`cols` on a `<row>` — and `rows` on a `<col>` — states how many children share a
+band. The children are cut into consecutive groups of that many, and each group
+lays out as one line. The prop says *how many*, on the axis the tag flows.
+
+| Written | Bands |
+| :--- | :--- |
+| `cols=3` | three equal tracks (`fill`, weight 1) |
+| `cols="200 \| fill"` | two cells per band |
+| `cols="repeat(auto, 180)"` | as many 180px tracks as the content box holds |
+| `cols="min(25%, 280) \| fill"` | the smaller of a quarter and 280 px, then the rest |
+
+The list states the cells, not just how many. `cols=3` is three equal columns
+whatever the children measure; `cols="200 | fill"` is a 200px column beside one
+that takes the rest; `fill(2)` takes two shares; `clamp(100, fill, 150)` stops
+growing at 150 and the leftover goes to the tracks that can still move. A
+weighted track has **no content floor** — a child wider than its track overflows
+it rather than widening it, which is why `fit` exists. `fit` is the only size that
+reads the children, and it reads the widest one in that column.
+
+`min(a, b)` and `max(a, b)` bound one **length** by another, and both sides re-resolve every pass:
+`min(25%, 280)` is a 280 px sidebar on a wide axis and a quarter of it on a narrow one, with no
+breakpoint and no observer. They take px, percentages and viewport units only — `fill` and `fit`
+already state a size of their own, and `clamp(floor, fill, ceiling)` is the spelling for a *weighted*
+track that is bounded. A bound is a length for every other purpose too: it can state the floor of
+`repeat(auto, min(180, 25%))`.
+
+`repeat(auto, …)` recomputes from the content box every layout pass — the
+container sizes itself, so a `fill` parent of unknown width works and a resize
+reflows with no observer. The count is `floor((width + gap) / (minimum + gap))`,
+so the repeated track must state a minimum (`repeat(auto, fill)` is refused).
+
+The list is a flow field like `gap`, so it takes an arm: `cols=1 if @wide { cols=2 }`
+repartitions the same children on the frame the condition flips, with no rebuild and
+no re-mount — the layout drain re-resolves the tracks. `content` and `rows` take one
+the same way.
+
+The *other* axis takes the same list, and it sizes the bands: `rows` on a `<row>` (and `cols` on a
+`<col>`) is resolved against the container's cross extent, so `rows="240px"` gives every band one
+height and `h="fill"` inside a band reads *that* rather than the container. A band past the last
+stated track is implicit and content-sized — `rows="40px"` over three bands sizes one. (A bare number
+is the count sugar only as the *whole* value: `rows="240"` is 240 tracks, `rows="240px"` is one.)
+`content=` distributes the bands on both axes, and with a cross list it is the track distribution
+itself.
+
+The implicit tracks are sized by `auto-rows` / `auto-cols`, the same tokens read **once**: one track,
+not a list, because the number of them is however many bands the children make (`"160 | 80"` and
+`repeat(…)` are compile errors here, not silent first entries). They are physical, like
+`gap_x`/`gap_y` — `auto-rows` is the vertical size on either tag:
+
+```
+<row cols=3 auto-rows=160 gap=12>{products}</row>   // every row 160, filling or not
+<col rows=2 auto-cols=240 gap=12>{products}</col>   // every column 240 wide
+<row cols=2 auto-rows="clamp(100, fill, 240)">{..}</row>
+```
+
+`auto`/`fit` — the two content-sized readings, and `auto` is what nothing written means — is the
+band's own content size. A weighted value is a *share*: `auto-rows="fill"` divides what the stated
+tracks left over, so two implicit bands in a 400-tall box are 200 each. A `Percent` reads the
+container's cross extent. Nothing sizes a single line: `auto-rows` on a `<row>` that neither wraps
+nor states a track count has one band, and that band is the container's own height.
+
+`pack="masonry"` keeps the lanes and drops the rows: each item goes into the lane that currently ends
+furthest back (ties to the leading lane), so a gallery of unequal cards interlocks instead of leaving
+holes under the short ones. The lanes are the same resolved tracks either packing uses — `pack`
+decides *where* the next item goes, never how big a lane is — and an item's *cross* size is its own,
+because a lane has no band to fill (`h="fill"` reads its content there, as `w="fill"` does on a
+`<col>`). `sequential` is the default, and it also covers a statement with no track list: no lanes, so
+nothing to choose between. `dense` is the third word: the same cells in the same order, with the
+cursor restarted for every item so a cell a wide item skipped is reused (§3.10.1).
+
+The two tags are the same algorithm transposed, and `pack` is physical in the way `cols`/`rows` are:
+a `<row>` lays its lanes across the page and grows them **down**, a `<col>` stacks its lanes down the
+page and grows them **across**, so the "shortest lane" means the lowest column edge in the first case
+and the leftmost row edge in the second.
+
+```
+<row cols=3 pack="masonry">{cards}</row>     // three columns, each as tall as it needs
+<col rows=2 pack="masonry">{cards}</col>     // two rows, each as wide as it needs
+```
+
+One thing it is not: a list and `wrap` are two partitioning rules for one main axis, so a tag that
+states both is a compile error. `wrap` cuts a line by measured size and the list cuts it by stated
+count, and neither silently overrides the other. A track list needs no `wrap` — a full line already
+continues onto the next.
+
+### 3.10.1 Where a box sits: `span` and `at`
+
+A box states its place in its parent's tracks with two props, and both are **physical** — a column is
+a column whichever way the container flows:
+
+```
+<row cols=3 gap=12>
+    <Header span=(3, 1) />              // three columns, one row
+    <Sidebar />                         // one cell, placed by the cursor
+    <Content span=(2, 1) />             // two columns
+</row>
+
+<col rows=3 gap=12>
+    <g span=(1, 2) />                   // still read (cols, rows): two *rows* here
+</col>
+```
+
+`at=(col, row)` is the same pair in coordinates, zero-based and reserved *before* automatic
+placement — a pinned cell is never taken by a box that came earlier in the traversal. Either side may
+be `_`, which means "placement chooses":
+
+```
+<row cols=3 gap=12>
+    <g at=(0, 0) span=(2, 1) />
+    <g at=(0, 1) />
+    <g at=(0, _) />                     // the first column, the next free line
+</row>
+```
+
+`_` is placement's word and not Rust's, which is why the pair is read at macro time: `span=(2, 1)` and
+`at=(0, _)` are tuples whose contents the grammar parses, not expressions the compiler type-checks. A
+value the pair does not describe passes through untouched, so `at={coordinate}` hands the setter an
+`At` built in Rust.
+
+The rules that make it predictable:
+
+* **Implicit tracks grow across the flow, never along the stated list.** `cols=3` is three columns: a
+  span wider than that (`span=(4, 1)`) is trimmed to three and reported, and a coordinate past the
+  end is refused. The cross axis is unbounded, so more children than cells simply make more lines.
+* **A refused cell is not an overlap.** Two boxes at one cell, or a pinned line with no room, leaves
+  the *later* box to the cursor and files one `parse` incident. `absolute` is how a view says "these
+  two boxes are on top of each other".
+* **A `fit` track reads what lands in it.** A child covering `n` tracks offers `(its own size − the
+  gaps inside it) / n` to each track that reads its content, so a spanning box cannot inflate a track
+  past its own contribution.
+* **`pack="dense"` changes what happens to a cell a wide item skipped.** `sequential` walks past it,
+  `dense` restarts the cursor for every item so the hole is reused — the `masonry` value is the third
+  placement policy and needs lanes.
+* **A `wrap`ped flow with no track list has no cells**, so `span`/`at` need `cols=`/`rows=` on the
+  parent; without one they are ignored and reported once.
+
 ---
 
 ## 4. What HTML gets for free and Riode does not
@@ -448,10 +763,11 @@ and delivering neither; it is gone, and the two props above are what replaced it
 | You expect | Reality |
 | :--- | :--- |
 | block layout | everything is flex; use `col` for stacking |
-| `min-width` / `max-width` | `min_w` / `max_w` / `min_h` / `max_h`, and `w=clamp(280, "fill", 600)` for one value. A capped centred column is `<g w=clamp(280, "fill", 600)>`; `mx="auto"` does not centre |
-| `flex-grow` weights | `grow={n}`; `fill` is a weight of 1 |
-| `flex-shrink` | `shrink={0}` refuses to give way; the default is 1. There is no `flex-basis`, no `order`, no `align-self` |
-| `display: grid` | none. `<AutoGrid width={sig} min_child={180.0} gap={12.0}>` computes `columns_for(width, min_child, gap)` and builds one row box per chunk, each cell wrapped in `<g w={cell_w} h="fit">`. Note the types: `width` is a **`Signal<f32>`** (pass a signal, not `{900.0}`), while `min_child` and `gap` are plain floats. There is no per-cell span, no 2D placement, and the cells are equal width by construction |
+| `min-width` / `max-width` | `min_w` / `max_w` / `min_h` / `max_h`, and `w=clamp(280, "fill", 600)` for one value. A bound is part of the division, not a trim: a `w="fill" max_w=150` beside another `fill` in 600 px is 150 + 450, not 300 + 300 with a hole. `min` wins over `max`. `mx="auto"` does not centre |
+| `flex-grow` weights | `w="fill(n)"`: the weight is part of the size, not a prop beside it |
+| `flex-shrink` | `shrink={0}` refuses to give way; the default is 1. There is no `flex-basis`, no `order` |
+| `align-self` | `self-align="end"` on the child, beside the container's `items=` (§3.1) |
+| `display: grid` | `cols` / `rows` (§3.10): `<row cols="repeat(auto, 180)">` cuts the children into bands and recomputes the count from the content box every pass, `span=(2, 1)` covers several tracks and `at=(0, _)` pins a coordinate (§3.10.1). There is no `<grid>` tag: the track list on the tag that names the axis *is* the grid |
 | `position: sticky` | only through `<scroll sticky={element}>`, which pins one row above the content |
 | `position: fixed` | none; use `is_overlay` inside a root-sized box |
 | `display: contents` | not needed: `<if>`/`<for>`/`<match>` already add no box |
@@ -724,6 +1040,23 @@ a **prop switch on an existing node**, not a branch — the node stays mounted.
 ```
 
 Comparators: `==`, `!=`, `<`, `<=`, `>`, `>=`, combinable with `&&` and `||`.
+
+`@available` is the one *layout* fact an axis carries: the room the parent offered this box, before
+its own layout resolved, as `@available.w` / `@available.h`. It is written by the layout pass from the
+parent's constraint minus this box's own padding, and only when it changes — so a box nobody has laid
+out yet reads **unbounded**, not zero, and `if @available.w < 640.0` is false until a real width
+exists. This is what a breakpoint is; reading the box's own resolved width instead would be the
+feedback loop the axis exists to avoid.
+
+```
+<row cols=4 gap=12 if @available.w < 640.0 { cols=2 }>{items}</row>
+```
+
+Two things to know. The literal carries the type (`640.0`, because the axis is `f32`), and the write
+lands one frame after the constraint — the offer is a product of the *parent's* pass, so the arm
+re-resolves at the top of the next frame and the frame after that settles. A cycle between two boxes
+(A's width decides B's height decides A's width) is possible and is reported as an unstable layout
+rather than prevented.
 
 ### 6.4 Context
 
@@ -1438,7 +1771,7 @@ through `NodeQuery` and plain Rust tests over view-builder output.
 | `<g gap={8}>` will not compile | the flow vocabulary belongs to `<col>`/`<row>`; `<g>` is a content box | §7.5 |
 | `gap="8 16"` spaced sideways | rows first, then columns, in every container — the pair is physical, never main/cross | §3.1 |
 | `w={320}` shrank to nothing | fixed size is a desire; the floor is min-content, and `clip` floors at 0 | §3.3 |
-| aspect ratio did nothing | height must be `fit`, width must be bounded | §3.6 |
+| aspect ratio did nothing | height must be `fit` and the width known — a loose container states none | §3.6 |
 | `w="50%"` became 0 | the parent had no finite size on that axis | §3.5 |
 | `fill` inside `fit` looks wrong | `fill` claims the room and drags the `fit` parent | §3.2 |
 | absolute pinned to the wrong box | it uses the *direct* parent, always | §3.8 |
@@ -1466,7 +1799,7 @@ through `NodeQuery` and plain Rust tests over view-builder output.
 | an icon looks soft when enlarged | a literal `src` was baked at its declared size | §10 |
 | an icon silently vanished | a missing asset is a warning plus a magenta block (transparent in release) | §10 |
 | no cursor appeared in my text field | `caret_fill` is required, and the run must be `selectable`/`editable` | §9.1 |
-| `AutoGrid` rejected a plain number | `width` is a `Signal<f32>`; `min_child`/`gap` are floats | §4 |
+| `cols="auto"` counted the wrong number of columns | `repeat(auto, …)` derives the count from the content box and `gap`; a bare `"auto"` clears the track list instead | §3.11 |
 | `<badge>` did not resolve | `view!` calls `tag::build()`, so the module must be named after the tag | §15.1 |
 
 ---

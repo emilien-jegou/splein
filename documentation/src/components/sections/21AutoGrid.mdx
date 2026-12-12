@@ -5,8 +5,8 @@ export const code = `use riode::paint::props::{fill, rounded};
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        // auto-fit columns of a fixed width; the count follows the box
-        <row cols="repeat(auto-fit, 180)" gap=12 w="fill">
+        // as many 180px columns as fit; the count follows the box
+        <row cols="repeat(auto, 180)" gap=12 w="fill">
             for i in 0..12 {
                 <g h=80 rounded=8 fill={if i % 2 == 0 { 0x1C1C22 } else { 0x24242C }} />
             }
@@ -28,15 +28,19 @@ measure anything, and you do not write a breakpoint.
 | Written | Meaning |
 | :--- | :--- |
 | `cols=3` | a fixed three-column row |
-| `cols="repeat(auto-fit, 180)"` | as many 180px columns as fit; the rest wrap |
+| `cols="repeat(auto, 180)"` | as many 180px columns as fit; the rest wrap |
+| `cols="200 \| fill"` | a fixed 200px column beside one that takes the rest |
 
 The engine recomputes the count **from the content width on every layout pass**.
 A `fill` parent of unknown width therefore works with no `ResizeObserver`
 wiring, and the grid reflows live as the window resizes.
 
 This is the CSS grid idea the web knows as
-`grid-template-columns: repeat(auto-fit, 180px)`, with the media queries and the
+`grid-template-columns: repeat(auto-fill, 180px)`, with the media queries and the
 container-query setup left out.
+
+`rows` is the same vocabulary on the other axis: on a `<col>` it partitions the
+children into bands of that many, exactly as `cols` does on a `<row>`.
 
 ## Two spellings, one grammar
 
@@ -46,16 +50,16 @@ markup:
 
 ```rust
 // norun: a fragment: the two `cols` spellings
-use riode::foundation::{GridCols, Place};
+use riode::foundation::{Place, TrackList};
 use std::str::FromStr;
 
-let cols = GridCols::from_str("repeat(auto-fit, 180)").unwrap();   // GridCols::Fit { min: 180.0 }
-let cols = GridCols::from_str("3").unwrap();                        // GridCols::Count(3)
-let where_ = Place::from_str("center").unwrap();                    // `place=` reads the same way
+let cols = TrackList::from_str("repeat(auto, 180)").unwrap();  // one 180px track, repeated as often as it fits
+let cols = TrackList::from_str("3").unwrap();                  // three equal tracks
+let where_ = Place::from_str("center").unwrap();               // `place=` reads the same way
 ```
 
-`cols` also takes a `u32` directly (`GridCols::from(3)`), so only the `repeat(…)`
-form needs a string.
+`cols` also takes a `u32` directly (`TrackList::from(3)`), so only the track-list
+forms need a string.
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -67,7 +71,7 @@ view! {
         </row>
 
         // as many 180px columns as the width allows, the rest wrapping
-        <row cols="repeat(auto-fit, 180)" gap=12>
+        <row cols="repeat(auto, 180)" gap=12>
             for item in items.get() key={|item: &Item| item.id} {
                 <Tile item=item />
             }
@@ -80,12 +84,14 @@ For the keyed-list pattern over a grid, see [Keyed lists](/docs/keyed-for).
 
 ## No span, no placement
 
-Every cell is equal width by construction, and cells wrap in order. There is no
-per-cell span and no two-dimensional placement. A cell that needs to look wider
+The `fill` tracks share what the explicit ones leave, so `<row cols=3>` is three
+equal columns whatever the children measure, and `cols="200 | fill"` is a 200px
+column beside one that takes the rest. Cells wrap in order. There is no per-cell
+span and no two-dimensional placement. A cell that needs to look wider
 is a group nested inside it, not a new prop:
 
 ```rust
-<row cols="repeat(auto-fit, 180)" gap=12>
+<row cols="repeat(auto, 180)" gap=12>
     <g w="fill"> "spans one cell, and can be as wide as you like inside it" </g>
 </row>
 ```
@@ -101,7 +107,7 @@ behind the grid it is trying to steer. Declare `cols` and let the row count.
 
 | riode | web |
 | :--- | :--- |
-| `cols="repeat(auto-fit, 180)"` | `grid-template-columns: repeat(auto-fit, 180px)` |
+| `cols="repeat(auto, 180)"` | `grid-template-columns: repeat(auto-fill, 180px)` |
 | the wrap behaviour | CSS grid's implicit rows |
 | the gallery pattern | the same, minus the media queries and the container queries |
 | `cols=3` | `grid-template-columns: repeat(3, 1fr)` |

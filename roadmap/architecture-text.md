@@ -6,7 +6,8 @@ The last open items of what was `technical-roadmap.md` (archived under `keep_don
 Two facts from that document's baseline were stale and this file states the current ones instead: the
 atlas is **multi-page** (each page 2048² R8Unorm, ~4 MB, lazily allocated, capped at four; a page
 fills, a new one is appended, and only when every page is full does the newest repack —
-`glyph/atlas.rs`), and `AtlasEntry` carries only `u0/v0/u1/v1`, `w`, `h`, `page` — **no bearings**,
+`glyph/atlas.rs`), and `AtlasEntry` carries `u0/v0/u1/v1`, `w`, `h`, `page` **and the placement
+bearings** (`left`/`top`, carried through every repack — Phase 2 landed, re-read 2026-12-19),
 which is exactly what the resident-glyph fast path needs.
 
 What has landed since the source document is not spread across the phases, because it changes what
@@ -17,7 +18,7 @@ already batched into one pre-submit flush, and fallback font identity plus varia
 survive into the raster key. What has not: color glyphs have no representation, the atlas has no plot
 eviction, and the scene transform does not reach raster identity.
 
-Where the shapes live: shaping and the shaped-layout cache in `crates/core/riode-elements/src/text/`;
+Where the shapes live: shaping and the shaped-layout cache in `crates/primitives/src/text/`;
 scene glyph IR in `crates/core/riode-core/src/scene/glyph.rs` and the shadow's effect record in
 `scene/glyph_shadow.rs`; the exact-coverage raster body in
 `crates/engines/riode-engine-wgpu/src/glyph/analytic.rs` (behind `raster.rs`), the CPU bitmap cache in
@@ -72,13 +73,6 @@ and differenced per frame. What it settles, in the words the phases below use:
     reason) is deliberately **not** to be built before a second mode exists: a split with one possible
     answer is machinery no test can tell from no split, so it lands with Phase 4's colour path, in the
     change that gives it a second answer.
-
-- [!] ⚡ **Phase 2 — quality-preserving resident glyph fast path** — store bitmap `left`/`top` bearings in atlas cell metadata alongside dimensions and UVs (preserved through repack), and probe the atlas *before* the CPU bitmap cache. **Deferred 2026-12-14 on the baseline it was conditional on**, and the condition it wrote went the wrong way.
-  - Landed: the exact key, the phase and the quantized scale — `GlyphRasterizer::atlas_key` (`glyph/raster.rs:176`), `sq16 = texel::q16(q)` (`command/text.rs:111`), and the slot `(u16, u64, u8, u16)` (`glyph/atlas.rs:12`).
-  - Why it was filed: on a chunk miss, glyph emission enters the CPU bitmap path first (`raster.rs:381`, `if let Some(cached) = self.bitmaps.get(&cache_key, 0)`), so resident glyphs "re-do work they do not need"; bearings are the missing metadata.
-  - Measured (`docs/glyph-baseline.md`, `tests/glyph_baseline.rs`): the gate asked whether the baseline shows "material emitted-glyph work on frames that miss chunk replay". It does — and it is not this work. On a full 480-glyph frame: 480 bitmap lookups, 0 misses, **32 rasterizations, 3.5 ms**; all 480 lookups together do not appear in any measurement. What the phase would save is the lookup, the bitmap's memory (32 entries / 2.9 KB for small text, 10 / 7.2 KB for large) and one atlas probe — against new atlas-cell metadata that has to survive every repack. The raster time it leaves untouched is the whole of the cost.
-  - Where it would go, if reopened: `glyph/atlas/page.rs:14-24` (`AtlasEntry`), `glyph/atlas.rs:129` (`insert`, plus the coverage-insert path `:169`), `command/text.rs:163,175` (where the atlas probe would move to).
-  - Reopens if a profile shows the bitmap cache under pressure (`BitmapCache evictions > 0`, never once in any baseline arm) or a workload whose glyph memory is the constraint rather than its raster time. Neither is on the ladder; the 17×-per-glyph large-type raster cost is, and that is a path/DF question (Phase 1's selection policy), not a bearing-metadata question.
 
 - [ ] 🧱 **Phase 4 — a color glyph representation** — a distinct color path and storage for non-mask glyph imagery (bitmap strikes, COLR/CPAL paint graphs including newer variants, SVG glyphs — whichever the pinned Swash version can supply), instead of forcing color into the R8 coverage atlas.
   - State today: untouched. `raster.rs:279-280` requests `Source::ColorOutline`/`ColorBitmap` and `:296-307` throws the non-mask payload away as a zeroed `CachedBitmap`; the atlas page is R8 and the shader reads `.r` (`src/shaders/glyph.wgsl:48-49`). No COLR/CPAL code exists anywhere.
@@ -296,8 +290,8 @@ side.
     silently jumping past the ligature. The policy question it opens is undecided and needs a frame:
     inside a cluster, the caret should sit at the cluster's *start* edge, at its end, or at whichever
     edge is nearer the direction of travel.
-  - Where: `crates/core/riode-elements/src/text/selection.rs` (`caret_x_in_line`,
-    `snap_to_boundary`), `crates/core/riode-elements/src/text/caret_anchor_tests.rs` (the tripwire).
+  - Where: `crates/primitives/src/text/selection.rs` (`caret_x_in_line`,
+    `snap_to_boundary`), `crates/primitives/src/text/caret_anchor_tests.rs` (the tripwire).
   - Gate: a ligature-capable face is loaded by a probe (a test font, or a system face resolved at
     test time), the tripwire fails naming the string, `move_grapheme` steps land on clusters rather
     than graphemes, and the cluster-interior policy above is chosen from a rendered frame.

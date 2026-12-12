@@ -16,7 +16,25 @@ pub enum Size {
     /// Ratio of the window's *larger* dimension (`w="50vmax"`).
     Vmax(f32),
     Fit,
-    Fill,
+    /// Nobody stated a size, so the box takes its content's — `w="auto"`, and the value every style
+    /// starts from.
+    ///
+    /// Distinct from [`Size::Fit`] although both measure like content, and the difference is the only
+    /// thing they disagree about: `fit` is an author *saying* "my content decides", so a container's
+    /// `items="stretch"` must not override it, while an unstated size is the container's to fill —
+    /// which is what `stretch` means in CSS too. It is also the word an arm uses to give a stated size
+    /// back when its condition stops holding (`if compact { w="auto" }`).
+    Auto,
+    /// As large as the parent allows, shared with its siblings by `weight`.
+    ///
+    /// `fill` is `fill(1)`. The weight is part of the *size* rather than a `grow=` beside it, because
+    /// it answers the same question the size does — how much main-axis room this box claims — and two
+    /// attributes for one answer is how `w="fill" grow=2` came to be a spelling nobody could predict
+    /// from either half.
+    Fill {
+        /// The allocation weight, at least 1.
+        weight: u16,
+    },
     Fold,
 }
 
@@ -45,8 +63,26 @@ impl Size {
         Self::Fit
     }
 
+    /// A share of the parent's main-axis space: `w="fill"` as a value.
     pub const fn fill() -> Self {
-        Self::Fill
+        Self::Fill { weight: 1 }
+    }
+
+    /// A *weighted* share — `w="fill(2)"` as a value. `fill()` is `fill_weight(1)`.
+    pub const fn fill_weight(weight: u16) -> Self {
+        Self::Fill { weight }
+    }
+
+    /// How much of the parent's main-axis free space this intent claims: `fill(n)` is `n`, and every
+    /// other size claims none of it.
+    ///
+    /// `fold` is not here on purpose — it takes the space it is *offered* and stops at its content,
+    /// which the allocator reads as weight one with a content ceiling, not as an authored share.
+    pub fn weight(&self) -> f32 {
+        match self {
+            Self::Fill { weight } => f32::from(*weight),
+            _ => 0.0,
+        }
     }
 
     pub const fn percent(ratio: f32) -> Self {
@@ -58,11 +94,43 @@ impl Size {
     }
 
     pub fn is_fill(&self) -> bool {
-        matches!(self, Self::Fill)
+        matches!(self, Self::Fill { .. })
     }
 
     pub fn is_fit(&self) -> bool {
         matches!(self, Self::Fit)
+    }
+
+    /// Whether the box takes its content's size — either an unstated size or a stated `fit`.
+    ///
+    /// Every sizing read that asks "does the content decide?" wants this rather than [`Self::is_fit`];
+    /// the narrower question, "did the author state this?", is [`Self::is_stated`], and only the
+    /// cross-axis stretch asks it.
+    pub fn measures_content(&self) -> bool {
+        matches!(self, Self::Auto | Self::Fit)
+    }
+
+    /// Whether the content decides this axis *because there is nothing else to divide*.
+    ///
+    /// [`measures_content`](Self::measures_content) answers for the sizes that always measure; a
+    /// **`fill` offered an unbounded axis** joins them, because a weighted size divides free space and
+    /// an unbounded axis has no free space — only a bound. Both remaining answers are wrong: zero
+    /// loses a box that asked to be as big as it could, and the bound is infinity, which a parent that
+    /// measured it would then adopt. Content is the answer the track side already gives (`fill` and
+    /// `clamp` read their content on an indefinite axis, `layout/tracks.rs`), so the item and the
+    /// track agree about what "fill with nothing to fill" means.
+    pub fn resolves_from_content(&self, bound: f32) -> bool {
+        self.measures_content() || (self.is_fill() && !bound.is_finite())
+    }
+
+    /// Whether this size is something the author wrote, as opposed to the unstated default.
+    pub fn is_stated(&self) -> bool {
+        !matches!(self, Self::Auto)
+    }
+
+    /// The unstated size, spelled once for the default styles that want it.
+    pub const fn auto() -> Self {
+        Self::Auto
     }
 
     pub fn is_fold(&self) -> bool {
@@ -90,7 +158,17 @@ impl FromStr for Size {
             riode_grammar::sizing::Spec::Vmin(ratio) => Size::Vmin(ratio),
             riode_grammar::sizing::Spec::Vmax(ratio) => Size::Vmax(ratio),
             riode_grammar::sizing::Spec::Fit => Size::Fit,
-            riode_grammar::sizing::Spec::Fill => Size::Fill,
+            riode_grammar::sizing::Spec::Auto => Size::Auto,
+            // A bounded size is a `Sizing`, and this is the `Size` door: `Size::from("min(…)")`
+            // has nowhere to put the bound, so it says which door does.
+            riode_grammar::sizing::Spec::Min { .. } | riode_grammar::sizing::Spec::Max { .. } => {
+                return Err(
+                    "a bounded size (`min(…)`/`max(…)`) is a `Sizing`, not a `Size`: write \
+                     `min_w`/`max_w`, or `Sizing::from(Sizing::of(…).capped(…))` in Rust"
+                        .to_string(),
+                )
+            }
+            riode_grammar::sizing::Spec::Fill { weight } => Size::Fill { weight },
             riode_grammar::sizing::Spec::Fold => Size::Fold,
         })
     }
@@ -211,6 +289,25 @@ impl Sizing {
         }
     }
 
+    /// The size, never above `max` px — `w="min(100%, 600)"`.
+    ///
+    /// The bound is written onto the same style field `max_w` writes, so a bounded size and the two
+    /// props are one box by construction rather than by agreement between two code paths.
+    pub fn capped(self, max: f32) -> Self {
+        Self {
+            max: Some(max),
+            ..self
+        }
+    }
+
+    /// The size, never below `min` px — `w="max(200, 30%)"`.
+    pub fn floored(self, min: f32) -> Self {
+        Self {
+            min: Some(min),
+            ..self
+        }
+    }
+
     /// The three style answers this stands for: the intent, and the bounds it declares (if any).
     ///
     /// A bound that was not declared is `None` rather than a default, so a `Sizing` never overrides
@@ -264,10 +361,10 @@ mod sizing_tests {
     #[test]
     fn a_clamp_is_the_same_box_as_three_props() {
         let clamped = crate::dsl::prop::clamp(280, "fill", 600);
-        assert_eq!(clamped.fold(), (Size::Fill, Some(280.0), Some(600.0)));
+        assert_eq!(clamped.fold(), (Size::fill(), Some(280.0), Some(600.0)));
         let spelled = Sizing {
             min: Some(280.0),
-            size: Size::Fill,
+            size: Size::fill(),
             max: Some(600.0),
         };
         assert_eq!(clamped.fold(), spelled.fold());
@@ -276,7 +373,34 @@ mod sizing_tests {
     #[test]
     fn a_plain_size_declares_no_bounds() {
         assert_eq!(Sizing::from(240.0).fold(), (Size::Fixed(240.0), None, None));
-        assert_eq!(Sizing::from("fill").fold(), (Size::Fill, None, None));
+        assert_eq!(Sizing::from("fill").fold(), (Size::fill(), None, None));
+    }
+
+    /// A `fill` divides free space, and an unbounded axis has none — so the box reads its content
+    /// there, which is the same answer the track side gives. The alternative readings are the two that
+    /// cannot be right: zero loses the box, and the bound is infinity, which a parent that measured it
+    /// would adopt.
+    #[test]
+    fn a_fill_on_an_unbounded_axis_reads_its_content() {
+        assert!(Size::fill().resolves_from_content(f32::INFINITY));
+        assert!(
+            !Size::fill().resolves_from_content(600.0),
+            "a bounded axis is what a fill is for"
+        );
+        assert!(
+            !Size::fold().resolves_from_content(f32::INFINITY),
+            "`fold` caps a size it already has an allocation for; it is not weighted space"
+        );
+        for content in [Size::Auto, Size::Fit] {
+            assert!(content.resolves_from_content(600.0), "content decides, bounded or not");
+            assert!(content.resolves_from_content(f32::INFINITY));
+        }
+        for stated in [Size::Fixed(40.0), Size::Percent(0.5), Size::Vw(0.5)] {
+            assert!(
+                !stated.resolves_from_content(f32::INFINITY),
+                "a stated size is stated, whatever the axis"
+            );
+        }
     }
 
     /// The gate for T3.3: the grammar takes all four viewport units, and the

@@ -1,68 +1,300 @@
-// Single responsibility: Line bucketing shared by wrapped flex measurement and placement.
-//
-// A wrapping container groups its main-axis desired sizes into lines: accumulate
-// items plus the main gap until the next item would exceed the available space,
-// then start a new line. An item wider than the space alone still occupies its
-// own line (the allocator shrinks it to its min-content floor; residual overflow
-// paints past the box, exactly like the single-line path).
+// Responsibility: Places the children of a wrapped flow — the cells each line hands out, the band
+// each line occupies, and the two axes written once.
+
+//! A wrapping container groups its main-axis desired sizes into lines ([`super::buckets`]), each
+//! line's band is measured ([`super::bands`]) and stacked ([`super::cross`]); this module is what is
+//! left: where each child lands.
+//!
+//! Two things it does not do any more, because the plan does them: it does not derive a cell from a
+//! child's *index* ([`super::grid`] owns occupancy, so a span or a pinned coordinate is read rather
+//! than inferred), and it does not write the horizontal and vertical paths twice ([`Sense`] is the
+//! only difference between them).
+//!
+//! Each line is allocated independently against the full content extent — shrink only bites an
+//! oversized loner, because nothing shrinks to make room for a sibling that belongs on the next line.
 
 use smallvec::SmallVec;
 
+use super::allocate_cross::{
+    child_alignment, child_justification, justified_offset, own_main_size, resolve_child_cross,
+    CrossMargins,
+};
+use super::allocate_main::{allocate_main_axis, MainAxisItems, Stated};
+use super::bands::{band, Band, Cell};
+use super::buckets::plan_lines;
+use super::cross::{cross_layout, implicit_bands, stated_len};
+use super::engine::{layout_node_full, place_child};
+use super::grid::Grid;
 use super::imports::*;
-use super::allocate_cross::{resolve_child_cross, CrossMargins};
-use super::allocate_main::{allocate_main_axis, MainAxisItems};
-use super::engine::layout_node_full;
-use super::desired::{compute_child_desired, compute_child_desired_for_height};
 use super::report::LayoutResult;
+use super::tracks::Resolved;
 
-/// Index ranges (`start..end`) of children per line, in order.
-pub(crate) fn plan_lines(desired: &[f32], avail: f32, gap_main: f32) -> Vec<(usize, usize)> {
-    let mut lines: Vec<(usize, usize)> = Vec::new();
-    if desired.is_empty() {
-        return lines;
-    }
-    // Unbounded: no boundary exists, so everything is one line.
-    if !avail.is_finite() {
-        return vec![(0, desired.len())];
-    }
-    let avail = avail.max(0.0);
-    let gap = gap_main.max(0.0);
-    let mut start = 0usize;
-    let mut width = 0.0_f32;
-    for (i, d) in desired.iter().enumerate() {
-        let add = if i == start {
-            d.max(0.0)
-        } else {
-            gap + d.max(0.0)
-        };
-        // A non-empty line that would overflow commits before this item.
-        // The `i == start` guard keeps an oversized loner on its own line.
-        if i != start && width + add > avail + 0.001 {
-            lines.push((start, i));
-            start = i;
-            width = d.max(0.0);
-        } else {
-            width += add;
-        }
-    }
-    lines.push((start, desired.len()));
-    lines
+/// Which way a wrapped flow runs, and the four style readers that follow from it.
+///
+/// The main axis is the flow's own; the cross axis is the one bands stack along. Written as a type
+/// so the placement is one function: the two directions differ in *which* field states a size, never
+/// in what is done with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Sense {
+    Horizontal,
+    Vertical,
 }
 
-/// Assigns a child's slot rect, marking it for layout when the slot changed.
+impl Sense {
+    /// The sense of a container's own direction.
+    pub(crate) fn of(dir: Direction) -> Self {
+        match dir {
+            Direction::Horizontal => Self::Horizontal,
+            Direction::Vertical => Self::Vertical,
+        }
+    }
+
+    /// The container's content extent along the flow.
+    fn main_extent(self, layout: WrapLayout<'_>) -> f32 {
+        match self {
+            Self::Horizontal => layout.content_w,
+            Self::Vertical => layout.content_h,
+        }
+    }
+
+    /// The container's content extent across the flow.
+    pub(crate) fn cross_extent(self, layout: WrapLayout<'_>) -> f32 {
+        match self {
+            Self::Horizontal => layout.content_h,
+            Self::Vertical => layout.content_w,
+        }
+    }
+
+    /// The cross-axis margins of one box, in axis order.
+    pub(crate) fn cross_margins(self, margins: &Margin) -> CrossMargins {
+        match self {
+            Self::Horizontal => CrossMargins {
+                start: margins.top.get(),
+                end: margins.bottom.get(),
+            },
+            Self::Vertical => CrossMargins {
+                start: margins.left.get(),
+                end: margins.right.get(),
+            },
+        }
+    }
+
+    /// The margin one box spends before its main-axis content starts.
+    pub(crate) fn main_margin(self, margins: &Margin) -> f32 {
+        self.main_margins(margins).start
+    }
+
+    /// Both of a box's main-axis margins, leading then trailing, in the order the flow spends them.
+    pub(crate) fn main_margins(self, margins: &Margin) -> CrossMargins {
+        match self {
+            Self::Horizontal => CrossMargins {
+                start: margins.left.get(),
+                end: margins.right.get(),
+            },
+            Self::Vertical => CrossMargins {
+                start: margins.top.get(),
+                end: margins.bottom.get(),
+            },
+        }
+    }
+
+    /// The size a box states along the flow.
+    pub(crate) fn main_intent(self, style: &NodeStyle) -> Size {
+        match self {
+            Self::Horizontal => style.width,
+            Self::Vertical => style.height,
+        }
+    }
+
+    /// The size a box states across the flow.
+    pub(crate) fn cross_intent(self, style: &NodeStyle) -> Size {
+        match self {
+            Self::Horizontal => style.height,
+            Self::Vertical => style.width,
+        }
+    }
+
+    /// The content rect from a leading main offset, a leading cross offset, and the two lengths.
+    pub(crate) fn rect(
+        self,
+        pad: Padding,
+        main: f32,
+        cross: f32,
+        main_len: f32,
+        cross_len: f32,
+    ) -> ResolvedRect {
+        match self {
+            Self::Horizontal => ResolvedRect::new(
+                pad.left.get() + main,
+                pad.top.get() + cross,
+                main_len,
+                cross_len,
+            ),
+            Self::Vertical => ResolvedRect::new(
+                pad.left.get() + cross,
+                pad.top.get() + main,
+                cross_len,
+                main_len,
+            ),
+        }
+    }
+}
+
+/// One band's worth of placement: the cells it holds, in traversal order.
+struct Row {
+    cells: SmallVec<[Cell; 8]>,
+}
+
+/// What one placement pass needs, gathered once.
 ///
-/// Mirrors `engine::place_child`: only size changes require re-layout; every
-/// placement change advances the transaction epoch for cached absolute geometry.
-fn place_wrapped_child(arena: &mut TreeArena, child: NodeId, rect: ResolvedRect) {
-    let previous = arena.get(child).resolved_rect;
-    if previous.width != rect.width || previous.height != rect.height {
-        arena.mark_dirty(child, DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
+/// A `Copy` borrow of the numbers the pass reads: the caller (the engine) owns the style, the
+/// prepared axis and the resolved tracks, and this view exists so the placement functions take one
+/// argument instead of twenty.
+#[derive(Clone, Copy)]
+pub(crate) struct WrapLayout<'a> {
+    pub(crate) normal: &'a [NodeId],
+    pub(crate) desired: &'a [f32],
+    pub(crate) is_fill: &'a [bool],
+    /// The share of the free space each child's size states (`w="fill(2)"` is 2).
+    pub(crate) weight: &'a [f32],
+    pub(crate) margins: &'a [f32],
+    pub(crate) min_sizes: &'a [f32],
+    /// What each child's author stated about its main size (`min_w`/`max_w`), margin box included.
+    pub(crate) stated: &'a [Stated],
+    /// Whether each child asked for its line's leftover (`self-justify`), which the allocator hands
+    /// out before the placement has anything to align.
+    pub(crate) claims: &'a [bool],
+    pub(crate) content_w: f32,
+    pub(crate) content_h: f32,
+    pub(crate) pad: Padding,
+    pub(crate) align: Alignment,
+    pub(crate) dist: Distribution,
+    pub(crate) gap_main: f32,
+    pub(crate) gap_cross: f32,
+    /// Cross-axis distribution of the line bands themselves (`content=`, T3.6).
+    pub(crate) content: Option<Distribution>,
+    /// The container's tracks, when it stated any: every band then holds the cells whose cell starts
+    /// in it, and the cells' offsets and widths are already resolved.
+    pub(crate) tracks: Option<&'a Resolved>,
+    /// The occupancy plan that pairs with those tracks: which cell each child takes, and how many it
+    /// covers. `None` — nothing is stated, so the flow partitions by content and every child takes
+    /// one cell.
+    pub(crate) grid: Option<&'a Grid>,
+    /// The list stated on the *cross* axis (`rows` on a `<row>`, `cols` on a `<col>`), resolved here
+    /// rather than in the engine: a `fit` cross track reads the bands' own heights, and only this
+    /// module measures them.
+    pub(crate) cross: Option<&'a TrackList>,
+    /// The size of every cross-axis track past that list (`auto-rows` on a `<row>`, `auto-cols` on a
+    /// `<col>`). `None` — implicit bands are content-sized, the default for every list.
+    pub(crate) implicit: Option<&'a Track>,
+    /// The window, for the `vw`/`vh` family a cross track may state.
+    pub(crate) window: (f32, f32),
+}
+
+impl WrapLayout<'_> {
+    /// The bands this flow occupies, each with the cells that touch it.
+    ///
+    /// A stated track list answers from the plan: every band is a cross track of the grid, and a
+    /// child covering several bands appears in each of them — which is what lets the band pass read
+    /// a share of it. Without one, the children are bucketed by their own sizes and each band
+    /// allocates itself.
+    /// Every band the container owns, occupied or not.
+    ///
+    /// `cross` is how many cross tracks the container *stated*; a stated track exists whether or not
+    /// a child landed in it, so the count never falls below it. That is what keeps a hole a hole —
+    /// with `rows=3` and two children the third band is still there, empty, and `content=` distributes
+    /// the leftover space around all three rather than around two.
+    fn rows(&self, arena: &TreeArena, sense: Sense, cross: usize) -> Vec<Row> {
+        let extent = sense.main_extent(*self);
+        match (self.grid, self.tracks) {
+            (Some(grid), Some(tracks)) => (0..grid.cross().max(cross))
+                .map(|index| Row {
+                    cells: grid
+                        .row(index)
+                        .iter()
+                        .map(|&index| {
+                            let place = grid.place(index);
+                            let size = tracks.span(place.main, place.main_span);
+                            Cell {
+                                child: index,
+                                offset: tracks.start(place.main),
+                                size,
+                                // A cell offers its width and the box decides how much of it to
+                                // occupy — the one asymmetry with a line, which offers what the
+                                // allocator already divided.
+                                box_size: own_cell_box(arena, sense, self.normal[index], size),
+                                share: place.cross_span as f32,
+                            }
+                        })
+                        .collect(),
+                })
+                .collect(),
+            _ => plan_lines(self.desired, extent, self.gap_main)
+                .into_iter()
+                .map(|(s, e)| Row {
+                    cells: self
+                        .allocate(s, e, extent)
+                        .into_iter()
+                        .enumerate()
+                        .map(|(k, (offset, size, box_size))| Cell {
+                            child: s + k,
+                            offset,
+                            size,
+                            box_size,
+                            share: 1.0,
+                        })
+                        .collect(),
+                })
+                .collect(),
+        }
     }
-    if previous != rect {
-        arena.get_mut(child).resolved_rect = rect;
-        arena.bump_tx_frame();
-        arena.seed_layout_offset(child, previous.x - rect.x, previous.y - rect.y);
+
+    /// One line's cells when no track list states them: the band allocates itself from its children
+    /// and the distribution offsets the stack against the line's used extent.
+    fn allocate(&self, s: usize, e: usize, extent: f32) -> SmallVec<[(f32, f32, f32); 8]> {
+        let plan = allocate_main_axis(
+            extent,
+            self.gap_main,
+            self.dist,
+            &MainAxisItems {
+                desired: &self.desired[s..e],
+                is_fill: &self.is_fill[s..e],
+                weight: &self.weight[s..e],
+                margins: &self.margins[s..e],
+                min_sizes: &self.min_sizes[s..e],
+                stated: Some(&self.stated[s..e]),
+                claims: Some(&self.claims[s..e]),
+            },
+        );
+        let used = if s == e {
+            0.0
+        } else {
+            plan.sizes.iter().sum::<f32>() + (e - s - 1) as f32 * plan.gap_px
+        };
+        let mut offset = line_base(self.dist, extent, used);
+        let mut cells: SmallVec<[(f32, f32, f32); 8]> = SmallVec::with_capacity(e - s);
+        for (index, size) in plan.sizes.iter().enumerate() {
+            cells.push((offset, *size, plan.boxes[index]));
+            offset += *size + plan.gap_px;
+        }
+        cells
     }
+}
+
+/// The main extent a child's own box takes inside a track cell.
+///
+/// A cell offers its width; the box decides how much of it to occupy, which is the whole of the
+/// track-allocates/box-decides rule — and the reason a `w=200` box in a `fill` column is 200 wide
+/// with something left over for `self-justify` to move it through. An intent that measures its
+/// content reads the cell instead, because inside a tight cell the content width and the cell are
+/// one number.
+fn own_cell_box(arena: &TreeArena, sense: Sense, child: NodeId, cell: f32) -> f32 {
+    let node = arena.get(child);
+    own_main_size(
+        sense.main_intent(&node.style),
+        cell,
+        sense.main_margins(&node.style.margin),
+    )
 }
 
 /// Base main-axis offset for one line under the container distribution.
@@ -77,384 +309,113 @@ fn line_base(dist: Distribution, avail: f32, total_used: f32) -> f32 {
     }
 }
 
-/// Places the children of a horizontal wrapping container line by line.
+/// Places the children of a wrapped flow, one band at a time.
 ///
-/// Each line is allocated independently against the full content width (shrink
-/// only bites an oversized loner; nothing shrinks to make room for a sibling
-/// that belongs on the next line). Cross-axis `Alignment` applies *within* each
-/// line band, whose outer height is the tallest child in that line: `Stretch`
-/// and `Fill` heights fill the band, not the container. Lines stack with the
-/// cross gap. `content_h` is used only for `Percent` heights (resolved against
-/// the container, as in the single-line path); pass `INFINITY` when unknown.
-#[derive(Clone, Copy)]
-pub(crate) struct WrapLayout<'a> {
-    pub(crate) normal: &'a [NodeId],
-    pub(crate) desired: &'a [f32],
-    pub(crate) is_fill: &'a [bool],
-    pub(crate) grow: &'a [f32],
-    pub(crate) shrink: &'a [f32],
-    pub(crate) margins: &'a [f32],
-    pub(crate) min_sizes: &'a [f32],
-    pub(crate) content_w: f32,
-    pub(crate) content_h: f32,
-    pub(crate) pad: Padding,
-    pub(crate) align: Alignment,
-    pub(crate) dist: Distribution,
-    pub(crate) gap_main: f32,
-    pub(crate) gap_cross: f32,
-    /// Cross-axis distribution of the line bands themselves (`content=`, T3.6).
-    pub(crate) content: Option<Distribution>,
-    /// When set, every line holds exactly this many cells and no line
-    /// buckets by content — the `cols=` mode (T4.3).
-    pub(crate) force_cols: Option<usize>,
-}
-
-#[allow(clippy::too_many_lines)]
-pub(crate) fn layout_wrapped_horizontal(
+/// Cross-axis `Alignment` applies *within* each band, whose outer extent is the size of that band:
+/// `Stretch` and `Fill` cross sizes fill the band, not the container. Bands stack with the cross gap.
+/// The container's cross extent is used only for `Percent` sizes (resolved against the container, as
+/// in the single-line path); it is `INFINITY` when nobody bounded the axis.
+///
+/// The pipeline is three passes over the whole container rather than one per band, because a child
+/// covering several bands needs every one of them measured before it can be placed: measure, stack,
+/// then place.
+pub(crate) fn layout_wrapped(
     arena: &mut TreeArena,
     layout: WrapLayout<'_>,
     result: &mut LayoutResult,
     node_abs: Point,
+    sense: Sense,
 ) -> f32 {
     let WrapLayout {
         normal,
-        desired,
-        is_fill,
-        grow,
-        shrink,
         margins,
-        min_sizes,
-        content_w,
-        content_h,
         pad,
         align,
-        dist,
-        gap_main,
         gap_cross,
         content,
-        force_cols,
-    } = layout;
-    let lines = match force_cols {
-        Some(n) => (0..desired.len())
-            .step_by(n)
-            .map(|s| (s, (s + n).min(desired.len())))
-            .collect(),
-        None => plan_lines(desired, content_w, gap_main),
-    };
-    let mut line_y = 0.0_f32;
-    // T3.6: a declared cross-axis distribution offsets the whole band stack.
-    // The bands' heights come from a pre-pass — placement is idempotent, but
-    // the offsets must be known before any band lands. Only paid when
-    // `content=` is declared; the default path stays single-pass.
-    let (stack_offset, extra_between) = content.map_or((0.0, 0.0), |c| {
-        let band_outers: Vec<f32> = lines
-            .iter()
-            .map(|&(s, e)| {
-                let plan = allocate_main_axis(
-                    content_w,
-                    gap_main,
-                    dist,
-                    &MainAxisItems {
-                        desired: &desired[s..e],
-                        is_fill: &is_fill[s..e],
-                        grow: &grow[s..e],
-                        shrink: &shrink[s..e],
-                        margins: &margins[s..e],
-                        min_sizes: &min_sizes[s..e],
-                    },
-                );
-                horizontal_band(arena, layout, s, e, &plan.sizes).0
-            })
-            .collect();
-        let stack: f32 = band_outers.iter().copied().sum::<f32>()
-            + gap_cross * lines.len().saturating_sub(1) as f32;
-        let free = (content_h - stack).max(0.0);
-        match c {
-            Distribution::Center => (free * 0.5, 0.0),
-            Distribution::End => (free, 0.0),
-            Distribution::SpaceBetween if lines.len() > 1 => {
-                (0.0, free / (lines.len() - 1) as f32)
-            }
-            // The bands are the "items": `Around` divides the free space
-            // into one gap per band (half of it leads), `Evenly` into one
-            // gap per band plus the trailing one.
-            Distribution::Around => {
-                let gap = free / lines.len() as f32;
-                (gap * 0.5, gap)
-            }
-            Distribution::Evenly => {
-                let gap = free / (lines.len() + 1) as f32;
-                (gap, gap)
-            }
-            _ => (0.0, 0.0),
-        }
-    });
-    line_y += stack_offset;
-    let mut last_end = 0.0_f32;
-    for (li, &(s, e)) in lines.iter().enumerate() {
-        let n = e - s;
-        let plan = allocate_main_axis(
-            content_w,
-            gap_main,
-            dist,
-            &MainAxisItems {
-                desired: &desired[s..e],
-                is_fill: &is_fill[s..e],
-                grow: &grow[s..e],
-                shrink: &shrink[s..e],
-                margins: &margins[s..e],
-                min_sizes: &min_sizes[s..e],
-            },
-        );
-        let (band_outer, intrinsics) = horizontal_band(arena, layout, s, e, &plan.sizes);
-        let total_used = if n > 0 {
-            plan.sizes.iter().sum::<f32>() + (n - 1) as f32 * plan.gap_px
-        } else {
-            0.0
-        };
-        let mut cursor = line_base(dist, content_w, total_used);
-        let line_start = cursor;
-        for k in 0..n {
-            let idx = s + k;
-            let child = normal[idx];
-            let (m_start, m_top, m_bottom, height_intent) = {
-                let c = arena.get(child);
-                (
-                    c.style.margin.left.get(),
-                    c.style.margin.top.get(),
-                    c.style.margin.bottom.get(),
-                    c.style.height,
-                )
-            };
-            // Percent resolves against the container; everything else bands.
-            let parent = match height_intent {
-                Size::Percent(_) => content_h,
-                _ => band_outer,
-            };
-            let (content, offset) = resolve_child_cross(
-                align,
-                parent,
-                height_intent,
-                intrinsics[k],
-                CrossMargins {
-                    start: m_top,
-                    end: m_bottom,
-                },
-            );
-            let rect = ResolvedRect::new(
-                pad.left.get() + cursor + m_start,
-                pad.top.get() + line_y + offset,
-                (plan.sizes[k] - margins[idx]).max(0.0),
-                content.max(0.0),
-            );
-            cursor += plan.sizes[k] + plan.gap_px;
-            place_wrapped_child(arena, child, rect);
-            layout_node_full(
-                arena,
-                child,
-                Constraints::tight(rect.width, rect.height),
-                result,
-                node_abs,
-            );
-        }
-        line_y += band_outer;
-        if li + 1 < lines.len() {
-            line_y += gap_cross + extra_between;
-        }
-        last_end = line_start + total_used;
-    }
-    last_end
-}
-
-fn horizontal_band(
-    arena: &mut TreeArena,
-    layout: WrapLayout<'_>,
-    s: usize,
-    e: usize,
-    sizes: &[f32],
-) -> (f32, SmallVec<[f32; 8]>) {
-    let mut band_outer = 0.0_f32;
-    let mut intrinsics: SmallVec<[f32; 8]> = SmallVec::with_capacity(e - s);
-    for (k, size) in sizes.iter().enumerate().take(e - s) {
-        let idx = s + k;
-        let child = layout.normal[idx];
-        let (m_top, m_bottom, height_intent) = {
-            let c = arena.get(child);
-            (c.style.margin.top.get(), c.style.margin.bottom.get(), c.style.height)
-        };
-        let intrinsic = if height_intent.is_fit() {
-            let assigned_w = (*size - layout.margins[idx]).max(0.0);
-            compute_child_desired(
-                arena,
-                child,
-                Constraints::tight_width(assigned_w),
-                None,
-                None,
-            )
-            .height
-            .get()
-        } else {
-            0.0
-        };
-        intrinsics.push(intrinsic);
-        let drive = match height_intent {
-            Size::Fit => intrinsic + m_top + m_bottom,
-            Size::Fixed(v) => v.max(0.0) + m_top + m_bottom,
-            Size::Percent(r) if layout.content_h.is_finite() => {
-                (layout.content_h * r).max(0.0)
-            }
-            Size::Fill | Size::Fold
-                if layout.content_h.is_finite() =>
-            {
-                layout.content_h
-            }
-            _ => 0.0,
-        };
-        band_outer = band_outer.max(drive);
-    }
-    (band_outer, intrinsics)
-}
-
-fn vertical_band(
-    arena: &mut TreeArena,
-    layout: WrapLayout<'_>,
-    s: usize,
-    e: usize,
-    sizes: &[f32],
-) -> (f32, SmallVec<[f32; 8]>) {
-    let mut band_outer = 0.0_f32;
-    let mut intrinsics: SmallVec<[f32; 8]> = SmallVec::with_capacity(e - s);
-    for (k, idx) in (s..e).enumerate() {
-        let child = layout.normal[idx];
-        let (m_left, m_right, width_intent) = {
-            let c = arena.get(child);
-            (c.style.margin.left.get(), c.style.margin.right.get(), c.style.width)
-        };
-        let intrinsic = if width_intent.is_fit() {
-            let assigned_w = (sizes[k] - layout.margins[idx]).max(0.0);
-            compute_child_desired_for_height(
-                arena,
-                child,
-                Constraints::tight_width(assigned_w),
-                Some(assigned_w),
-                Some(layout.content_h),
-            )
-            .width
-            .get()
-        } else {
-            0.0
-        };
-        intrinsics.push(intrinsic);
-        let drive = match width_intent {
-            Size::Fit => intrinsic + m_left + m_right,
-            Size::Fixed(v) => v.max(0.0) + m_left + m_right,
-            Size::Percent(r) if layout.content_w.is_finite() => {
-                (layout.content_w * r).max(0.0)
-            }
-            Size::Fill | Size::Fold
-                if layout.content_w.is_finite() =>
-            {
-                layout.content_w
-            }
-            _ => 0.0,
-        };
-        band_outer = band_outer.max(drive);
-    }
-    (band_outer, intrinsics)
-}
-
-/// Places the children of a vertical wrapping container column by column.
-///
-/// Transpose of [`layout_wrapped_horizontal`]: children bucket along the main
-/// (vertical) axis into columns, each column's outer width is its widest
-/// child, columns advance left-to-right separated by the cross gap, and
-/// `Alignment` applies within each column band. `content_w` serves `Percent`
-/// widths only; pass `INFINITY` when unknown.
-pub(crate) fn layout_wrapped_vertical(
-    arena: &mut TreeArena,
-    layout: WrapLayout<'_>,
-    result: &mut LayoutResult,
-    node_abs: Point,
-) -> f32 {
-    let WrapLayout {
-        normal,
-        desired,
-        is_fill,
-        grow,
-        shrink,
-        margins,
-        min_sizes,
-        content_w,
-        content_h,
-        pad,
-        align,
-        dist,
-        gap_main,
-        gap_cross,
+        cross,
+        implicit: auto_cross,
+        window,
         ..
     } = layout;
-    let cols = plan_lines(desired, content_h, gap_main);
-    let mut col_x = 0.0_f32;
+    let content_cross = sense.cross_extent(layout);
+    // How many cross tracks the container stated — the band count's floor, expanded exactly as
+    // `cross_layout` will expand the same list so the two counts cannot disagree.
+    let stated_cross = cross.map_or(0, |list| {
+        list.expanded(content_cross.is_finite().then_some(content_cross), gap_cross)
+            .len()
+    });
+    let rows = layout.rows(arena, sense, stated_cross);
+    // The bands' own extents, once: a cross-axis `fit` track reads them, `content=` distributes
+    // them, and a `fill` child cannot inflate the one it is handed.
+    let measured: Vec<(Band, SmallVec<[f32; 8]>)> = rows
+        .iter()
+        .map(|row| band(arena, layout, &row.cells, sense))
+        .collect();
+    let bands: Vec<Band> = measured.iter().map(|(band, _)| *band).collect();
+    let (cross_stack, stack_offset, extra_between) =
+        cross_layout(&bands, cross, content_cross, gap_cross, content, window);
+    let beyond = implicit_bands(
+        &bands,
+        cross_stack.as_ref(),
+        auto_cross,
+        content_cross,
+        gap_cross,
+        window,
+    );
+    let (tops, heights) = stack(
+        &bands,
+        cross_stack.as_ref(),
+        stated_len(&cross_stack),
+        &beyond,
+        stack_offset,
+        gap_cross,
+        extra_between,
+    );
     let mut last_end = 0.0_f32;
-    for (ci, &(s, e)) in cols.iter().enumerate() {
-        let n = e - s;
-        let plan = allocate_main_axis(
-            content_h,
-            gap_main,
-            dist,
-            &MainAxisItems {
-                desired: &desired[s..e],
-                is_fill: &is_fill[s..e],
-                grow: &grow[s..e],
-                shrink: &shrink[s..e],
-                margins: &margins[s..e],
-                min_sizes: &min_sizes[s..e],
-            },
-        );
-        let (band_outer, intrinsics) = vertical_band(arena, layout, s, e, &plan.sizes);
-        let total_used = if n > 0 {
-            plan.sizes.iter().sum::<f32>() + (n - 1) as f32 * plan.gap_px
-        } else {
-            0.0
-        };
-        let mut cursor = line_base(dist, content_h, total_used);
-        let col_start = cursor;
-        for k in 0..n {
-            let idx = s + k;
-            let child = normal[idx];
-            let (m_top, m_left, m_right, width_intent) = {
-                let c = arena.get(child);
-                (
-                    c.style.margin.top.get(),
-                    c.style.margin.left.get(),
-                    c.style.margin.right.get(),
-                    c.style.width,
-                )
+    for (index, row) in rows.iter().enumerate() {
+        for (k, cell) in row.cells.iter().enumerate() {
+            let child = normal[cell.child];
+            let place = layout.grid.map(|grid| grid.place(cell.child));
+            // A child covering several bands is placed once, in the band its cell starts in, with the
+            // extent of all of them. Without a plan every cell is one band deep, so every child is
+            // placed where it is read.
+            if place.is_some_and(|place| place.cross != index) {
+                continue;
+            }
+            let span = place.map_or(1, |place| place.cross_span.max(1));
+            let band_extent = (index..index + span)
+                .map(|track| heights.get(track).copied().unwrap_or(0.0))
+                .sum::<f32>()
+                + gap_cross * span.saturating_sub(1) as f32;
+            let (margin, intent) = {
+                let node = arena.get(child);
+                (node.style.margin, sense.cross_intent(&node.style))
             };
-            let parent = match width_intent {
-                Size::Percent(_) => content_w,
-                _ => band_outer,
+            // Percent resolves against the container; everything else bands.
+            let parent = match intent {
+                Size::Percent(_) => content_cross,
+                _ => band_extent,
             };
-            // `resolve_child_cross` is axis-agnostic: parent band, intent,
-            // intrinsic, margins in axis order.
-            let (content, offset) = resolve_child_cross(
-                align,
+            let (content_len, offset) = resolve_child_cross(
+                child_alignment(arena, child, align),
                 parent,
-                width_intent,
-                intrinsics[k],
-                CrossMargins {
-                    start: m_left,
-                    end: m_right,
-                },
+                intent,
+                measured[index].1[k],
+                sense.cross_margins(&margin),
             );
-            let rect = ResolvedRect::new(
-                pad.left.get() + col_x + offset,
-                pad.top.get() + cursor + m_top,
-                content.max(0.0),
-                (plan.sizes[k] - margins[idx]).max(0.0),
+            // Where the box sits inside the cell it was given: nothing for a box that fills its
+            // cell, the slack for one that states a narrower size or claimed its line's leftover.
+            let main_offset = cell.offset
+                + justified_offset(child_justification(arena, child), cell.size, cell.box_size);
+            let rect = sense.rect(
+                pad,
+                main_offset + sense.main_margin(&margin),
+                tops.get(index).copied().unwrap_or(0.0) + offset,
+                (cell.box_size - margins[cell.child]).max(0.0),
+                content_len.max(0.0),
             );
-            cursor += plan.sizes[k] + plan.gap_px;
-            place_wrapped_child(arena, child, rect);
+            place_child(arena, child, rect);
             layout_node_full(
                 arena,
                 child,
@@ -463,40 +424,47 @@ pub(crate) fn layout_wrapped_vertical(
                 node_abs,
             );
         }
-        col_x += band_outer;
-        if ci + 1 < cols.len() {
-            col_x += gap_cross;
-        }
-        last_end = col_start + total_used;
+        last_end = row
+            .cells
+            .last()
+            .map_or(last_end, |cell| cell.offset + cell.size);
     }
     last_end
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn buckets_three_plus_lonely() {
-        // avail 100, gap 8: 30+8+30+8+30 = 106 > 100 → [30,30] then [30] + [80]...
-        let lines = plan_lines(&[30.0, 30.0, 30.0, 80.0], 100.0, 8.0);
-        assert_eq!(lines, vec![(0, 2), (2, 3), (3, 4)]);
+/// Where each band starts and how thick it is.
+///
+/// A stated cross track owns its band's extent; past the last stated track a band is implicit — it
+/// reads its own content unless `auto-rows=`/`auto-cols=` states the size they all take. `content=`
+/// is already inside the stack's edges when tracks are stated, and offsets a content-sized stack
+/// otherwise, which is why the two answers are returned together.
+fn stack(
+    bands: &[Band],
+    cross_stack: Option<&Resolved>,
+    stated: usize,
+    beyond: &[f32],
+    offset: f32,
+    gap: f32,
+    extra: f32,
+) -> (SmallVec<[f32; 8]>, SmallVec<[f32; 8]>) {
+    let mut tops: SmallVec<[f32; 8]> = SmallVec::with_capacity(bands.len());
+    let mut heights: SmallVec<[f32; 8]> = SmallVec::with_capacity(bands.len());
+    let mut cursor = offset;
+    for (index, band) in bands.iter().enumerate() {
+        let (top, height) = match cross_stack {
+            Some(stack) if index < stack.len() => (stack.start(index), stack.size(index)),
+            _ => {
+                let implicit = index
+                    .checked_sub(stated)
+                    .and_then(|past| beyond.get(past))
+                    .copied();
+                let height = implicit.unwrap_or_else(|| band.outer());
+                (cursor, height)
+            }
+        };
+        tops.push(top);
+        heights.push(height);
+        cursor = top + height + gap + extra;
     }
-
-    #[test]
-    fn oversized_loner_keeps_own_line() {
-        let lines = plan_lines(&[200.0, 20.0], 100.0, 8.0);
-        assert_eq!(lines, vec![(0, 1), (1, 2)]);
-    }
-
-    #[test]
-    fn unbounded_is_single_line() {
-        let lines = plan_lines(&[200.0, 300.0], f32::INFINITY, 8.0);
-        assert_eq!(lines, vec![(0, 2)]);
-    }
-
-    #[test]
-    fn empty_has_no_lines() {
-        assert!(plan_lines(&[], 100.0, 8.0).is_empty());
-    }
+    (tops, heights)
 }

@@ -199,7 +199,7 @@ mod snippets {
     #[component]
     pub fn AutoGrid() -> impl IntoElement {
         view! {
-            <row cols="repeat(auto-fit, 180)" gap={12} w="fill">
+            <row cols="repeat(auto, 180)" gap={12} w="fill">
                 for i in 0..12 {
                     <g h={80} rounded={8} fill={if i % 2 == 0 { 0x1C1C22 } else { 0x24242C }} />
                 }

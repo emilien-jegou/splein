@@ -4,18 +4,25 @@ use riode::paint::props::*;
 
 #[component]
 pub fn Pg06_Page() -> impl IntoElement {
+    let trigger = use_ref();
+
     view! {
         <g w="fill" h="fill">
-            // an absolute box anchors inside its parent
-            <g absolute anchor="center" w=120 h=40 rounded=8 fill="#2563eb"
-               text:fs=12 text:color="#FFFFFF">
-                "centered"
+            // a corner, nudged inward by a margin
+            <g absolute anchor="top-right" m=12 w=24 h=24 rounded=6 fill="#FF8A00" />
+
+            // the box a menu will follow
+            <g bind-ref={trigger.clone()} absolute left=24 top=24 w=160 h=36 rounded=8
+               fill="#2563eb" text:fs=12 text:color="#FFFFFF">
+                "account"
             </g>
-            // a fixed box anchors against the WINDOW
-            <g position="fixed" anchor="bottom-right" m=16 rounded=8 fill="#1C1C22"
-               text:fs=12 text:color="#E4E4E7">
-                "toast"
-            </g>
+
+            // the menu hangs under the button's left edge, and cannot leave the window
+            <g position="fixed"
+               left={trigger.left()}
+               top={trigger.bottom() + 8.0}
+               within={Boundary::WINDOW}
+               w=200 h=64 rounded=8 fill="#1C1C22" />
         </g>
     }
 }

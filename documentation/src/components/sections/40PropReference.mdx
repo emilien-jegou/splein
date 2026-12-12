@@ -62,10 +62,10 @@ view! {
 | `m` | margin: a number, or a whole `Margin` (`"8 16 24 32"`). Default `0` | Spacing |
 | `mx`, `my`, `mt`/`mr`/`mb`/`ml` | one part of the same `Margin`, live if you pass a producer | Spacing |
 
-The four bounds and the flex weights are **builder methods, not props**: `.grow(1.0)`,
-`.shrink(0.0)`, `.min_w(320.0)`, `.max_w(600.0)`, `.min_h(…)`, `.max_h(…)` on `CoreElement`.
-In `view!` the same effect has a prop spelling — `w=clamp(280, "fill", 600)` — and that is
-the one to reach for, because it keeps a single size story per axis.
+The four bounds and `shrink` are **builder methods, not props**: `.shrink(0.0)`, `.min_w(320.0)`,
+`.max_w(600.0)`, `.min_h(…)`, `.max_h(…)` on `CoreElement`. In `view!` the same effect has a prop
+spelling — `w=clamp(280, "fill", 600)` — and that is the one to reach for, because it keeps a
+single size story per axis. A weight is a size, not a prop beside it: `w="fill(2)"`.
 
 ## Where a box sits
 
@@ -97,12 +97,15 @@ chooses its own.
 | `col` / `row` | the axis flags, and the tags that replace them. Default `row` | Group |
 | `justify` | main-axis distribution: `"start"` `"center"` `"end"` `"between"` `"around"` `"evenly"`. Default `start` | Alignment |
 | `items` | cross-axis alignment: `"start"` `"center"` `"end"` `"stretch"`. Default `start` | Alignment |
+| `self-align` | the same four words on one **child**, over the container's `items=` (`align-self`). Sizing wins: a `h="fill"` box has nothing left to align | Alignment |
 | `place` | either vocabulary, on both axes | Alignment |
 | `gap` | px, or a pair `"8 16"` — rows first, then columns, in every container. Default `0` | Spacing |
 | `gap-x`, `gap-y` | px on the physical axis. Default `0` | Spacing |
-| `cols` | a count (`cols=3`) or `"repeat(auto-fit, 180)"` | Auto grid |
+| `cols`, `rows` | a count (`cols=3`), a track list (`"200 \| fill"`), a derived count (`"repeat(auto, 180)"`), or a bound between two lengths (`"min(25%, 280) \| fill"`) | Auto grid |
+| `auto-rows`, `auto-cols` | one track (`160`, `"fit"`, `"clamp(100, fill, 240)"`) for every track past the stated list. Default content-sized | Auto grid |
 | `content` | the `justify` vocabulary, for the line bands within the box (`align-content`) | Auto grid |
-| `flow-wrap` | `"wrap"` or `"nowrap"`. Default `nowrap` | Flow |
+| `wrap` | `"auto"` or `"none"`. Default `"none"` | Flow |
+| `pack` | where the next item goes: `"sequential"` (default) fills the cells in order, `"masonry"` drops it into the shortest lane | Auto grid |
 
 A live flow field is **typed**, not a string that happens to be there: `justify` takes a
 `Distribution`, `gap` takes a `Gap`. So `justify={move || space.get()}` follows a signal

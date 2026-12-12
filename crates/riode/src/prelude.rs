@@ -25,6 +25,11 @@ pub use crate::paint::{
 // The component attribute dispatches (T6.2): one `*_attr` macro per
 // component, invoked by every `view!` that instantiates the component.
 pub use riode_core::Provider_attr;
+// The placement surface a component opts into (`#[prop(expand)] placement: SlotProps`), and the
+// dispatch a tag writing `span=`/`at=`/`self-*` resolves. It has to be re-exported from *here*
+// rather than from the vocabulary: a `#[macro_export]` macro the `Props` derive generated cannot be
+// named by an absolute path inside the crate that defines it.
+pub use riode_primitives::SlotProps_attrs;
 #[cfg(feature = "input")]
 pub use riode_primitives::{Focusable_attr, FocusScope_attr};
 // The grammar macros ride the prelude so a demo spells `drag!("…")` without a

@@ -6,7 +6,7 @@ pub use crate::anim::{
 pub use crate::app::{App, AppConfig, AppExtension, FpsLimit, OverlayCaps, OverlayPainter};
 pub use crate::computed;
 pub use crate::dsl::{
-    ApplyGroupProp, Component, Element, FlipHandle, PaintSlot, IntoElement,
+    ApplyGroupProp, Boundary, Component, Element, FlipHandle, PaintSlot, IntoElement,
     PrimitiveBuilder, PrimitiveProps, PortalRef, Provider, ProviderProps, scoped, use_layout, use_portal,
     use_ref, portal,
 };

@@ -35,7 +35,7 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
 
 - [!] 🧱 **Only nine pages are compile-pinned** — `group`, `text`, `components`, `alignment`, `scroll`,
   `auto grid`, `portal`, `signals` and `panic` have a pin under
-  `crates/core/riode-facade/tests/*_page_snippets.rs`; four files carry them, and
+  `crates/riode/tests/*_page_snippets.rs`; four files carry them, and
   `group_page_snippets.rs` alone carries the first six. Every `libs/*` page and the remaining
   sections have nothing.
   - Why: two `view!` bodies with two roots sat in `libs/dbus` and `libs/io` precisely because nothing
@@ -84,7 +84,7 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
 
 Discharged 2026-12-10. Every crate in the `view!` chain re-ran green after the defensive audit's
 lands: `riode-core` (489 lib + 3 doc), `riode-elements` (242 lib + 11 integration), `riode-primitives`
-(84), `riode-widgets` (9), `riode-a11y` (7), `riode-devtools` (9), the `riode` facade (its page pins,
+(84), `riode-widgets` (9), `riode_core::a11y` (7), `riode-inspector` (9), the `riode` facade (its page pins,
 37), every `riode-toolkit-*` crate (the largest are `riode-net` 56, `riode-toolkit-common` 46,
 `riode-toolkit-io` 32, and `riode-toolkit-auth` 24 plus `riode-toolkit-polkit` 21 + 3 doc), and
 `riode-engine-wgpu`'s whole integration suite.

@@ -11,6 +11,11 @@ const VIEWPORT_H: f32 = 300.0;
 
 fn boxed(key: &str, width: f32, height: f32, timeline: Option<ScrollTimeline>) -> ContainerDef {
     ContainerDef {
+        placement: Default::default(),
+        self_align: None,
+        self_justify: None,
+        sharing: Default::default(),
+        slot: Default::default(),
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: Some(Key::from(key)),
@@ -23,7 +28,6 @@ fn boxed(key: &str, width: f32, height: f32, timeline: Option<ScrollTimeline>) -
         layout: Default::default(),
         padding: Default::default(),
         clip: Default::default(),
-        position: Position::Flow,
         is_overlay: false,
         has_layer: false,
         scrollable: false,
@@ -34,10 +38,8 @@ fn boxed(key: &str, width: f32, height: f32, timeline: Option<ScrollTimeline>) -
         layout_id: None,
         layout_motion: None,
         isolate_children: false,
-        reserve: false,
         disabled: false,
         selected: false,
-        anchor: None,
         aspect_ratio: None,
         presence: Default::default(),
         visible: true,

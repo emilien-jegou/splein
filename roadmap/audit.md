@@ -34,7 +34,7 @@ groups, read through `window_size`/`is_settling_presence`/`axes_of`.
 
 Nothing here about re-export surface: H4's three layers are closed (the prelude globs
 `foundation::authoring` only, `hot-reload` is a feature, and the facade's glob is now the twelve
-rows of `crates/core/riode-facade/src/lib.rs` — a module reaches an app by being named there with
+rows of `crates/riode/src/lib.rs` — a module reaches an app by being named there with
 its reason, never by being `pub` in core). What that gate cost is in `8b60c30e`: demoting
 `layout`/`pipeline`/`event` named five dead items and a 446-line unwired feature, which is the
 argument for the gate rather than a side effect of it.

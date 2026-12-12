@@ -8,6 +8,11 @@ use std::rc::Rc;
 
 pub(super) fn group(key: &'static str, w: f32, h: f32) -> ContainerDef {
     ContainerDef {
+        placement: Default::default(),
+        self_align: None,
+        self_justify: None,
+        sharing: Default::default(),
+        slot: Default::default(),
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: Some(Key::from(key)),
@@ -20,7 +25,6 @@ pub(super) fn group(key: &'static str, w: f32, h: f32) -> ContainerDef {
         layout: Default::default(),
         padding: Default::default(),
         clip: Default::default(),
-        position: Position::Flow,
         is_overlay: false,
         has_layer: false,
         scrollable: false,
@@ -31,10 +35,8 @@ pub(super) fn group(key: &'static str, w: f32, h: f32) -> ContainerDef {
         layout_id: None,
         layout_motion: None,
         isolate_children: false,
-        reserve: false,
         disabled: false,
         selected: false,
-        anchor: None,
         aspect_ratio: None,
         presence: Default::default(),
         visible: true,

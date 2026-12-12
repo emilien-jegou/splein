@@ -31,7 +31,7 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
     (the presence/enter/exit resolution and the drag installer), and the emitter drops to the same
     `Prop::Dynamic(format! → FromStr → identity)` shape the eight landed grammars use. `text_shadow=`
     stays refused regardless — `GlyphShadow` has no runtime parser at all.
-  - Where: `riode-elements/src/group/mod.rs` (`transition`, `exit`, `enter`, `timeline`, `drag`),
+  - Where: `crates/primitives/src/group/mod.rs` (`transition`, `exit`, `enter`, `timeline`, `drag`),
     `riode-primitives/src/props.rs`, `engine/{transition,drag,phases,timeline}.rs`.
 
 ## Tooling surface the DSL has to expose

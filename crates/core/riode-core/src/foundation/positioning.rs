@@ -19,6 +19,10 @@ pub struct Anchors {
     pub right: Option<f32>,
     pub bottom: Option<f32>,
     pub left: Option<f32>,
+    /// Where the box's own middle sits, horizontally — `center-x`.
+    pub center_x: Option<f32>,
+    /// Where the box's own middle sits, vertically — `center-y`.
+    pub center_y: Option<f32>,
 }
 
 impl Anchor {
@@ -48,6 +52,29 @@ impl Anchor {
     }
 }
 
+impl Anchor {
+    /// The edge each axis of this anchor positions: across first, then down.
+    ///
+    /// The nine words are four rows and three columns of one grid, and this is that grid written
+    /// once. `TopLeft` is `Start` across and `Start` down; `Center` is `Center` twice; the rest
+    /// follow. Every other reading of the enum (placement, the clamp, the client-side helper below)
+    /// starts from these two answers, so a word cannot mean one thing while placing and another while
+    /// measuring.
+    pub(crate) fn edges(self) -> (Edge, Edge) {
+        match self {
+            Anchor::TopLeft => (Edge::Start, Edge::Start),
+            Anchor::Top => (Edge::Center, Edge::Start),
+            Anchor::TopRight => (Edge::End, Edge::Start),
+            Anchor::Left => (Edge::Start, Edge::Center),
+            Anchor::Center => (Edge::Center, Edge::Center),
+            Anchor::Right => (Edge::End, Edge::Center),
+            Anchor::BottomLeft => (Edge::Start, Edge::End),
+            Anchor::Bottom => (Edge::Center, Edge::End),
+            Anchor::BottomRight => (Edge::End, Edge::End),
+        }
+    }
+}
+
 crate::parse_string_enum!(Anchor, parse_anchor, Anchor::TopLeft, "bad anchor");
 
 fn parse_anchor(s: &str) -> Option<Anchor> {
@@ -66,16 +93,142 @@ fn parse_anchor(s: &str) -> Option<Anchor> {
 }
 
 impl Anchors {
-    pub fn derive_size(&self, parent_width: f32, parent_height: f32) -> (Option<f32>, Option<f32>) {
-        let width = match (self.left, self.right) {
-            (Some(l), Some(r)) => Some((parent_width - l - r).max(0.0)),
-            _ => None,
-        };
-        let height = match (self.top, self.bottom) {
-            (Some(t), Some(b)) => Some((parent_height - t - b).max(0.0)),
-            _ => None,
-        };
-        (width, height)
+    /// The horizontal answer: where the box starts and how wide it is, both parent-local.
+    ///
+    /// The numbers come from the box's own stated coordinates, and the anchor answers the axis they
+    /// leave empty — which is what makes `anchor` a *default* alignment per axis and an inset a
+    /// specific coordinate that wins on its axis. Specific beats default, the same way `self-align`
+    /// beats `items`.
+    ///
+    /// `parent` and the margins are here for the anchor's own fallback alone: a stated coordinate is
+    /// taken as written, because a coordinate is a statement and not a preference.
+    pub fn across(
+        self,
+        anchor: Anchor,
+        parent: f32,
+        desired: f32,
+        margins: (f32, f32),
+    ) -> (f32, f32) {
+        resolve_axis(
+            AxisStated {
+                start: self.left,
+                end: self.right,
+                center: self.center_x,
+            },
+            anchor.edges().0,
+            parent,
+            desired,
+            margins,
+        )
+    }
+
+    /// The vertical twin of [`Anchors::across`].
+    pub fn down(self, anchor: Anchor, parent: f32, desired: f32, margins: (f32, f32)) -> (f32, f32) {
+        resolve_axis(
+            AxisStated {
+                start: self.top,
+                end: self.bottom,
+                center: self.center_y,
+            },
+            anchor.edges().1,
+            parent,
+            desired,
+            margins,
+        )
+    }
+}
+
+/// What one axis states: an edge, the far edge, the middle, or some of them.
+#[derive(Copy, Clone, Debug, Default)]
+struct AxisStated {
+    start: Option<f32>,
+    end: Option<f32>,
+    center: Option<f32>,
+}
+
+impl AxisStated {
+    /// Whether any coordinate is stated, in which case the anchor has nothing to add.
+    fn any(&self) -> bool {
+        self.start.is_some() || self.end.is_some() || self.center.is_some()
+    }
+}
+
+/// Which of a box's own edges an anchor positions on one axis.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Edge {
+    /// The leading edge: `left`, `top`.
+    Start,
+    /// The box's own middle: `center-x`, `center-y`.
+    Center,
+    /// The trailing edge: `right`, `bottom`.
+    End,
+}
+
+impl Edge {
+    /// The one coordinate this edge means on a `parent`-long axis, for a box `desired` long.
+    ///
+    /// The overflow clamp rides in the coordinate rather than in a branch at the call site: a box
+    /// that cannot fit inside its parent with its margins keeps its *leading* edge on the start
+    /// margin instead of starting before it. One rule for all three edges, and the answer that keeps
+    /// something on screen — "a centred box half off both sides" is worse than a start-aligned one.
+    fn coordinate(self, parent: f32, desired: f32, (start, end): (f32, f32)) -> AxisStated {
+        match self {
+            Edge::Start => AxisStated {
+                start: Some(start),
+                ..AxisStated::default()
+            },
+            Edge::Center => AxisStated {
+                center: Some(if desired >= parent {
+                    start + desired * 0.5
+                } else {
+                    (parent - desired) * 0.5 + (start - end) * 0.5 + desired * 0.5
+                }),
+                ..AxisStated::default()
+            },
+            Edge::End => AxisStated {
+                end: Some((parent - desired - end).max(start) + desired),
+                ..AxisStated::default()
+            },
+        }
+    }
+}
+
+/// Resolves one axis of a positioned box: the stated coordinates, or the anchor's edge when the axis
+/// states none.
+///
+/// The ladder, in the order it is applied: two edges derive the extent; an edge and the middle
+/// derive it too, because a middle is half the distance from an edge to the far one; a single
+/// coordinate keeps the box's own desired extent. Three states on one axis are over-determined, and
+/// the two edges win — the compile-time check refuses the spelling, and a coordinate that arrived as
+/// a value is resolved rather than dropped.
+///
+/// One ladder for both spellings is the point: `anchor="bottom-right"` and `right={40}` are the same
+/// question asked with a default and with a number, so they resolve through the same arithmetic.
+fn resolve_axis(
+    stated: AxisStated,
+    edge: Edge,
+    parent: f32,
+    desired: f32,
+    margins: (f32, f32),
+) -> (f32, f32) {
+    let stated = if stated.any() {
+        stated
+    } else {
+        edge.coordinate(parent, desired, margins)
+    };
+    match (stated.start, stated.end, stated.center) {
+        (Some(start), Some(end), _) => (start, (end - start).max(0.0)),
+        (Some(start), None, Some(center)) => (start, ((center - start) * 2.0).max(0.0)),
+        (None, Some(end), Some(center)) => {
+            let size = ((end - center) * 2.0).max(0.0);
+            (end - size, size)
+        }
+        (Some(start), None, None) => (start, desired),
+        (None, Some(end), None) => (end - desired, desired),
+        (None, None, Some(center)) => (center - desired * 0.5, desired),
+        // The anchor fills an empty axis, so this arm is only reachable for an `Anchors` that was
+        // built by hand with no edge to answer for it — a start-aligned box is the safe answer.
+        (None, None, None) => (margins.0, desired),
     }
 }
 
@@ -113,3 +266,7 @@ impl Position {
         matches!(self, Self::Fixed)
     }
 }
+
+#[cfg(test)]
+#[path = "positioning_tests.rs"]
+mod positioning_tests;

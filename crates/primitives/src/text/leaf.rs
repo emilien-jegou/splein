@@ -465,7 +465,8 @@ impl TextLeaf {
                 // downstream, where min(max-content, infinity) is max-content.
                 rt.min_inline_width(config, resize_window).max(0.0)
             }
-            Size::Fit => {
+            // An unstated width measures like `fit`: text has no size of its own beyond what it needs.
+            Size::Auto | Size::Fit => {
                 if !available.is_finite() {
                     return f32::INFINITY;
                 }
@@ -473,7 +474,7 @@ impl TextLeaf {
                 let max = rt.max_inline_width(config, resize_window);
                 min.max(0.0).max(max.min(available.max(0.0)))
             }
-            Size::Fill => {
+            Size::Fill { .. } => {
                 if available.is_finite() {
                     available.max(0.0)
                 } else {
@@ -872,7 +873,7 @@ impl Primitive for TextLeaf {
             crate::text::shared_text().as_ref(),
             slot.borrow().cached_layout.clone(),
             PaintShape {
-                fit_width: style.width.is_fit(),
+                fit_width: style.width.measures_content(),
                 resolved_width: (bounds.width - style.padding.horizontal()).max(0.0),
                 resize_window: ctx.resize_window(),
             },

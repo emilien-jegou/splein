@@ -4,6 +4,7 @@
 mod applied_props;
 mod clip_parts;
 mod flow_overrides;
+mod insets;
 mod placement_overrides;
 
 use std::cell::Cell;
@@ -54,6 +55,11 @@ fn apply_prop_entries(entries: &[GroupPropEntry], paint: &mut LayerPaint) {
 #[derive(Clone, Default)]
 pub struct GroupElement {
     pub key: Option<Key>,
+    /// The six placement coordinates this box states, one gated prop each.
+    ///
+    /// The only item-side placement vocabulary that names *which of the box's own edges* moves, so
+    /// there is no `origin` prop to pair with a point: the prop name is the origin.
+    pub insets: insets::InsetProps,
     pub width: Option<Prop<Sizing>>,
     pub height: Option<Prop<Sizing>>,
     pub transform: Option<Prop<Transform>>,
@@ -71,6 +77,42 @@ pub struct GroupElement {
     pub(crate) flow: FlowOverrides,
     /// The placement fields a caller can state live, folded over `position`/`anchor`/`aspect_ratio`.
     pub(crate) placement: placement_overrides::PlacementOverrides,
+    /// This box's own cross-axis alignment, folded over "the container decides".
+    ///
+    /// `Prop<Option<Alignment>>` and not `Prop<Alignment>` because the absence *is* the default: an
+    /// inert arm has to give back "no opinion", which is a different value from any of the four
+    /// alignments. The layout reads `self_align.unwrap_or(container.alignment)` at each item.
+    pub self_align: Option<Prop<Option<Alignment>>>,
+    /// This box's own main-axis placement, folded over "the allocator decides".
+    ///
+    /// The twin of [`GroupElement::self_align`] on the other axis, with the same absence-is-default
+    /// shape: a box that states nothing keeps the start of the share it was given.
+    pub self_justify: Option<Prop<Option<Alignment>>>,
+    /// The shorthand that writes *both* per-item axes at once — `self-place="center"`.
+    ///
+    /// One field rather than an insertion into the other two, because the two axis props must still
+    /// win over it whichever order the author wrote them in: the fold below asks the axis prop first
+    /// and falls back to this one, so `self-place=center self-align=end` is "end across, center
+    /// along" instead of a race between two writes.
+    ///
+    /// One word, not the container's two: `place="end center"` works because a container distributes
+    /// along an axis (`Distribution`), and a single box has nothing to distribute between, so both of
+    /// its axes take the four alignments. A corner is the two axis props.
+    pub self_place: Option<Prop<Option<Alignment>>>,
+    /// The group this box's **rows** are shared with — `share-rows="product"` on a `<col>`.
+    ///
+    /// A name, not a value that moves: the group is a fact about the *siblings* that answer it, and
+    /// the answer arrives from the parent's layout pass, not from an animation.
+    pub share_rows: Option<String>,
+    /// The group this box's **columns** are shared with — `share-cols="product"` on a `<row>`.
+    pub share_cols: Option<String>,
+    /// Where this box sits in its parent's tracks — `span=(2, 1)`, `at=(0, _)`.
+    ///
+    /// One value because the two props are one fact read at one instant: the area the box covers and
+    /// the cell that area starts at. Both are *physical* (`(columns, rows)`, `(column, row)`), and
+    /// neither takes an arm: a coordinate under a condition would leave the reservation the parent
+    /// makes one frame stale, so the table says no `GATED` for either name.
+    pub slot: Slot,
     /// The box's margin, as the parts the author wrote, in `Margin`'s own precedence — the twin of
     /// [`GroupElement::padding`], one field the `m`/`mx`/`my`/`mt`/`mb`/`ml`/`mr` parts merge into.
     pub margin: Prop<Margin>,
@@ -90,7 +132,8 @@ pub struct GroupElement {
     /// before and after its arm, so a setter that forgot is a failed assertion instead of an arm that
     /// stands while its condition is false.
     gate_reads: Rc<Cell<u32>>,
-    /// Shrink, grow and the four bounds — stored here and handed to the node as `CoreProps::flex`.
+    /// Shrink and the four bounds — stored here and handed to the node as `CoreProps::flex`. The
+    /// share of the free space is not here: it is part of the size (`w="fill(2)"`).
     pub flex: Flex,
     /// Which axes this box cuts at its own edge, as a value the style can hold.
     ///
@@ -194,6 +237,8 @@ pub mod a11y;
 
 pub mod position_props;
 pub use position_props::GroupPositionProps;
+pub mod slot_props;
+pub use slot_props::SlotProps;
 
 pub mod marker_props;
 pub use marker_props::GroupMarkerProps;
@@ -258,7 +303,7 @@ mod a11y_props_tests;
 /// This bundle carries everything a content box is: sizing, spacing, placement, paint
 /// hooks and interaction. It deliberately carries no child-flow prop — a `<g>` does not
 /// arrange its children beyond sitting them side by side, so `gap`/`justify`/`items`/
-/// `place`/`cols`/`content`/`flow_wrap` live in [`flow_props`] and are spread onto
+/// `place`/`cols`/`rows`/`content`/`wrap` live in [`flow_props`] and are spread onto
 /// `<col>`/`<row>`, exactly as the attributes are.
 pub fn props() -> GroupProps {
     GroupProps::new()
@@ -332,6 +377,15 @@ pub struct GroupAxes {
     focused: bool,
     disabled: bool,
     selected: bool,
+    /// The room the parent offered this box, before its own layout resolved — the one *layout* fact
+    /// an axis carries, and the reason a responsive condition has a source of truth.
+    ///
+    /// Declared with a default because it is written by the layout pass rather than by a body or the
+    /// router: before the first pass the offer is [`Available::NONE`], which is unbounded rather than
+    /// zero, so `if @available.w < 640` is false until a real width exists instead of true on the
+    /// frame before the first layout.
+    #[axe(default = ::riode_core::foundation::Available::NONE)]
+    available: ::riode_core::foundation::Available,
 }
 
 impl HasAxes for GroupElement {
@@ -599,12 +653,12 @@ impl GroupElement {
     }
     pub fn w<P: IntoProp<Sizing>>(mut self, p: P) -> Self {
         let base = std::mem::take(&mut self.width);
-        self.width = Some(self.arm_or(base, Sizing::of(Size::Fit), p));
+        self.width = Some(self.arm_or(base, Sizing::of(Size::Auto), p));
         self
     }
     pub fn h<P: IntoProp<Sizing>>(mut self, p: P) -> Self {
         let base = std::mem::take(&mut self.height);
-        self.height = Some(self.arm_or(base, Sizing::of(Size::Fit), p));
+        self.height = Some(self.arm_or(base, Sizing::of(Size::Auto), p));
         self
     }
     pub fn transform<P: IntoProp<Transform>>(mut self, t: P) -> Self {
@@ -722,20 +776,62 @@ impl GroupElement {
         self.cursor = Some(cursor);
         self
     }
-    /// The column mode on a horizontal flow: a count (`cols=3`) or an auto
-    /// count with a per-cell minimum (`cols="repeat(auto-fit, 180)"`). The
-    /// count recomputes from the content width every layout pass — the
-    /// container sizes itself, so a fill parent of unknown width works and
-    /// a resize reflows (T4.3).
-    pub fn cols(mut self, c: impl Into<GridCols>) -> Self {
-        self.layout.cols = Some(c.into());
+    /// The horizontal tracks: a count (`cols=3`), an explicit list
+    /// (`cols="200 | fill | 120"`), or a count derived from the width
+    /// (`cols="repeat(auto, clamp(180, fill, 320))"`).
+    ///
+    /// The count recomputes from the content box every layout pass — the container sizes itself, so
+    /// a `fill` parent of unknown width works and a resize reflows (T4.3). On a `<col>` this is the
+    /// cross-axis list, which the band path does not allocate yet.
+    ///
+    /// The list is a flow field, so `if @wide { cols=2 }` is this setter under a gate: an inert arm
+    /// gives the stated list back, and a container that never stated one goes back to having none.
+    pub fn cols(mut self, c: impl IntoProp<TrackList>) -> Self {
+        let base = self.layout.cols.clone();
+        let current = self.flow.cols.take();
+        self.flow.cols = flow_overrides::flow_field(&self.condition(), current, base, c.into_prop().map(Some));
+        self
+    }
+
+    /// The vertical tracks, on the same vocabulary as [`cols`](Self::cols) — `rows=3` partitions a
+    /// `<col>` into bands of three, and on a `<row>` it states the cross-axis tracks.
+    pub fn rows(mut self, r: impl IntoProp<TrackList>) -> Self {
+        let base = self.layout.rows.clone();
+        let current = self.flow.rows.take();
+        self.flow.rows = flow_overrides::flow_field(&self.condition(), current, base, r.into_prop().map(Some));
+        self
+    }
+
+    /// The size of every horizontal track past the stated list — `auto-cols=`.
+    ///
+    /// One track value, not a list: the tracks it sizes are the ones nobody listed, which are
+    /// however many the children make. `fit` (the default when nothing is written) is content-sized,
+    /// a length is that length, and a weighted value divides what the stated tracks left over.
+    pub fn auto_cols(mut self, t: impl IntoProp<Track>) -> Self {
+        let base = self.layout.auto_cols.clone();
+        let current = self.flow.auto_cols.take();
+        self.flow.auto_cols = flow_overrides::flow_field(&self.condition(), current, base, t.into_prop().map(Some));
+        self
+    }
+
+    /// The size of every vertical track past the stated list — `auto-rows=`, on
+    /// [`auto_cols`](Self::auto_cols)'s vocabulary.
+    pub fn auto_rows(mut self, t: impl IntoProp<Track>) -> Self {
+        let base = self.layout.auto_rows.clone();
+        let current = self.flow.auto_rows.take();
+        self.flow.auto_rows = flow_overrides::flow_field(&self.condition(), current, base, t.into_prop().map(Some));
         self
     }
 
     /// How the wrapped line bands distribute along the cross axis when the
     /// container is taller than their stack — CSS `align-content` (T3.6).
-    pub fn content(mut self, d: impl Into<Distribution>) -> Self {
-        self.layout.content = Some(d.into());
+    ///
+    /// Written over `justify`'s value, never merged with it: one distributes the tracks along the
+    /// cross axis, the other the items along the main axis.
+    pub fn content(mut self, d: impl IntoProp<Distribution>) -> Self {
+        let base = self.layout.content;
+        let current = self.flow.content.take();
+        self.flow.content = flow_overrides::flow_field(&self.condition(), current, base, d.into_prop().map(Some));
         self
     }
 
@@ -984,12 +1080,113 @@ impl GroupElement {
         self.timeline = Some(s.into());
         self
     }
-    pub fn flow_wrap(mut self, w: impl IntoProp<FlowWrap>) -> Self {
-        let base = self.layout.flow_wrap;
-        let current = self.flow.flow_wrap.take();
-        self.flow.flow_wrap = flow_overrides::flow_field(&self.condition(), current, base, w);
+    /// How the children partition when the main axis runs out: `auto` starts a new line, `none`
+    /// (the default) keeps one line and lets it overflow.
+    ///
+    /// This is the *alternative* to a main-axis track list, not a companion: `wrap` cuts a line by
+    /// measured size, `cols`/`rows` cut it by stated count, so the `view!` macro refuses a tag that
+    /// states both. A track list needs no `wrap` — a full track line already continues onto the next
+    /// line. The cross axis is untouched, so `wrap="auto"` sits beside cross-axis tracks.
+    /// Where the next item goes once the tracks are known — `pack="masonry"`.
+    ///
+    /// Placement, not sizing: the lanes are the resolved main-axis tracks either way. `masonry` drops
+    /// each item into the lane that is currently shortest, which is what makes a gallery of
+    /// unequal-height cards interlock instead of leaving holes; `sequential` — the default — fills the
+    /// cells in order.
+    pub fn pack(mut self, p: impl IntoProp<Pack>) -> Self {
+        let base = self.layout.pack;
+        let current = self.flow.pack.take();
+        self.flow.pack = flow_overrides::flow_field(&self.condition(), current, base, p);
         self
     }
+
+    pub fn wrap(mut self, w: impl IntoProp<Wrap>) -> Self {
+        let base = self.layout.wrap;
+        let current = self.flow.wrap.take();
+        self.flow.wrap = flow_overrides::flow_field(&self.condition(), current, base, w);
+        self
+    }
+    /// This box's own cross-axis alignment: `self-align="end"` overrides the container's `items=`
+    /// for this item, and an inert arm gives the container its say back.
+    ///
+    /// Sizing still wins. A box that already fills the band has nothing left to align against, so
+    /// `self-align` moves a box that is *smaller* than the space it was given — which is the rule
+    /// CSS's `align-self` follows and the reason a `h="fill"` item looks like it ignores its own
+    /// `self-align`.
+    pub fn self_align(mut self, a: impl IntoProp<Alignment>) -> Self {
+        self.self_align = per_item_axis(self.self_align.take(), &self.condition(), a);
+        self
+    }
+
+    /// This box's own main-axis placement: `self-justify="end"` sends one box to the end of the
+    /// share the allocator gave it, and its siblings do not move.
+    ///
+    /// What that share is, the container decides — the whole line in a plain flow, one cell in a
+    /// grid, one lane in masonry. Sizing still wins: a `fill` box already owns every pixel it was
+    /// offered, so it has nothing left to move through.
+    pub fn self_justify(mut self, a: impl IntoProp<Alignment>) -> Self {
+        self.self_justify = per_item_axis(self.self_justify.take(), &self.condition(), a);
+        self
+    }
+
+    /// Shares this box's rows with every sibling naming the same group — the equal-buttons case.
+    ///
+    /// Each row of the box becomes as tall as the tallest row of the group, so a card whose title
+    /// wraps to three lines still puts its button where its neighbours' buttons are. The extents are
+    /// resolved by the *parent*, because the group is a fact no member can see, and handed back as
+    /// if this box had written `rows="40 | 60 | 24"` — so `items` still aligns inside a row and
+    /// `content` still distributes the stack.
+    ///
+    /// Physical, like everything else here: a `<col>` stacks rows and states `share-rows`, a `<row>`
+    /// stacks columns and states `share-cols`. Stating the axis the box does not stack on is reported
+    /// and ignored, and so is naming a group beside a stated `rows=` — an author who wrote the
+    /// extents has already answered the question for that box.
+    pub fn share_rows(mut self, group: impl Into<String>) -> Self {
+        self.share_rows = Some(group.into());
+        self
+    }
+
+    /// The transposed spelling of [`GroupElement::share_rows`], for a `<row>`.
+    pub fn share_cols(mut self, group: impl Into<String>) -> Self {
+        self.share_cols = Some(group.into());
+        self
+    }
+
+    /// Both per-item axes in one word — `self-place="center"`.
+    ///
+    /// One word rather than the container's two: a box distributes nothing between, so its main axis
+    /// takes the four alignments too. For a corner, write `self-align` and `self-justify`.
+    ///
+    /// The shorthand writes two *defaults*, not two values: an axis prop written alongside it still
+    /// wins on its own axis, so `self-place=center self-align=end` is "center along, end across"
+    /// whatever order the two appear in. A corner is the two axis props, because the main axis here
+    /// is an alignment and not a distribution.
+    pub fn self_place(mut self, a: impl IntoProp<Alignment>) -> Self {
+        self.self_place = per_item_axis(self.self_place.take(), &self.condition(), a);
+        self
+    }
+    /// How many of its parent's tracks this box covers, physically — `span=(2, 1)` is two columns
+    /// and one row, whichever way the parent flows.
+    ///
+    /// A span belongs to a *tracked* parent. On a container that states no tracks the box keeps its
+    /// single cell and its size, because a span over tracks that do not exist has nothing to cover.
+    pub fn span(mut self, span: impl IntoProp<Span>) -> Self {
+        // A span is a coordinate, not a value that moves: the gathered record stores a `Prop`, and
+        // the slot keeps the value the prop answers at build time.
+        self.slot.span = span.into_prop().evaluate();
+        self
+    }
+
+    /// Where this box starts in its parent's tracks — `at=(0, 1)`, or `at=(0, _)` to pin the column
+    /// and let placement choose the row.
+    ///
+    /// Explicit coordinates are reserved before any automatic placement, so a pinned cell is never
+    /// taken by a box that came earlier in the traversal.
+    pub fn at(mut self, at: impl IntoProp<At>) -> Self {
+        self.slot.at = at.into_prop().evaluate();
+        self
+    }
+
     pub fn layout_presence<P: IntoProp<LayoutPresence>>(mut self, p: P) -> Self {
         self.presence = Some(p.into_prop());
         self
@@ -1157,14 +1354,35 @@ impl GroupElement {
             paint: static_paint,
             // The static reads: a field the caller stated live is folded in here too, so the style's
             // first frame and every drain afterwards agree about it.
-            layout: self.flow.fold(self.layout),
+            layout: self.flow.fold(self.layout.clone()),
+            self_align: self
+                .self_align
+                .as_ref()
+                .and_then(|p| p.evaluate())
+                .or_else(|| self.self_place.as_ref().and_then(|p| p.evaluate())),
+            self_justify: self
+                .self_justify
+                .as_ref()
+                .and_then(|p| p.evaluate())
+                .or_else(|| self.self_place.as_ref().and_then(|p| p.evaluate())),
+            sharing: Sharing {
+                rows: self.share_rows.take(),
+                cols: self.share_cols.take(),
+                ..Sharing::NONE
+            },
+            slot: self.slot,
             padding: self.padding.evaluate(),
             clip: scroll.1,
             cursor: self.cursor,
             accessibility,
-            position: placement.position,
+            placement: riode_core::dsl::placement::Placement {
+                position: placement.position,
+                anchor: placement.anchor,
+                insets: self.insets.resolve(),
+                reserve: self.reserve,
+                within: self.insets.resolve_within(),
+            },
             is_overlay: self.is_overlay.evaluate(),
-            reserve: self.reserve,
             disabled: self.disabled,
             selected: self.selected,
             has_layer: self.has_layer,
@@ -1190,7 +1408,6 @@ impl GroupElement {
             }),
             scroll_timeline: timeline::resolve(self.from.take(), self.timeline.take()),
             isolate_children: self.isolate_children.evaluate(),
-            anchor: placement.anchor,
             aspect_ratio: placement.aspect_ratio,
             presence: visuals.presence,
             visible: visuals.visible,
@@ -1306,6 +1523,9 @@ impl GroupElement {
             || self.flow.is_live()
             || self.placement.is_live()
             || self.scrollable.as_ref().is_some_and(Prop::is_dynamic)
+            || self.self_align.as_ref().is_some_and(Prop::is_dynamic)
+            || self.self_justify.as_ref().is_some_and(Prop::is_dynamic)
+            || self.self_place.as_ref().is_some_and(Prop::is_dynamic)
             || self.clip_parts.is_live();
         // A viewport states its clip, its axis and its band through `settled_scroll`, and all three
         // land on `ContainerDef` — so *being* one is not a reason to open the drain. What is, is a piece
@@ -1314,7 +1534,7 @@ impl GroupElement {
             let (position_base, anchor_base, ratio_base) =
                 (self.position, self.anchor, self.aspect_ratio);
             let flow = self.flow.clone();
-            let flow_base = self.layout;
+            let flow_base = self.layout.clone();
             let scrollable = self.scrollable.clone();
             let scroll_axis = self.scroll;
             let overscroll_base = self.overscroll.clone();
@@ -1325,6 +1545,9 @@ impl GroupElement {
             let margin = self.margin.clone();
             let isolate_children = self.isolate_children.clone();
             let is_overlay = self.is_overlay.clone();
+            let self_align = self.self_align.clone();
+            let self_justify = self.self_justify.clone();
+            let self_place = self.self_place.clone();
             Rc::new(move || {
                 let placement = placement_ov.resolve(position_base, anchor_base, ratio_base);
                 // Re-derived here, not captured: these are the reads that make a live hover-dependent
@@ -1339,7 +1562,7 @@ impl GroupElement {
                 DynamicGroupLayout {
                     padding: padding.evaluate(),
                     margin: margin.evaluate(),
-                    layout: flow.fold(flow_base),
+                    layout: flow.fold(flow_base.clone()),
                     clip: scroll.1,
                     scrollable: scroll.0,
                     position: placement.position,
@@ -1348,6 +1571,14 @@ impl GroupElement {
                     overscroll: scroll.2,
                     isolate_children: isolate_children.evaluate(),
                     is_overlay: is_overlay.evaluate(),
+                    self_align: self_align
+                        .as_ref()
+                        .and_then(|p| p.evaluate())
+                        .or_else(|| self_place.as_ref().and_then(|p| p.evaluate())),
+                    self_justify: self_justify
+                        .as_ref()
+                        .and_then(|p| p.evaluate())
+                        .or_else(|| self_place.as_ref().and_then(|p| p.evaluate())),
                 }
             }) as Rc<dyn Fn() -> DynamicGroupLayout>
         });
@@ -1358,6 +1589,20 @@ impl GroupElement {
             group_layout,
         }
     }
+}
+
+/// One per-item axis override, written the one way all three of its props write it.
+///
+/// The base is `None` — "the container decides" — and the value an arm falls back on is the plain
+/// write before it, which `flow_field` already takes from `current`. Shared by `self-align`,
+/// `self-justify` and the `self-place` shorthand so the three cannot drift about what an inert arm
+/// means or about which write wins.
+fn per_item_axis(
+    current: Option<Prop<Option<Alignment>>>,
+    gate: &Option<Rc<dyn Fn() -> bool>>,
+    value: impl IntoProp<Alignment>,
+) -> Option<Prop<Option<Alignment>>> {
+    flow_overrides::flow_field(gate, current, None, value.into_prop().map(Some))
 }
 
 /// What a box's scroll hint implies about the rest of its layout, stated once.

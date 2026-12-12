@@ -1,8 +1,9 @@
 // Responsibility: Declarative UI conversions from foundation types into dynamic properties.
 
 use crate::foundation::{
-    Alignment, BlendMode, Chain, Color, Direction, Display, Distribution, Gap, Geo, GeoFn, LayoutPresence,
-    Margin, Padding, Pass, ShapeContainer, Size, Sizing, Transform,
+    Alignment, BlendMode, Chain, Color, Direction, Display, Distribution, Gap, Geo, GeoFn,
+    LayoutPresence, Margin, Padding, Pass, ShapeContainer, Size, Sizing, Track, TrackList,
+    Transform,
 };
 use crate::reactive::computed::Computed;
 pub use crate::reactive::prop::{IntoProp, Prop};
@@ -57,10 +58,13 @@ impl_flow_prop!(
     Distribution,
     Alignment,
     Gap,
-    crate::foundation::FlowWrap,
+    crate::foundation::Wrap,
     crate::foundation::Place,
     crate::foundation::Anchor,
     crate::foundation::Position,
+    crate::foundation::Pack,
+    TrackList,
+    Track,
 );
 
 /// A slot whose value is itself absent (`aspect_ratio`): the number states one, and `None` states none.
@@ -176,6 +180,7 @@ impl_str_prop!(Margin);
 impl_str_prop!(Direction);
 impl_str_prop!(Alignment);
 impl_str_prop!(Distribution);
+impl_str_prop!(TrackList);
 
 macro_rules! impl_num_prop {
     ($ty:ty) => {
@@ -197,6 +202,28 @@ impl_num_prop!(Sizing);
 impl_num_prop!(Gap);
 impl_num_prop!(Margin);
 impl_num_prop!(Padding);
+
+/// A number where the slot wants one *implicit track*: `auto-rows=160` is a length.
+///
+/// `size` and `sizing` get this from `From<u32>`, which `Track` cannot have — it is the grammar
+/// crate's type, and a conversion into it is a layout decision rather than a parse. So the three
+/// numeric spellings are written here, beside the slot that reads them.
+macro_rules! impl_track_number {
+    ($($ty:ty => $convert:expr),* $(,)?) => {
+        $(
+            impl IntoProp<Track> for $ty {
+                fn into_prop(self) -> Prop<Track> {
+                    let convert: fn($ty) -> f32 = $convert;
+                    Prop::Static(Track::Fixed(convert(self)))
+                }
+            }
+        )*
+    };
+}
+
+// One entry per spelling, each with its own conversion: a single `as f32` would be a trivial cast on
+// `f32` itself, which the lint refuses.
+impl_track_number!(i32 => |value| value as f32, u32 => |value| value as f32, f32 => |value| value);
 
 pub trait Px {
     fn px(self) -> f32;
@@ -360,5 +387,15 @@ impl IntoProp<ShapeContainer> for ShapeContainer {
 impl IntoProp<Chain> for Chain {
     fn into_prop(self) -> Prop<Chain> {
         Prop::Static(self)
+    }
+}
+
+/// A bare count is that many equal tracks — `cols=3`, and `cols="200 | fill"` arrives through
+/// `impl_str_prop!`. Only `u32` is accepted for the count, on purpose: the grammar has no negative or
+/// fractional count, and a second impl would leave the untyped literal in a view with two candidate
+/// types.
+impl IntoProp<TrackList> for u32 {
+    fn into_prop(self) -> Prop<TrackList> {
+        Prop::Static(TrackList::from(self))
     }
 }

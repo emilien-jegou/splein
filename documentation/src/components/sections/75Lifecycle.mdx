@@ -94,14 +94,14 @@ let panel = use_ref();
 view! {
     <g ref={panel.clone()} w="fill" h=120 fill="#1C1C22"
        on:click={move |_| {
-           if let Some(size) = panel.size() { println!("measured: {size:?}"); }
+           println!("measured: {:?} x {:?}", panel.width().value(), panel.height().value());
        }} />
 }
 ```
 
-`ref` binds the handle to the node; `.size()`, `.rect()` and `.center()` read what layout
-did, and each answers `Option`, because a box that has not been laid out yet has no
-answer. They are a *pull*, not a subscription, which is deliberate: reading geometry must
+`ref` binds the handle to the node; `.width()`/`.height()`, `.rect()` and `.center()` read what
+layout did, and each answers `Option` (through `.value()` for the first pair), because a box that
+has not been laid out yet has no answer. They are a *pull*, not a subscription, which is deliberate: reading geometry must
 not be able to invalidate the layout that would produce it.
 
 [Deeper: element refs](/docs/element-ref)

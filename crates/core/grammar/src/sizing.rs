@@ -8,6 +8,9 @@
 //! h="50%"                    // of the parent
 //! w="80vmin"   h="50vmax"    // of the window's smaller / larger side
 //! w="fill"     h="fit"       // `stretch`, `fold`/`fill-min`
+//! w="fill(2)"                // twice the weight: the share belongs to the size
+//! w="min(100%, 600)"         // that size, never wider than 600 px
+//! w="max(200, 30%)"          // that size, never narrower than 200 px
 //! ```
 //!
 //! Three keywords and five units, and every unit stores a **ratio**, not a percentage: `50%` is
@@ -26,7 +29,10 @@ use super::text;
 use super::Finite;
 
 /// A parsed size declaration.
-#[derive(Copy, Clone, Debug, PartialEq)]
+///
+/// Not `Copy`: a bounded size owns the size it bounds, so `min(100%, 600)` is one value rather than
+/// a pointer to one — the parse is a tree of at most two nodes and cloning it costs nothing.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Spec {
     /// A fixed number of logical px.
     Fixed(f32),
@@ -42,10 +48,30 @@ pub enum Spec {
     Vmax(f32),
     /// As small as the content allows.
     Fit,
-    /// As large as the parent allows.
-    Fill,
+    /// Nobody stated a size — the box takes its content's, and a container may stretch it.
+    ///
+    /// The word an arm writes to give a size *back* (`if compact { w="auto" }`), which is why it is
+    /// in the grammar rather than only in the default: `fit` says the same "as big as my content" but
+    /// as a decision the box makes, so a stretched container leaves it alone.
+    Auto,
+    /// As large as the parent allows, sharing it by `weight`.
+    ///
+    /// The weight lives here rather than in a `grow=` beside the size: one fact, stated once, in
+    /// the attribute the reader is already looking at. `fill` is `fill(1)`.
+    Fill {
+        /// The allocation weight, at least 1.
+        weight: u16,
+    },
     /// As large as the parent allows, but never smaller than the content.
     Fold,
+    /// `min(<size>, <bound>)` — the size, never above `bound` px.
+    ///
+    /// The bound is a **length in px and nothing else**: `50%` and `fill` have no value until an
+    /// allocation exists, and a ceiling that moves with the axis is `clamp(floor, fill, ceiling)`'s
+    /// job. One bound, stated second, read once.
+    Min { size: Box<Spec>, bound: f32 },
+    /// `max(<size>, <bound>)` — the size, never below `bound` px.
+    Max { size: Box<Spec>, bound: f32 },
 }
 
 /// A viewport unit's name and the variant it builds.
@@ -66,18 +92,37 @@ pub fn parse(input: &str) -> Result<Spec> {
     if raw.is_empty() {
         return Err(Error::new(
             0,
-            "expected a size: `fill`, `fit`, `fold`, a pixel value, a percentage, or `vw`/`vh`/`vmin`/`vmax`",
+            "expected a size: `auto`, `fill`, `fill(<weight>)`, `fit`, `fold`, a pixel value, a \
+             percentage, or `vw`/`vh`/`vmin`/`vmax`",
         ));
     }
     // The keywords are the whole value, so no unit arithmetic applies. `normalize` folds `fill_min`,
     // `fill-min` and `FILLMIN` into one word, which is the kit's rule for every keyword table.
     match text::normalize(raw).as_str() {
         // `stretch` is CSS's name for the same thing, and `fill-min` for `fold`.
-        "fill" | "stretch" => return Ok(Spec::Fill),
+        "fill" | "stretch" => return Ok(Spec::Fill { weight: 1 }),
         "fit" => return Ok(Spec::Fit),
+        "auto" | "unset" => return Ok(Spec::Auto),
         // `normalize` reads `_` as `-` but does not delete it, so both spellings are named.
         "fold" | "fill-min" | "fillmin" => return Ok(Spec::Fold),
         _ => {}
+    }
+    // `fill(2)` — the weighted spelling. Read after the bare keyword so `fill` stays one word, and
+    // before the units so a `fill` argument that happens to end in `px` is not read as a length.
+    for name in ["fill", "stretch"] {
+        if let Some(argument) = text::call(raw, name) {
+            return text::weight(argument, 0)
+                .map(|weight| Spec::Fill { weight })
+                .map_err(|error| at(error, raw));
+        }
+    }
+    // A bounded size: `min(<size>, <bound>)` and `max(<size>, <bound>)`. Read here rather than with
+    // the keywords because the first argument is itself any size, and before the units because a
+    // bound's own text must never be read as a suffix of the whole value.
+    for name in ["min", "max"] {
+        if let Some(argument) = text::call(raw, name) {
+            return bounded_size(argument, name == "min", raw);
+        }
     }
     // The units, longest suffix first: `vmin` and `vmax` also end in `min`/`max`, so a `vw` test
     // cannot reach them, but reading them in one table keeps the five ratio units a single sentence.
@@ -97,10 +142,71 @@ pub fn parse(input: &str) -> Result<Spec> {
         None => Err(Error::new(
             0,
             format!(
-                "`{raw}` is not a size: write `fill` (`stretch`), `fit`, `fold` (`fill-min`), \
-                 a pixel value, a percentage, or `vw`/`vh`/`vmin`/`vmax`"
+                "`{raw}` is not a size: write `auto`, `fill` (`stretch`), `fit`, `fold` (`fill-min`), \
+                 `fill(<weight>)`, a pixel value, a percentage, or `vw`/`vh`/`vmin`/`vmax`"
             ),
         )),
+    }
+}
+
+/// One bounded size: two operands, one of which is the pixel bound.
+///
+/// `min()` and `max()` are **symmetric** — `min(100%, 600)` and `min(600, 100%)` are one box — so the
+/// order the author wrote is not a rule to memorise. Whichever operand is a plain pixel length is the
+/// bound, and the other is the size; when both are pixels the two assignments agree, because the
+/// answer is the same clamp either way.
+///
+/// The bound must be a pixel length: `%`, `fill` and `fit` have no value to compare against before an
+/// allocation exists, and a *weighted* size that is bounded is `clamp(floor, fill, ceiling)`. Refusing
+/// that is what keeps a bound from becoming a second, moving notion of the same thing.
+fn bounded_size(argument: &str, ceiling: bool, raw: &str) -> Result<Spec> {
+    let parts = text::list(argument);
+    if parts.len() != 2 || parts.iter().any(|part| part.is_empty()) {
+        return Err(Error::new(
+            0,
+            format!(
+                "`{raw}`: a bounded size takes two arguments — a size and a pixel bound, as in \
+                 `min(100%, 600)`"
+            ),
+        ));
+    }
+    let mut size: Option<Spec> = None;
+    let mut bound: Option<f32> = None;
+    for part in &parts {
+        match (px_length(part), bound.is_some()) {
+            (Some(px), false) => bound = Some(px),
+            _ => size = Some(parse(part)?),
+        }
+    }
+    let (Some(size), Some(bound)) = (size, bound) else {
+        return Err(Error::new(
+            0,
+            format!(
+                "`{raw}`: one of the two arguments of a bounded size has to be a pixel length — `%` \
+                 and `fill` have no value until the space is allocated, so a weighted size that is \
+                 bounded is `clamp(floor, fill, ceiling)`"
+            ),
+        ));
+    };
+    Ok(match ceiling {
+        true => Spec::Min {
+            size: Box::new(size),
+            bound,
+        },
+        false => Spec::Max {
+            size: Box::new(size),
+            bound,
+        },
+    })
+}
+
+/// A plain pixel length, which is the only thing a bound may be: a number with an optional `px`.
+fn px_length(part: &str) -> Option<f32> {
+    let text = part.trim();
+    let number = text.strip_suffix("px").unwrap_or(text).trim();
+    match text::number(number).map(Finite::get) {
+        Some(px) if px >= 0.0 => Some(px),
+        _ => None,
     }
 }
 

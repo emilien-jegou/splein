@@ -5,13 +5,41 @@ use super::{parse, Spec};
 
 #[test]
 fn the_three_keywords_parse() {
-    assert_eq!(parse("fill").expect("fill"), Spec::Fill);
-    assert_eq!(parse("stretch").expect("stretch"), Spec::Fill, "CSS's name");
+    assert_eq!(parse("fill").expect("fill"), Spec::Fill { weight: 1 });
+    assert_eq!(
+        parse("stretch").expect("stretch"),
+        Spec::Fill { weight: 1 },
+        "CSS's name"
+    );
     assert_eq!(parse("fit").expect("fit"), Spec::Fit);
+    assert_eq!(
+        parse("auto").expect("auto"),
+        Spec::Auto,
+        "the unstated size, which an arm writes to give one back"
+    );
     assert_eq!(parse("fold").expect("fold"), Spec::Fold);
     assert_eq!(parse("fill-min").expect("fill-min"), Spec::Fold);
     // The kit's normalize rule: separators and case do not matter.
     assert_eq!(parse("Fill_Min").expect("any case"), Spec::Fold);
+}
+
+/// The weighted spelling: one fact, one attribute. `fill` is `fill(1)`, and a weight is a whole
+/// number from 1 — half a share is not something the allocator can honour.
+#[test]
+fn a_weighted_fill_states_its_share() {
+    assert_eq!(parse("fill(1)").expect("fill(1)"), parse("fill").expect("fill"));
+    assert_eq!(parse("fill(2)").expect("fill(2)"), Spec::Fill { weight: 2 });
+    assert_eq!(
+        parse("stretch(3)").expect("the CSS name takes a weight too"),
+        Spec::Fill { weight: 3 }
+    );
+    for value in ["fill(0)", "fill(2.5)", "fill()", "fill(-1)"] {
+        let error = parse(value).expect_err(&format!("`{value}` is refused"));
+        assert!(
+            error.message().contains("weight") || error.message().contains("not a size"),
+            "`{value}`: {error}"
+        );
+    }
 }
 
 #[test]
@@ -49,4 +77,66 @@ fn a_refusal_names_the_vocabulary() {
     }
     let error = parse("vmin").expect_err("a unit needs a number");
     assert!(error.message().contains("not a number"), "{error}");
+}
+
+/// A bounded size: the size, then the pixel bound it may not cross. The bound is a **length in px**
+/// and nothing else — a percentage has no value to compare against until the space is allocated, and
+/// a weighted size that is bounded is `clamp(floor, fill, ceiling)`.
+#[test]
+fn a_bound_states_one_side_of_a_size() {
+    assert_eq!(
+        parse("min(100%, 600)").expect("min"),
+        Spec::Min {
+            size: Box::new(Spec::Percent(1.0)),
+            bound: 600.0
+        }
+    );
+    // `min`/`max` are symmetric, as they are in CSS: the pixel operand is the bound wherever it sits.
+    assert_eq!(
+        parse("max(200, 30%)").expect("max"),
+        Spec::Max {
+            size: Box::new(Spec::Percent(0.3)),
+            bound: 200.0
+        }
+    );
+    assert_eq!(
+        parse("max(30%, 200)").expect("the other order is the same box"),
+        Spec::Max {
+            size: Box::new(Spec::Percent(0.3)),
+            bound: 200.0
+        }
+    );
+    // The bound takes the `px` suffix every length in the DSL takes, and the size may be any word.
+    assert_eq!(
+        parse("min(fill(2), 600px)").expect("a weighted size is a size"),
+        Spec::Min {
+            size: Box::new(Spec::Fill { weight: 2 }),
+            bound: 600.0
+        }
+    );
+    assert_eq!(
+        parse("max(auto, 80)").expect("so is the unstated one"),
+        Spec::Max {
+            size: Box::new(Spec::Auto),
+            bound: 80.0
+        }
+    );
+}
+
+#[test]
+fn a_bound_refuses_a_moving_one_and_a_missing_one() {
+    for (value, expected) in [
+        ("min(100%)", "two arguments"),
+        ("min(100%, 600, 800)", "two arguments"),
+        ("min(100%, )", "two arguments"),
+        ("min(100%, 50%)", "pixel length"),
+        ("min(fill, fit)", "pixel length"),
+        ("max(30%, wide)", "is not a size"),
+    ] {
+        let error = parse(value).expect_err(&format!("`{value}` is refused"));
+        assert!(
+            error.message().contains(expected),
+            "`{value}` should name `{expected}`: {error}"
+        );
+    }
 }

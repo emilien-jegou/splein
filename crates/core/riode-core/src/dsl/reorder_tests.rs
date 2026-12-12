@@ -14,6 +14,11 @@ mod reorder_tests {
 
     fn list_element(state: &Rc<ReorderState>, rows: Vec<Element>) -> Element {
         Element::new(ContainerDef {
+            placement: Default::default(),
+            self_align: None,
+            self_justify: None,
+            sharing: Default::default(),
+            slot: Default::default(),
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: Some(Key::from("list")),
@@ -30,7 +35,6 @@ mod reorder_tests {
             ),
             padding: Default::default(),
             clip: Default::default(),
-            position: Position::Flow,
             is_overlay: false,
             has_layer: false,
             scrollable: false,
@@ -41,10 +45,8 @@ mod reorder_tests {
             layout_id: None,
             layout_motion: None,
             isolate_children: false,
-            reserve: false,
             disabled: false,
             selected: false,
-            anchor: None,
             aspect_ratio: None,
             presence: Default::default(),
             visible: true,
@@ -62,6 +64,11 @@ mod reorder_tests {
 
     fn row_element(label: &'static str) -> Element {
         Element::new(ContainerDef {
+            placement: Default::default(),
+            self_align: None,
+            self_justify: None,
+            sharing: Default::default(),
+            slot: Default::default(),
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: Some(Key::from(label)),
@@ -74,7 +81,6 @@ mod reorder_tests {
             layout: Default::default(),
             padding: Default::default(),
             clip: Default::default(),
-            position: Position::Flow,
             is_overlay: false,
             has_layer: false,
             scrollable: false,
@@ -85,10 +91,8 @@ mod reorder_tests {
             layout_id: None,
             layout_motion: None,
             isolate_children: false,
-            reserve: false,
             disabled: false,
             selected: false,
-            anchor: None,
             aspect_ratio: None,
             presence: Default::default(),
             visible: true,

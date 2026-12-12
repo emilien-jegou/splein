@@ -55,7 +55,7 @@ fn compile_only_probes() {
                 z="3"
                 items="stretch"
                 justify="space-between"
-                flow-wrap="wrap"
+                wrap="auto"
                 anchor="center"
                 hit-test="opaque"
                 clip="false"

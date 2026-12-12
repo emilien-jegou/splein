@@ -28,7 +28,7 @@ fn column(count: usize, width: f32) -> (TreeArena, NodeId) {
     let mut children = Vec::new();
     for _ in 0..count {
         let child = arena.insert(LayoutNode::new(NodeKind::Group));
-        arena.get_mut(child).style.width = Size::Fill;
+        arena.get_mut(child).style.width = Size::fill();
         arena.get_mut(child).style.height = Size::Fixed(20.0);
         children.push(child);
     }

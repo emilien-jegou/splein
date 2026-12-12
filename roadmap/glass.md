@@ -232,6 +232,9 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
   four with a hard edge against the page on all four sides.
   - Why: this is the furthest any port sits from its upstream, and it is a product decision — grow a
     host-style shadow for those two cards, or record that the demo is about the face.
+  - **Narrowed 2026-12-19:** `synthesis/wgpu/README.md`'s "What is not here" now lists all four
+    Android host effects and Kit's SwiftUI `shadowView`, so the *record* half is done and what is left
+    is the decision itself.
   - Where / Gate: `synthesis/wgpu/README.md` "What is not here", or `labs/{android,kit}.rs`; the
     decision is written where the next reader looks, one sentence per term.
 
@@ -298,6 +301,11 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
   credits as ported never executes (M5). Android's `DISPERSION = 0.0` and Kit's `TINT`
   substitution are already stated where they are set.
   - Why: "the demo disagrees with the reference" is a choice only if it is written down as one.
+  - **Re-read 2026-12-19:** the README still has no value table, and it now contradicts the labs in
+    three places — `:315` says the ports run `defaultParams()` unchanged while `labs/mac26.rs` runs
+    `preset('clear')`; `:327` says "key fill 0.7" while `labs/mac27.rs:41` writes 0.0; `:322` credits
+    the holding tone as verbatim while the lane is zero. Both labs also run `blurRadius: 10` against
+    `params.ts`'s 28.
   - Where: `synthesis/wgpu/README.md` (one table), `labs/{mac26,mac27}.rs` (the comments that
     already admit it).
   - Gate: every lane the Rust writes has either upstream's value or a line saying why not.

@@ -197,8 +197,8 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &PrimitiveProps, e
     // `x`/`y` on a leaf are a translate. The builders wrote these fields and nothing read them, so
     // an `<svg x=8 y=4>` sat at the origin: the same failure mode as a prop that changes nothing.
     let transform = Transform::from_translation(props.x.unwrap_or(0.0), props.y.unwrap_or(0.0));
-    let width = props.width.unwrap_or(Sizing::of(Size::Fit));
-    let height = props.height.unwrap_or(Sizing::of(Size::Fit));
+    let width = props.width.unwrap_or(Sizing::of(Size::Auto));
+    let height = props.height.unwrap_or(Sizing::of(Size::Auto));
     let (w, min_w, max_w) = width.fold();
     let (h, min_h, max_h) = height.fold();
     let node = arena.get(id);
@@ -209,8 +209,6 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &PrimitiveProps, e
         || node.style.max_width != max_w.or(props.core.flex.max_width)
         || node.style.min_height != min_h.or(props.core.flex.min_height)
         || node.style.max_height != max_h.or(props.core.flex.max_height)
-        || node.style.grow != props.core.flex.grow
-        || node.style.shrink != props.core.flex.shrink
         || node.style.aspect_ratio != props.aspect_ratio
         || node.style.padding != props.padding
         || node.style.anchor != props.anchor

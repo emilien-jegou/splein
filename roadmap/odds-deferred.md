@@ -19,14 +19,8 @@ observation (odds 45, which was item 4 of `roadmap/odds.md` and is fixed there).
 
 - [!] 🧱 **Empty platform roots sit beside backend descriptions** *(2/5, odds 29)* — a crate with no
   backend reads as supported. Deferred: documentation and release wording, no runtime behaviour;
-  reopen when a release states a support matrix, and consolidate with odds 31 and 44 in one pass.
-- [!] 🧱 **Empty Android/macOS readmes imply a complete backend** *(1/5, odds 31)* — deferred into
-  odds 29's documentation pass; a separate item would write the same paragraph twice.
-- [!] 🧱 **Platform stubs and shims are easy to confuse** *(1/5, odds 44)* — an empty backend and a
-  forwarding compatibility crate look alike. Deferred with odds 29: one nomenclature paragraph.
-- [!] 🐛 **The artifact write syncs the file but not its parent directory** *(2/5, odds 32)* — a
-  rename is only durable once the directory entry is. Deferred behind `roadmap/odds.md`'s store
-  durability item, which is where the durability contract is decided; this follows its answer.
+  reopen when a release states a support matrix — odds 31 and 44 were folded into this item on
+  2026-12-19 and left the file.
 - [!] 🧱 **Peak-level range is documented but never enforced** *(2/5, odds 36)* — deferred: the
   producer may already be contractually bounded, and a redundant clamp in the wrong layer hides the
   real one. Reopen if a producer can emit out-of-range values.
@@ -68,9 +62,6 @@ observation (odds 45, which was item 4 of `roadmap/odds.md` and is fixed there).
   bug behind it.
 - [!] ⚡ **Pass chains use `Arc<Vec<Box<dyn Pass>>>`** *(2/5, odds 51)* — deferred: uniformity and
   cheap clones may justify the indirection, and the audit's own caveat is "measure before redesign".
-- [!] 🧱 **Scene chunk hashing depends on the construction path** *(2/5, odds 52)* — deferred behind
-  `roadmap/odds.md`'s public-chunk item, which is the same invariant from the other door: make the
-  hash-maintaining path the only path and this question answers itself.
 - [!] 🧱 **Empty scene chunks carry zero bounds** *(1/5, odds 53)* — deferred: change only if zero
   bounds are observably ambiguous, which nobody has reported. A doc line is the whole fix if it is.
 - [!] 🧱 **The scene buffer pool uses unexplained thresholds** *(1/5, odds 54)* — deferred: policy
@@ -78,8 +69,6 @@ observation (odds 45, which was item 4 of `roadmap/odds.md` and is fixed there).
 - [!] 🧱 **DBus property helpers differ in error handling** *(2/5, odds 55)* — deferred: consolidate
   only if the semantics should match, which needs a decision about what each helper means. The
   duplicate is confusing, not wrong.
-- [!] ⚡ **The write-behind queue has linear membership and removal** *(2/5, odds 56)* — deferred
-  pending a benchmark of realistic pending sets; O(n) at n≈4 is not a cost.
 - [!] ⚡ **Network rates compare interfaces quadratically** *(1/5, odds 57)* — same caveat: tiny n.
   Deferred behind the same benchmark rather than optimised on a shape.
 - [!] 🧱 **Stable proc-macro whitespace recovery reparses its input** *(1/5, odds 58)* — deferred: a

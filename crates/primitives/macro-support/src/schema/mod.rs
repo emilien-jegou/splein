@@ -10,8 +10,8 @@ pub mod tags;
 
 pub use props::{
     axis, builtin, conditional, declares, flow, gated_names, leaf_owned, literal, mode_property,
-    names_with_prefix, painted, text_literal, viewport, Conditional, GroupProperty, GROUP_PROPERTIES,
-    AXIS, BUILTIN, FLOW, GATED, LITERAL, VIEWPORT,
+    names_with_prefix, pair, painted, text_literal, viewport, Conditional, GroupProperty,
+    GROUP_PROPERTIES, AXIS, BUILTIN, FLOW, GATED, LITERAL, PAIR, VIEWPORT,
 };
 /// The aliases the lowering reads: `axis_property`, `flow_property` and `viewport_property` are the
 /// questions "does this name select the main axis / state the flow / say the box is a viewport".
@@ -53,6 +53,13 @@ pub fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
         "align_h" if group => Some("justify"),
         "align_v" if group => Some("items"),
         "distribution" if group => Some("justify"),
+        // `grow` stated a share beside the size that states it now: `w="fill" grow=2` and
+        // `w="fill(2)"` were always the same layout (`engine::promote_flex_fit` existed to make them
+        // so), and the weight belongs in the attribute the reader is already looking at.
+        "grow" if group => Some("`w=\"fill(2)\"`"),
+        // `shrink` had a factor where the model has a floor: how much overflow a box takes is
+        // decided by how big it is, and the box that must not give way says so with a minimum.
+        "shrink" if group => Some("`min_w=`/`min_h=` (the box's own floor), or `w=\"clamp(fit, fill, N)\"`"),
         "margin" if group => Some("m"),
         "padding" if group => Some("p"),
         "z_index" if group => Some("z"),

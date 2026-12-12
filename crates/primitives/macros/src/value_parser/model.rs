@@ -57,11 +57,21 @@ pub(super) enum Grammar {
         prop: LitStr,
         value: LitStr,
     },
-    /// The `cols=` vocabulary: a count, or `repeat(auto-fit|auto-fill, <min>)`.
+    /// The `cols=`/`rows=` vocabulary: a count, an explicit track list, or a `repeat`.
     ///
-    /// Lowered to `foundation::GridCols` here rather than through `From<&str>`, so a wrong
+    /// Lowered to `foundation::TrackList` here rather than through `From<&str>`, so a wrong
     /// spelling is a compile error and not a panic at startup.
-    Grid {
+    Track {
+        prop: LitStr,
+        value: LitStr,
+    },
+    /// The `auto-rows=`/`auto-cols=` vocabulary: exactly one track, the size of every track past
+    /// the stated list.
+    ///
+    /// The same tokens as [`Grammar::Track`] and a different *shape*, which is why it is a grammar of
+    /// its own rather than a flag: a list states a structure and this states a size, so the refusal
+    /// (`160 | 80`, `repeat(2, 160)`) is a parse error at the literal.
+    TrackOne {
         prop: LitStr,
         value: LitStr,
     },
@@ -174,6 +184,20 @@ pub(super) enum Grammar {
     Place {
         prop: LitStr,
         value: LitStr,
+    },
+    /// The `span=` coordinate: `(columns, rows)`, physical and both stated.
+    ///
+    /// The value is a token stream, not a literal — the one grammar here whose meaning is in the
+    /// parentheses rather than in a string — so this is the only [`Grammar`] a value with no quotes
+    /// can reach.
+    Span {
+        prop: LitStr,
+        value: TokenStream2,
+    },
+    /// The `at=` coordinate: `(column, row)`, either side `_` for "placement chooses".
+    At {
+        prop: LitStr,
+        value: TokenStream2,
     },
 }
 

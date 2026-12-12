@@ -65,8 +65,8 @@ fn compute_child_desired_inner(
     let (w_size, h_size) = (node.style.width, node.style.height);
     let flex = node.style.flex();
 
-    let needs_intrinsic_w = w_size.is_fit();
-    let needs_intrinsic_h = h_size.is_fit();
+    let needs_intrinsic_w = w_size.measures_content();
+    let needs_intrinsic_h = h_size.measures_content();
 
     let intrinsic = if needs_intrinsic_w || needs_intrinsic_h {
         compute_intrinsic(arena, child_id, constraints, for_height)

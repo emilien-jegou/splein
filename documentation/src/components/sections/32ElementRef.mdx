@@ -44,10 +44,20 @@ ticker, a gesture or `use_effect_post_layout`, never at build time.
 
 | Read | Returns |
 | :--- | :--- |
-| `rect()` | the resolved rect, `Option<ResolvedRect>` |
-| `position()` / `center()` / `size()` | derived from the rect |
+| `rect()` | the resolved rectangle, `Option<ResolvedRect>` |
+| `left()` `right()` `top()` `bottom()` | one edge, as a `Coord` |
+| `center_x()` `center_y()` | the box's middle, as a `Coord` |
+| `width()` `height()` | the box's size, as an `Extent` |
+| `top_left()` … `bottom_right()` | one of the nine named points, `Option<Point>` |
 | `child_rects()` | the children's boxes, in child order |
 | `is_bound()` | whether reconciliation has run |
+
+A `Coord` is **not** a number, and that is the point: it is a number plus the
+box it came from, so it can be handed straight to a placement prop.
+`left={trigger.right() + 8.0}` is one sentence, and the layout pass knows which
+box must be placed first. Fetch the number with `.value()` only when you need
+it in arithmetic of your own; it answers `None` until the box has been measured.
+Where those props live is the [Anchors](/docs/anchors) page.
 
 ## A ref is a pull, not a subscription
 

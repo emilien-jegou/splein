@@ -16,14 +16,21 @@ import {
 } from "@/components/ui/dropdown";
 import { MenuItem } from "@/components/ui/menu-item";
 import { copyToClipboard } from "@/lib/clipboard";
-import { formatCommentDocument } from "@/lib/comment-export";
+import { formatCommentDocument, type CommentPageMeta } from "@/lib/comment-export";
+import { resolveComments } from "@/lib/comment-export-dom";
 import { findAnchor, type DocComment } from "@/lib/comment-store";
 import { useIcons } from "@/lib/icon-context";
-import { TOPICS } from "../sections";
+import { SECTIONS, TOPICS } from "../sections";
 
-// The site's reading order: comments in the copied document follow it, so the
-// agent receiving the file walks the docs the way the sidebar does.
-const PAGE_ORDER = TOPICS.flatMap(({ topics }) => topics.map(({ slug }) => `/docs/${slug}`));
+// The site's reading order and page labels: comments in the copied document
+// follow the sidebar, each page named the way the reader sees it.
+const PAGES: CommentPageMeta[] = TOPICS.flatMap(({ group, topics }) =>
+  topics.map(({ slug, section }) => ({
+    page: `/docs/${slug}`,
+    group,
+    title: SECTIONS[section]?.title ?? section,
+  })),
+);
 const LABEL_LENGTH = 48;
 
 function labelFor(comment: DocComment): string {
@@ -79,10 +86,11 @@ export default function CommentCopyMenu({
   );
   const ordered = useMemo(() => orderComments(comments, pathname), [comments, pathname]);
   const copy = useCallback(async (selection: DocComment[]) => {
-    const markdown = formatCommentDocument(selection, PAGE_ORDER);
-    if (!markdown) return;
-    if (await copyToClipboard(markdown)) onCopied?.(selection.length);
-  }, [onCopied]);
+    if (selection.length === 0) return;
+    const { ordered: readingOrder, contexts } = await resolveComments(selection, pathname);
+    const markdown = formatCommentDocument(readingOrder, PAGES, contexts);
+    if (markdown && await copyToClipboard(markdown)) onCopied?.(selection.length);
+  }, [onCopied, pathname]);
 
   return (
     <ContextMenu>

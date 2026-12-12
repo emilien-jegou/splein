@@ -393,7 +393,14 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                     let value = crate::engine::prop_value::lower("g", &key, attr)?;
                     chain = quote! { #chain.__attr(#attr_macro!(#key_tokens = #value, painted = #marker, syntax = #syntax_base, core = #core)) };
                 } else {
-                    let val = value_by_name(&key, attr);
+                    // A positional prop carries its meaning in its parentheses (`span=(2, 1)`,
+                    // `at=(0, _)`), and `_` is placement's word rather than Rust's, so the value is
+                    // read by the same pair grammar a `<g>` uses before it reaches the record.
+                    let val = if riode_macro_support::schema::pair(&method) {
+                        crate::engine::prop_value::lower("g", &key, attr)?
+                    } else {
+                        value_by_name(&key, attr)
+                    };
                     chain = quote! { #chain.__attr(#attr_macro!(#key_tokens = #val, syntax = #syntax_base, core = #core)) };
                 }
             }

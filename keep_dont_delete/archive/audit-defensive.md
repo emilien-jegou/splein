@@ -74,7 +74,7 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
 
 ## Deliberate exceptions
 
-- [!] 🧱 The `ResolvedRect` extent stays an `f32` — D2's step 2 is dropped (owner's call, 2026-12-07).
+- The `ResolvedRect` extent stays an `f32` — D2's step 2 is dropped (owner's call, 2026-12-07).
   Making `width`/`height` a `Px` buys a clamp no reader can observe, at 1117 call sites and ~70
   compile errors in `riode-core` alone, and it spends the type's own vocabulary on every read
   (`.get()` per field) to say what the constructor already said. A clamp that is genuinely needed
@@ -84,7 +84,7 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
   (`ClipStack::current`) rather than by every fold; and D2's **step 1** is unaffected and landed —
   the clip walk carries a `ClipSpan` per axis, which is what fixed the horizontally-clipped-ancestor
   bug and is a correctness win independent of the field type.
-- [!] 🔒 Fail-closed auth defaults (`PamResult::default() == PamError`, EOF → `Aborted`, load-failure never overwrites a record) — defensive in the right direction: they guard the external world, which types cannot seal. Do not "simplify" them.
+- Fail-closed auth defaults (`PamResult::default() == PamError`, EOF → `Aborted`, load-failure never overwrites a record) — defensive in the right direction: they guard the external world, which types cannot seal. Do not "simplify" them.
 
 ## Decisions that bind
 

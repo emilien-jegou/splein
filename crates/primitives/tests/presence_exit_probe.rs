@@ -60,6 +60,11 @@ use panel::PanelProps;
 /// The page: a box the full size of the window, whose children are the signal's answer.
 fn box_def(key: Option<&str>, children: Vec<ChildSegment>) -> ContainerDef {
     ContainerDef {
+        placement: riode_core::dsl::placement::Placement { position: Position::Flow, reserve: false, anchor: None, ..Default::default() },
+        self_align: None,
+        self_justify: None,
+        sharing: Default::default(),
+        slot: Default::default(),
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: key.map(Key::from),
@@ -72,7 +77,6 @@ fn box_def(key: Option<&str>, children: Vec<ChildSegment>) -> ContainerDef {
         layout: Default::default(),
         padding: Default::default(),
         clip: Default::default(),
-        position: Position::Flow,
         is_overlay: false,
         has_layer: false,
         scrollable: false,
@@ -83,10 +87,8 @@ fn box_def(key: Option<&str>, children: Vec<ChildSegment>) -> ContainerDef {
         layout_motion: None,
         exit: None,
         isolate_children: false,
-        reserve: false,
         disabled: false,
         selected: false,
-        anchor: None,
         aspect_ratio: None,
         presence: Default::default(),
         visible: true,

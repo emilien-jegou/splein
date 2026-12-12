@@ -53,7 +53,7 @@ the residue below.
 
 - [ ] 🧱 **The one value in the paint ABI is a tool hook.** `Pass::solid_color() -> Option<Color>` is the
   only concrete paint *value* the trait names, and it exists for the inspector's fill report
-  (`riode-devtools/src/model.rs:86` is its only reader; `foundation/solid.rs:62` its only implementor).
+  (`riode-inspector/src/model.rs:86` is its only reader; `foundation/solid.rs:62` its only implementor).
   Everything else a pass declares is opaque — body text, lane count, needs, reach, blend.
   - Why: a paint contract that names a value type is a contract a peer toolkit has to fit, and this one
     is there for a *tool*, not for the renderer. `Pass` is already `: 'static`, so `fn as_any(&self) ->
@@ -82,7 +82,8 @@ the residue below.
   `glass.verbatim` to assert "a body that encodes to gamma must declare `Approximation::EncodedBody`".
   The property is right and the enumeration is wrong: a new paint is covered only if its author knows to
   edit a test in another crate.
-  - Why: this is the single place a new paint is still asked to touch core's half, and it fails silently
+  - Why: the enumeration is still hand-written, and a paint whose body drifts from its declared lanes
+    fails silently
     — the paint ships uncovered rather than failing to build. The list should be discovered from the
     stage library (a `pub fn ships() -> &[(&'static str, &dyn Pass)]` in `riode-primitives`, read by the
     test), so adding a paint adds it to every property that holds for all paints.
@@ -105,7 +106,7 @@ the residue below.
     nothing repainted. It needs the first shipped stateful pass to have a damage path to hang off;
     until one exists, the duty is unexercised and the probe only holds the declaration half.
   - Where: `crates/core/riode-core/src/foundation/pass.rs` (`revision`'s doc, the damage duty),
-    `crates/core/riode-facade/tests/pass_identity_probe.rs` (the declaration half, landed).
+    `crates/riode/tests/pass_identity_probe.rs` (the declaration half, landed).
   - Gate: the first pass with real state lands with both halves — the `revision` the probe now
     requires, and a damage mark on the frame its state changes in, pinned by a probe that changes
     only that state and asserts the frame repainted *and* re-keyed.

@@ -13,7 +13,7 @@ transparent 1×1, `elements/scroll/snap.rs` on the no-crash contract, `dsl/porta
 *Panic boundaries* (`documentation/src/components/sections/52PanicBoundaries.mdx`).
 
 The visible half of a degradation is the **error box**, and it is opt-in: `riode::dev::install_error_box()`
-(`crates/core/riode-facade/src/dev.rs`) installs a `PanicSurface` that mounts, in the failed component's
+(`crates/riode/src/dev.rs`) installs a `PanicSurface` that mounts, in the failed component's
 slot, what failed, what it said and where — and it installs nothing in a release build
 (`cfg!(debug_assertions)`), because a shipped app does not paint its own bugs on the screen. With no
 surface installed every boundary below still degrades identically: the component becomes an empty node
@@ -146,10 +146,22 @@ Section numbers are kept as they were because they are cited from outside this f
 
 ## Open
 
-Nothing. Every rule in this file is now held by the tree: the boundaries decide the aftermath and
-print nothing (one caught panic, one incident block), the error box is named above as what it is,
-and the build/test surface — `assert_no_incidents()`, the exit `summary()`, and `Incident::report()`
-— is in `runtime/incident/report.rs`, documented on the *Panic boundaries* page under *Reading it
-after the fact*. A file that kept the policy as well as its work list outlived its work: what
-remains here is the policy, cited by `riode-project-lint.ron`'s `panic-site` rule and by the tool
-`Cargo.toml` names.
+One rule is stated and not held: **§2.1/§5.2, shared mutable state uses `parking_lot` and never
+re-introduces `PoisonError`.** Five sites still take a `std::sync::Mutex` and recover poison with
+exactly the spelling the rule forbids — `app/runner/console_input.rs:8` (the lock at `:64`) and
+`dev/console.rs:11` (locks at `:61`, `:105`, `:184`, `:196`), each
+`.unwrap_or_else(|poisoned| poisoned.into_inner())`. Re-read 2026-12-19, so it is a fact rather than
+a suspicion; either the five convert or the rule gets the dev-console exception it is missing, and
+"every rule is held" becomes true again.
+
+- [ ] 🐛 **The dev console's five locks are the one `std::sync::Mutex` left in the tree** — they
+  poison-recover with the exact spelling §5.2 names. Where: `app/runner/console_input.rs`,
+  `dev/console.rs`. Gate: `grep -rn 'std::sync::Mutex' crates/` returns nothing outside a test, or
+  §2.1 states the exception and why a console may hold a poisoned lock.
+
+Everything else in this file is held by the tree: the boundaries decide the aftermath and print
+nothing (one caught panic, one incident block), the error box is named above as what it is, and the
+build/test surface — `assert_no_incidents()`, the exit `summary()`, and `Incident::report()` — is in
+`runtime/incident/report.rs`, documented on the *Panic boundaries* page under *Reading it after the
+fact*. What remains here is the policy, cited by `riode-project-lint.ron`'s `panic-site` rule and by
+the tool `Cargo.toml` names.

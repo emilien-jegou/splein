@@ -12,6 +12,11 @@ mod flip_scale_tests {
 
     fn row(key: &'static str, w: f32, h: f32, target: Option<ElementRef>) -> Element {
         Element::new(ContainerDef {
+            placement: Default::default(),
+            self_align: None,
+            self_justify: None,
+            sharing: Default::default(),
+            slot: Default::default(),
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: Some(Key::from(key)),
@@ -24,7 +29,6 @@ mod flip_scale_tests {
             layout: Default::default(),
             padding: Default::default(),
             clip: Default::default(),
-            position: Position::Flow,
             is_overlay: false,
             has_layer: false,
             scrollable: false,
@@ -35,10 +39,8 @@ mod flip_scale_tests {
             layout_id: None,
             layout_motion: None,
             isolate_children: false,
-            reserve: false,
             disabled: false,
             selected: false,
-            anchor: None,
             aspect_ratio: None,
             presence: Default::default(),
             visible: true,
@@ -60,6 +62,11 @@ mod flip_scale_tests {
         ..Default::default()
     };
         Element::new(ContainerDef {
+            placement: Default::default(),
+            self_align: None,
+            self_justify: None,
+            sharing: Default::default(),
+            slot: Default::default(),
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: None,
@@ -76,7 +83,6 @@ mod flip_scale_tests {
             ),
             padding: Default::default(),
             clip: Default::default(),
-            position: Position::Flow,
             is_overlay: false,
             has_layer: false,
             scrollable: false,
@@ -87,10 +93,8 @@ mod flip_scale_tests {
             layout_id: None,
             layout_motion: None,
             isolate_children: false,
-            reserve: false,
             disabled: false,
             selected: false,
-            anchor: None,
             aspect_ratio: None,
             presence: Default::default(),
             visible: true,

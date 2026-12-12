@@ -3,6 +3,7 @@
 use super::ast::{condition_expression, node_name_string, Element, EngineContext};
 use super::children::children_segments_vec;
 use super::flow::FlowTables;
+use super::placement::{reject_over_determined_axis, reject_unplaced_placement, stated};
 use super::prop_value::lower as lower_prop_value;
 use crate::primitives::attr::{attr_method, attr_method_at, attr_value_tokens, strip_braces};
 use proc_macro2::TokenStream as TokenStream2;
@@ -113,7 +114,7 @@ fn reject_longhand(target: &str, name: &str, span: impl quote::ToTokens) -> syn:
 /// Refuses a flow property on the tag that does not state an axis.
 ///
 /// `<col>`/`<row>` are the containers that flow their children; `<g>` is a content box, so the
-/// vocabulary (`gap`, `justify`, `items`, `place`, `cols`, `content`, `flow_wrap`, and the two
+/// vocabulary (`gap`, `justify`, `items`, `place`, `cols`, `rows`, `content`, `wrap`, and the two
 /// direction flags) is theirs alone. Stating it anywhere else is a compile error rather than a
 /// silent row, which is the whole point of naming the axis on the tag.
 ///
@@ -145,6 +146,66 @@ fn reject_flow(
         return Ok(());
     };
     Err(syn::Error::new_spanned(span, message))
+}
+
+/// Refuses two partitioning rules on one main axis.
+///
+/// `wrap` cuts a line by *measured* size — a line takes children until the next one no longer fits —
+/// and a main-axis track list cuts it by *stated* count. One axis cannot be cut two ways, and ranking
+/// them is worse than refusing them: whichever ran first, the other would be a silent no-op, which is
+/// exactly the trap CSS sets with `flex-wrap` under `grid-template-columns`. So the tag carries one,
+/// and a track list needs no `wrap` at all — a full track line already continues onto the next line.
+///
+/// The cross axis is untouched: `rows` on a `<row>` states cross-axis tracks and coexists with
+/// `wrap="auto"`, which is the flexbox-with-known-band-heights case.
+///
+/// A conditional `wrap` counts, because the two rules would still both be in the tree with one of them
+/// under a condition.
+fn reject_two_partitions(tag: &str, el: &Element) -> syn::Result<()> {
+    let Some(main) = tags::main_track_property(tag) else {
+        return Ok(());
+    };
+    let mut seen: Option<(&'static str, proc_macro2::Span)> = None;
+    for (key, span) in partition_keys(el) {
+        if key != main && key != "wrap" {
+            continue;
+        }
+        match seen {
+            Some((first, _)) if first != key => {
+                return Err(syn::Error::new(
+                    span,
+                    format!(
+                        "view!: `<{tag}>` partitions its main axis one way: `wrap` fills a line by \
+                         measured size, `{main}` cuts it by stated count. Write one — a track list \
+                         already starts a new line when its tracks are full"
+                    ),
+                ));
+            }
+            Some(_) => {}
+            None => seen = Some((key, span)),
+        }
+    }
+    Ok(())
+}
+
+/// The partition keys a tag states, at the top level and inside its conditional arms.
+///
+/// The walk is [`stated`]'s: a spread (`{..props}`) carries keys this pass cannot read, so it states
+/// neither partitioning mechanism as far as the check can tell.
+fn partition_keys(el: &Element) -> Vec<(&'static str, proc_macro2::Span)> {
+    stated(el)
+        .into_iter()
+        .filter_map(|attr| {
+            let name = node_name_string(&attr.key);
+            let key: &'static str = match name.as_str() {
+                "wrap" => "wrap",
+                "cols" => "cols",
+                "rows" => "rows",
+                _ => return None,
+            };
+            Some((key, attr.key.span()))
+        })
+        .collect()
 }
 
 /// Refuses the viewport vocabulary on a tag that is not a viewport.
@@ -460,6 +521,9 @@ pub(crate) fn value_reads_axis(attr: &riode_rsx::node::KeyedAttribute) -> bool {
 }
 
 fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
+    reject_two_partitions(tag, el)?;
+    reject_unplaced_placement(tag, el)?;
+    reject_over_determined_axis(tag, el)?;
     let mut scan = AttributeScan {
         src_lit: None,
         prop_types: Vec::new(),

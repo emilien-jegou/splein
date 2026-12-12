@@ -11,17 +11,18 @@ was measured on a device.
 ## The diagnosis that decides the rest
 
 `examples/common/stats.rs` prints six per-frame phase means: `raster encode scene compile layout
-spatial`. The repo's own bench (release, heavier than demo3's drawer) recorded `frame.total_ns`
+spatial`. The repo's own bench (release, heavier than demo3's sidebar drag) recorded `frame.total_ns`
 2.36 ms, of which encode+submit is 1.91 ms (**82 %**) and layout is 18 µs (**0.7 %**). So "demo3
 drag is really slow" is, on the record, *not* a layout problem — and a debug build multiplies a
 CPU-bound path by 10–20×, which reads as "really slow" with no defect at all.
 
-- [ ] 🔬 **Take the ten-minute measurement before writing any code.** Drag demo3's drawer with the stats
-  overlay open, in a **release** build, and read the line mid-drag. It decides which of the three
+- [ ] 🔬 **Take the ten-minute measurement before writing any code.** Drag demo3's sidebar (the
+  drawer is gone from `examples/`; the nav column is `demo3/sidebar.rs`) with the stats overlay open,
+  in a **release** build, and read the line mid-drag. It decides which of the three
   branches below is the plan and which are the appendix.
   - Why: every fix here is conditional on the reading, and the predicted answer (encode-bound)
     changes what should be built at all.
-  - Where: `examples/common/stats.rs`, demo3's drawer.
+  - Where: `examples/common/stats.rs`, `examples/demo3/sidebar.rs`.
   - Gate: a recorded mid-drag phase line, with the branch it selects written beside it.
   - Reading: `encode`/`raster` dominate with small `layout` → branch A. `layout`/`scene` dominate →
     branch B. Everything large before dragging starts, or wildly noisy → branch C (build mode or
@@ -46,13 +47,16 @@ dominates.
 
 ## Branch A — the full-frame drag path
 
-A drawer drag is the worst case the architecture has: every `fill` box moves and/or grows, so the
+A navigation-drag is the worst case the architecture has: every `fill` box moves and/or grows, so the
 damage region is the union of everything's sweep — effectively full-frame, sixty times a second. That
 turns off every mechanism that makes frames cheap (chunk replay, retained layers, partial present),
 and `cache.rs::chunk_key`'s translation-only tag (`0x5A`) cannot rescue cards that *grow*, because
 their content hash changes with size.
 
-- [ ] 🔬 **Cost the drag-time culling pass before queueing it.** Content clipped away by the drawer's
+- [ ] 🔬 **Cost the drag-time culling pass before queueing it.** *Costed 2026-12-15*
+  (`tests/drag_replay.rs`, 60 frames, 320×200, µs per frame) — so what is left of this item is the
+  scoping decision the costing produced, not the measurement: it stands only for subtrees over ~100
+  draws. Content clipped away by the sidebar's
   edge or off-viewport does not need re-encoding, so a culling pass keyed on the animated clip could
   cut the encode slice proportionally to what is visible.
   - Why: it is the only proposal that shrinks the dominant slice rather than making the same frame

@@ -1,33 +1,53 @@
-// Single responsibility: Immediate-parent absolute anchoring incorporating external child margins.
+// Single responsibility: Where a positioned box lands, and the region it is kept inside.
 
 use super::imports::*;
+use crate::dsl::boundary::Boundary;
+use crate::foundation::Anchors;
 
-#[derive(Copy, Clone)]
-enum Align1D {
-    Start,
-    Center,
-    End,
+/// Keeps a placed box inside `region`, in window coordinates.
+///
+/// The trailing edge gives way first: a box that hangs out on the right is moved left, which is the
+/// only direction that keeps it visible. A box *bigger* than the region cannot be kept inside at all,
+/// so its leading edge stays where the placement put it — hanging off the trailing side, where the
+/// author's own coordinate at least still describes the visible corner.
+pub(crate) fn clamp_into(abs: Point, size: (f32, f32), region: ResolvedRect) -> Point {
+    let x = if size.0 > region.width {
+        abs.x
+    } else {
+        abs.x.min(region.x + region.width - size.0).max(region.x)
+    };
+    let y = if size.1 > region.height {
+        abs.y
+    } else {
+        abs.y.min(region.y + region.height - size.1).max(region.y)
+    };
+    Point::new(x, y)
 }
 
-/// Resolves 1D coordinate with safe-centering and symmetric margin bias.
-#[inline]
-fn resolve_axis_1d(parent: f32, child: f32, m_start: f32, m_end: f32, align: Align1D) -> f32 {
-    match align {
-        Align1D::Start => m_start,
-        Align1D::End => (parent - child - m_end).max(m_start),
-        Align1D::Center => {
-            if child >= parent {
-                m_start
-            } else {
-                (parent - child) * 0.5 + (m_start - m_end) * 0.5
-            }
-        }
+/// Files the one case `within=` cannot answer: a box larger than the region it was told to stay in.
+///
+/// Silence would be the worst answer here, because the box is placed *somewhere* and looks deliberate.
+/// The registry collapses repeats, so a view that says it every frame costs one record.
+pub(crate) fn report_oversized(node: NodeId, boundary: &Boundary, size: (f32, f32), region: ResolvedRect) {
+    if size.0 <= region.width && size.1 <= region.height {
+        return;
     }
+    crate::runtime::incident::note(
+        crate::runtime::incident::IncidentKind::Parse,
+        "layout",
+        format!(
+            "`within=` {boundary:?}: the box is {}×{} and the region is {}×{}, so it cannot be kept \
+             inside it and was placed at its own coordinate",
+            size.0, size.1, region.width, region.height
+        ),
+    );
+    let _ = node;
 }
 
 /// Computes child resolved bounds for absolute positioning anchored relative to parent.
 pub(crate) fn resolve_absolute_child(
     node: &LayoutNode,
+    insets: Anchors,
     parent_width: f32,
     parent_height: f32,
     desired_w: f32,
@@ -36,22 +56,25 @@ pub(crate) fn resolve_absolute_child(
     let m = node.style.margin;
     let anchor = node.style.anchor.unwrap_or(Anchor::TopLeft);
 
-    let (h_align, v_align) = match anchor {
-        Anchor::TopLeft => (Align1D::Start, Align1D::Start),
-        Anchor::Top => (Align1D::Center, Align1D::Start),
-        Anchor::TopRight => (Align1D::End, Align1D::Start),
-        Anchor::Left => (Align1D::Start, Align1D::Center),
-        Anchor::Center => (Align1D::Center, Align1D::Center),
-        Anchor::Right => (Align1D::End, Align1D::Center),
-        Anchor::BottomLeft => (Align1D::Start, Align1D::End),
-        Anchor::Bottom => (Align1D::Center, Align1D::End),
-        Anchor::BottomRight => (Align1D::End, Align1D::End),
-    };
+    // An inset wins on the axis it states; `anchor` supplies the axis no inset states. That is the
+    // same precedence the DSL states elsewhere — a specific coordinate over a default alignment,
+    // like `self-align` over `items` — and it is why `anchor` needed no companion prop for the point
+    // form: the inset's *name* is the edge it moves. Both spellings meet in `Anchors`, so this is the
+    // only reader and there is one ladder behind both.
+    let (x, width) = insets.across(
+        anchor,
+        parent_width,
+        desired_w,
+        (m.left.get(), m.right.get()),
+    );
+    let (y, height) = insets.down(
+        anchor,
+        parent_height,
+        desired_h,
+        (m.top.get(), m.bottom.get()),
+    );
 
-    let x = resolve_axis_1d(parent_width, desired_w, m.left.get(), m.right.get(), h_align);
-    let y = resolve_axis_1d(parent_height, desired_h, m.top.get(), m.bottom.get(), v_align);
-
-    ResolvedRect::new(x, y, desired_w, desired_h)
+    ResolvedRect::new(x, y, width, height)
 }
 
 #[cfg(test)]
@@ -65,7 +88,7 @@ mod tests {
         node.style.anchor = Some(Anchor::BottomRight);
         node.style.margin = Margin::sides(6.0, 0.0, 0.0, 4.0);
 
-        let rect = resolve_absolute_child(&node, 20.0, 20.0, 30.0, 40.0);
+        let rect = resolve_absolute_child(&node, Anchors::default(), 20.0, 20.0, 30.0, 40.0);
 
         assert_eq!(rect.x, 4.0);
         assert_eq!(rect.y, 6.0);
@@ -76,7 +99,7 @@ mod tests {
         let mut node = LayoutNode::default();
         node.style.anchor = Some(Anchor::Center);
 
-        let rect = resolve_absolute_child(&node, 20.0, 20.0, 30.0, 40.0);
+        let rect = resolve_absolute_child(&node, Anchors::default(), 20.0, 20.0, 30.0, 40.0);
 
         assert_eq!(rect.x, 0.0);
         assert_eq!(rect.y, 0.0);

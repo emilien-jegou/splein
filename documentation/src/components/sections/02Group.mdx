@@ -89,9 +89,9 @@ if vertical.get() { view! { <col>…</col> } } else { view! { <row>…</row> } }
 ## Sizing: fit until you say otherwise
 
 A box is exactly as big as its content until you say otherwise, so a page root says
-`w="fill" h="fill"` to take the window. `"fill"` claims a share of the parent's free space; the
-weights behind it (`.grow(2.0)`, `.shrink(0.0)`) are builder methods, not props — `view!` has
-no `grow=`.
+`w="fill" h="fill"` to take the window. `"fill"` claims a share of the parent's free space, and
+the weight is part of the size — `w="fill(2)"` takes two shares against `w="fill"`, which is
+`fill(1)`. There is no `grow=` beside it: one attribute says the fact.
 
 | Prop | Meaning |
 | :--- | :--- |
@@ -125,7 +125,7 @@ These are on `<col>` and `<row>` only:
 | `justify` | main-axis distribution (`start` `center` `end` `between` …) |
 | `items` | cross-axis alignment |
 | `place` | the `place-content` shorthand over both axes |
-| `cols`, `content`, `flow-wrap` | the wrapping grid: cell count, band distribution, wrap mode |
+| `cols`, `rows`, `content`, `wrap` | the tracks: main-axis track list, cross-axis track list, band distribution, wrapping |
 
 `gap` is physical, so `gap-y` is the space between rows whichever axis you are on. Padding
 and margin keep the same shorthand family everywhere.

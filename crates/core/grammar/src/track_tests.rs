@@ -1,0 +1,291 @@
+// Responsibility: The track grammar's table — one case per accepted form, and a refusal per shape it
+// must not accept.
+
+use super::*;
+
+fn tracks(input: &str) -> Vec<Track> {
+    parse(input).expect("parses")
+}
+
+fn refused(input: &str) -> String {
+    parse(input).expect_err("refused").message().to_owned()
+}
+
+fn fill(weight: u16) -> Track {
+    Track::Fill { weight }
+}
+
+#[test]
+fn a_bare_count_is_that_many_equal_tracks() {
+    assert_eq!(tracks("3"), vec![fill(1), fill(1), fill(1)]);
+    assert_eq!(tracks("1"), vec![fill(1)]);
+}
+
+#[test]
+fn a_list_is_pipe_separated_and_a_bare_number_in_it_is_px() {
+    assert_eq!(
+        tracks("200 | fill | 120"),
+        vec![Track::Fixed(200.0), fill(1), Track::Fixed(120.0)]
+    );
+    // the count form is the whole value, so this is one 200px track rather than a count
+    assert_eq!(tracks("200px"), vec![Track::Fixed(200.0)]);
+}
+
+#[test]
+fn percentages_and_viewport_units_are_ratios() {
+    assert_eq!(
+        tracks("50% | 20vw | 30vh | 80vmin | 50vmax"),
+        vec![
+            Track::Percent(0.5),
+            Track::Vw(0.2),
+            Track::Vh(0.3),
+            Track::Vmin(0.8),
+            Track::Vmax(0.5),
+        ]
+    );
+}
+
+#[test]
+fn the_two_keywords_and_a_weight() {
+    assert_eq!(
+        tracks("fit | fill | fill(2)"),
+        vec![Track::Fit, fill(1), fill(2)]
+    );
+}
+
+#[test]
+fn an_auto_repeat_needs_a_track_that_states_a_minimum() {
+    assert!(refused("repeat(auto, fill)").contains("needs a track that states a minimum"));
+    assert!(refused("repeat(auto, fit)").contains("needs a track that states a minimum"));
+    assert!(refused("repeat(auto, clamp(fit, fill, 320))")
+        .contains("needs a track that states a minimum"));
+    // A stated floor and a share of the space both answer.
+    assert!(parse("repeat(auto, 180)").is_ok());
+    assert!(parse("repeat(auto, 25%)").is_ok());
+    // A viewport unit is not a floor the content box can be divided by.
+    assert!(refused("repeat(auto, 20vw)").contains("needs a track that states a minimum"));
+}
+
+#[test]
+fn the_retired_css_repeat_modes_name_their_replacement() {
+    let error = refused("repeat(auto-fit, 180)");
+    assert!(
+        error.contains("`auto-fit` is no longer a repeat mode"),
+        "{error}"
+    );
+    assert!(
+        error.contains("repeat(auto, clamp(<min>, fill, <max>))"),
+        "{error}"
+    );
+    assert!(refused("repeat(auto-fill, 120)").contains("`auto-fill` is no longer a repeat mode"));
+}
+
+#[test]
+fn fold_is_an_item_size_and_not_a_track() {
+    assert!(refused("fold").contains("is an item size, not a track"));
+    assert!(refused("fit | fold").contains("is an item size, not a track"));
+}
+
+#[test]
+fn a_clamp_is_a_floor_a_weight_and_a_ceiling() {
+    assert_eq!(
+        tracks("clamp(180, fill, 320)"),
+        vec![Track::Clamp {
+            min: Floor::Px(180.0),
+            weight: 1,
+            max: 320.0
+        }]
+    );
+    assert_eq!(
+        tracks("clamp(fit, fill, 400)"),
+        vec![Track::Clamp {
+            min: Floor::Fit,
+            weight: 1,
+            max: 400.0
+        }]
+    );
+    assert_eq!(
+        tracks("clamp(100, fill(2), 300)"),
+        vec![Track::Clamp {
+            min: Floor::Px(100.0),
+            weight: 2,
+            max: 300.0
+        }]
+    );
+}
+
+#[test]
+fn a_clamp_does_not_break_the_top_level_separator() {
+    assert_eq!(
+        tracks("clamp(180, fill, 320) | 80"),
+        vec![
+            Track::Clamp {
+                min: Floor::Px(180.0),
+                weight: 1,
+                max: 320.0
+            },
+            Track::Fixed(80.0),
+        ]
+    );
+}
+
+#[test]
+fn a_repeat_repeats_a_whitespace_separated_sequence() {
+    assert_eq!(
+        tracks("repeat(2, fill(2) fill)"),
+        vec![Track::Repeat {
+            count: Repeat::Exactly(2),
+            tracks: vec![fill(2), fill(1)],
+        }]
+    );
+}
+
+#[test]
+fn a_repeat_can_sit_between_explicit_tracks() {
+    assert_eq!(
+        tracks("fit | repeat(2, fill(2) fill) | fit"),
+        vec![
+            Track::Fit,
+            Track::Repeat {
+                count: Repeat::Exactly(2),
+                tracks: vec![fill(2), fill(1)],
+            },
+            Track::Fit,
+        ]
+    );
+}
+
+#[test]
+fn auto_repeats_one_responsive_track() {
+    assert_eq!(
+        tracks("repeat(auto, clamp(180, fill, 320))"),
+        vec![Track::Repeat {
+            count: Repeat::Auto,
+            tracks: vec![Track::Clamp {
+                min: Floor::Px(180.0),
+                weight: 1,
+                max: 320.0
+            }],
+        }]
+    );
+}
+
+#[test]
+fn empty_input_is_refused_with_the_vocabulary() {
+    assert!(refused("").contains("expected a track list"));
+}
+
+#[test]
+fn a_zero_where_a_count_or_a_weight_belongs_is_refused() {
+    assert!(refused("0").contains("a track count starts at 1"));
+    assert!(refused("fill(0)").contains("not an allocation weight"));
+    assert!(refused("fill(2.5)").contains("not an allocation weight"));
+    assert!(refused("repeat(0, fill)").contains("not a repeat count"));
+}
+
+#[test]
+fn a_clamp_whose_floor_is_above_its_ceiling_is_refused() {
+    assert!(refused("clamp(400, fill, 100)").contains("above its maximum"));
+    assert!(refused("clamp(180, fit, 320)").contains("not an allocation"));
+    assert!(refused("clamp(180, fill)").contains("takes a minimum"));
+}
+
+#[test]
+fn auto_cannot_repeat_a_sequence() {
+    assert!(refused("repeat(auto, fill fill)").contains("repeats one track"));
+}
+
+#[test]
+fn a_repeat_may_not_nest() {
+    assert!(refused("repeat(2, repeat(2, fill))").contains("may not contain another"));
+}
+
+#[test]
+fn an_empty_track_or_a_stray_separator_is_refused() {
+    assert!(refused("200 | | 80").contains("empty track"));
+    assert!(refused("200 |").contains("empty track"));
+}
+
+#[test]
+fn a_negative_length_is_refused() {
+    assert!(refused("-5px").contains("is negative"));
+}
+
+#[test]
+fn a_bare_word_is_not_a_length() {
+    assert!(refused("wide").contains("is not a length"));
+    assert!(refused("200 | wide").contains("is not a length"));
+}
+
+/// The implicit track (`auto-rows=`/`auto-cols=`) is one of the same tokens, so every form the list
+/// grammar accepts reads here unchanged — and the two shapes that state a *structure* are refused.
+#[test]
+fn an_implicit_track_is_one_token_of_the_same_vocabulary() {
+    assert_eq!(parse_one("160px").expect("a length parses"), Track::Fixed(160.0));
+    // A bare number is a length — `w="120"`'s reading, not the list grammar's count sugar.
+    assert_eq!(parse_one("160").expect("a bare number parses"), Track::Fixed(160.0));
+    assert_eq!(parse_one("fit").expect("fit parses"), Track::Fit);
+    assert_eq!(parse_one("fill(2)").expect("a weight parses"), fill(2));
+    assert_eq!(parse_one("50%").expect("a ratio parses"), Track::Percent(0.5));
+    assert_eq!(
+        parse_one("clamp(100, fill, 240)").expect("a clamp parses"),
+        Track::Clamp {
+            min: Floor::Px(100.0),
+            weight: 1,
+            max: 240.0,
+        }
+    );
+}
+
+#[test]
+fn an_implicit_track_refuses_a_structure() {
+    let list = parse_one("160 | 80").expect_err("a list is refused");
+    assert!(list.message().contains("is one track"), "{}", list.message());
+    let repeat = parse_one("repeat(2, 160)").expect_err("a repeat is refused");
+    assert!(repeat.message().contains("is one track"), "{}", repeat.message());
+    assert!(parse_one("   ").expect_err("empty is refused").message().contains("one track"));
+}
+
+/// A bound of two lengths, which is the one thing `min`/`max` may state.
+#[test]
+fn a_bound_states_the_smaller_or_larger_of_two_lengths() {
+    assert_eq!(
+        tracks("min(25%, 280)"),
+        vec![Track::Min(
+            Box::new(Track::Percent(0.25)),
+            Box::new(Track::Fixed(280.0))
+        )]
+    );
+    assert_eq!(
+        tracks("max(200, 30%)"),
+        vec![Track::Max(
+            Box::new(Track::Fixed(200.0)),
+            Box::new(Track::Percent(0.3))
+        )]
+    );
+    // A bound is one track, so the list separator is the list's: `|` inside the call is a refusal,
+    // not a second operand.
+    assert!(refused("max(200 | 30%)").contains("takes two lengths"));
+}
+
+/// The rule that keeps a bound a number: content-read sizes have nothing to compare against a
+/// length, and a floor/ceiling pair is what `clamp` already states.
+#[test]
+fn a_bound_refuses_a_size_that_reads_the_content() {
+    for value in ["min(fill, 200)", "max(200, fit)", "min(clamp(180, fill, 320), 200)", "min(200, repeat(2, 80))"] {
+        let message = refused(value);
+        assert!(
+            message.contains("bound one length by another"),
+            "`{value}`: {message}"
+        );
+    }
+    assert!(refused("min(200)").contains("takes two lengths"));
+    assert!(refused("max(200, 80, 40)").contains("takes two lengths"));
+}
+
+/// A bound is a length for the purpose of a derived count, so `repeat(auto, …)` accepts one.
+#[test]
+fn a_bound_can_state_the_floor_of_a_derived_count() {
+    assert!(parse("repeat(auto, min(180, 25%))").is_ok());
+    assert!(parse("repeat(auto, max(180, 25vw))").is_err());
+}

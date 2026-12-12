@@ -2,7 +2,7 @@
 
 use super::GroupElement;
 use riode_core::dsl::prop::Px;
-use riode_core::foundation::{Alignment, Distribution, FlowWrap, Gap, GridCols, Place};
+use riode_core::foundation::{Alignment, Distribution, Pack, Wrap, Gap, Place, Track, TrackList};
 use std::rc::Rc;
 
 /// A typed bundle of the props that decide how a container's children flow.
@@ -81,9 +81,24 @@ impl GroupFlowProps {
         self.prop(value, |builder, v| builder.place(v))
     }
 
-    /// Column count of a wrapping row.
-    pub fn cols(self, value: impl Into<GridCols>) -> Self {
+    /// The horizontal tracks of a wrapping flow.
+    pub fn cols(self, value: impl Into<TrackList>) -> Self {
         self.prop(value, |builder, v| builder.cols(v))
+    }
+
+    /// The vertical tracks, on the same vocabulary.
+    pub fn rows(self, value: impl Into<TrackList>) -> Self {
+        self.prop(value, |builder, v| builder.rows(v))
+    }
+
+    /// The horizontal *implicit* tracks: the width of every column past `cols`.
+    pub fn auto_cols(self, value: impl Into<Track>) -> Self {
+        self.prop(value, |builder, v| builder.auto_cols(v))
+    }
+
+    /// The vertical implicit tracks: the height of every row past `rows`.
+    pub fn auto_rows(self, value: impl Into<Track>) -> Self {
+        self.prop(value, |builder, v| builder.auto_rows(v))
     }
 
     /// How the wrapped line bands distribute along the cross axis.
@@ -91,8 +106,13 @@ impl GroupFlowProps {
         self.prop(value, |builder, v| builder.content(v))
     }
 
+    /// Where the next item goes: `sequential` (default) or into the shortest lane (`masonry`).
+    pub fn pack(self, value: impl Into<Pack>) -> Self {
+        self.prop(value, |builder, v| builder.pack(v))
+    }
+
     /// Whether the children wrap, and how.
-    pub fn flow_wrap(self, value: impl Into<FlowWrap>) -> Self {
-        self.prop(value, |builder, v| builder.flow_wrap(v))
+    pub fn wrap(self, value: impl Into<Wrap>) -> Self {
+        self.prop(value, |builder, v| builder.wrap(v))
     }
 }

@@ -9,6 +9,11 @@ use super::super::imports::{Engine, Position, Transform};
 /// test can read it back.
 fn entering_row(index: usize, declaration: &ExitDeclaration) -> Element {
     Element::new(crate::dsl::ContainerDef {
+        placement: Default::default(),
+        self_align: None,
+        self_justify: None,
+        sharing: Default::default(),
+        slot: Default::default(),
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: Some(Key::from(format!("row{index}"))),
@@ -21,7 +26,6 @@ fn entering_row(index: usize, declaration: &ExitDeclaration) -> Element {
         layout: Default::default(),
         padding: Default::default(),
         clip: Default::default(),
-        position: Position::Flow,
         is_overlay: false,
         has_layer: false,
         scrollable: false,
@@ -32,10 +36,8 @@ fn entering_row(index: usize, declaration: &ExitDeclaration) -> Element {
         layout_motion: None,
         exit: None,
         isolate_children: false,
-        reserve: false,
         disabled: false,
         selected: false,
-        anchor: None,
         aspect_ratio: None,
         presence: Default::default(),
         visible: true,
@@ -73,6 +75,11 @@ fn the_element_site_stagger_is_one_offset_per_child_index() {
         ..Default::default()
     };
     let root = Element::new(crate::dsl::ContainerDef {
+        placement: Default::default(),
+        self_align: None,
+        self_justify: None,
+        sharing: Default::default(),
+        slot: Default::default(),
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: None,
@@ -85,7 +92,6 @@ fn the_element_site_stagger_is_one_offset_per_child_index() {
         layout: Default::default(),
         padding: Default::default(),
         clip: Default::default(),
-        position: Position::Flow,
         is_overlay: false,
         has_layer: false,
         scrollable: false,
@@ -96,10 +102,8 @@ fn the_element_site_stagger_is_one_offset_per_child_index() {
         layout_id: None,
         layout_motion: None,
         isolate_children: false,
-        reserve: false,
         disabled: false,
         selected: false,
-        anchor: None,
         aspect_ratio: None,
         presence: Default::default(),
         visible: true,

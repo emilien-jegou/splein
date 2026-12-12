@@ -2,25 +2,32 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
+    let trigger = use_ref();
+
     view! {
         <g w="fill" h="fill">
-            // an absolute box anchors inside its parent
-            <g absolute anchor="center" w=120 h=40 rounded=8 fill="#2563eb"
-               text:fs=12 text:color="#FFFFFF">
-                "centered"
+            // a corner, nudged inward by a margin
+            <g absolute anchor="top-right" m=12 w=24 h=24 rounded=6 fill="#FF8A00" />
+
+            // the box a menu will follow
+            <g bind-ref={trigger.clone()} absolute left=24 top=24 w=160 h=36 rounded=8
+               fill="#2563eb" text:fs=12 text:color="#FFFFFF">
+                "account"
             </g>
-            // a fixed box anchors against the WINDOW
-            <g position="fixed" anchor="bottom-right" m=16 rounded=8 fill="#1C1C22"
-               text:fs=12 text:color="#E4E4E7">
-                "toast"
-            </g>
+
+            // the menu hangs under the button's left edge, and cannot leave the window
+            <g position="fixed"
+               left={trigger.left()}
+               top={trigger.bottom() + 8.0}
+               within={Boundary::WINDOW}
+               w=200 h=64 rounded=8 fill="#1C1C22" />
         </g>
     }
 }
 `
 
 <SectionShell
-  description={'Two ways to take a box out of the flow: `absolute` anchors it inside its parent, `fixed` anchors it to the window. Margins are the only offsets.'}
+  description={'Two ways to take a box out of the flow: `absolute` pins it inside its parent, `fixed` pins it to the window. `anchor` names a corner; six edge coordinates name an exact position, including another box\'s edge; `within` keeps the result inside a region.'}
   code={code}
 >
 
@@ -28,24 +35,22 @@ pub fn Page() -> impl IntoElement {
 
 In CSS, an absolutely positioned child only lands where you expect if some
 ancestor opts in with `position: relative`. riode has no opt-in. `absolute`
-anchors the box against **the content box of its direct parent** — the engine
-does not hunt for the nearest positioned ancestor, and the parent needs no flag.
-`fixed` anchors against the **window surface** instead, and ignores clipping
-ancestors, which is what lets a toast work from anywhere in the tree.
+pins the box against **the content box of its direct parent** — the engine does
+not hunt for the nearest positioned ancestor, and the parent needs no flag.
+`fixed` pins against the **window** instead, and ignores clipping ancestors,
+which is what lets a toast work from anywhere in the tree.
 
 The analogy stops at two points: the containing block is always the direct
-parent, and there are no `top`/`left` props.
+parent, and there is no z-index number deciding what paints on top.
 
-## Where the box lands
+## Near enough: `anchor` and a margin
 
-`anchor` names a slot by its edge pair — `top-left`, `top`, `center`,
+`anchor` names a slot by two edges — `top-left`, `top`, `center`,
 `bottom-right` and the rest. Writing `anchor` also implies `absolute`, so you
 never declare both.
 
-## Margins are the offsets
-
-Offsets come from **margins**, which push the anchored slot inward. Centring is
-the case to understand: with `anchor="center"` the engine computes
+A **margin** pushes the box in from that slot. Centring is the case worth
+understanding: with `anchor="center"` the engine computes
 `(m_start − m_end) / 2`, so a one-sided margin moves a centred box by **half**
 its value. `<g absolute anchor="center" mr=20 />` sits 10px right of centre.
 
@@ -54,13 +59,137 @@ its value. `<g absolute anchor="center" mr=20 />` sits 10px right of centre.
     // in the flow: a child that needs a corner
     <g absolute anchor="top-left" m=12 w=24 h=24 fill="#FF8A00" rounded=6 />
 
-    // centred, then biased: one-sided margins shift a centred box by half
+    // centred, then biased: a one-sided margin shifts a centred box by half
     <g absolute anchor="center" mr=20 w=80 h=32 fill="#2A2A31" rounded=8 />
 
-    // anchored to the window, not the parent — exempt from ancestor clips
+    // pinned to the window, not the parent — exempt from ancestor clips
     <g position="fixed" anchor="bottom-right" m=24 w=48 h=48 fill="#0F766E" rounded=24 />
 </g>
 ```
+
+Use `anchor` when "in that corner, roughly" is the whole requirement. It cannot
+answer "on that box's edge" — that needs a coordinate.
+
+## Exact edges: six coordinates
+
+`left`, `right`, `top`, `bottom`, `center-x`, `center-y`. Each one takes a
+number, or a reading from another box, or a reading shifted by a number.
+
+```rust
+# let save = use_ref();
+<g w=400 h=200>
+    <g absolute left=16 top=16 w=120 h=36 rounded=8 fill="#2563eb" />
+
+    <g absolute center-x=200 bottom=16 w=48 h=48 rounded=24 fill="#0F766E" />
+
+    // this box claims the handle the next one reads
+    <g bind-ref={save.clone()} absolute left=16 top=64 w=80 h=32 rounded=8 fill="#FF8A00" />
+
+    // the same row, eight pixels past the save button's trailing edge
+    <g absolute left={save.right() + 8.0} top={save.top()} w=32 h=32 rounded=6 fill="#52525B" />
+</g>
+```
+
+The rules that make the six count:
+
+- **A coordinate is a position, not a gap.** `right=90` puts the box's trailing
+  edge at 90, measured from the parent's content box. Two coordinates on one
+  axis therefore set the width to the distance between them, so `left=10 right=90`
+  is a box 80 wide. CSS spells this differently — its `inset` measures inward
+  from each edge — and the difference is deliberate: it lets two readings stand
+  in for one sentence, `left={start.right()} right={end.left()}`.
+- **One coordinate keeps the size you stated; two on an axis set it between
+  them.** State neither and the box fits onto its content.
+- **A coordinate wins its own axis, and `anchor` supplies the other.**
+  `anchor="bottom-right" top=10` reads "pinned bottom-right across, ten from the
+  top". That is also the answer to "how do I centre a box whose size I do not
+  know": `anchor="center"`, and the size stops mattering.
+- **The spelling is kebab-case**: `center-x`, never `center_x`. An underscore in
+  an attribute name is a compile error, not a tag that quietly ignores you.
+
+Two mistakes cannot compile, because each one leaves a word with no effect:
+
+- a coordinate on a box that is still **in the flow**. The compiler says it in as
+  many words: `view!: left places a box that has left the flow`, and the fix it
+  names is `absolute` on the same tag;
+- a **third** answer for one axis, or a stated `w`/`h` beside two coordinates
+  that already set the extent.
+
+## Reading another box's edges
+
+A handle is how one box names another. `use_ref()` creates it, `bind-ref` gives
+it to an element, and its readings are the six coordinates, the two sizes and
+the nine named points.
+
+```rust
+# let trigger = use_ref();
+<g w=400 h=200>
+    <g bind-ref={trigger.clone()} absolute left=40 top=100 w=40 h=20 rounded=6 fill="#2563eb" />
+
+    // directly under the button, starting at its leading edge
+    <g absolute left={trigger.left()} top={trigger.bottom() + 8.0} w=40 h=64
+       rounded=8 fill="#1C1C22" />
+</g>
+```
+
+Six things to know before you rely on a reading:
+
+- **A read is a position in the window, and the prop wants one in the parent's
+  content box.** The engine converts, so `left={panel.right()}` is correct
+  whichever way the parent is positioned — you never do that arithmetic.
+- **The read happens inside the same layout pass**, not one frame late, and the
+  siblings of a parent are placed in **dependency order**. So a box may read a
+  box written *after* it; the order you type them in does not matter.
+- **Two boxes reading each other is a loop.** The engine places neither of them
+  for that pass and reports it once, because a loop has no right answer and
+  guessing would leave a box drifting frame by frame.
+- **`bind-ref=r` moves the handle.** Read it later and you need `.clone()`.
+- **A read places a box; it does not size one.** `width()` and `height()` do
+  answer a size, and arithmetic on it (`.value()`) is ordinary Rust — but no
+  size prop accepts one, because a box whose width came from another box's
+  *measured* width would feed a layout result back into the pass that computes
+  it. State the number, or let a track size both boxes.
+- **A read is not a notification.** Nothing re-runs when the other box moves;
+  the placement is recomputed on the next frame, which is what a menu wants and
+  what a number you display does not.
+
+## Keeping a box inside a region: `within`
+
+"Centred over the button, but never past the window edge" is the case a
+coordinate cannot express, because staying inside needs the box's own width —
+which is a layout result, not a number you typed. One prop says it.
+
+```rust
+# let panel = use_ref();
+# let trigger = use_ref();
+<g w="fill" h=400>
+    <g bind-ref={panel.clone()} absolute left=32 top=32 w=200 h=120 rounded=12 fill="#1C1C22" />
+
+    <g bind-ref={trigger.clone()} absolute left=120 top=200 w=120 h=36 rounded=8 fill="#2563eb" />
+
+    // follows the button, and slides back inside the window near the edge
+    <g position="fixed" left={trigger.left()} top={trigger.bottom() + 8.0}
+       within={Boundary::WINDOW} w=240 h=96 rounded=8 fill="#2A2A31" />
+
+    // a region can be another box: this label cannot leave the panel
+    <g position="fixed" left={panel.right() + 200.0} top={panel.top()}
+       within={panel} w=64 h=24 rounded=6 fill="#FF8A00" />
+</g>
+```
+
+`within` takes a **region**, and a region is either `Boundary::WINDOW` or
+another box's rectangle. There is no window handle to create first: the window
+is a rectangle the engine already knows, so `Boundary::WINDOW` is a constant.
+
+- **A box that fits is moved back inside** on whichever axes it overflowed.
+- **A box wider than its region is not squeezed.** It stays where its own
+  coordinate put it and one incident names both widths, because pinning it to
+  the leading edge would look placed while hiding the fact that it cannot fit.
+- **A region is not a clip.** It moves the box; it changes nothing about what
+  the box paints or how anything scrolls. Use `<scroll>` or `clip` for that.
+- **A region naming a box is a dependency**, so it takes part in the same
+  ordering as a coordinate read, and reading in both directions is a reported
+  loop.
 
 ## What an absolute box does not do
 
@@ -71,11 +200,10 @@ without them it fits onto its content, and a slot has nothing to centre.
 
 ## The one that bites
 
-**There is no document flow to escape.** An absolute box anchors inside its
-parent's box and nowhere else; `fixed` anchors to the window. Stacking contexts
-do not decide what paints on top either: whether a box paints over its siblings
-is a prop you declare, not a side effect of a z-index number. If you are looking
-for a high enough number to fix the paint order, that is the wrong prop.
+**There is no document flow to escape.** An absolute box is pinned inside its
+parent's box and nowhere else; `fixed` is pinned to the window. If you are
+looking for a high enough z-index number to fix the paint order, that is the
+wrong prop — whether a box paints over its siblings is a prop you declare.
 
 ## In React terms
 
@@ -83,6 +211,9 @@ for a high enough number to fix the paint order, that is the wrong prop.
 | :--- | :--- |
 | `absolute` | `position: absolute` |
 | `anchor="center"` | the `inset-0 m-auto` centring trick — declared, not computed |
+| `left`, `top`, `right`, `bottom`, `center-x`, `center-y` | `left: 10px` — except these are positions, not inward gaps |
+| `left={handle.right()}` | measuring a DOM node, then setting a style from it |
+| `within={Boundary::WINDOW}` | a clamp computed from `window.innerWidth` and `getBoundingClientRect()` |
 | `fixed` | `position: fixed` |
 | margins on an absolute box | the `top`/`left`/… offsets, as a bias |
 | no `relative` anywhere | the direct parent is always the containing block |

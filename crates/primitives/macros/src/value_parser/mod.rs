@@ -16,7 +16,6 @@ mod expand;
 mod filter;
 mod gap;
 mod gradient;
-mod grid;
 mod geometry;
 mod holes;
 mod mask_expr;
@@ -25,11 +24,13 @@ mod paint;
 mod layout;
 mod model;
 mod numeric;
+mod pair;
 mod paint_syntax;
 mod phases;
 mod scalar;
 mod shadow;
 mod timeline;
+mod track;
 mod transition;
 
 pub(crate) fn expand(input: proc_macro2::TokenStream) -> syn::Result<proc_macro2::TokenStream> {

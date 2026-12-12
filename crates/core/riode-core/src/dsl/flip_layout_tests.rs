@@ -29,6 +29,11 @@ mod flip_layout_tests {
                 transform.watch(move |t| seen.set(*t));
                 // The move: a spacer above the row grows, so layout pushes the row down.
                 let spacer = Element::new(ContainerDef {
+                    placement: Default::default(),
+                    self_align: None,
+                    self_justify: None,
+                    sharing: Default::default(),
+                    slot: Default::default(),
                     #[cfg(feature = "devtools")]
                     props: Vec::new(),
                     key: Some(Key::from("spacer")),
@@ -41,7 +46,6 @@ mod flip_layout_tests {
                     layout: Default::default(),
                     padding: Default::default(),
                     clip: Default::default(),
-                    position: Position::Flow,
                     is_overlay: false,
                     has_layer: false,
                     scrollable: false,
@@ -52,10 +56,8 @@ mod flip_layout_tests {
                     layout_id: None,
                     layout_motion: None,
                     isolate_children: false,
-                    reserve: false,
                     disabled: false,
                     selected: false,
-                    anchor: None,
                     aspect_ratio: None,
                     presence: Default::default(),
                     visible: true,
@@ -70,6 +72,11 @@ mod flip_layout_tests {
                     axes: None,
                 });
                 vec![spacer, Element::new(ContainerDef {
+                    placement: Default::default(),
+                    self_align: None,
+                    self_justify: None,
+                    sharing: Default::default(),
+                    slot: Default::default(),
                     #[cfg(feature = "devtools")]
                     props: Vec::new(),
                     key: Some(Key::from("row")),
@@ -82,7 +89,6 @@ mod flip_layout_tests {
                     layout: Default::default(),
                     padding: Default::default(),
                     clip: Default::default(),
-                    position: Position::Flow,
                     is_overlay: false,
                     has_layer: false,
                     scrollable: false,
@@ -93,10 +99,8 @@ mod flip_layout_tests {
                     layout_id: None,
                     layout_motion: None,
                     isolate_children: false,
-                    reserve: false,
                     disabled: false,
                     selected: false,
-                    anchor: None,
                     aspect_ratio: None,
                     presence: Default::default(),
                     visible: true,
@@ -117,6 +121,11 @@ mod flip_layout_tests {
             ..Default::default()
         };
         let root = Element::new(ContainerDef {
+            placement: Default::default(),
+            self_align: None,
+            self_justify: None,
+            sharing: Default::default(),
+            slot: Default::default(),
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: None,
@@ -133,7 +142,6 @@ mod flip_layout_tests {
             ),
             padding: Default::default(),
             clip: Default::default(),
-            position: Position::Flow,
             is_overlay: false,
             has_layer: false,
             scrollable: false,
@@ -144,10 +152,8 @@ mod flip_layout_tests {
             layout_id: None,
             layout_motion: None,
             isolate_children: false,
-            reserve: false,
             disabled: false,
             selected: false,
-            anchor: None,
             aspect_ratio: None,
             presence: Default::default(),
             visible: true,

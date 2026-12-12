@@ -1,0 +1,170 @@
+// Responsibility: What one layout pass learns about each child before it divides the space — its
+// desired main size, its floor, its stated bounds, and its cross-axis slot.
+
+//! The prep pass for one container: gather, per child, everything the allocators and the band path
+//! need, so placement never reaches back into a style mid-division.
+//!
+//! Nothing here divides anything. The order matters and is the contract: the cross axis is resolved
+//! first (a child's main size can depend on how wide it was made), then the main-axis facts are
+//! recorded against that resolved cross size — which is why a `fit` child measured at a different
+//! width answers a different main size, and why this pass is the only place that may measure.
+//!
+//! Two facts are recorded per child that used to be applied later, at the rect: its **content
+//! floor** and what its author **stated** (`min_w`/`max_w`). Both now reach the allocator, so a
+//! bound takes part in the division instead of trimming the result — a `max_w` that arrives after
+//! the split leaves a gap where the box stopped, and the sibling never sees the room.
+
+use smallvec::SmallVec;
+
+use super::allocate_cross::{
+    child_alignment, child_justification, resolve_child_cross, CrossMargins,
+};
+use super::allocate_main::Stated;
+use super::desired::compute_child_desired;
+use super::imports::*;
+use super::measure::compute_intrinsic_with_constraints;
+use super::min_size::compute_min_size;
+
+pub(crate) struct AxisInput<'a> {
+    pub(crate) arena: &'a mut TreeArena,
+    pub(crate) normal: &'a [NodeId],
+    pub(crate) dir: Direction,
+    pub(crate) content: (f32, f32),
+    pub(crate) pad: Padding,
+    pub(crate) align: Alignment,
+}
+
+pub(crate) struct AxisPrep {
+    pub(crate) cross_content: SmallVec<[f32; 8]>,
+    pub(crate) cross_offset: SmallVec<[f32; 8]>,
+    pub(crate) desired_main: SmallVec<[f32; 8]>,
+    pub(crate) is_fills: SmallVec<[bool; 8]>,
+    /// The share of the main axis each child's *size* claims (`w="fill(2)"` is 2). Zero for every
+    /// intent that does not take free space.
+    pub(crate) weights: SmallVec<[f32; 8]>,
+    pub(crate) margins: SmallVec<[f32; 8]>,
+    /// The main-axis content floor of each child, margin box included.
+    pub(crate) min_mains: SmallVec<[f32; 8]>,
+    /// What each child's author stated about that size (`min_w`/`max_w` on the main axis). A ceiling
+    /// is what makes a bounded box hand its surplus to its siblings instead of leaving a hole.
+    pub(crate) stated: SmallVec<[Stated; 8]>,
+    /// Whether each child asked for the line's leftover (`self-justify`), so the allocator knows who
+    /// the free space belongs to before it decides whether there is any.
+    pub(crate) claims: SmallVec<[bool; 8]>,
+}
+
+/// What an author stated about a box's outer main size, from the bounds on the box itself.
+///
+/// An absent bound is "nobody said", never a zero or an infinity of convenience: a zero ceiling is a
+/// box that may not be drawn at all, and no ceiling is a box free to take what its share gives it.
+/// `min` wins over `max`, which [`Stated`] enforces once.
+fn stated_outer(min: Option<f32>, max: Option<f32>, margins: f32) -> Stated {
+    Stated {
+        min: min.map_or(0.0, |min| min + margins),
+        max: max.map_or(f32::INFINITY, |max| max + margins),
+    }
+}
+
+pub(crate) fn prepare_axis(input: AxisInput<'_>) -> AxisPrep {
+    let AxisInput {
+        arena,
+        normal,
+        dir,
+        content: (content_w, content_h),
+        pad,
+        align,
+    } = input;
+    let mut prep = AxisPrep {
+        cross_content: SmallVec::with_capacity(normal.len()),
+        cross_offset: SmallVec::with_capacity(normal.len()),
+        desired_main: SmallVec::with_capacity(normal.len()),
+        is_fills: SmallVec::with_capacity(normal.len()),
+        weights: SmallVec::with_capacity(normal.len()),
+        margins: SmallVec::with_capacity(normal.len()),
+        min_mains: SmallVec::with_capacity(normal.len()),
+        stated: SmallVec::with_capacity(normal.len()),
+        claims: SmallVec::with_capacity(normal.len()),
+    };
+    match dir {
+        Direction::Vertical => {
+            for &child in normal {
+                let (m, width_intent) = {
+                    let n = arena.get(child);
+                    (n.style.margin, n.style.width)
+                };
+                let intrinsic_cross = if width_intent.measures_content() || width_intent.is_fold() {
+                    let probe = Constraints::loose(content_w, f32::INFINITY);
+                    compute_intrinsic_with_constraints(arena, child, probe, false)
+                        .width
+                        .get()
+                } else {
+                    0.0
+                };
+                let (content, offset) = resolve_child_cross(
+                    child_alignment(arena, child, align),
+                    content_w,
+                    width_intent,
+                    intrinsic_cross,
+                    CrossMargins {
+                        start: m.left.get(),
+                        end: m.right.get(),
+                    },
+                );
+                prep.cross_content.push(content);
+                prep.cross_offset.push(pad.left.get() + offset);
+                let d = compute_child_desired(
+                    arena,
+                    child,
+                    Constraints::tight_width(content),
+                    Some(content_w),
+                    Some(content_h),
+                );
+                let (height_intent, margin, flex) = {
+                    let n = arena.get(child);
+                    (n.style.height, n.style.margin, n.style.flex())
+                };
+                let floor = compute_min_size(arena, child, Direction::Vertical);
+                prep.desired_main.push(d.height.get() + margin.vertical());
+                prep.is_fills
+                    .push(height_intent.is_fill() || height_intent.is_fold());
+                prep.weights.push(height_intent.weight());
+                prep.margins.push(margin.vertical());
+                prep.min_mains.push(floor + margin.vertical());
+                prep.stated
+                    .push(stated_outer(flex.min_height, flex.max_height, margin.vertical()));
+                prep.claims
+                    .push(child_justification(arena, child).is_some());
+            }
+        }
+        Direction::Horizontal => {
+            for &child in normal {
+                let d = compute_child_desired(
+                    arena,
+                    child,
+                    Constraints::loose(content_w, content_h),
+                    Some(content_w),
+                    Some(content_h),
+                );
+                let (width_intent, margin, flex) = {
+                    let n = arena.get(child);
+                    (n.style.width, n.style.margin, n.style.flex())
+                };
+                let floor = compute_min_size(arena, child, Direction::Horizontal);
+                prep.desired_main
+                    .push(d.width.get() + margin.horizontal());
+                prep.is_fills
+                    .push(width_intent.is_fill() || width_intent.is_fold());
+                prep.weights.push(width_intent.weight());
+                prep.margins.push(margin.horizontal());
+                prep.min_mains.push(floor + margin.horizontal());
+                prep.stated
+                    .push(stated_outer(flex.min_width, flex.max_width, margin.horizontal()));
+                prep.claims
+                    .push(child_justification(arena, child).is_some());
+                prep.cross_content.push(0.0);
+                prep.cross_offset.push(0.0);
+            }
+        }
+    }
+    prep
+}

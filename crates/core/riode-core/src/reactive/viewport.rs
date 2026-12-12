@@ -94,6 +94,11 @@ mod viewport_tests {
                 let box_ref = box_ref_for_hook.clone();
                 progress.watch(move |v| read_mirror.set(*v));
                 vec![Element::new(crate::dsl::ContainerDef {
+                    placement: Default::default(),
+                self_align: None,
+                self_justify: None,
+                sharing: Default::default(),
+                slot: Default::default(),
                 #[cfg(feature = "devtools")]
                 props: Vec::new(),
                 key: Some(Key::from("box")),
@@ -106,7 +111,6 @@ mod viewport_tests {
                 layout: Default::default(),
                 padding: Default::default(),
                 clip: Default::default(),
-                position: Position::Flow,
                 is_overlay: false,
                 has_layer: false,
                 scrollable: false,
@@ -115,10 +119,8 @@ mod viewport_tests {
                 enter: None,
                 scroll_timeline: None,
                 isolate_children: false,
-                reserve: false,
                 disabled: false,
                 selected: false,
-                anchor: None,
                 aspect_ratio: None,
                 presence: Default::default(),
                 visible: true,
@@ -141,6 +143,11 @@ mod viewport_tests {
             ..Default::default()
         };
         let root = Element::new(crate::dsl::ContainerDef {
+            placement: Default::default(),
+            self_align: None,
+            self_justify: None,
+            sharing: Default::default(),
+            slot: Default::default(),
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: None,
@@ -153,7 +160,6 @@ mod viewport_tests {
             layout: Default::default(),
             padding: Default::default(),
             clip: Default::default(),
-            position: Position::Flow,
             is_overlay: false,
             has_layer: false,
             scrollable: false,
@@ -162,10 +168,8 @@ mod viewport_tests {
             enter: None,
             scroll_timeline: None,
             isolate_children: false,
-            reserve: false,
             disabled: false,
             selected: false,
-            anchor: None,
             aspect_ratio: None,
             presence: Default::default(),
             visible: true,

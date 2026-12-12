@@ -7,6 +7,7 @@
 //! types. The DSL and runtime modules own tree and frame behavior.
 
 pub mod alignment;
+pub mod available;
 pub mod platform;
 pub mod blend;
 pub mod chain;
@@ -38,16 +39,20 @@ pub mod presence;
 pub mod flex;
 pub mod resample;
 pub mod shape;
+pub mod sharing;
 pub mod solid;
 pub mod sizing;
+pub mod slot;
 pub mod snapshot;
 pub mod spacing;
+pub mod track_list;
 pub mod transform;
 pub mod units;
 pub mod viewport;
 pub mod z_index;
 
 pub use alignment::*;
+pub use available::*;
 pub use blend::*;
 pub use boundary::*;
 pub use chain::*;
@@ -73,11 +78,14 @@ pub use positioning::*;
 pub use presence::*;
 pub use resample::*;
 pub use shape::*;
+pub use sharing::*;
 pub use solid::*;
 pub use sizing::*;
+pub use slot::*;
 pub use flex::*;
 pub use snapshot::*;
 pub use spacing::*;
+pub use track_list::*;
 pub use transform::*;
 pub use units::*;
 pub use viewport::*;
@@ -98,7 +106,8 @@ pub use z_index::*;
 /// decision that an app may name it, and the compiler enforces the rest: an
 /// item missing from here is one an app has to write a path for.
 pub mod authoring {
-    pub use super::alignment::{Alignment, Direction, Distribution, FlowWrap, GridCols, LayoutConfig, Place};
+    pub use super::alignment::{Alignment, Direction, Distribution, Pack, Wrap, LayoutConfig, Place};
+    pub use super::track_list::TrackList;
     pub use super::blend::BlendMode;
     // A paint chain reaches a box's layer slots from code — `element.after_children(chain)` — because
     // the four slots have taught names in a view (`fill=`, `shadow=`, `stroke=`, `opacity=`) and a raw
@@ -122,6 +131,7 @@ pub mod authoring {
     pub use super::positioning::{Anchor, Anchors, Position};
     pub use super::shape::ShapeContainer;
     pub use super::sizing::{AspectRatio, Size, Sizing};
+    pub use super::slot::{At, Slot, Span};
     // `Solid` is a `Pass` — the engine's own fallback material — so it stays reachable at
     // `foundation::Solid` and out of the glob an app imports: a paint an app builds is
     // `riode::paint::Paint`. `default_selection_fill` is authoring vocabulary and stays.

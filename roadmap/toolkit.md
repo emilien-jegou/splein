@@ -8,17 +8,21 @@ wayland, sound, the core input fixes, and the whole deferred inventory — is `t
 `riode-toolkit-macros` does not exist and is no longer needed: `Key` is blanket-implemented for
 `Hash + Clone + Debug + 'static` (`riode-toolkit-common/src/key.rs`), so a key is a plain derive.
 
-**Why most of this file is deferred (2026-12-12), and what ends the deferral.** A dependency sweep
-of the whole tree found that of the six crates, only `riode-toolkit-net` has an in-tree consumer
-(`riode-image-assets`, which uses `TcpTransport`), and even that path issues no request; `query`,
-`store`, `intl`, `router` and `util` have zero dependents *today*. So the hardenings below each fix
-a failure with no instance yet.
+**Why this file was deferred (2026-12-12), and why the deferral has lapsed (2026-12-19).** The
+argument that parked these fourteen items was a dependency sweep: of the six crates, only
+`riode-toolkit-net` had an in-tree consumer (`riode-image-assets`, which used `TcpTransport`), and
+`query`, `store`, `intl`, `router` and `util` had zero dependents — so each hardening fixed a failure
+with no instance yet. The expiry was stated as **"the deferral lapses on the first dependent"**.
 
-That word is the whole argument, so it carries the expiry: **the deferral lapses on the first
-dependent**, not on a date or a review. A crate or app whose manifest names one of these crates, or a
-`use` that reaches one, and the item is open again with an instance to point at — the same sweep that
-deferred them answers the question in one `grep`. Between now and then the item stays listed rather
-than deleted, because the defect is in the code, not in the roadmap.
+Re-swept on 2026-12-19: that condition is met several times over. `riode-image-assets` no longer
+exists — net's consumer is now the façade's own `image-remote` feature (`crates/riode/Cargo.toml`,
+used at `image_remote.rs`) — and `documentation/snippets-toolkits` is a workspace member whose
+manifest names `riode-toolkit-{query,store,intl,router,common}`. Every item below is therefore
+**promotable**, and none of them has been fixed: the defects are still in the code, which is why they
+stay listed rather than deleted. What is missing is not an instance but an owner's ordering.
+
+The `[!]` flags are kept so the reason each was parked survives, but read them as "queued behind
+nothing except priority" from here on.
 
 **The three that were open are landed (2026-12-15),** and they were the ones where the crate's own
 truth was at stake regardless of who calls it — a `https` refusal naming a feature no manifest ever
@@ -29,36 +33,34 @@ deferred tail, and it is still conditional on that first dependent.
 
 ## riode-toolkit-net — the transport
 
-- [!] 🐛 **A total timeout budget.** `Limits` carries `connect`, `read` and `max_body` only
+- [ ] 🐛 **A total timeout budget.** `Limits` carries `connect`, `read` and `max_body` only
   (`src/transport.rs`; defaults 5 s / 30 s / 8 MiB), so a slow-drip server holds a request open for
   roughly `read × chunk-count`.
   - Why: a bounded pool (`src/pool.rs`) whose slots can be pinned indefinitely is not bounded.
   - Where: `src/transport.rs` (`Limits`, `exchange`), `src/client.rs`.
   - Gate: a fixture sending one byte just inside the read timeout per interval aborts with
     `NetError::Timeout { phase }` within the total budget.
-  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
-    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
-    lapses on the first dependent — see the note at the top of this file.
-- [!] 🐛 **Decide compression and multipart bodies.** Both are specced and neither exists: §3.8's
+  - Was deferred 2026-12-12 on "no dependent yet". That condition lapsed — see the note at the top
+    of this file: this crate now has dependents, so the item is open work rather than a hypothesis.
+- [ ] 🐛 **Decide compression and multipart bodies.** Both are specced and neither exists: §3.8's
   transport table rows `gzip`/`brotli` behind `net-compression` (`flate2` / `brotli`), and §3.2's
-  body row lists `.multipart(..)`. The crate doc instead files both under "Deferred … §3.9", a list
-  that refuses async APIs, an interceptor registry, retry inside `send`, HTTP/2 + WebSockets and a
-  default-on cookie jar — and neither of these two.
+  body row lists `.multipart(..)`. **Re-read 2026-12-19: the crate doc now names both** — `net/src/lib.rs`
+  lists "multipart bodies … compression" among its deferrals — so the "the doc never mentions them"
+  half of this item is done; what is left is the unbuilt code.
   - Why: the doc sends the reader to a refusal list that never mentions them, so "refused" and
     "specced but unbuilt" read the same.
   - Where: `src/lib.rs` crate doc, `docs/research/desired-more-toolkit-api.md` §3.2 and §3.8.
   - Gate: a `net-compression` feature round-trips a gzip fixture through `send`, and `.multipart(..)`
     frames a boundary body — or the two spec rows go and the crate doc stops naming them.
-  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
-    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
-    lapses on the first dependent — see the note at the top of this file.
+  - Was deferred 2026-12-12 on "no dependent yet". That condition lapsed — see the note at the top
+    of this file: this crate now has dependents, so the item is open work rather than a hypothesis.
 
 ## riode-toolkit-query — the request cache
 
 All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
 `docs/research/desired-more-toolkit-api.md` §4.3–§4.11.
 
-- [!] 🐛 **Eviction, and a key index that survives a fingerprint collision.** The cache looks an entry
+- [ ] 🐛 **Eviction, and a key index that survives a fingerprint collision.** The cache looks an entry
   up by 64-bit fingerprint and never compares the key (`src/client.rs`), and `gc_after` does not
   exist, so an unobserved entry lives until the process ends.
   - Why: two colliding keys serve each other's data, and a long-lived bar grows without bound.
@@ -67,16 +69,14 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   - Gate: two hand-built colliding fingerprints get two entries (`HashMap<u64, Vec<Slot>>` + an
     `Any` comparison is the shape that works); a `ManualClock` test drops an unobserved entry past
     `gc_after`.
-  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
-    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
-    lapses on the first dependent — see the note at the top of this file.
-- [!] 🧭 **`use_infinite_query` — cursor-paged reads with a flattened view.**
+  - Was deferred 2026-12-12 on "no dependent yet". That condition lapsed — see the note at the top
+    of this file: this crate now has dependents, so the item is open work rather than a hypothesis.
+- [ ] 🧭 **`use_infinite_query` — cursor-paged reads with a flattened view.**
   - Why: every paginated list hand-rolls the concatenation and the done flag.
   - Where: new `src/infinite.rs`; `src/entry.rs` for the cursor.
   - Gate: §4.9's termination and flattening behaviour under a counting fetch closure.
-  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
-    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
-    lapses on the first dependent — see the note at the top of this file.
+  - Was deferred 2026-12-12 on "no dependent yet". That condition lapsed — see the note at the top
+    of this file: this crate now has dependents, so the item is open work rather than a hypothesis.
 
   ```rust
   // before — the append, the cursor and the done flag are the caller's, per list
@@ -92,13 +92,12 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   feed.all_items.get();    // the flattened `<for>` input
   feed.next_page();        // `has_more` comes from the page's own cursor
   ```
-- [!] 🧭 **`use_queries` — several queries at once, one status.**
+- [ ] 🧭 **`use_queries` — several queries at once, one status.**
   - Why: §4.10; a pane with four independent reads composes four `status` signals by hand today.
   - Where: a new module beside `src/query.rs`.
   - Gate: per-key status aggregation, with one failing key not clearing the others' data.
-  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
-    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
-    lapses on the first dependent — see the note at the top of this file.
+  - Was deferred 2026-12-12 on "no dependent yet". That condition lapsed — see the note at the top
+    of this file: this crate now has dependents, so the item is open work rather than a hypothesis.
 
   ```rust
   // before — nothing: two reads, and "one status" is two signals compared by hand per frame
@@ -107,15 +106,14 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   // after — the tuple is the whole API; `any_error` is a projection over it
   let pane = use_queries((use_query("a").fetch(load), use_query("b").fetch(load)));
   ```
-- [!] 🧭 **The persistence adapter — cache entries to and from a store scope.** `riode-toolkit-query`
+- [ ] 🧭 **The persistence adapter — cache entries to and from a store scope.** `riode-toolkit-query`
   has no `serde` dependency, so nothing bridges to `riode-toolkit-store`.
   - Why: §4.11's offline cold start is the whole reason `store`'s cache scope exists.
   - Where: new `src/persist.rs`, gated by `KeyPattern` and max age.
   - Gate: round-trip through a temp dir; an expired entry and a version-mismatched entry are both
     rejected rather than served.
-  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
-    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
-    lapses on the first dependent — see the note at the top of this file.
+  - Was deferred 2026-12-12 on "no dependent yet". That condition lapsed — see the note at the top
+    of this file: this crate now has dependents, so the item is open work rather than a hypothesis.
 
   ```rust
   // before — no bridge: each entry is read out and hand-encoded into a cache scope
@@ -130,14 +128,13 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
       .max_age(Duration::from_secs(86_400))
       .call();
   ```
-- [!] 🧭 **Refetch policies: focus, reconnect, interval.** `stale_after` and `when` exist; the three
+- [ ] 🧭 **Refetch policies: focus, reconnect, interval.** `stale_after` and `when` exist; the three
   triggers do not, and `use_online` (`riode-toolkit-net/src/connectivity.rs`) has no consumer.
   - Why: §4.3's `refetch_on_reconnect` is the documented answer to a laptop waking.
   - Where: new `src/policy.rs`, `src/client.rs`.
   - Gate: `ManualClock` interval tests, and a `use_online` flapping fixture for reconnect.
-  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
-    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
-    lapses on the first dependent — see the note at the top of this file.
+  - Was deferred 2026-12-12 on "no dependent yet". That condition lapsed — see the note at the top
+    of this file: this crate now has dependents, so the item is open work rather than a hypothesis.
 
   ```rust
   // before — nothing: `use_online` has no consumer, so the trigger is hand-wired
@@ -149,57 +146,52 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
 
 ## riode-toolkit-store — scoped persistence
 
-- [!] 🧱 **External-edit watching.** The crate doc names `notify` + `MtimeWatch` as deferred; nothing in
+- [ ] 🧱 **External-edit watching.** The crate doc names `notify` + `MtimeWatch` as deferred; nothing in
   `src/` reads an mtime, so a value edited outside the process never reaches a live signal.
   - Why: a settings file edited with `$EDITOR` is what separates "a file per config" from installed.
   - Where: new `src/watch.rs` over `riode-toolkit-common`'s `MtimeWatch`
     (`crates/toolkit/riode-toolkit-common/src/watch.rs`); `src/value.rs` for the live re-read.
   - Gate: a test writes the file out of band, pumps, and the signal updates once.
-  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
-    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
-    lapses on the first dependent — see the note at the top of this file.
-- [!] 🐛 **The cross-process writer lock.** Deferred by name in `src/lib.rs`; two shells writing one
+  - Was deferred 2026-12-12 on "no dependent yet". That condition lapsed — see the note at the top
+    of this file: this crate now has dependents, so the item is open work rather than a hypothesis.
+- [ ] 🐛 **The cross-process writer lock.** Deferred by name in `src/lib.rs`; two shells writing one
   scope interleave today.
   - Why: a half-written record is data loss, and "did the file change" has no cross-process answer.
   - Where: `src/storage.rs` alongside `src/backend/files.rs` (atomic replace already exists).
   - Gate: a forked second process writing the same scope serialises or reports contention.
-  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
-    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
-    lapses on the first dependent — see the note at the top of this file.
-- [!] 🐛 **LRU eviction under a byte budget for the cache scope.** `Scope::Cache` honours a TTL
+  - Was deferred 2026-12-12 on "no dependent yet". That condition lapsed — see the note at the top
+    of this file: this crate now has dependents, so the item is open work rather than a hypothesis.
+- [ ] 🐛 **LRU eviction under a byte budget for the cache scope.** `Scope::Cache` honours a TTL
   (`use_cached`) but no size budget.
   - Why: a cache with no ceiling is a disk leak on a long-lived bar.
   - Where: `src/scope.rs`, `src/storage.rs`.
   - Gate: a tiny byte budget evicts least-recently-used entries and never evicts a `Persistent` key.
-  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
-    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
-    lapses on the first dependent — see the note at the top of this file.
+  - Was deferred 2026-12-12 on "no dependent yet". That condition lapsed — see the note at the top
+    of this file: this crate now has dependents, so the item is open work rather than a hypothesis.
 
 ## riode-toolkit-common — the enablers
 
-- [!] 🐛 **`Shared::set` semantics, documented or fixed.** A handle taken before a `set` keeps the old
+- [ ] 🐛 **`Shared::set` semantics, documented or fixed.** A handle taken before a `set` keeps the old
   value; only `set_clock` documents this, and `ClockSlot` is the write-through pattern to copy.
   - Why: any crate calling `Shared::with` can hold a stale `Rc` after a hot-reload swap.
   - Where: `crates/toolkit/riode-toolkit-common/src/shared.rs`, `src/clock.rs`.
   - Gate: either a `set` every existing handle sees, or one doc paragraph on `Shared::set` plus a
     test pinning the stale-handle behaviour.
-  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
-    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
-    lapses on the first dependent — see the note at the top of this file.
+  - Was deferred 2026-12-12 on "no dependent yet". That condition lapsed — see the note at the top
+    of this file: this crate now has dependents, so the item is open work rather than a hypothesis.
 ## riode-toolkit-util — the trivial hooks
 
 ## riode-toolkit-intl — messages, formats, zones
 
-- [!] 🐛 **`TimeZone::system` must not name an unnamed zone `Etc/UTC`.** `src/zone.rs` falls back to the
+- [ ] 🐛 **`TimeZone::system` must not name an unnamed zone `Etc/UTC`.** `src/zone.rs` falls back to the
   literal string, which then formats as if the host were on UTC.
   - Why: a wrong zone label is worse than an absent one, and the fallback hides a missing tz
     database.
   - Where: `crates/toolkit/riode-toolkit-intl/src/zone.rs` (`system`), `src/datetime.rs`.
   - Gate: an unnameable system zone yields `None` (or a documented "local" label) while the offset
     stays correct; asserted against a `posix/` `TZ` fixture.
-  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
-    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
-    lapses on the first dependent — see the note at the top of this file.
+  - Was deferred 2026-12-12 on "no dependent yet". That condition lapsed — see the note at the top
+    of this file: this crate now has dependents, so the item is open work rather than a hypothesis.
 
   ```rust
   // before — an unnamed zone is given the literal name `Etc/UTC`: the offset is right, the label
@@ -211,19 +203,18 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   let zone = TimeZone::system();   // Option<TimeZone>
   zone.map(|zone| zone.name());    // None when the zone cannot be named
   ```
-- [!] ⚡ **Stop allocating a locale tag `String` per formatter lookup.** Every decimal/datetime lookup
+- [ ] ⚡ **Stop allocating a locale tag `String` per formatter lookup.** Every decimal/datetime lookup
   builds a fresh tag.
   - Why: a table of formatted numbers allocates once per cell per frame.
   - Where: `crates/toolkit/riode-toolkit-intl/src/formats.rs`, `src/formatting.rs`, `src/number.rs`.
   - Gate: a counting allocator over 1 000 `number(...)` reads allocates a constant number of times,
     not once per read.
-  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
-    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
-    lapses on the first dependent — see the note at the top of this file.
+  - Was deferred 2026-12-12 on "no dependent yet". That condition lapsed — see the note at the top
+    of this file: this crate now has dependents, so the item is open work rather than a hypothesis.
 
 ## riode-toolkit-router — typed navigation
 
-- [!] 🧱 **Wire `Router::restore` to the session scope.** `restore(route)` exists (`src/router.rs`) and
+- [ ] 🧱 **Wire `Router::restore` to the session scope.** `restore(route)` exists (`src/router.rs`) and
   the crate does not depend on `riode-toolkit-store`, so "reopen where I was" is entirely the
   caller's job.
   - Why: the history-capacity design assumes a persisted location; today every shell hand-rolls the
@@ -231,9 +222,8 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   - Where: `crates/toolkit/riode-toolkit-router/src/router.rs`,
     `crates/toolkit/riode-toolkit-store/src/persist.rs` (`use_persist` is the intended join).
   - Gate: a headless example restores a location in a second runtime sharing one session scope.
-  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
-    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
-    lapses on the first dependent — see the note at the top of this file.
+  - Was deferred 2026-12-12 on "no dependent yet". That condition lapsed — see the note at the top
+    of this file: this crate now has dependents, so the item is open work rather than a hypothesis.
 
 ## Decisions that bind
 

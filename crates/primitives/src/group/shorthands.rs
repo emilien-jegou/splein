@@ -125,17 +125,6 @@ impl GroupElement {
         self = self.merge_padding(v.into_prop().map(Padding::right));
         self
     }
-    /// How readily this row gives way when its line overflows. `0` holds the size it asked for.
-    pub fn shrink(mut self, factor: impl riode_core::dsl::prop::Px) -> Self {
-        self.flex.shrink = factor.px().max(0.0);
-        self
-    }
-    /// Share of the parent's main-axis free space: `fill` is a weight of 1, so `grow=1` beside
-    /// `grow=2` splits one to two.
-    pub fn grow(mut self, weight: impl riode_core::dsl::prop::Px) -> Self {
-        self.flex.grow = weight.px().max(0.0);
-        self
-    }
     pub fn min_w(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
         self.flex.min_width = Some(px.px());
         self
@@ -262,7 +251,7 @@ mod tests {
     #[test]
     fn every_gap_spelling_names_a_direction_rather_than_an_axis() {
         // The read every consumer uses: the live fields folded over the static base.
-        let layout = |el: &GroupElement| el.flow.fold(el.layout);
+        let layout = |el: &GroupElement| el.flow.fold(el.layout.clone());
         let col = GroupElement::default().col().gap(8.0).gap_x(16.0).gap_y(4.0);
         assert_eq!(layout(&col).gap_x, Some(16.0));
         assert_eq!(layout(&col).gap_y, Some(4.0));

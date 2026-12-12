@@ -18,8 +18,8 @@ use riode_primitives::scroll::{scroll_area, ScrollArea, ScrollAxis, ScrollAxes};
 fn page(seen: Rc<RefCell<Option<ScrollArea>>>) -> riode_core::dsl::element::Element {
     let marker = scroll_area();
     let consumer = group()
-        .w(Size::Fill)
-        .h(Size::Fill)
+        .w(Size::fill())
+        .h(Size::fill())
         .child_segments(vec![ChildSegment::Dynamic(Rc::new(move || {
             let area = marker.clone().evaluate();
             *seen.borrow_mut() = Some(area);
@@ -28,16 +28,16 @@ fn page(seen: Rc<RefCell<Option<ScrollArea>>>) -> riode_core::dsl::element::Elem
         .into_element();
     let scroller = group()
         .scroll(ScrollAxis::Both)
-        .w(Size::Fill)
-        .h(Size::Fill)
+        .w(Size::fill())
+        .h(Size::fill())
         .thumb_fill(Chain::empty())
         .child(consumer)
         .into_element();
     // The viewport is a child of a sized root: `Fill` resolves against a parent, and a root has none.
     group()
         .col()
-        .w(Size::Fill)
-        .h(Size::Fill)
+        .w(Size::fill())
+        .h(Size::fill())
         .child(scroller)
         .into_element()
 }

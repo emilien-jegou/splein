@@ -14,10 +14,34 @@ pub struct NodeStyle {
     pub layout: LayoutConfig,
     pub margin: Margin,
     pub padding: Padding,
-    /// How readily this box gives way when its line overflows (`0.0` holds, `1.0` is the default).
-    pub shrink: f32,
-    /// Share of the parent's main-axis free space. `Size::Fill` counts as `1.0`.
-    pub grow: f32,
+    /// This box's own cross-axis alignment, overriding the container's `items=` for this item.
+    ///
+    /// `None` — the default — defers to the container, which is the word a reader expects from
+    /// `align-self`. Sizing still wins over it: an item that already fills the band has nothing left
+    /// to align against, so this only moves a box that is smaller than the space it was given.
+    pub self_align: Option<crate::foundation::Alignment>,
+    /// This box's own main-axis placement, inside the share the allocator gave it.
+    ///
+    /// The other half of `self-align`, and the reason the pair is two fields rather than one: a box
+    /// that states only one axis asks for that axis and nothing else. `self-place` is the shorthand
+    /// that writes both, resolved one layer up so the layout reads two independent answers.
+    ///
+    /// What the share *is* depends on the container: the whole line upstream in a plain row, a track
+    /// cell in a grid, one lane in masonry. Sizing still wins — a box the allocator handed its own
+    /// size has no slack to move through — so this only moves a box that is smaller than the space
+    /// it was offered.
+    pub self_justify: Option<crate::foundation::Alignment>,
+    /// Who shares this box's bands, and the extents its parent resolved for the group.
+    ///
+    /// The one layout input the parent writes rather than the author: a card says
+    /// `share-rows="product"`, and the row it sits in answers with the list every card of that name
+    /// agrees on. See [`crate::foundation::Sharing`].
+    pub sharing: crate::foundation::Sharing,
+    /// Where this box sits in its parent's tracks: how many it covers, and where it starts.
+    ///
+    /// `Slot::AUTO` — the default — is one cell, placed by the parent. Physical on both axes, so a
+    /// conditional axis change never re-reads a stated column as a row.
+    pub slot: crate::foundation::Slot,
     pub min_width: Option<f32>,
     pub max_width: Option<f32>,
     pub min_height: Option<f32>,
@@ -43,6 +67,14 @@ pub struct NodeStyle {
     /// the same row-granular replay.
     pub isolate_children: bool,
     pub anchor: Option<Anchor>,
+    /// The six placement coordinates this box states.
+    ///
+    /// Kept unresolved — each is a reading that remembers the box it follows — because who it
+    /// points at is a fact the layout pass needs and a number would have thrown away. `anchor` stays
+    /// the *default* per axis; an inset is the specific coordinate that wins on its own axis.
+    pub insets: crate::dsl::place::Insets,
+    /// The region this box is kept inside, when it names one.
+    pub within: Option<crate::dsl::boundary::Boundary>,
     /// The four paint chains as one value — see [`LayerPaint`].
     pub paint: LayerPaint,
     /// Stacking depth as declared: `ZIndex::AUTO` (zero) paints in document
@@ -115,13 +147,19 @@ pub struct NodeStyle {
 impl Default for NodeStyle {
     fn default() -> Self {
         Self {
-            width: Size::Fit,
-            height: Size::Fit,
+            // Nobody stated a size: the box takes its content's, and a container's `items="stretch"`
+            // may fill it. A stated `fit` is the author deciding, and stretch leaves it alone.
+            width: Size::Auto,
+            height: Size::Auto,
             layout: LayoutConfig::default(),
             margin: Margin::ZERO,
             padding: Padding::ZERO,
-            shrink: 1.0, // W3C Flexbox default
-            grow: 0.0,
+            self_align: None,
+            self_justify: None,
+            insets: crate::dsl::place::Insets::default(),
+            within: None,
+            sharing: crate::foundation::Sharing::NONE,
+            slot: crate::foundation::Slot::AUTO,
             min_width: None,
             max_width: None,
             min_height: None,
@@ -158,8 +196,6 @@ impl NodeStyle {
     /// the rect clamp each need together.
     pub fn flex(&self) -> Flex {
         Flex {
-            shrink: self.shrink,
-            grow: self.grow,
             min_width: self.min_width,
             max_width: self.max_width,
             min_height: self.min_height,

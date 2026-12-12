@@ -121,6 +121,20 @@ pub fn axis_preset_tag(name: &str) -> bool {
     has(name, AXIS_PRESET)
 }
 
+/// The track property written along the tag's own main axis: `cols` on `<row>`, `rows` on `<col>`.
+///
+/// `cols` and `rows` are both settable on both presets — `rows` on a `<row>` states cross-axis tracks
+/// — so the *axis* is the one fact only the tag knows. It is what makes `cols=3` and `wrap="auto"` two
+/// claims on one axis rather than two independent props, and the name comes from here so the reader
+/// and the refusal cannot disagree about which axis the list is on.
+pub fn main_track_property(name: &str) -> Option<&'static str> {
+    match name {
+        "row" => Some("cols"),
+        "col" => Some("rows"),
+        _ => None,
+    }
+}
+
 /// Whether the tag is one of the four leaves.
 pub fn leaf_tag(name: &str) -> bool {
     has(name, LEAF)

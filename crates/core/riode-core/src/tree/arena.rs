@@ -79,6 +79,14 @@ pub struct TreeArena {
     /// alongside the reactive mutations and dedups. Entries for nodes
     /// removed mid-commit are skipped by validity checks downstream.
     pub(crate) dirty_outbox: SmallVec<[(NodeId, DirtyFlags); 8]>,
+    /// Nodes whose `@available` offer the layout pass moved this frame.
+    ///
+    /// A mark pushed from inside layout dies with `discard_commit_marks`, which is right for every
+    /// other mark — the passes represent themselves — and wrong for this one: the offer is a fact the
+    /// *parent's* pass produced, and the props it gates have to resolve before the next layout or a
+    /// breakpoint never repaints. So the pass records the moves here and the scheduler re-publishes
+    /// them as interaction marks after the commit.
+    pub(crate) offer_changed: SmallVec<[NodeId; 4]>,
     /// Frame stamp for `LayoutNode::abs_tx` caching [STAGE1 #15].
     /// See `bump_tx_frame` for the invalidation discipline.
     pub(crate) tx_frame: u64,
@@ -142,6 +150,7 @@ impl TreeArena {
             motion_in_flight: 0,
             keys: KeyRegistry::new(),
             dirty_outbox: SmallVec::new(),
+            offer_changed: SmallVec::new(),
             tx_frame: 1,
             shape: crate::tree::shape_watch::ShapeWatch::default(),
             has_unsettled_content: false,
@@ -625,10 +634,8 @@ impl TreeArena {
     /// Seeds a layout offset for a box layout just moved, and puts it on the
     /// step list.
     ///
-    /// Called from the two places that place a child — the flow allocator
-    /// (`layout::engine::place_child`) and the wrap allocator
-    /// (`layout::wrap::place_wrapped_child`) — with the origin the box had
-    /// before the write. Doing it there rather than in a later walk is what
+    /// Called from the one place that places a child (`layout::engine::place_child`), which both
+    /// the flow allocator and the band pass use — with the origin the box had before the write. Doing it there rather than in a later walk is what
     /// makes the builtin costless when nothing moves, and the delta is
     /// parent-space, which is the whole point: a subtree that moved rigidly
     /// seeds exactly one offset, at its root, and its children — whose own

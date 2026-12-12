@@ -48,26 +48,6 @@ in the corners those four did not reach.
   - Why it is invisible today: every shipped glass probe puts the chain in `composite`, where the geo is
     resolved. It is a trap for the first author who does not.
 
-- [ ] 🐛 **A retained composite's write test compares logical damage with device rects.**
-  `scene/encode.rs:47` collects `damage.rects()` (logical px) as `writes`; `layers/retained.rs:175`
-  intersects it with `key.region`/`key.capture`, which are device px (`sink.rs:80-85` builds them
-  through the scale transform). At `dpr != 1` the test reports "not written" for writes that did land
-  inside the sampled rect, and the pre-change composite is copied back over a backdrop that changed
-  underneath it.
-  - Why: the two operands are different units, and the retention probes render at
-    `RenderOptions::default()` (`render_scale: 1.0`), where they coincide.
-  - Where: `renderer/scene/encode.rs`, `renderer/layers/retained.rs`.
-  - Gate: `tests/retained_composite.rs` at scale 2, with the damage expressed in logical px.
-
-- [ ] 🐛 **The executor is never told what the frame actually writes.** `scene.rs:137` hands
-  `encode_scene` the caller's `damage`, not the `repaint` set `frame_setup.rs:104` derived (damage +
-  widened distance-reading chunks) and not `clear`/`stale`. A frame that clears (`resize`,
-  `full_clear`, `damage.is_empty()`) rewrites the whole surface while the retain test still sees the
-  caller's damage list — often empty — so a retained composite can be pasted back over the freshly
-  rebuilt frame.
-  - Where: `renderer/scene.rs`, `renderer/scene/frame_setup.rs`, `layer_ops/retained.rs`.
-  - Gate: a resize frame followed by a frame whose damage misses a fixed card; the card must rebuild.
-
 - [ ] 🐛 **The `Boundary` policy is evaluated at the pooled allocation, not at the rect the paint
   declared.** `prelude.rs:61` turns a device position into a uv of `geo.capture_*`, and those lanes are
   the *allocation* (`mod.rs:66-73`), which is `backdrop_rect` rounded outward to a 64-texel class
@@ -134,55 +114,13 @@ in the corners those four did not reach.
   - Where: `cache.rs::chunk_key`, `cache/ops.rs::localized`/`rebased`.
   - Gate: extend `chunk_translation_scale` with an inherited clip and assert the hit counter.
 
-- [ ] 🐛 **The frame after a cleared one keeps content a full redraw does not.** Reproduced, not
-  explained. `examples/liquid_glass_lab/tests/real_page.rs::the_first_damaged_frame_after_a_clear_matches_a_full_redraw`
-  is `#[ignore]`d and fails: on the transition frame from a clear to a damage plan, the canvas holds
-  ink at a point a full redraw of the same scene paints white. Two consecutive full redraws on the
-  same renderer are bit-identical, so the draw is idempotent and the difference is the damage plan.
-  - Why: it is the same shape as the user-visible report — content the frame should not have, or
-    content it should — and it is one frame, so it reads as a flicker.
-  - Where: `renderer/scene/frame_setup.rs` (`clear_next` and `stale_root_layers` across a clear),
-    `renderer/layers/retained.rs` (a keep recorded by the clear frame).
-  - Gate: un-ignore the test.
-
-- [ ] 🐛 **At density 2 a damaged frame keeps content a full redraw does not.**
-  `the_real_page_is_stable_at_density_two` is `#[ignore]`d and fails on the same 1435 px, steadily,
-  at every step rather than only on the transition frame. The page's draws reach the renderer's
-  scissor path in *logical* coordinates while the target is device px (a `kind=glyphs` op reports
-  `scissor=(209,89,182,182)` against a `2360x1560` target), so which of the two spaces a rect is in
-  is not yet pinned by anything at a ratio other than 1.
-  - Where: `renderer/scene_build/rasterize.rs::device_clip`, `renderer/scene_build/cache.rs`
-    (`chunk_key` subtracts a device translation from a logical clip), `command/batch.rs::set_scale`.
-  - Gate: un-ignore the test; it must pass at both ratios.
-
-- [ ] 🐛 **A cached *non-draw* op is translated twice, the way the draw scissors were.**
-  `ChunkCache::localized` shifts every op by the chunk's translation, but `CachedChunk::rebased` only
-  re-translates draws: `BeginLayer`/`EndLayer`/`SurfaceDirect`/`Chain` keep the rect they were baked
-  with. So their `region`/`content` replay at `absolute + t` for a chunk that has moved — a layer
-  whose composite lands a chunk-translation away from its box. The draw half is fixed
-  (`14a5a13a`'s follower); this half is the same defect, and it needs the ops to say which space
-  they are in rather than for the caller to know.
-  - Where: `cache/ops.rs::localized`, `cache/ops.rs::rebased`, `cache/translate.rs`.
-  - Gate: a moving chunk that owns a layer; its composite must land on its own box, at both the bake
-    position and one translation later.
-
-### The orchestration audit (2026-12-17): what decides *whether* an op draws
-
-The first audit followed the rects. This one followed the decisions: the erase set, the reuse set, the
-ring budgets, the pass stack, and the glyph path. Six holes were found and closed in the same pass
-(`14a5a13a`, `d445e2b2`, `0c5921b1`: the erase set was a strict subset of the reuse set; a composite
-that was skipped was still retained; a layer whose pass never opened was still composited; a failed
-`EndLayer` left the frame with no pass at all; a deferred frame left every cache it touched stamped;
-the ring reservation never counted a layer's own bundle or its composite chain). What follows is what
-that pass did not reach.
-
 - [ ] 🐛 **The text-shadow blur samples the glyph atlas before the frame's only upload, and caches the
   empty result under a key that never changes.** `text_shadow/gpu/render.rs:121` submits its own encoder
   mid-emission; the frame's cells are still `PendingUpload` (`glyph/atlas/page.rs:242-248`) until
   `renderer/scene.rs:203`'s one `atlas.flush`, which runs *after* `rasterize_chunks`. So the coverage
   pass reads the page as it was before this frame, and on a fresh cell that is zero. The blurred texture
   is then stored under `run_identity(run, origin)` (`text_shadow/geometry.rs:49-53`) — and the only
-  producer of `DrawGlyphs` passes `Point::ZERO` (`riode-elements/src/text/paint.rs:136`), so the key is
+  producer of `DrawGlyphs` passes `Point::ZERO` (`crates/primitives/src/text/paint.rs:136`), so the key is
   constant for the life of the shaped run and the empty shadow replays forever. The cache's own doc
   comment ("a moving run changes its pen origin, so its key changes every frame") is false in this tree,
   which is what hid it; `text_shadow/gpu/tests.rs:91-94` flushes by hand before calling `render`, which
@@ -204,16 +142,6 @@ that pass did not reach.
   - Gate: a probe that fills all four pages with live cells and asserts every glyph of the run is emitted
     (a widened `phase` budget or a fifth page is a valid answer; a silent `continue` is not).
 
-- [ ] 🐛 **A repack triggered by a later chunk invalidates the UVs already appended for an earlier one.**
-  `scene_build/cache_chunk.rs:20-24` concedes it in a comment: a mid-emission `insert` can repack the
-  newest page, which re-`entry_for`s every survivor onto a fresh shelf, and nothing rewrites the vertices
-  baked before it. The chunk is not retained under the post-repack generation, so the *next* frame is
-  right; this frame samples other glyphs' coverage.
-  - Why: the batch is append-only and a page's coordinates are treated as stable within a frame.
-  - Where: `renderer/scene_build/cache_chunk.rs`, `glyph/atlas/page/repack.rs`, `renderer/scene_build/rasterize.rs`.
-  - Gate: two chunks on one page in one frame, the second's insert forced to repack; the first chunk's
-    pixels must not change.
-
 - [ ] 🐛 **A glyph-bearing chunk replayed at a translation keeps the sub-pixel phase it was baked at.**
   `cache.rs:70-79` drops the translation from the chunk key and `cache.rs:218-222` shifts the stored
   vertices by the live delta, while `command/text.rs:177-186` baked `qx/qy` and a residual `fx/fy` from
@@ -223,15 +151,6 @@ that pass did not reach.
   reads as shimmer rather than as a defect.
   - Where: `renderer/scene_build/cache.rs`, `command/text.rs`.
   - Gate: a label moved by a whole number of device pixels and by a half one must render the same.
-
-- [ ] 🐛 **A uniform-ring miss draws the group with the previous draw's uniform block.** `surface.rs:125`'s
-  `alloc_uniform_offset` returning `None` only means the `uniforms` field is `None`; the draw at `:200`
-  still issues, with group 1 either left at whatever the last draw bound or never bound in this pass.
-  `uniforms.rs:80-86` states the contract as "skip the draw", and the geo ring's miss does skip.
-  - Why: the two rings have the same failure and two different recoveries.
-  - Where: `material_runner/surface.rs`, `material_runner/effect.rs`.
-  - Gate: a frame whose uniform blocks cross the ring; either every group is drawn with its own block or
-    none is drawn, and the trace says which.
 
 - [ ] 🐛 **`start_pass` silently retargets a split phase onto the frame target when a layer view is
   missing.** `chain_pass.rs:39-48` falls back to `&gpu.persistent_view` for `PassTarget::Real` when
@@ -271,13 +190,16 @@ that pass did not reach.
   - Gate: `FrameCoverage` extended to compare the fill set against the union of the replay clips, over
     the `scene_fuzz` corpus; plus one probe at a clamped scale.
 
-- [ ] 🐛 **The ring budgets still cannot be exceeded safely, only noticed.** `alloc_ortho`,
-  `alloc_src_rect`, `alloc_uniform_offset` and `alloc_geo_offset` all answer
-  `None`/`RingFull` and the callers skip the draw — now without breaking the frame (`reopen_parent`,
-  `OpenLayer::opened`), but still with a lost card. The ortho ring is 1023 slots and one glass card
-  spends two to four, so this needs a large scene; the fix is to grow the ring between frames instead of
-  skipping inside one.
-  - Where: `renderer/buffers/uniforms.rs`, `renderer/buffers/grow.rs`, `renderer/scene/ring_capacity.rs`.
+- [ ] 🐛 **Two of the four rings are still fixed, so a miss costs a draw.** Re-read 2026-12-19: the
+  geo and uniform rings **grow between frames from a per-frame reservation**
+  (`scene/ring_capacity.rs::reserve_material_rings` → `buffers/grow.rs::ensure_material_cap`, called
+  from `scene.rs`, gated by `tests/material_ring_capacity.rs`), so the "grow instead of skip" fix has
+  landed for those two. What is left is `alloc_ortho` and `alloc_src_rect`: still a fixed 1024-slot
+  ring (`buffers/uniforms.rs`, `size: 256 * 1024`), still answering `Err(RingFull)` and dropping the
+  draw — now without breaking the frame (`reopen_parent`, `OpenLayer::opened`) but still losing a
+  card. The ortho ring is 1023 slots and one glass card spends two to four, so it needs a large scene.
+  - Where: `renderer/buffers/uniforms.rs` (ortho + src-rect rings), and the reservation machinery in
+    `scene/ring_capacity.rs` that the other two already use.
   - Gate: a probe that renders a frame long past every ring's capacity and compares it with the same
     scene rendered clear.
 
@@ -500,19 +422,17 @@ that pass did not reach.
 
 - [ ] 📊 **`capture_probe` fails at the widest sigma.** `the_pyramid_blurs_by_a_gaussian_width` holds a 5 %
   tolerance and delivers 8.33 / 16.46 / 33.83 for 8 / 16 / 32 — re-measured 2026-12-17, when sigma 32
-  read 86.7 px against an expected 82.0, i.e. **5.7 % high against a 5 % tolerance**. The level mapping
+  read 86.7 px against an expected 82.0, i.e. 5.7 % high against a 5 % tolerance. **Re-read
+  2026-12-19: the tree's recorded measurement contradicts that.** `compose/composition/capture.rs`
+  records 3.95 / 8.33 / 16.56 / 33.44 device px for 4 / 8 / 16 / 32 asked — 4.5 % wide at worst,
+  inside the 5 % tolerance — and `CAPTURE_SIGMA` now carries the per-tap bilinear term
+  (`1.1547 · sqrt(TAP_SPACING² + 0.25)`). What the item is worth now is the *run* that would confirm
+  it: this has not been re-measured since the sigma changed. The level mapping
   is honest at 8 and 16 and over-blurs by ~1.8 px at 32, which is what the item is for: it is the probe
   standing between the effect model and "a pass states a radius and gets it".
   - Where / Gate: `examples/liquid_glass_lab/tests/capture_probe.rs` and the derived `CAPTURE_SIGMA` in
     `primitives/foundation/composition/capture.rs`; all four sigmas inside tolerance, with the derivation
     and the probe agreeing at 32 rather than the tolerance loosened.
-
-- [ ] 📊 **A whole run can report no GPU spans at all.** The per-phase timestamps are a two-slot ping-pong of
-  mapped buffers read opportunistically, so `gpu marked passes / frame  -` is a real observation — and an
-  absent span must never be read as "the GPU was free". Every number in the last measured table is
-  CPU-side for that reason, which makes this a condition on the load-adaptation rows.
-  - Where / Gate: `renderer/gpu_time.rs`, `RendererCounters::gpu_ns`, `riode-bench`'s `frame.gpu_*_ns`; a
-    run reports spans for every phase or reports why it did not, and the bench row says which.
 
 ## Deferred, with the reason they are not items
 

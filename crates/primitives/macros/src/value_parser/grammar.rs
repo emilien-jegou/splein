@@ -23,7 +23,8 @@ impl Parse for Grammar {
             "weight" => parse_weight(&content)?,
             "color" => parse_color(&content)?,
             "ratio" => parse_ratio(&content)?,
-            "grid" => parse_grid(&content)?,
+            "track" | "track_one" => parse_track(&grammar, &content)?,
+            "span" | "at" => parse_pair(&grammar, &content)?,
             "gap" => parse_gap(&content)?,
             "place" => enums::parse_place(&content)?,
             "numeric_unit" => parse_numeric_unit(&content)?,
@@ -171,13 +172,34 @@ fn parse_gap(content: ParseStream<'_>) -> syn::Result<Grammar> {
     Ok(Grammar::Gap { prop, value })
 }
 
-fn parse_grid(content: ParseStream<'_>) -> syn::Result<Grammar> {
+fn parse_track(grammar: &Ident, content: ParseStream<'_>) -> syn::Result<Grammar> {
     let prop_ident: Ident = content.parse()?;
     let prop = LitStr::new(&prop_ident.to_string(), prop_ident.span());
     content.parse::<Token![,]>()?;
     content.parse::<Token![;]>()?;
     let value = content.parse()?;
-    Ok(Grammar::Grid { prop, value })
+    Ok(if grammar.to_string() == "track_one" {
+        Grammar::TrackOne { prop, value }
+    } else {
+        Grammar::Track { prop, value }
+    })
+}
+
+/// `span { span, ; (2, 1) }` — a pair written as parentheses, whose value is tokens.
+///
+/// The only grammar that reads tokens rather than a string, because the shape carries the meaning:
+/// `(2, 1)` is a coordinate, and `_` inside it is placement's word rather than Rust's.
+fn parse_pair(grammar: &Ident, content: ParseStream<'_>) -> syn::Result<Grammar> {
+    let prop_ident: Ident = content.parse()?;
+    let prop = LitStr::new(&prop_ident.to_string(), prop_ident.span());
+    content.parse::<Token![,]>()?;
+    content.parse::<Token![;]>()?;
+    let value: proc_macro2::TokenStream = content.parse()?;
+    Ok(if grammar.to_string() == "at" {
+        Grammar::At { prop, value }
+    } else {
+        Grammar::Span { prop, value }
+    })
 }
 
 fn parse_numeric_unit(content: ParseStream<'_>) -> syn::Result<Grammar> {

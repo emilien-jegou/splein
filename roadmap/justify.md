@@ -47,7 +47,7 @@ The upstream README explicitly limits the algorithm to left-to-right text with s
 
 ## Riode's current text path
 
-The relevant implementation is in `crates/core/riode-elements/src/text/`:
+The relevant implementation is in `crates/primitives/src/text/`:
 
 - `align.rs::apply_alignment` implements `TextAlign::{Start, Center, End, Justify}`. For `Justify`, it counts whitespace glyph clusters and shifts later glyph positions by an equal share of positive slack. It does not choose line breaks.
 - `shape.rs::shape_text` obtains a wrap width from `Constraints`, shapes text through Parley, extracts `ShapedLine`s, and applies alignment at the final width before building render-side glyph runs.

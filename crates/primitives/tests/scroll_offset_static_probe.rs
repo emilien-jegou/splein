@@ -29,8 +29,8 @@ fn a_static_scroll_offset_translates_the_box() {
             .into_element();
         group()
             .col()
-            .w(Size::Fill)
-            .h(Size::Fill)
+            .w(Size::fill())
+            .h(Size::fill())
             .child(moved)
             .into_element()
     });

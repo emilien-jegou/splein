@@ -2,7 +2,7 @@
 
 use super::imports::*;
 use super::desired::{compute_child_desired, compute_child_desired_for_height};
-use super::wrap::plan_lines;
+use super::buckets::plan_lines;
 
 /// Computes intrinsic bounding size of a flex group from its children.
 ///
@@ -63,10 +63,10 @@ pub(crate) fn measure_group_intrinsic(
     for_height: bool,
 ) -> IntrinsicSize {
     let node = arena.get(group_id);
-    let (dir, gap, flow_wrap) = (
+    let (dir, gap, wrap) = (
         node.style.layout.direction,
         node.style.layout.effective_gap(),
-        node.style.layout.flow_wrap,
+        node.style.layout.wrap,
     );
     let children: Vec<NodeId> = arena
         .each_child(group_id)
@@ -115,7 +115,7 @@ pub(crate) fn measure_group_intrinsic(
     // width rather than the final line share — an approximation shared with
     // the single-line path, which likewise measures before allocation.
     // Unbounded wrapping degrades to the single-line sum below.
-    let wrapping = flow_wrap == FlowWrap::Wrap;
+    let wrapping = wrap == Wrap::Auto;
     if wrapping {
         let bound = match dir {
             Direction::Horizontal => constraints.max_width,

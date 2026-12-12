@@ -282,15 +282,9 @@ Probes are relative on purpose here too: a *build* issues more than one copy —
 effect chain's own — so the assertion is `built - 1`, not `0`. Absolute counts in this subsystem
 measure the fixture, not the rule.
 
-`MAX_RETAINED_COMPOSITES = 16` sits under a comment claiming the ceiling is about bytes. A retained
-composite is a region-sized texture at `Rgba16Float`: the lab's fifteen cards are ~3.6 MB each at
-density 1, **218 MB at density 2 and 492 MB at density 3**, all inside an entry cap of sixteen. A failed
-allocation is a dropped layer or a lost device, and it is the one mechanism here that produces "some
-cards fine, some not" with no cache decision involved.
-
-Budget bytes, keep the entry cap as a hard stop, and do not admit a composite whose region is in this
-frame's moved set — F2 says it misses on every scroll frame by construction, so retaining it buys
-nothing.
+Both of the above are landed — see *the retained-composite budget is in bytes* and *a composite about to
+move is not retained* higher in this file. The F6 paragraph that stood here restated them and has gone
+(removed 2026-12-19).
 
 - Why: `frame-integrity-proposal.md` F6 and §9.5.
 - Where: `layers/retained.rs` (`retained_bytes` already computes the right number for the report).

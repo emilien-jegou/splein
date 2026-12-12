@@ -35,6 +35,9 @@ pub struct PointerRouter {
     /// this is that point.
     hover_position: Option<Point>,
     pub(crate) press_chain: Vec<NodeId>,
+    /// The chain nodes a live press turned `pressed` on, which is not the same list as the press
+    /// chain: see [`Self::answer_press_axes`].
+    pressed_axes: Vec<NodeId>,
     /// The node a live multi-contact gesture belongs to: the common ancestor of
     /// the two contacts' targets, decided when the gesture starts.
     gesture_target: Option<NodeId>,
@@ -87,6 +90,7 @@ impl PointerRouter {
             hovered: None,
             hover_position: None,
             press_chain: Vec::new(),
+            pressed_axes: Vec::new(),
             gesture_target: None,
             hold: None,
             clock: 0.0,
@@ -221,7 +225,7 @@ impl PointerRouter {
         handled |= self.cancel_event(arena, position);
         self.hold = None;
         self.clear_hover();
-        self.press_chain.clear();
+        handled |= self.release_press(arena);
         self.chain.clear();
         self.pending_collapse = None;
         self.pending_press = None;
@@ -473,7 +477,7 @@ impl PointerRouter {
                     },
                     |h, drag| h.drag_end.is_some().then(|| h.drag_end.invoke(drag)),
                 );
-                self.press_chain.clear();
+                handled |= self.release_press(arena);
                 self.pending_collapse = None;
                 // The drag is over: a selection dragged as text lands here, or not at all.
                 handled |= self.drop_drag_source(arena, position);
@@ -617,6 +621,50 @@ impl PointerRouter {
         self.deliver_to(arena, captured, invoke, state)
     }
 
+    /// Turns `pressed` on for every box the press passes through that declares the axis.
+    ///
+    /// `pressed` is a fact a box can *answer* without catching the press: `<g if @pressed {
+    /// self-align="end" }>` holds no handler and absorbs nothing, yet the pointer is on it, and
+    /// writing the axis only on the catching target left that gate a fact nobody ever wrote. The
+    /// rule here is the one [`Self::update_hover`] already states for `hovered` — a declaration is
+    /// participation — and it is CSS's `:active`, which reaches every element the press walks.
+    ///
+    /// The written nodes are kept apart from the press chain on purpose: capture, focus, drag and
+    /// click delivery stay the catching node's business, so a box that merely themes itself on the
+    /// press cannot claim the press.
+    fn answer_press_axes(&mut self, arena: &mut TreeArena) -> bool {
+        self.pressed_axes = self
+            .chain
+            .iter()
+            .map(|hit| hit.id)
+            .filter(|id| presses(arena, *id))
+            .collect();
+        let mut handled = false;
+        for index in 0..self.pressed_axes.len() {
+            let id = self.pressed_axes[index];
+            handled |= write_axis_bit(arena, id, AxisTarget::Pressed, true);
+        }
+        handled
+    }
+
+    /// Turns `pressed` off wherever a press turned it on, and drops both chains.
+    ///
+    /// Every way a press can end lands here — the release, a cancelled gesture, a drag that ends
+    /// without one — because a press that is dropped without its axis write leaves `if @pressed`
+    /// holding forever.
+    fn release_press(&mut self, arena: &mut TreeArena) -> bool {
+        let mut handled = false;
+        for &id in &self.press_chain {
+            handled |= write_axis_bit(arena, id, AxisTarget::Pressed, false);
+        }
+        for &id in &self.pressed_axes {
+            handled |= write_axis_bit(arena, id, AxisTarget::Pressed, false);
+        }
+        self.press_chain.clear();
+        self.pressed_axes.clear();
+        handled
+    }
+
     fn handle_press(&mut self, arena: &mut TreeArena, event: &PointerEvent) -> bool {
         // Before a press can clear the band: PRIMARY holds the last thing selected (X11), so it has to
         // be read while that is still true. Deliberately here and not on every pointer sample — a walk
@@ -626,6 +674,7 @@ impl PointerRouter {
             return true;
         }
         let mut handled = false;
+        handled |= self.answer_press_axes(arena);
         let Some(index) = self.chain.iter().position(|hit| absorbs(&*arena, hit.id)) else {
             self.tracker.set_drag_enabled(true);
             self.clear_active_selection(arena);
@@ -634,11 +683,10 @@ impl PointerRouter {
             self.set_focus(arena, None);
             self.tracker.reset_burst();
             self.last_press = None;
-            return false;
+            return handled;
         };
         let target = self.chain[index].id;
         self.tracker.set_capture(Some(target));
-        handled |= write_axis_bit(arena, target, AxisTarget::Pressed, true);
         let target_key = arena.get(target).key.clone();
         let same_target = match (&self.last_press, &target_key) {
             (Some((Some(previous), _)), Some(current)) => previous == current,
@@ -736,10 +784,7 @@ impl PointerRouter {
                 }
             }
         }
-        for &id in self.press_chain.iter() {
-            handled |= write_axis_bit(arena, id, AxisTarget::Pressed, false);
-        }
-        self.press_chain.clear();
+        handled |= self.release_press(arena);
         self.release_selection(arena, click);
         handled |= self.update_hover(arena, event);
         handled
@@ -1166,6 +1211,20 @@ fn hovers(arena: &TreeArena, id: NodeId) -> bool {
         .axes
         .as_ref()
         .is_some_and(|axes| axes.declares("hovered"))
+}
+
+#[inline]
+/// Whether the node answers the press: it declares a pressed axis, so the
+/// router writes it even when the box catches nothing (`if @pressed { … }` on
+/// a `<g>` is a gate with no handler behind it).
+fn presses(arena: &TreeArena, id: NodeId) -> bool {
+    arena
+        .get(id)
+        .state
+        .input
+        .axes
+        .as_ref()
+        .is_some_and(|axes| axes.declares("pressed"))
 }
 
 /// The closest node that is an ancestor of both `a` and `b` — `a` itself when one

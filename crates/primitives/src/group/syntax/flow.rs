@@ -22,30 +22,91 @@ enum_prop!(
     }
 );
 
-// `cols` takes a shape the enum grammars cannot express — `"3"` or
-// `repeat(auto-fit, 180)` — so it has its own literal grammar (`grid`), parsed at macro time.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __riode_group_cols_prop {
-    ($value:literal) => {
-        $crate::__private::parse_prop! {
-            grid { cols, ; $value }
-        }
+// `cols` and `rows` take a shape the enum grammars cannot express — `"3"`, `"200 | fill"`,
+// `repeat(auto, clamp(180, fill, 320))` — so they share one literal grammar (`track`), parsed at
+// macro time. One macro for the pair because they are one vocabulary: the axis is which prop holds
+// the list, never a second set of forms.
+macro_rules! track_props {
+    ($($property:ident => $macro:ident),+ $(,)?) => {
+        $(
+            #[doc(hidden)]
+            #[macro_export]
+            macro_rules! $macro {
+                ($value:literal) => {
+                    $crate::__private::parse_prop! {
+                        track { $property, ; $value }
+                    }
+                };
+            }
+
+            crate::__riode_define_prop_module!($property, $macro);
+        )+
     };
 }
 
-crate::__riode_define_prop_module!(cols, __riode_group_cols_prop);
+track_props!(
+    cols => __riode_group_cols_prop,
+    rows => __riode_group_rows_prop,
+);
 
+// `auto-cols`/`auto-rows` are the *implicit* track: the one size every track past the stated list
+// takes. Same grammar, read once — and `track_one` is what makes `auto-rows="160 | 80"` a compile
+// error rather than a list quietly read as its first entry.
+macro_rules! track_one_props {
+    ($($property:ident => $macro:ident),+ $(,)?) => {
+        $(
+            #[doc(hidden)]
+            #[macro_export]
+            macro_rules! $macro {
+                ($value:literal) => {
+                    $crate::__private::parse_prop! {
+                        track_one { $property, ; $value }
+                    }
+                };
+            }
+
+            crate::__riode_define_prop_module!($property, $macro);
+        )+
+    };
+}
+
+track_one_props!(
+    auto_cols => __riode_group_auto_cols_prop,
+    auto_rows => __riode_group_auto_rows_prop,
+);
+
+// `wrap` is how a flow partitions when the axis runs out: `auto` starts a new line, `none` never
+// does and the line overflows instead. The same word on `<row>` and `<col>`, because a vertical
+// wrap is the same machinery — and `balanced` is not a value: it is the one non-greedy algorithm
+// here, it needs its own measurement of every child before the first placement, and
+// `roadmap/layout-dsl.md` holds it until then.
+//
+// Not to be confused with `<text wrap=…>`, which is how one *run* breaks its own lines. A container
+// wraps its children; a run wraps its words.
 enum_prop!(
-    flow_wrap,
-    __riode_group_flow_wrap_prop,
-    "flow_wrap",
-    "Use `wrap` or `nowrap`.",
+    wrap,
+    __riode_group_wrap_prop,
+    "wrap",
+    "Use `auto` to start a new line when the axis runs out, or `none` to let the line overflow.",
     {
-        "wrap" => ::riode::foundation::FlowWrap::Wrap,
-        "nowrap" => ::riode::foundation::FlowWrap::NoWrap,
-        "no" => ::riode::foundation::FlowWrap::NoWrap,
-        "none" => ::riode::foundation::FlowWrap::NoWrap,
+        "auto" => ::riode::foundation::Wrap::Auto,
+        "none" => ::riode::foundation::Wrap::None,
+    }
+);
+
+// Where the next item goes, once the tracks are known. Three words: the default fills the cells in
+// order, `dense` fills them in order while also reusing a cell a wider item skipped, and `masonry`
+// drops each item into the shortest lane — the same tracks, no rows.
+enum_prop!(
+    pack,
+    __riode_group_pack_prop,
+    "pack",
+    "Use `sequential` to fill the cells in order, `dense` to backfill a hole a wide item left, or \
+     `masonry` to drop each item into the shortest lane.",
+    {
+        "sequential" => ::riode::foundation::Pack::Sequential,
+        "dense" => ::riode::foundation::Pack::Dense,
+        "masonry" => ::riode::foundation::Pack::Masonry,
     }
 );
 
@@ -101,6 +162,18 @@ justify_prop!(justify, __riode_group_justify_prop, "justify");
 // `content=` is the same distribution vocabulary, applied to the wrapped line bands.
 justify_prop!(content, __riode_group_content_prop, "content");
 items_prop!(items, __riode_group_items_prop, "items");
+// The per-item override of `items=`: same four words, written on the child instead of the container,
+// so `self-align="end"` moves one box in a band the container centered. Sizing still wins — a box
+// that fills the band has nothing left to align against.
+items_prop!(self_align, __riode_group_self_align_prop, "self_align");
+// The other axis: same four words, written on the item, moving it through the share its container
+// gave it rather than through the band it sits in.
+items_prop!(self_justify, __riode_group_self_justify_prop, "self_justify");
+// Both axes at once, as a default the two axis props override: `self-place="center"` is one word for
+// `self-align=center self-justify=center`. One word and not two, unlike the container's `place=`: a
+// single box has nothing to distribute *between*, so the main-axis half of the vocabulary is the four
+// alignments and a corner is the two axis props.
+items_prop!(self_place, __riode_group_self_place_prop, "self_place");
 crate::__riode_define_literal_prop!(place, __riode_group_place_prop, place { "place", });
 
 

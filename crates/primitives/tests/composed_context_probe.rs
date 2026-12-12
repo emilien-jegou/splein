@@ -72,9 +72,10 @@ fn a_composed_context_read_resolves_against_its_own_node() {
             ),
         )
     });
+    let found = incidents();
     assert!(
-        incidents().is_empty(),
-        "a composed read found its provider: nothing was reported"
+        found.is_empty(),
+        "a composed read found its provider: nothing was reported — {found:?}"
     );
     assert_eq!(
         leaf_width(&engine),

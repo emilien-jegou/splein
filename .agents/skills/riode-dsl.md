@@ -47,7 +47,7 @@ All properties in Riode accept literals, static values, reactive signals (`Signa
 | Syntax in `view!` | Resolved Type | Observer Trigger |
 | :--- | :--- | :--- |
 | `width={100.0}` | `Prop::Static(Size::Fixed(100.0))` | None |
-| `width="fill"` | `Prop::Static(Size::Fill)` | None |
+| `width="fill"` | `Prop::Static(Size::fill())` | None |
 | `surface={Fill::solid(0xFFFFFF)}` | `Prop::Static(Material)` | None |
 | `surface={my_signal}` | `Prop::Dynamic(Rc<dyn Fn() -> T>)` | Subscribes **Paint Observer** |
 | `width={my_width_signal}` | `Prop::Dynamic(Rc<dyn Fn() -> T>)` | Subscribes **Layout Observer** |
@@ -284,12 +284,17 @@ Three rules, all of them checkable:
 
 The split is enforced, not conventional. A `<g>` is a content box: it lays its children out
 (they sit in a row, adjacent, with no spacing vocabulary of its own) but `gap`, `gap_x`,
-`gap_y`, `justify`, `items`, `place`, `cols`, `content` and `flow_wrap` are refused on it with
+`gap_y`, `justify`, `items`, `place`, `cols`, `rows`, `content` and `wrap` are refused on it with
 a compile error naming `<col>`/`<row>`. The static axis flags `col=`/`row=` are refused the
-same way. What stays on every container: sizing (`w`/`h`/`min_w`/`grow`/`shrink`/`aspect_ratio`),
+same way. What stays on every container: sizing (`w`/`h`/`min_w`/`min_h`/`shrink`/`aspect_ratio`),
 spacing (`p`/`m` and their sides), placement (`absolute`/`position`/`anchor`/`x`/`y`/`z`/
 `transform`), paint (`fill`/`shape`/`rounded`/`stroke`/`outline`/`shadow`/`mask`/`opacity`/
 `blend`/`filter`), `clip`, `scroll`, events, a11y, transitions — and the `text:` payload.
+
+`self-align` is the one alignment word that escapes that list, and the distinction is the whole point:
+it describes the box itself rather than its children, so `<g self-align="end">` moves one item inside
+the band its container gave it, overriding the container's `items=`. Sizing still wins — a `h="fill"`
+box has nothing left to align against.
 
 The one exception is the axis *chosen at runtime*: `if @dense == "dense" { col }` is still
 accepted on a `<g>`, because the condition names the axis. A bare `col` on a `<g>` remains an

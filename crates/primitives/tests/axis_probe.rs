@@ -10,7 +10,10 @@ use riode_core::dsl::axis::{declares, Axes};
 use riode_primitives::group::AXES;
 
 /// The axes `<g>` must keep declaring, as the strings a view writes after `@`.
-const EXPECTED: [&str; 4] = ["hovered", "pressed", "focused", "disabled"];
+///
+/// `available` is the one *layout* fact on the list: it is written by the layout pass rather than by
+/// the router or a body, and it is what makes `if @available.w < 640.0` a breakpoint.
+const EXPECTED: [&str; 5] = ["hovered", "pressed", "focused", "disabled", "available"];
 
 #[test]
 fn a_group_declares_every_axis_a_view_may_test_without_declaring_it() {

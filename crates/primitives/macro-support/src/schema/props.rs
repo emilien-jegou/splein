@@ -36,6 +36,15 @@ pub const AXIS: u8 = 16;
 /// they are a paint translation (`-x`, `-y`) that the viewport's content wrapper uses, and any
 /// box may use.
 pub const VIEWPORT: u8 = 32;
+/// The property's value is a *pair written as a tuple*, not a string literal: `span=(2, 1)`,
+/// `at=(0, _)`. Its grammar reads tokens — the `_` is placement's, not Rust's — so the lowering
+/// routes it through its grammar whatever shape the value has, and the flag exists so the table says
+/// which names those are.
+///
+/// A pair is never `LITERAL`: that flag means "a string literal holds the whole meaning", and here
+/// the meaning is in the parentheses.
+pub const PAIR: u8 = 4;
+
 /// The property's *plain* setter composes an arm: it reads the condition the builder carries
 /// (`GroupElement::gated`), so `if @hovered { p=8 }` is `p(8)` under a gate.
 ///
@@ -81,9 +90,48 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("justify", BUILTIN | LITERAL | FLOW | GATED),
     property!("items", BUILTIN | LITERAL | FLOW | GATED),
     property!("place", BUILTIN | LITERAL | FLOW | GATED),
+    // The per-item twin of `items`: one child's cross-axis alignment over the container's. It is
+    // deliberately *not* `FLOW` — that flag means "belongs to `<row>`/`<col>`", and this one's whole
+    // point is being written on an item, `<g>` included.
+    property!("self_align", BUILTIN | LITERAL | GATED),
+    // Its twin on the other axis, and the shorthand that writes both. Same reasoning: written on the
+    // item, never on `<row>`/`<col>`, so none of the three carries `FLOW`.
+    property!("self_justify", BUILTIN | LITERAL | GATED),
+    property!("self_place", BUILTIN | LITERAL | GATED),
+    // The six placement coordinates an absolutely positioned box states. Not `LITERAL`: their value
+    // is a `Coord`, which is an expression (a reading of another box) and never a word. Not `GATED`:
+    // a conditional arm would need the layout to re-read the prop, and a placement that arrived from
+    // last frame's arm is worse than a placement that would not compile.
+    property!("left", BUILTIN),
+    property!("right", BUILTIN),
+    property!("top", BUILTIN),
+    property!("bottom", BUILTIN),
+    property!("center_x", BUILTIN),
+    property!("center_y", BUILTIN),
+    // The region a placed box is kept inside. Like the coordinates, not `LITERAL` (its value is a
+    // `Boundary`: the window or a handle) and not `GATED` (a region that changed under an arm would
+    // move a box the pass already clamped).
+    property!("within", BUILTIN),
+    // A group name, resolved by the box's *parent*: `share-rows` on a `<col>`, `share-cols` on a
+    // `<row>`. Not `FLOW`, for the same reason its siblings are not — it is written on the box whose
+    // bands are shared, not on the container that shares them.
+    property!("share_rows", BUILTIN),
+    property!("share_cols", BUILTIN),
+    // The two placement facts a box states about its parent's tracks, physically: `span=(2, 1)`
+    // covers two columns and one row, `at=(0, _)` pins the column and lets placement choose the row.
+    // Neither is `FLOW` — they are written on the item, `<g>` included — and neither is `GATED`: a
+    // box's place in a grid is a coordinate, and a coordinate that could change under an arm would
+    // make the reservation the placement does one frame stale.
+    property!("span", BUILTIN | PAIR),
+    property!("at", BUILTIN | PAIR),
     property!("anchor", BUILTIN | LITERAL | GATED),
-    property!("cols", BUILTIN | LITERAL | FLOW),
-    property!("content", BUILTIN | LITERAL | FLOW),
+    property!("cols", BUILTIN | LITERAL | FLOW | GATED),
+    property!("rows", BUILTIN | LITERAL | FLOW | GATED),
+    // The size of the tracks the list did *not* state. One track, not a list: the count is the one
+    // the children make, so `auto-rows` takes the same tokens and refuses `|` and `repeat`.
+    property!("auto_cols", BUILTIN | LITERAL | FLOW | GATED),
+    property!("auto_rows", BUILTIN | LITERAL | FLOW | GATED),
+    property!("content", BUILTIN | LITERAL | FLOW | GATED),
     property!("aspect_ratio", BUILTIN | LITERAL | GATED),
     property!("attach", BUILTIN),
     property!("bind_ref", BUILTIN),
@@ -101,7 +149,10 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("disabled", BUILTIN),
     property!("selected", BUILTIN),
     property!("fill", LITERAL),
-    property!("flow_wrap", BUILTIN | LITERAL | FLOW | GATED),
+    property!("wrap", BUILTIN | LITERAL | FLOW | GATED),
+    // Where the next item goes: `sequential` (default) fills the cells in order, `masonry` drops each
+    // item into the shortest lane. Placement, not sizing — the lanes are the same tracks either way.
+    property!("pack", BUILTIN | LITERAL | FLOW | GATED),
     property!("gap", BUILTIN | LITERAL | FLOW | GATED),
     property!("gap_x", BUILTIN | LITERAL | FLOW | GATED),
     property!("gap_y", BUILTIN | LITERAL | FLOW | GATED),
@@ -252,6 +303,14 @@ pub fn builtin(name: &str) -> bool {
 /// Whether the property takes a string grammar.
 pub fn literal(name: &str) -> bool {
     property(name).is_some_and(|property| property.flags & LITERAL != 0)
+}
+
+/// Whether the property's value is a token pair: `span=(2, 1)`, `at=(0, _)`.
+///
+/// The one question the lowering asks before it looks for a string literal, because a pair is the
+/// only attribute shape whose value is *not* a literal and still has a grammar.
+pub fn pair(name: &str) -> bool {
+    property(name).is_some_and(|property| property.flags & PAIR != 0)
 }
 
 /// Whether the property is a *painted slot*: a stage in a `LayerPaint`, named by a marker type

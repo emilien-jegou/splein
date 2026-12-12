@@ -17,6 +17,7 @@ mod spread;
 pub(crate) mod if_node;
 pub(crate) mod match_node;
 pub(crate) mod nested;
+pub(crate) mod placement;
 mod interpolate;
 mod prop_value;
 

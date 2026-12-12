@@ -111,6 +111,15 @@ mod snippet_06anchors {
 mod snippet_06anchors_f0 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/06anchors.f0.rs"));
 }
+mod snippet_06anchors_f1 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/06anchors.f1.rs"));
+}
+mod snippet_06anchors_f2 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/06anchors.f2.rs"));
+}
+mod snippet_06anchors_f3 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/06anchors.f3.rs"));
+}
 mod snippet_07alignment {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/07alignment.rs"));
 }

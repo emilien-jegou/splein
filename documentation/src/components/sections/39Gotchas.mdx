@@ -57,7 +57,7 @@ The two that account for most of the "why is it in a row" reports:
 | `w=320` shrank to nothing | a fixed size is a *desire*; the floor is min-content, and `clip` floors at 0 | give the box room, or drop `clip` |
 | `w="50%"` became 0 | a percentage needs a finite parent size on that axis | bound the parent's width |
 | `fill` inside a `fit` parent looks wrong | `fill` claims the room and drags the `fit` parent along | make the parent `fill` too |
-| aspect ratio did nothing | it needs height `fit` and width bounded | set `h="fit"` and a bounded width |
+| aspect ratio did nothing | height must be `fit`, and the width must be one the layout resolved — a `fit` width is the content's | set `h="fit"` with `w="fill"`, or put the box in a track |
 | `gap-x` spaced things vertically | `gap-x` is the *physical* horizontal axis, not the flow axis | use `gap` for the flow axis |
 | an `align_h` attribute moved things down | no such attribute; `justify` is the **main** axis, `items` the cross axis | pick `justify` or `items` by axis |
 | a child paints outside the rounded card | nothing clips by default | declare `clip` |

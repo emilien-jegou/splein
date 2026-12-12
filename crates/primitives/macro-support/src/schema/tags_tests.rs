@@ -41,6 +41,17 @@ fn the_axis_presets_are_the_containers_that_state_their_axis() {
     assert!(!axisless_group_tag("text"));
 }
 
+/// The main-axis track property is the tag's own axis, and the cross-axis one is not it.
+#[test]
+fn the_main_track_property_follows_the_tags_axis() {
+    assert_eq!(main_track_property("row"), Some("cols"));
+    assert_eq!(main_track_property("col"), Some("rows"));
+    // A box that states no axis has no main axis to name a property after.
+    for name in ["g", "group", "scroll", "text", "Card"] {
+        assert_eq!(main_track_property(name), None, "`{name}`");
+    }
+}
+
 /// A tag the table does not name is a component of the caller's, and case says nothing about it.
 #[test]
 fn an_unnamed_tag_is_a_component_and_no_kind() {

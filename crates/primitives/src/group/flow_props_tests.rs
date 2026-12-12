@@ -2,7 +2,7 @@
 // in authored order against a spread, and it leaves the tag's own axis alone.
 
 use super::{flow_props, row};
-use riode_core::foundation::{Alignment, Direction, Distribution, FlowWrap, Gap, GridCols, Px};
+use riode_core::foundation::{Alignment, Direction, Distribution, Gap, Px, Track, TrackList, Wrap};
 use riode_primitives_macros::view;
 
 /// The bundle's whole job: the words a `<g>` refuses are here, applied in write order.
@@ -69,8 +69,10 @@ fn every_flow_prop_accepts_its_string_spelling() {
             justify="between"
             items="center"
             content="between"
-            cols="repeat(auto-fit, 180)"
-            flow-wrap="wrap"
+            cols="repeat(auto, 180)"
+            rows="120 | fill"
+            auto-rows="160"
+            auto-cols="50%"
         >
             "x"
         </row>
@@ -81,11 +83,30 @@ fn every_flow_prop_accepts_its_string_spelling() {
             vertical: Px::from(8.0),
             horizontal: Px::from(16.0),
         }, "the documented pair");
-    assert_eq!(layout.cols, Some(GridCols::Fit { min: 180.0 }));
+    // One 180px track repeated to the width: the count is what a `cols` states today.
+    assert_eq!(
+        layout.cols,
+        Some(TrackList::from("repeat(auto, 180)")),
+        "the string door and the attribute are one grammar"
+    );
+    let ten = layout.cols.as_ref().expect("cols").count(Px::from(1920.0), 0.0);
+    assert_eq!(ten, 10, "1920 / 180 rounds down to ten tracks");
+    assert_eq!(layout.rows, Some(TrackList::from("120 | fill")));
+    // The implicit tracks: one track each, past the lists above — a length and a ratio, on the same
+    // grammar as a list and a different *shape*, so a list of them is a compile error.
+    assert_eq!(layout.auto_rows, Some(Track::Fixed(160.0)), "the implicit vertical track");
+    assert_eq!(layout.auto_cols, Some(Track::Percent(0.5)), "and its horizontal twin");
     assert_eq!(layout.content, Some(Distribution::SpaceBetween));
     assert_eq!(layout.distribution, Distribution::SpaceBetween);
     assert_eq!(layout.alignment, Alignment::Center);
-    assert_eq!(layout.flow_wrap, FlowWrap::Wrap);
+    // `wrap` is the *other* way to cut the main axis, so it gets its own box: beside `cols` the
+    // macro refuses it, and `rows` above rides along because it is the cross axis.
+    let wrapped = view! { <row wrap="auto">"x"</row> }.into_def().layout;
+    assert_eq!(wrapped.wrap, Wrap::Auto);
+    // The same word on a `<col>`: a vertical wrap is the same machinery, so the prop is symmetrical
+    // on both tags rather than a `<row>` fact.
+    let vertical = view! { <col wrap="auto">"x"</col> }.into_def().layout;
+    assert_eq!(vertical.wrap, Wrap::Auto);
 
     // `place` is the both-axes shorthand, so it gets its own box: written beside `justify` it
     // would simply win, which is a different assertion.

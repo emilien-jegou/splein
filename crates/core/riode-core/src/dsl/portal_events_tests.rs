@@ -15,6 +15,11 @@ mod portal_events_tests {
 
     fn group(key: &'static str, w: f32, h: f32) -> ContainerDef {
         ContainerDef {
+            placement: Default::default(),
+            self_align: None,
+            self_justify: None,
+            sharing: Default::default(),
+            slot: Default::default(),
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: Some(Key::from(key)),
@@ -27,7 +32,6 @@ mod portal_events_tests {
             layout: Default::default(),
             padding: Default::default(),
             clip: Default::default(),
-            position: Position::Flow,
             is_overlay: false,
             has_layer: false,
             scrollable: false,
@@ -38,10 +42,8 @@ mod portal_events_tests {
             layout_id: None,
             layout_motion: None,
             isolate_children: false,
-            reserve: false,
             disabled: false,
             selected: false,
-            anchor: None,
             aspect_ratio: None,
             presence: Default::default(),
             visible: true,
@@ -173,7 +175,7 @@ mod portal_events_tests {
         let mut anchor = group("scrim_anchor", 400.0, 300.0);
         // Absolute, like the demo's overlays: an anchor is placed by its own
         // element, so the overlay sits over the page instead of below it.
-        anchor.position = Position::Absolute;
+        anchor.placement.position = Position::Absolute;
         anchor.portal_ref = Some(scrim.clone());
         // The feature declares the scrim where it lives; the shell owns the
         // anchor and puts it last, so the overlay paints over the page.

@@ -12,7 +12,7 @@
 //!    how big each subtree *wants* to be, including paragraphs measured at candidate widths
 //!    and CSS `min-*: auto` shrink floors.
 //! 2. **Allocate** (`allocate_main`, `allocate_cross`, `allocate_absolute`): top-down
-//!    distribution of the parent's box along the main axis (flex grow/shrink with margin
+//!    distribution of the parent's box along the main axis (weighted `fill`/shrink with margin
 //!    preservation), cross-axis alignment, and anchored absolute children.
 //! 3. **Report** (`report`): every recomputed node and every cache hit lands in
 //!    [`LayoutResult`], which is what the boundary/isolation tests assert on.
@@ -62,10 +62,13 @@
 /// pass reaches its crate-level imports through here, never through `crate::` from inside the
 /// folder.
 mod imports {
+    // `Flex` is not here any more: the share of the free space a box claims is part of its size
+    // (`Size::Fill { weight }`), and nothing in the layout pass names the type now that the `fit`
+    // promotion is gone — only `NodeStyle::flex` returns one, one module over.
     pub(super) use crate::foundation::{
-        Alignment, Anchor, Bound, Constraints, DesiredSize, Direction, Distribution, Flex,
-        FlowWrap, GridCols, IntrinsicSize, LayoutPresence, Padding, Point, Position, Px,
-        ResolvedRect, Size,
+        Alignment, Anchor, Available, Bound, Constraints, DesiredSize, Direction, Distribution,
+        Floor, IntrinsicSize, LayoutPresence, Margin, Pack, Padding, Point, Position, Px,
+        ResolvedRect, Sharing, Size, Slot, Track, TrackList, Wrap,
     };
     pub(super) use crate::tree::kind::MeasureCtx;
     pub(super) use crate::tree::{DirtyFlags, LayoutCache, LayoutNode, NodeId, NodeStyle, TreeArena};
@@ -74,8 +77,6 @@ mod imports {
     // The report attributes time per subtree (`report::SubtreeLayout`), and the pass times
     // boundaries as it reaches them.
     pub(super) use std::time::{Duration, Instant};
-    #[cfg(test)]
-    pub(super) use crate::foundation::Margin;
     #[cfg(test)]
     pub(super) use crate::reactive::ReactiveRuntime;
     #[cfg(test)]
@@ -87,12 +88,21 @@ mod imports {
 pub(crate) mod allocate_absolute;
 pub(crate) mod allocate_cross;
 pub(crate) mod allocate_main;
+pub(crate) mod bands;
+pub(crate) mod buckets;
+pub(crate) mod cross;
 pub(crate) mod desired;
 pub(crate) mod engine;
+pub(crate) mod grid;
 pub(crate) mod group_measure;
+pub(crate) mod masonry;
+pub(crate) mod placement_order;
 pub(crate) mod measure;
 pub(crate) mod min_size;
+pub(crate) mod prepare;
 pub(crate) mod report;
+pub(crate) mod share;
+pub(crate) mod tracks;
 pub(crate) mod transaction;
 pub(crate) mod wrap;
 

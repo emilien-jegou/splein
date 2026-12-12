@@ -6,8 +6,10 @@ use super::group_measure::measure_group_intrinsic;
 pub(crate) fn resolve_desired_dimension(size: Size, intrinsic: Px, parent_dim: Option<f32>) -> Px {
     match size {
         Size::Fixed(px) => Px::from(px),
-        Size::Fit | Size::Fold | Size::Vw(_) | Size::Vh(_) | Size::Vmin(_) | Size::Vmax(_) => intrinsic,
-        Size::Fill => Px::from(parent_dim.unwrap_or(0.0)),
+        Size::Auto | Size::Fit | Size::Fold | Size::Vw(_) | Size::Vh(_) | Size::Vmin(_) | Size::Vmax(_) => {
+            intrinsic
+        }
+        Size::Fill { .. } => Px::from(parent_dim.unwrap_or(0.0)),
         Size::Percent(pct) => Px::from(parent_dim.unwrap_or(0.0) * ratio_or_zero(pct)),
     }
 }
@@ -149,13 +151,21 @@ pub(crate) fn aspect_fit_height(
     let ratio = style
         .aspect_ratio
         .filter(|r| r.is_finite() && *r > 0.0)?;
-    if !style.height.is_fit() {
+    if !style.height.measures_content() {
         return None;
     }
     let w = match style.width {
         Size::Fixed(v) => Px::new(v)?,
         Size::Percent(p) => ceiling(constraints.max_width)? * ratio_or_zero(p),
-        Size::Fill => ceiling(constraints.max_width)?,
+        Size::Fill { .. } => ceiling(constraints.max_width)?,
+        // A `fit` width is the content's own, so the ratio usually has nothing to divide — except
+        // when the caller states an *exact* width, which is what a track cell does: the cell hands
+        // the child a tight box, and inside one "as wide as the content" and "as wide as the cell"
+        // are the same width. Without this a `<Image w="fit" ratio="16:9">` in a column would state
+        // the ratio and paint nothing, which is the case the prop exists for.
+        Size::Auto | Size::Fit | Size::Fold if constraints.min_width == constraints.max_width => {
+            ceiling(constraints.max_width)?
+        }
         _ => return None,
     };
     Some(w / ratio)
@@ -178,6 +188,29 @@ mod tests {
         assert_eq!(
             aspect_fit_height(&style, Constraints::UNCONSTRAINED),
             Some(Px::from(160.0))
+        );
+    }
+
+    /// A track cell hands the child a *tight* box, and inside one a `fit` width is the cell's: the
+    /// ratio has a width to divide even though the author never stated one.
+    #[test]
+    fn a_tight_cell_gives_a_fit_width_its_ratio() {
+        let style = NodeStyle {
+            width: Size::Fit,
+            height: Size::Fit,
+            aspect_ratio: Some(2.0),
+            ..NodeStyle::default()
+        };
+
+        assert_eq!(
+            aspect_fit_height(&style, Constraints::tight_width(320.0)),
+            Some(Px::from(160.0)),
+            "the cell's width is the content width, so 320 / 2 is the height"
+        );
+        assert_eq!(
+            aspect_fit_height(&style, Constraints::loose(320.0, f32::INFINITY)),
+            None,
+            "a loose box states a ceiling, not a width: the content decides, and the ratio waits"
         );
     }
 }

@@ -14,6 +14,38 @@ Pages are `documentation/src/components/sections/*.mdx`; a new page exists only 
 in three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path), and
 `documentation/src/sections.ts` (`SECTIONS` entry plus a `TOPICS` row).
 
+## The anchors page teaches placement, and the ref page stops lying, 2026-12-19
+
+`spatial-refs.md` left the roadmap, so the page that was waiting on it was written rather than
+queued. Two pages, and one of them was teaching a spelling the tree had already deleted.
+
+- **`06Anchors.mdx` — rewritten.** It said "there are no `top`/`left` props" and "margins are the only
+  offsets", which stopped being true when the six edge coordinates landed, and it had no answer at all
+  for "centre this over that button, but never past the window edge". It now walks one ladder: `anchor`
+  for "that corner, roughly", the six coordinates for an exact edge (a **position in the parent's
+  frame**, not a CSS inward gap — so `left=10 right=90` is a box 80 wide), a handle's edge as the value
+  that makes `left={start.right()} right={end.left()}` one sentence, and `within=` for the region. The
+  five things about a reading that a first-timer gets wrong are stated where they are needed: the read
+  is converted into the parent's frame for you; it happens in the same pass, and siblings are placed in
+  dependency order, so writing order does not matter; two boxes reading each other is a reported loop;
+  `bind-ref=r` moves the handle; and a read is not a notification.
+- **`32ElementRef.mdx` — one table row corrected.** The read table offered `position()` / `center()` /
+  `size()`, which the geometry surface had replaced with six coordinates, two extents and nine points;
+  the row was a promise the compiler would refuse. The replacement says what a `Coord` is for — it is
+  not a number, it is a number plus the box it came from, which is how a placement prop knows what must
+  be placed first — and points at the anchors page for where those props live.
+- **Every fence compiled.** `scripts/doc-snippets.py` regenerated three new fences
+  (`documentation/snippets/06anchors.f0..f2.rs`) beside the rewritten hero, and
+  `cargo test -p riode --test documentation_page_snippets` passes: 96 pages, 180 fences compiled in
+  the façade. The site build itself could not run in the agent sandbox (node there dies on
+  `GLIBCXX_3.4.3x` before Astro starts), so `pnpm build` is the developer's check.
+- **Two claims the writing caught.** `w={handle.width()}` — the shape the `Extent` doc comment itself
+  promised — does not compile: `w` takes a `Sizing` and nothing turns a reading into one, deliberately,
+  because a size taken from another box's *measurement* feeds a layout result back into the pass that
+  produces it. The doc comment and the page now both say so, and the gap is parked in
+  `dsl-deferred.md`. The second: `Boundary` was reachable only at `riode::dsl::Boundary` while every
+  other prop value an author writes sits in the prelude, so it moved there.
+
 ## The third 2026-12-16 pass: is what the page says *reachable*?
 
 The first two passes asked whether the pages name the right things. This one asked whether a reader
@@ -320,7 +352,7 @@ Two items that were one subject on two pages — the handle's state, and the pan
 ## The inspector page, 2026-12-16
 
 `68Devtools.mdx` — four pages said "the inspector shows…" and none said how to open it. Written from
-`riode-devtools`' own source, and it turned up more than a page's worth:
+`riode-inspector`' own source, and it turned up more than a page's worth:
 
 - registration is one line (`App::config().extension(Inspector::new())`), the extension starts *enabled*,
   and the chord is `inspector_toggle(key, command)` — F12 or the platform command chord.
@@ -335,7 +367,7 @@ Two items that were one subject on two pages — the handle's state, and the pan
   this axis" from "the axis is off".
 
 The page is registered in three places and added to the snippet gate's `NOT_COMPILED` list — the facade
-does not depend on `riode-devtools` — so its hero is hash-checked rather than compiled, which is the
+does not depend on `riode-inspector` — so its hero is hash-checked rather than compiled, which is the
 honest cost of an opt-in crate.
 
 ## The accessibility page, 2026-12-16
@@ -347,7 +379,7 @@ intent — which changed the page's shape. What the code says:
   on the retained box, and the role vocabulary is eight words that map to AT-SPI names
   (`button` → `"push button"`), with the literal spelling and value form both compiled into the hero.
 - `riode_a11y::sample_tree` projects it with absolute rects, `to_atspi` maps it, and `AtspiSocket`
-  publishes one `GetItems` walk — **and no crate in the tree depends on `riode-a11y`**, so nothing
+  publishes one `GetItems` walk — **and no crate in the tree depends on `riode_core::a11y`**, so nothing
   samples and nothing publishes. The page says that outright, because the alternative was a page
   describing a working bridge.
 - `disabled`/`selected` are interaction state, not part of the record; `EXPOSED` is `GetItems` alone, so
@@ -385,7 +417,7 @@ exports:
 tripping over them: a dynamic `transform` could not be written at all, so two examples in the
 code-forward pass drove `x` instead and the note said so. It was a four-line export, not a project:
 
-- `crates/core/riode-facade/src/paint.rs` now re-exports `Blur` (from the primitives), `Mask` and
+- `crates/riode/src/paint.rs` now re-exports `Blur` (from the primitives), `Mask` and
   `Transform` (from core's foundation) beside the rest of the vocabulary.
 - `tests/paint_vocabulary.rs` names all three from `riode::paint` alone, so the gate the item asked for
   exists: `Blur::new(8.0)`, a `Mask` value and `Transform::from_scale`, plus the assertion that
@@ -613,7 +645,7 @@ teaching the old spelling and the site kept building, because MDX is prose to a 
 `scripts/doc-snippets.py` closes that. It reads each page's opening example — the `export const code`
 template the page hands its `<SectionShell>`, which is the page's promise to a reader — and writes it
 into `documentation/snippets/`, compiled by
-`crates/core/riode-facade/tests/documentation_page_snippets.rs`. Sixty-five pages carry an example:
+`crates/riode/tests/documentation_page_snippets.rs`. Sixty-five pages carry an example:
 **fifty-two compile**, thirteen are hash-only (below), and the compiled copy cannot drift from the
 page because each page's template hash is recomputed from the `.mdx` on every run.
 
@@ -665,6 +697,62 @@ Ten page defects came out of the half that had never been compiled:
 
 ## Queued from features
 
+- [ ] **`21AutoGrid` / a new `pack`-and-tracks page — masonry, `auto-rows`, `min`/`max`, from
+  `layout-dsl.md`.** Landed and pinned by `tests/masonry_probe.rs`: `pack="masonry"` (each item into
+  the lane that ends furthest back, ties to the leading lane; an item's *cross* size is its own,
+  because a lane has no band to fill; a `span` covers a group of lanes by the skyline rule; `at` is
+  refused; and the two tags are the same algorithm transposed — a `<row>`'s lanes grow down, a
+  `<col>`'s grow across, so the page shows both). `auto-rows`/`auto-cols` are the size of every track
+  past the stated list (`fit`/nothing is content-sized, a length is that length, a weighted value is a
+  share of what the stated tracks left over; `.agents/dsl.md` §3.10 has the wording), and `min()`/`max()`
+  over two lengths now works **on an item too** — `tests/sizing_bound_probe.rs` compiles
+  `<g w="min(100%, 600)" />`, so the page teaches both, and says which is which: a bound needs two
+  *lengths*, `clamp` is the weighted spelling, and `min()`/`max()` are the two-length ceiling and
+  floor. **Re-read 2026-12-19.** Gate: one spelling per fact. `21AutoGrid` is the natural host — it
+  already teaches `repeat(auto, 180)` and no longer teaches a retired component (`40PropReference`
+  says "There is no `AutoGrid` element"), so this item is about *completing* that page, not replacing
+  it. See the item below, which owns the rest of it.
+
+- [ ] **`07Alignment` (and `21AutoGrid`) — the track vocabulary, from `layout-dsl.md`.** No page
+  teaches `cols`/`rows` as tracks, `wrap`, `fill(n)`, `pack`, `span`/`at`, or why `row`/`col` carry
+  all of it with no `<grid>` tag; `07Alignment` teaches flow and alignment as they are today, and
+  `21AutoGrid` teaches a component the feature retires (`repeat(auto, …)` supersedes it). `.agents/dsl.md`
+  §14 still maps `display: grid` to `<AutoGrid>`, so the agent doc moves with the page. Gate: one
+  spelling per fact on the page, `AutoGrid` gone from both, and the `fill`-has-no-content-floor
+  decision stated where an author will look for it. It also has to carry what the 2026-12-12 review
+  added and the code now has: `share-rows` is the one that does **not** exist, so the page must not
+  teach it. `self-justify`/`self-place` *do* exist now (`tests/self_justify_probe.rs`): the pair is one
+  paragraph on that page, and it carries two facts an author cannot guess — a box that states
+  `self-justify` **claims its line's leftover** (that is how one button goes right, with no spacer
+  box, and the siblings do not move), and inside a track the share is the **cell**, so a stated
+  `w=200` in a `fill` column is 200 wide, at the cell's start unless `self-justify` says otherwise.
+  `self-place` is one word for both axes and loses to whichever axis prop is written beside it.
+  `share-rows`/`share-cols` are built now too (`tests/share_rows_probe.rs`), so the page teaches the
+  equal-buttons case as the group it is — a card names a group, the row answers with the extents every
+  member agrees on, and a `<col>` shares rows while a `<row>` shares columns. And the sizing table has
+  one more line an author cannot guess: a `w=200` box inside a `fill` **track** is 200 wide with
+  `self-justify` deciding where in the cell it sits, which is what "tracks allocate, items decide how
+  much of the track to occupy" means in practice. `auto-rows`/`auto-cols` are built: the size
+  of the tracks past the list, with the three readings that settle it — `fit`/nothing is the band's
+  own content, a length is that length, and a weighted value is a share of what the stated tracks left
+  over. `self-align` is built (`tests/self_align_probe.rs`): it is the one alignment word written on
+  the *child*, so the page teaches it beside `items=` with the two rules that make it work — sizing
+  wins over it, and an arm that stops holding returns the container's say rather than the last value.
+  Two more landed words belong on this page: `w="min(100%, 600)"` / `w="max(30%, 200)"` bound a size
+  by one **pixel** length, symmetrically, and write the same style field `max_w`/`min_w` writes
+  (`tests/sizing_bound_probe.rs`); and `if @available.w < 640.0 { cols=2 }` is the responsive example
+  that needs no signal and no observer, because the layout pass publishes the offer as an axis — with
+  the two facts an author has to know, that the literal carries the `f32` type and that the arm
+  re-resolves on the frame after the constraint moves (`tests/available_probe.rs`).
+  `span=(cols, rows)` and `at=(col, row)` are built (`tests/span_at_probe.rs`), including the `_` side:
+  the page states that both are physical, that a stated cell is reserved before automatic placement,
+  and that a refused cell is an incident and not an overlap. The one new **size** word is `auto`:
+  it is what a box starts from, `fit` is the same measurement written on purpose, and `items="stretch"`
+  fills the first and leaves the second — `w="auto"` is also how an arm gives a stated size back
+  (`tests/self_align_probe.rs::stretch_fills_the_unstated_size_and_not_the_stated_one`). The count
+  itself takes an arm — `cols=4 if @wide { cols=2 }` — which is the page's responsive example and has
+  to say that it repartitions in place rather than rebuilding the subtree.
+
 - [ ] **`01ViewMacro` / the component pages — how a prop is declared, and how it joins a namespace.**
   `props.md` settled the spelling and the code landed 2026-12-18: one `#[prop(...)]` family for what an
   argument and a bundle field are (`expand`, `ns`, `name`, `grammar`, `set`), a member declared where the
@@ -706,18 +794,20 @@ Ten page defects came out of the half that had never been compiled:
 - [ ] **`08Scroll` — the keyboard a viewport answers, and the `keys` opt-out.** `scroll.md` landed the
   platform's key table 2026-12-10: an arrow moves one `SCROLL_LINE` (40 px) on the axis it names,
   Option+arrow pages (the larger step a compact keyboard has no key for), PageUp/Down and Space /
-  Shift+Space page the leading channel, ⌘↑/⌘↓ go to the ends, and the new `keys=false` prop makes
-  every code bubble to the enclosing view. The page's prop table has no `keys` row and teaches no
-  key at all. It needs: the table (one line), that `keys=false` is opt-out because a viewport that
-  scrolls by key is what an app already has, and that a `keys=false` viewport inside a scrolling
-  page is the way to hand the keys to the page. State that the *distance* of a page needs a measured
+  Shift+Space page the leading channel, ⌘↑/⌘↓ go to the ends, and the opt-out prop makes every key
+  bubble to the enclosing view. **Re-read 2026-12-19: most of it already landed.** `08Scroll` has a
+  `no-keybinds` row and a paragraph teaching the whole key table (↑/↓, ←/→, Page Up/Down, Space,
+  Home/End), and the prop is spelled **`no-keybinds`**, not `keys=false`
+  (`schema/props.rs::property!("no_keybinds", …)`). What is left is two sentences: handing the keys to
+  an enclosing page, and the fact that a page's distance needs a measured viewport. State that the *distance* of a page needs a measured
   viewport — the page keys bubble in the first frame rather than travelling a fabricated 0.9 × 600.
 
 - [ ] **`08Scroll` — a notch is worth more when the wheel is spun fast.** `scroll.md` landed the
   curve 2026-12-10 (`runner/wheel_accel.rs`): below 5.5 notches a second one notch is three lines,
-  and a flick reaches up to eight times that. The page's *Wheel and touchpad* bullet teaches the
-  deltas, the phase and the chaining, but a reader who wonders why a slow roll and a flick of the
-  same hand travel differently has nothing to read. One sentence per fact: the gain, that it is
+  and a flick reaches up to eight times that. **Re-read 2026-12-19: the page has no *Wheel and
+  touchpad* bullet at all** (the only wheel sentence is "a wheel retargets mid-fling"), so this is a
+  new paragraph rather than an addition to one. A reader who wonders why a slow roll and a flick of
+  the same hand travel differently has nothing to read. One sentence per fact: the gain, that it is
   inferred from the rate and never declared, and that a touchpad is exempt because its delta already
   is the finger's own distance. No new spelling. The trackpad half wants two more sentences
   (2026-12-10): a precise delta is *placed* — the content sits under the finger, it is not smoothed
@@ -752,8 +842,10 @@ Ten page defects came out of the half that had never been compiled:
   written (2026-12-16, `66Images` § *A picture is a leaf*) — what is left is the second half: `shape=`
   became a paint prop rather than an engine-owned setter, so the *containers* still teach it as one
   of the four geometry attributes without saying that the value can also be a `Shape` built in Rust
-  (`shape={Shape::squircle(12.0)}`). `05FillStrokeRadius` should say that, and `40PropReference`'s
-  `shape` row should name the marker beside `rounded`/`squircle`.
+  (`shape={Shape::squircle(12.0)}`). **Re-read 2026-12-19: `05FillStrokeRadius` says it already**
+  (`shape=Shape::corners(4.0, 8.0, 16.0, 8.0)` plus "`shape=` takes a `ShapeContainer` — `Shape`
+  lives at `riode::paint`"), so what is left is one row: `40PropReference`'s `shape` row should name
+  the marker beside `rounded`/`squircle`.
 
 ## The truth check: four audits, and the prose they broke, 2026-12-16
 
@@ -883,7 +975,7 @@ Three slots followed: the group's `on:` setters (unchanged signature), a compone
 (`generate_setters` now takes `impl Fn(&E) -> R`, so a call site finally writes a closure there — it
 could only ever take a `Handler` value before), and the text leaf's `on:input`/`on:click`
 (`R: Into<Propagation>`, answer ignored because the edit has landed). Pinned by
-`crates/core/riode-elements/tests/handler_forward_probe.rs` (a forwarded handler fires, an absent
+`crates/core/crates/primitives/tests/handler_forward_probe.rs` (a forwarded handler fires, an absent
 member bubbles, a `Stop` survives the forward) and by the unit tests in `input/handler.rs`.
 
 Pages: `01ViewMacro` (the section is now "In handler position, the expression is a closure"),
@@ -918,7 +1010,7 @@ message can say which slot refused.
 
 Pages: `22SelectableText` (the "will not compile" paragraph is gone; the colour is taught first), and
 the two rows in `40PropReference`. Pinned by
-`crates/core/riode-elements/tests/text_selection_fill_probe.rs` — the string, the list, the producer,
+`crates/core/crates/primitives/tests/text_selection_fill_probe.rs` — the string, the list, the producer,
 and the container's `text:selection-fill` reaching the same row.
 
 ## A prop nobody could reach, 2026-12-08
@@ -965,7 +1057,7 @@ plumbing. Pinned by `leaf_paint_probe.rs`
 
 Pages: `66Images` gained "A picture is a leaf, and a leaf paints" (compiled), and `39Gotchas`' row
 about ignored corners now says why. Pinned by
-`crates/core/riode-elements/tests/leaf_paint_probe.rs`.
+`crates/core/crates/primitives/tests/leaf_paint_probe.rs`.
 
 ## A face answers to the name it was loaded with, 2026-12-08
 
@@ -989,7 +1081,7 @@ host that loads at run time rather than through the app builder, and `AppConfig:
 `(name, bytes)` pairs, so a host that hands bytes to the shaping stack itself hands the name along.
 
 Pages: `35FontFamily` ("Register, then name") and `42AppEnv`'s config listing. Pinned by
-`riode-elements/src/text/mod.rs`'s `run_tests::a_declared_family_name_resolves_to_the_face_it_named`
+`crates/primitives/src/text/mod.rs`'s `run_tests::a_declared_family_name_resolves_to_the_face_it_named`
 (resolution reaches the collection through the declared name) and
 `run_tests::bytes_loaded_without_a_name_declare_no_family`.
 
@@ -1012,7 +1104,7 @@ view! {
 }
 ```
 
-Pinned by `crates/core/riode-elements/tests/component_paint_word_arm_probe.rs`: the blur arm reaches
+Pinned by `crates/core/crates/primitives/tests/component_paint_word_arm_probe.rs`: the blur arm reaches
 the root node's composite stage, and the control's `fill` arm lands on the surface without one. The
 page `38Components` said "no marker import is needed" for `blur`; it now says which words the table
 names and which ones the author's `use` names.
@@ -1058,7 +1150,7 @@ rebuild, and a static `vec` installs nothing. `d` stays a build-time value: a pa
 is a geometry change, not a paint refresh (morphing is `vector_anim`).
 
 Pages: `23VectorGraphic` ("a value or a producer"), which used to say the opposite. Pinned by
-`crates/core/riode-elements/tests/vector_paint_probe.rs`: a colour and a stroke each follow their
+`crates/core/crates/primitives/tests/vector_paint_probe.rs`: a colour and a stroke each follow their
 signal through the compiled scene, a `None` stroke removes it, and a static leaf carries no binding.
 
 ## Decisions that bind

@@ -4,7 +4,8 @@ use riode_core::dsl::element::IntoElement;
 use riode_core::dsl::prop::{IntoProp, Prop};
 use riode_core::dsl::Element;
 use riode_core::dsl::ElementRef;
-use riode_core::foundation::{Anchor, Key, Sizing, Transform};
+use riode_core::dsl::place::Coord;
+use riode_core::foundation::{Alignment, Anchor, Key, Sizing, Transform};
 use super::imports::ScrollAxis;
 use riode_core::input::CursorIcon;
 use std::rc::Rc;
@@ -19,7 +20,7 @@ use super::GroupElement;
 /// attributes, so one error surface covers both.
 ///
 /// Child flow is not here. `gap`, `gap_x`, `gap_y`, `justify`, `items`, `place`, `cols`,
-/// `content` and `flow_wrap` belong to `<col>`/`<row>`, which is why they live in
+/// `rows`, `content` and `wrap` belong to `<col>`/`<row>`, which is why they live in
 /// [`GroupFlowProps`](super::GroupFlowProps): a bundle spread onto a `<g>` cannot re-arrange
 /// the inside of the box any more than an attribute can.
 ///
@@ -145,6 +146,21 @@ group_props_methods! {
         tab_index : i32 => |b: GroupElement, v| b.tab_index(v);
         absolute : bool => |b: GroupElement, v| b.absolute(v);
         aspect_ratio : Option<f32> => |b: GroupElement, v| b.aspect_ratio(v);
+        self_align : Alignment => |b: GroupElement, v| b.self_align(v);
+        // The six placement coordinates. `Coord` is not an `f32`: it may carry the handle of the
+        // box it follows, which is what lets the layout order the two boxes in one pass.
+        left : Coord => |b: GroupElement, v| b.left(v);
+        right : Coord => |b: GroupElement, v| b.right(v);
+        top : Coord => |b: GroupElement, v| b.top(v);
+        bottom : Coord => |b: GroupElement, v| b.bottom(v);
+        center_x : Coord => |b: GroupElement, v| b.center_x(v);
+        center_y : Coord => |b: GroupElement, v| b.center_y(v);
+        self_justify : Alignment => |b: GroupElement, v| b.self_justify(v);
+        self_place : Alignment => |b: GroupElement, v| b.self_place(v);
+        share_rows : String => |b: GroupElement, v| b.share_rows(v);
+        share_cols : String => |b: GroupElement, v| b.share_cols(v);
+        span : riode_core::foundation::Span => |b: GroupElement, v| b.span(v);
+        at : riode_core::foundation::At => |b: GroupElement, v| b.at(v);
         anchor : Anchor => |b: GroupElement, v| b.anchor(v);
         p : f32 => |b: GroupElement, v| b.p(v);
         m : f32 => |b: GroupElement, v| b.m(v);
@@ -154,8 +170,6 @@ group_props_methods! {
         max_w : f32 => |b: GroupElement, v| b.max_w(v);
         min_h : f32 => |b: GroupElement, v| b.min_h(v);
         max_h : f32 => |b: GroupElement, v| b.max_h(v);
-        grow : f32 => |b: GroupElement, v| b.grow(v);
-        shrink : f32 => |b: GroupElement, v| b.shrink(v);
         scroll : ScrollAxis => |b: GroupElement, v| b.scroll(v);
         transition : riode_core::anim::Transition => |b: GroupElement, v| b.transition(v);
         exit : String => |b: GroupElement, v| b.exit(v);

@@ -127,6 +127,11 @@ fn group_def(
     child_segments: Vec<ChildSegment>,
 ) -> crate::dsl::ContainerDef {
     crate::dsl::ContainerDef {
+        placement: Default::default(),
+        self_align: None,
+        self_justify: None,
+        sharing: Default::default(),
+        slot: Default::default(),
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: key.map(Key::from),
@@ -139,7 +144,6 @@ fn group_def(
         layout: Default::default(),
         padding: Default::default(),
         clip: Default::default(),
-        position: Position::Flow,
         is_overlay: false,
         has_layer: false,
         scrollable: false,
@@ -150,10 +154,8 @@ fn group_def(
         layout_motion: None,
         exit,
         isolate_children: false,
-        reserve: false,
         disabled: false,
         selected: false,
-        anchor: None,
         aspect_ratio: None,
         presence: Default::default(),
         visible: true,
@@ -197,6 +199,11 @@ fn leaver_engine() -> (Engine, Signal<bool>) {
         ..Default::default()
     };
     let root = Element::new(crate::dsl::ContainerDef {
+        placement: Default::default(),
+        self_align: None,
+        self_justify: None,
+        sharing: Default::default(),
+        slot: Default::default(),
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: None,
@@ -209,7 +216,6 @@ fn leaver_engine() -> (Engine, Signal<bool>) {
         layout: Default::default(),
         padding: Default::default(),
         clip: Default::default(),
-        position: Position::Flow,
         is_overlay: false,
         has_layer: false,
         scrollable: false,
@@ -220,10 +226,8 @@ fn leaver_engine() -> (Engine, Signal<bool>) {
         layout_id: None,
         layout_motion: None,
         isolate_children: false,
-        reserve: false,
         disabled: false,
         selected: false,
-        anchor: None,
         aspect_ratio: None,
         presence: Default::default(),
         visible: true,
@@ -327,6 +331,10 @@ fn a_departure_is_inherited_and_the_purge_waits_for_the_subtree() {
         }
     }))];
     let root = Element::new(crate::dsl::ContainerDef {
+        self_align: None,
+        self_justify: None,
+        sharing: Default::default(),
+        slot: Default::default(),
         bindings: crate::tree::binding::DynamicBindings {
             children: Some(segments.clone()),
             ..Default::default()

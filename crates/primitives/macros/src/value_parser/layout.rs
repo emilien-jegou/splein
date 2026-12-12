@@ -48,9 +48,71 @@ pub(super) fn parse_size(syntax: SizeSyntax, input: &LitStr) -> syn::Result<Toke
             quote! { #ty::Vmax(#ratio) }
         }
         riode_grammar::sizing::Spec::Fit => quote! { #ty::Fit },
-        riode_grammar::sizing::Spec::Fill => quote! { #ty::Fill },
+        // The unstated size, spelled: `w="auto"` is a box giving its size back, which is how an arm
+        // clears a stated one.
+        riode_grammar::sizing::Spec::Auto => quote! { #ty::Auto },
+        // The weight rides the size, so `w="fill(2)"` renders the variant that carries it. The
+        // literal is suffixed (`2u16`) because the field is a `u16`, not an `i32`.
+        riode_grammar::sizing::Spec::Fill { weight } => quote! { #ty::Fill { weight: #weight } },
         riode_grammar::sizing::Spec::Fold => quote! { #ty::Fold },
+        // A bounded size is a `Sizing`, not a `Size`: the bound is written onto the same style field
+        // `max_w`/`min_w` write, so `w="min(100%, 600)"` and `w="100%" max_w=600` are one box. The
+        // inner size still renders through `#ty`, so a bound composes with every word the grammar has.
+        riode_grammar::sizing::Spec::Min { size, bound } => {
+            let inner = bounded_inner(*size, ty, prop, input)?;
+            let bound = number(bound)?;
+            quote! { ::riode::foundation::Sizing::of(#inner).capped(#bound) }
+        }
+        riode_grammar::sizing::Spec::Max { size, bound } => {
+            let inner = bounded_inner(*size, ty, prop, input)?;
+            let bound = number(bound)?;
+            quote! { ::riode::foundation::Sizing::of(#inner).floored(#bound) }
+        }
     })
+}
+
+/// The size inside a `min(…)`/`max(…)`, rendered the way the bare form would be.
+///
+/// A separate pass rather than a nested `parse_size` call, because the *property* and the span have
+/// to survive: a refusal inside the bound names the attribute the author wrote, not an anonymous
+/// string.
+fn bounded_inner(
+    size: riode_grammar::sizing::Spec,
+    ty: &Path,
+    prop: &LitStr,
+    input: &LitStr,
+) -> syn::Result<TokenStream2> {
+    // The rendered text is short and already validated by the grammar, so the literal is rebuilt
+    // rather than plumbed through the `Spec` tree.
+    let rendered = render_plain(size);
+    let literal = LitStr::new(&rendered, input.span());
+    parse_size(
+        SizeSyntax {
+            prop: prop.clone(),
+            ty: ty.clone(),
+        },
+        &literal,
+    )
+}
+
+/// A `Spec` as the text the grammar reads back into a `Size`.
+fn render_plain(spec: riode_grammar::sizing::Spec) -> String {
+    use riode_grammar::sizing::Spec;
+    match spec {
+        Spec::Fixed(px) => format!("{px}px"),
+        Spec::Percent(ratio) => format!("{}%", ratio * 100.0),
+        Spec::Vw(ratio) => format!("{}vw", ratio * 100.0),
+        Spec::Vh(ratio) => format!("{}vh", ratio * 100.0),
+        Spec::Vmin(ratio) => format!("{}vmin", ratio * 100.0),
+        Spec::Vmax(ratio) => format!("{}vmax", ratio * 100.0),
+        Spec::Fit => "fit".to_string(),
+        Spec::Auto => "auto".to_string(),
+        Spec::Fold => "fold".to_string(),
+        Spec::Fill { weight } => format!("fill({weight})"),
+        // Nested bounds render inside out, so `min(max(100, 30%), 600)` keeps both.
+        Spec::Min { size, bound } => format!("min({}, {bound})", render_plain(*size)),
+        Spec::Max { size, bound } => format!("max({}, {bound})", render_plain(*size)),
+    }
 }
 
 pub(super) fn parse_box_spacing(

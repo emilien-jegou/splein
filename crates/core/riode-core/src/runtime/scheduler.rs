@@ -623,6 +623,14 @@ impl FrameScheduler {
     pub fn discard_commit_marks(&mut self) {
         self.arena.dirty_outbox.clear();
         self.external_marks.clear();
+        // Except the offers layout moved: those are not a pass reporting itself, they are a fact the
+        // parent's pass published, and the props they gate re-resolve at the top of the next frame.
+        // Dropping them would make a breakpoint a value nobody re-reads.
+        for node in std::mem::take(&mut self.arena.offer_changed) {
+            if self.arena.is_valid(node) {
+                self.arena.dirty_outbox.push((node, DirtyFlags::INTERACTION));
+            }
+        }
     }
 
     fn execute_layout(

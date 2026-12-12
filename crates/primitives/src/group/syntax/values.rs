@@ -6,6 +6,32 @@ crate::__riode_define_literal_prop!(
     ratio { "aspect_ratio", }
 );
 
+// The two placement props are written as coordinates rather than as strings — `span=(2, 1)`,
+// `at=(0, _)` — so their macro takes one token tree instead of a literal. The grammar is
+// `riode-grammar`'s pair reader; `_` is placement's word and never reaches Rust.
+macro_rules! placement_props {
+    ($($property:ident => $macro:ident),+ $(,)?) => {
+        $(
+            #[doc(hidden)]
+            #[macro_export]
+            macro_rules! $macro {
+                ($value:tt) => {
+                    $crate::__private::parse_prop! {
+                        $property { $property, ; $value }
+                    }
+                };
+            }
+
+            crate::__riode_define_prop_module!($property, $macro);
+        )+
+    };
+}
+
+placement_props!(
+    span => __riode_group_span_prop,
+    at => __riode_group_at_prop,
+);
+
 // `gap` takes one value or CSS's rows/columns pair, which the px grammar cannot express.
 crate::__riode_define_literal_prop!(gap, __riode_group_gap_prop, gap { gap, });
 

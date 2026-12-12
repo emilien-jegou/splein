@@ -85,7 +85,7 @@ Everything shipped stays shipped: `dbus`, `io`, `xdg`, `desktop`, `power`, `netw
 
 Every item below was researched in `docs/research/more-toolkid.md`. Most are out of scope until a
 consumer exists — but two of them named consumers that have since arrived in core (`riode-input`'s
-keys/focus/drag, `riode-a11y`, `riode-devtools`, `riode-image-assets`), so those two rows are the
+keys/focus/drag, `riode_core::a11y`, `riode-inspector`, `riode-image-assets`), so those two rows are the
 remaining gap rather than the whole feature.
 
 - [!] 🧭 Forms + schema, tables, virtualization, search (§2.4–2.7) — no consumer.
@@ -94,11 +94,12 @@ remaining gap rather than the whole feature.
 - [!] 🧭 Streams (WebSocket/SSE/RPC) and the §2.16 extras (typeahead, `use_announce`) — the rest of
   this row now ships in core: drag-reorder as `dsl::reorder` (`on:reorder`, `riode-input`'s
   `autoscroll`), the chord keymap, focus scope with trap/roving/tab-order in
-  `crates/ui/riode-input/src/{keymap,chord,focus_scope,roving,focus,tab_order}.rs`, and the
-  accessibility tree with its AT-SPI bridge in `crates/core/riode-a11y` (feature `atspi`).
+  `crates/primitives/src/input/{keymap,chord,focus_scope,roving,focus,tab_order}.rs`, and the
+  accessibility tree with its AT-SPI bridge in `crates/core/riode-core/src/a11y/` (feature `a11y`).
 - [!] 🧭 Toasts (§2.19), and a query-cache view inside the existing inspector — images and fonts load
-  through `riode-image-assets` (`load_asset`, `ImageLimits`) and `scene::glyph::FontSource`, and an
-  in-app inspector ships (`riode-devtools`' `inspector.rs` + `toggle.rs`: F12/⌘I, box outlines, hover
+  through `crates/primitives/src/image/` (`load_asset`, `ImageLimits`) — there is no
+  `riode-image-assets` crate and no `FontSource` type — and an
+  in-app inspector ships (`riode-inspector`' `inspector.rs` + `toggle.rs`: F12/⌘I, box outlines, hover
   reports, status HUD). Toasts exist only as a hand-rolled `ToastProvider` in a test file.
 - [!] 🧭 A record store with indices (`use_db`, IndexedDB's real job) — an index is a cursor engine,
   not a value; a later phase of `store` if ever.

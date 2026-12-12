@@ -26,7 +26,7 @@ fn BundleCard(props: GroupPositionProps) -> impl IntoElement {
     // The body applies the same bundle its box receives, and records the
     // resulting def for the test to inspect — the spread site is the box.
     let def = props.clone().apply_to(crate::group::build()).into_def();
-    *CAPTURED.lock().unwrap() = Some((def.width, def.core.margin.left.get(), def.position));
+    *CAPTURED.lock().unwrap() = Some((def.width, def.core.margin.left.get(), def.placement.position));
     view! { <g {..props} h=64.0 /> }
 }
 

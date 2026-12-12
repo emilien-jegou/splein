@@ -8,10 +8,10 @@ fn example() -> impl IntoElement {
             // in the flow: a child that needs a corner
             <g absolute anchor="top-left" m=12 w=24 h=24 fill="#FF8A00" rounded=6 />
 
-            // centred, then biased: one-sided margins shift a centred box by half
+            // centred, then biased: a one-sided margin shifts a centred box by half
             <g absolute anchor="center" mr=20 w=80 h=32 fill="#2A2A31" rounded=8 />
 
-            // anchored to the window, not the parent — exempt from ancestor clips
+            // pinned to the window, not the parent — exempt from ancestor clips
             <g position="fixed" anchor="bottom-right" m=24 w=48 h=48 fill="#0F766E" rounded=24 />
         </g>
     }

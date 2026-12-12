@@ -1,6 +1,6 @@
 // Main-axis direction, distribution, and cross-axis alignment models.
 
-use super::narrow::{self, Rounding};
+use super::track_list::{Track, TrackList};
 use super::units::Px;
 use crate::foundation::spacing::Gap;
 
@@ -33,110 +33,91 @@ pub enum Distribution {
     Evenly,
 }
 
-/// Main-axis wrapping policy for flex containers.
+/// Main-axis wrapping policy: does a full line start another one?
 ///
-/// `NoWrap` (default) preserves the historical single-line behavior: overflow
-/// shrinks (down to min-content floors) or overflows. `Wrap` buckets children
-/// into lines against the available main-axis space; lines stack along the
-/// cross axis separated by the cross gap, and cross-axis `Alignment` applies
-/// *within* each line band (whose height is the tallest child in that line).
+/// `None` (the default) keeps a single line: overflow shrinks towards the content floors, or
+/// overflows. `Auto` buckets children into lines against the available main-axis space; the lines
+/// stack along the cross axis separated by the cross gap, and cross-axis `Alignment` applies
+/// *within* each line band, whose height is its tallest child.
+///
+/// This is the mechanism a track list replaces rather than joins: `wrap` partitions by *measured*
+/// size and a track list by *stated* count, so `roadmap/layout-dsl.md` makes them exclusive.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
-pub enum FlowWrap {
+pub enum Wrap {
     #[default]
-    NoWrap,
-    Wrap,
+    None,
+    Auto,
 }
 
-#[derive(Copy, Clone, Debug, PartialEq)]
+/// Where a container puts the next item once its tracks are known.
+///
+/// `Sequential` — the default — is the reading every layout above shares: the next item goes in the
+/// next cell, in order, and a full track line continues on the next one. `Masonry` keeps the lanes
+/// and drops the rows: each item lands in the lane that is currently shortest, so a collection of
+/// cards of unequal height interlocks instead of leaving holes.
+///
+/// `Dense` is the third word and the second half of the first: cells are still filled in reading
+/// order, but the cursor restarts at the first cell for every item, so a hole left by a wide item is
+/// filled by the next narrow one. It changes nothing about *which* cell an item fits in — only about
+/// whether a skipped cell stays skipped.
+///
+/// Independent of *sizing*: the lanes are the resolved main-axis tracks, whatever sized them.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+pub enum Pack {
+    #[default]
+    Sequential,
+    Dense,
+    Masonry,
+}
+
+impl Pack {
+    /// Whether the placement cursor restarts for every item, which is the whole of `dense`.
+    ///
+    /// Read by [`crate::layout::grid::plan`] — a grid packs densely by forgetting where the last
+    /// item ended, so the answer is one comparison rather than a second placement algorithm.
+    pub fn is_dense(self) -> bool {
+        self == Self::Dense
+    }
+}
+
+/// A container's own flow, alignment and track declaration.
+///
+/// `Clone` and not `Copy`: [`TrackList`] is a shared slice. Every node's style is written from its
+/// definition on each reconcile, so a list that cloned its tracks there would allocate per
+/// container per frame; a shared slice makes the read a refcount bump.
+#[derive(Clone, Debug, PartialEq)]
 pub struct LayoutConfig {
     pub direction: Direction,
     pub gap: Gap,
     pub alignment: Alignment,
     pub distribution: Distribution,
-    pub flow_wrap: FlowWrap,
+    pub wrap: Wrap,
     /// Physical horizontal spacing (`gap_x`), overriding the main/cross split
     /// on the x axis in every direction (T5.5). `None` — nothing declared it.
     pub gap_x: Option<f32>,
     /// Physical vertical spacing (`gap_y`), same rule on the y axis.
     pub gap_y: Option<f32>,
-    /// Column mode on a horizontal flow: children bucket into bands of
-    /// exactly `n` cells (T4.3). `None` — the flow wraps by content.
-    pub cols: Option<GridCols>,
+    /// The horizontal tracks (`cols=`) (T4.3). `None` — the flow partitions by content instead.
+    pub cols: Option<TrackList>,
+    /// The vertical tracks (`rows=`), on the same vocabulary. On a `<col>` they partition the
+    /// children into bands, exactly as `cols` does on a `<row>`; on a `<row>` they state the
+    /// cross-axis tracks, which the band pass resolves against its own bands' heights.
+    pub rows: Option<TrackList>,
+    /// The horizontal *implicit* tracks (`auto-cols=`): the width of every track past the stated
+    /// list. `None` — implicit tracks are content-sized, which is the default for every list.
+    pub auto_cols: Option<Track>,
+    /// The vertical implicit tracks (`auto-rows=`), on the same rule and the same one-track
+    /// vocabulary. Both are physical, like `gap_x`/`gap_y`: `auto-rows` states vertical tracks
+    /// whatever the tag's axis, so on a `<row>` it sizes the bands and on a `<col>` it sizes the
+    /// rows the columns are made of.
+    pub auto_rows: Option<Track>,
+    /// Where the next item goes once the tracks are known (`pack=`): `Sequential` fills the cells in
+    /// order, `Masonry` drops each item into the shortest lane.
+    pub pack: Pack,
     /// How the wrapped line bands themselves distribute along the cross
     /// axis when the container is taller than its bands — CSS `align-content`
     /// (T3.6). `None` — bands stack from the cross start.
     pub content: Option<Distribution>,
-}
-
-/// The `cols=` vocabulary: a fixed count or an auto count with a per-cell
-/// minimum, recomputed every layout pass (T4.3).
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub enum GridCols {
-    /// Exactly `n` columns; a band's cells share its width.
-    Count(u32),
-    /// As many columns of at least `min` px as fit; the leftover space
-    /// stretches the band's cells equally.
-    Fit { min: f32 },
-    /// As many columns of at least `min` px as fit; cells keep `min` and
-    /// the row keeps its leftover.
-    Fill { min: f32 },
-}
-
-impl From<u32> for GridCols {
-    fn from(n: u32) -> Self {
-        Self::Count(n)
-    }
-}
-
-impl std::str::FromStr for GridCols {
-    type Err = String;
-
-    /// The `cols=` grammar, read as a value — the same parser the attribute uses.
-    ///
-    /// This was a second implementation, and it was the looser one: it accepted `cols="0"` (which
-    /// resolves to no columns) and a non-finite repeat minimum, both of which the attribute refused,
-    /// so a string in a theme file could build a layout the compiler would have rejected at the
-    /// literal. One parser now.
-    fn from_str(s: &str) -> Result<Self, String> {
-        Ok(match riode_grammar::grid::parse(s).map_err(|error| error.to_string())? {
-            riode_grammar::grid::Spec::Count(count) => GridCols::Count(count),
-            riode_grammar::grid::Spec::Fit { min } => GridCols::Fit { min },
-            riode_grammar::grid::Spec::Fill { min } => GridCols::Fill { min },
-        })
-    }
-}
-
-impl From<&str> for GridCols {
-    /// A malformed `cols` is a dev failure, never a silent count: it panics in debug and lays the
-    /// children out in one column in release. Silently guessing a grid is how a wrapped list reads as
-    /// a layout bug.
-    fn from(s: &str) -> Self {
-        match s.parse::<GridCols>() {
-            Ok(cols) => cols,
-            Err(message) => {
-                debug_assert!(false, "invalid cols `{s}`: {message}");
-                GridCols::Count(1)
-            }
-        }
-    }
-}
-
-impl GridCols {
-    /// The column count this mode resolves to right now, from the content
-    /// width and the main gap. Recomputed every layout pass — the count is
-    /// an input to sizing, never a constant (T4.3).
-    pub fn column_count(self, avail: Px, gap: f32) -> usize {
-        match self {
-            Self::Count(n) => (n as usize).max(1),
-            Self::Fit { min } | Self::Fill { min } => {
-                // An unbounded content width cannot be a `Px`, so it arrives as zero and the floor
-                // below answers one column — the same answer the old `is_finite` early return gave.
-                let min = Px::from(min).at_least(1.0).get();
-                narrow::len(f64::from(avail.get() + gap) / f64::from(min + gap), Rounding::Floor)
-                    .max(1)
-            }
-        }
-    }
 }
 
 impl LayoutConfig {
@@ -152,7 +133,7 @@ impl LayoutConfig {
         alignment: Alignment,
         distribution: Distribution,
     ) -> Self {
-        Self::with_wrap(direction, gap, alignment, distribution, FlowWrap::NoWrap)
+        Self::with_wrap(direction, gap, alignment, distribution, Wrap::None)
     }
 
     /// The one initializer: every field is written here, so a new field cannot leave the
@@ -162,17 +143,21 @@ impl LayoutConfig {
         gap: Gap,
         alignment: Alignment,
         distribution: Distribution,
-        flow_wrap: FlowWrap,
+        wrap: Wrap,
     ) -> Self {
         Self {
             direction,
             gap,
             alignment,
             distribution,
-            flow_wrap,
+            wrap,
             gap_x: None,
             gap_y: None,
             cols: None,
+            rows: None,
+            auto_cols: None,
+            auto_rows: None,
+            pack: Pack::Sequential,
             content: None,
         }
     }
@@ -229,10 +214,29 @@ fn parse_alignment(s: &str) -> Option<Alignment> {
     riode_grammar::place::alignment(s).map(alignment_from)
 }
 
-fn parse_flow_wrap(s: &str) -> Option<FlowWrap> {
+/// The `wrap=` vocabulary — `auto` or `none`, and nothing else.
+///
+/// The retired words (`wrap`, `nowrap`, `no`) are *not* accepted here either: this is the door a
+/// theme file and a Rust caller come through, and a value the attribute refuses at compile time must
+/// not be a value the run-time reader quietly understands.
+fn parse_wrap(s: &str) -> Option<Wrap> {
     match s.trim().to_lowercase().as_str() {
-        "wrap" => Some(FlowWrap::Wrap),
-        "nowrap" | "no" | "none" => Some(FlowWrap::NoWrap),
+        "auto" => Some(Wrap::Auto),
+        "none" => Some(Wrap::None),
+        _ => None,
+    }
+}
+
+/// The `pack=` vocabulary: where the next item goes.
+///
+/// Two words, and the second is the one a gallery writes. `shortest` was the older name for masonry
+/// placement in a plan that never shipped, so it is not an alias — a word nobody could have written
+/// in a view is not a spelling to migrate.
+fn parse_pack(s: &str) -> Option<Pack> {
+    match s.trim().to_lowercase().as_str() {
+        "sequential" => Some(Pack::Sequential),
+        "dense" => Some(Pack::Dense),
+        "masonry" => Some(Pack::Masonry),
         _ => None,
     }
 }
@@ -339,4 +343,14 @@ crate::parse_string_enum!(
     Distribution::Start,
     "bad distribution"
 );
-crate::parse_string_enum!(FlowWrap, parse_flow_wrap, FlowWrap::NoWrap, "bad flow_wrap");
+crate::parse_string_enum!(Wrap, parse_wrap, Wrap::None, "wrap is `auto` or `none`");
+crate::parse_string_enum!(
+    Pack,
+    parse_pack,
+    Pack::Sequential,
+    "pack is `sequential`, `dense` or `masonry`"
+);
+
+#[cfg(test)]
+#[path = "alignment_tests.rs"]
+mod alignment_tests;

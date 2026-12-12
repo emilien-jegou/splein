@@ -54,7 +54,11 @@ pub use crate::primitives::stroke::{OutsetStroke, Stroke};
 // re-declares `fill`/`stroke`/`x`/`gap` one at a time.
 pub use crate::group::{
     GroupFlowProps, GroupHandlers, GroupMarkerProps, GroupPositionProps, GroupProps, GroupShorthands,
+    SlotProps,
 };
+// `SlotProps`'s dispatch macro (`SlotProps_attrs!`) is deliberately NOT re-exported here: a
+// `#[macro_export]` macro the `Props` derive generated cannot be named by an absolute path inside
+// the crate that defines it, so the re-export lives one rung up, in `riode::prelude`.
 
 // A gesture is a value a box claims (`drag!("\"card\"")`) and a hook reads (`use_gesture`).
 pub use crate::drag_spec::DragSpec;

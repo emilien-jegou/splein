@@ -3,16 +3,49 @@
 use smallvec::SmallVec;
 
 use super::imports::*;
-use super::allocate_absolute::resolve_absolute_child;
-use super::allocate_cross::{resolve_child_cross, CrossMargins};
+use super::allocate_absolute::{clamp_into, report_oversized, resolve_absolute_child};
+use super::allocate_cross::{
+    child_alignment, child_justification, justified_offset, resolve_child_cross, CrossMargins,
+};
 use super::allocate_main::{allocate_main_axis, MainAllocPlan, MainAxisItems};
 use super::desired::{compute_child_desired, refit_leaf_to_width};
-use super::measure::{
-    compute_intrinsic, compute_intrinsic_with_constraints,
-};
-use super::min_size::compute_min_size;
+use super::measure::compute_intrinsic;
+use super::prepare::{prepare_axis, AxisInput, AxisPrep};
+use super::grid::{self, Grid, Want};
+use super::tracks::{self, Resolved};
+use super::masonry;
+use super::placement_order;
+use crate::dsl::boundary::Boundary;
+use crate::dsl::place;
 use super::report::LayoutResult;
-use super::wrap::{layout_wrapped_horizontal, layout_wrapped_vertical, WrapLayout};
+use super::share;
+use super::wrap::{layout_wrapped, Sense, WrapLayout};
+
+/// Publishes the space a box was offered into its `@available` axis, when it declares one.
+///
+/// Written only when the value **changes**, for the reason the whole pass is cheap: a write per frame
+/// would dirty the tree it is measuring and the layout would never settle. A changed offer marks the
+/// node interaction-dirty, whose meaning is already "this node's state moved, re-run its
+/// subscribers" — so the props that gate on `@available` re-resolve next frame, and the frame after
+/// that sees the same offer and settles.
+fn publish_available(arena: &mut TreeArena, node_id: NodeId, constraints: Constraints, pad: Padding) {
+    let Some(axes) = arena.axes_of(node_id).map(|axes| axes.handle.clone()) else {
+        return;
+    };
+    let offer = Available::of(
+        (constraints.max_width, constraints.max_height),
+        (pad.horizontal(), pad.vertical()),
+    );
+    if axes.read::<Available>("available") == Some(offer) {
+        return;
+    }
+    axes.write("available", offer);
+    // Recorded, not just marked: a mark made from inside layout is discarded with the rest of the
+    // commit's marks, and this is the one that has to survive to the next frame (see
+    // `TreeArena::offer_changed`).
+    arena.offer_changed.push(node_id);
+    arena.mark_dirty(node_id, DirtyFlags::INTERACTION);
+}
 
 /// Assigns a child's slot rect, marking it for layout when the slot changed.
 ///
@@ -21,7 +54,7 @@ use super::wrap::{layout_wrapped_horizontal, layout_wrapped_vertical, WrapLayout
 /// grandchildren keep stale rects after ancestor reallocations (ghost glyphs after
 /// sibling churn, surviving even resizes). Unchanged slots keep the cache fast
 /// path; the mark fires only on actual change, so layout still reaches fixpoint.
-fn place_child(arena: &mut TreeArena, child: NodeId, rect: ResolvedRect) {
+pub(crate) fn place_child(arena: &mut TreeArena, child: NodeId, rect: ResolvedRect) {
     // The bounds win over the split. The *desire* is clamped in the measure pass, so the parent
     // already distributed against a clamped size; this catches what allocation imposed afterwards —
     // a `fill` handed more than its `max_w`, a line band shorter than its `min_h`.
@@ -109,13 +142,13 @@ pub(crate) fn layout_node_full(
 
 // Uninstrumented hot inner function (runs 1000+ times per frame)
 #[allow(clippy::needless_late_init)]
-struct ChildBuckets {
-    normal: SmallVec<[NodeId; 8]>,
+pub(crate) struct ChildBuckets {
+    pub(crate) normal: SmallVec<[NodeId; 8]>,
     absolute: SmallVec<[NodeId; 2]>,
     collapsed: SmallVec<[NodeId; 2]>,
 }
 
-fn classify_children(arena: &TreeArena, node_id: NodeId) -> ChildBuckets {
+pub(crate) fn classify_children(arena: &TreeArena, node_id: NodeId) -> ChildBuckets {
     let mut buckets = ChildBuckets {
         normal: SmallVec::new(),
         absolute: SmallVec::new(),
@@ -133,119 +166,6 @@ fn classify_children(arena: &TreeArena, node_id: NodeId) -> ChildBuckets {
     buckets
 }
 
-struct AxisInput<'a> {
-    arena: &'a mut TreeArena,
-    normal: &'a [NodeId],
-    dir: Direction,
-    content: (f32, f32),
-    pad: Padding,
-    align: Alignment,
-}
-
-struct AxisPrep {
-    cross_content: SmallVec<[f32; 8]>,
-    cross_offset: SmallVec<[f32; 8]>,
-    desired_main: SmallVec<[f32; 8]>,
-    is_fills: SmallVec<[bool; 8]>,
-    grows: SmallVec<[f32; 8]>,
-    shrinks: SmallVec<[f32; 8]>,
-    margins: SmallVec<[f32; 8]>,
-    min_mains: SmallVec<[f32; 8]>,
-}
-
-fn prepare_axis(input: AxisInput<'_>) -> AxisPrep {
-    let AxisInput {
-        arena,
-        normal,
-        dir,
-        content: (content_w, content_h),
-        pad,
-        align,
-    } = input;
-    let mut prep = AxisPrep {
-        cross_content: SmallVec::with_capacity(normal.len()),
-        cross_offset: SmallVec::with_capacity(normal.len()),
-        desired_main: SmallVec::with_capacity(normal.len()),
-        is_fills: SmallVec::with_capacity(normal.len()),
-        grows: SmallVec::with_capacity(normal.len()),
-        shrinks: SmallVec::with_capacity(normal.len()),
-        margins: SmallVec::with_capacity(normal.len()),
-        min_mains: SmallVec::with_capacity(normal.len()),
-    };
-    match dir {
-        Direction::Vertical => {
-            for &child in normal {
-                let (m, width_intent) = {
-                    let n = arena.get(child);
-                    (n.style.margin, n.style.width)
-                };
-                let intrinsic_cross = if width_intent.is_fit() || width_intent.is_fold() {
-                    let probe = Constraints::loose(content_w, f32::INFINITY);
-                    compute_intrinsic_with_constraints(arena, child, probe, false)
-                        .width
-                        .get()
-                } else {
-                    0.0
-                };
-                let (content, offset) = resolve_child_cross(
-                    align,
-                    content_w,
-                    width_intent,
-                    intrinsic_cross,
-                    CrossMargins {
-                        start: m.left.get(),
-                        end: m.right.get(),
-                    },
-                );
-                prep.cross_content.push(content);
-                prep.cross_offset.push(pad.left.get() + offset);
-                let d = compute_child_desired(
-                    arena,
-                    child,
-                    Constraints::tight_width(content),
-                    Some(content_w),
-                    Some(content_h),
-                );
-                let block_floor = compute_min_size(arena, child, Direction::Vertical)
-                    + arena.get(child).style.margin.vertical();
-                let n = arena.get(child);
-                prep.desired_main.push(d.height.get() + n.style.margin.vertical());
-                prep.is_fills
-                    .push(n.style.height.is_fill() || n.style.height.is_fold());
-                prep.grows.push(n.style.grow);
-                prep.shrinks.push(n.style.shrink);
-                prep.margins.push(n.style.margin.vertical());
-                prep.min_mains.push(block_floor);
-            }
-        }
-        Direction::Horizontal => {
-            for &child in normal {
-                let d = compute_child_desired(
-                    arena,
-                    child,
-                    Constraints::loose(content_w, content_h),
-                    Some(content_w),
-                    Some(content_h),
-                );
-                let margin_h = arena.get(child).style.margin.horizontal();
-                let inline_floor =
-                    compute_min_size(arena, child, Direction::Horizontal) + margin_h;
-                let n = arena.get(child);
-                prep.desired_main
-                    .push(d.width.get() + n.style.margin.horizontal());
-                prep.is_fills
-                    .push(n.style.width.is_fill() || n.style.width.is_fold());
-                prep.grows.push(n.style.grow);
-                prep.shrinks.push(n.style.shrink);
-                prep.margins.push(n.style.margin.horizontal());
-                prep.min_mains.push(inline_floor);
-                prep.cross_content.push(0.0);
-                prep.cross_offset.push(0.0);
-            }
-        }
-    }
-    prep
-}
 
 struct SingleLine<'a> {
     normal: &'a [NodeId],
@@ -283,10 +203,11 @@ fn place_single_line(
         &MainAxisItems {
             desired: &prep.desired_main,
             is_fill: &prep.is_fills,
-            grow: &prep.grows,
-            shrink: &prep.shrinks,
+            weight: &prep.weights,
             margins: &prep.margins,
             min_sizes: &prep.min_mains,
+            stated: Some(&prep.stated),
+            claims: Some(&prep.claims),
         },
     );
     let mut cross_content = prep.cross_content.clone();
@@ -298,7 +219,7 @@ fn place_single_line(
                 let n = arena.get(child);
                 (n.style.margin, n.style.height)
             };
-            let intrinsic_cross = if height_intent.is_fit() {
+            let intrinsic_cross = if height_intent.measures_content() {
                 compute_child_desired(
                     arena,
                     child,
@@ -311,6 +232,7 @@ fn place_single_line(
             } else {
                 0.0
             };
+            let align = child_alignment(arena, child, align);
             let (content, offset) = resolve_child_cross(
                 align,
                 content_h,
@@ -389,6 +311,7 @@ fn place_main_children(
     } = place;
     for (i, &child) in normal.iter().enumerate() {
         let main_alloc = plan.sizes[i];
+        let main_box = plan.boxes[i];
         let main_m_start = {
             let n = arena.get(child);
             match dir {
@@ -398,17 +321,21 @@ fn place_main_children(
         };
         let content_cross = cross_content[i].max(0.0);
         let offset_cross = cross_offset[i];
-        let main_len = (main_alloc - prep.margins[i]).max(0.0);
+        let main_len = (main_box - prep.margins[i]).max(0.0);
+        // Where the box sits inside the room the line gave it: `self-justify` moves a box narrower
+        // than its allocation, which is a box that claimed the line's leftover or one the allocator
+        // handed more than it asked for.
+        let main_start = cursor + justified_offset(child_justification(arena, child), main_alloc, main_box);
         let rect = match dir {
             Direction::Horizontal => ResolvedRect::new(
-                pad.left.get() + cursor + main_m_start,
+                pad.left.get() + main_start + main_m_start,
                 offset_cross,
                 main_len,
                 content_cross,
             ),
             Direction::Vertical => ResolvedRect::new(
                 offset_cross,
-                pad.top.get() + cursor + main_m_start,
+                pad.top.get() + main_start + main_m_start,
                 content_cross,
                 main_len,
             ),
@@ -467,7 +394,12 @@ fn place_absolute(
 ) {
     let (content_w, content_h) = bx.content;
     let pad = bx.pad;
-    for &child in absolute {
+    // Declaration order is not placement order: one absolute box can read another's geometry, so the
+    // bucket is walked by what each child reads — a box lands after the boxes it names, and a loop is
+    // withheld and reported instead of drifting a frame at a time. See `placement_order`.
+    let order = placement_order::resolve(arena, absolute);
+    placement_order::report(arena, &order);
+    for &child in &order.sequence {
         let fixed = arena.get(child).style.position == Position::Fixed;
         // A fixed box measures and anchors against the WINDOW surface, not the
         // parent's content box — so both the desired size and the anchor
@@ -480,12 +412,42 @@ fn place_absolute(
             Some(bw),
             Some(bh),
         );
-        let slot = resolve_absolute_child(arena.get(child), bw, bh, d.width.get(), d.height.get());
+        // An inset is stated in the space the box is placed in — the parent's content box for an
+        // absolute box, the window for a fixed one — while a reading arrives in window coordinates,
+        // so this is the one conversion between the two.
+        let origin = if fixed {
+            Point::ZERO
+        } else {
+            Point::new(node_abs.x + pad.left.get(), node_abs.y + pad.top.get())
+        };
+        // A followed coordinate is read out of the tree being placed, not out of the published
+        // snapshot: the snapshot is filled *after* the pass, so reading it here would answer `None`
+        // for every box — nothing would follow anything. Placing the flow first (above) and the
+        // absolute children here means a target declared earlier is already measured, which is what
+        // makes `left={trigger.right()}` land in the same frame as the trigger.
+        let insets = {
+            let node =
+                |of: &ElementRef| of.node_id().map(|id| arena.node_absolute_layout_rect(id));
+            let (w, h) = arena.window_size();
+            let read = place::Reads {
+                node: &node,
+                surface: ResolvedRect::new(0.0, 0.0, w, h),
+            };
+            arena.get(child).style.insets.anchors_in(origin, read)
+        };
+        let slot = resolve_absolute_child(
+            arena.get(child),
+            insets,
+            bw,
+            bh,
+            d.width.get(),
+            d.height.get(),
+        );
         // `resolved_rect` is parent-local: a fixed slot lives in window coords,
         // so store `slot - parent_abs` and descend with the window-anchored
         // origin as the subtree's parent_abs — the child's absolute_rect then
         // lands on the window surface.
-        let (rect, child_abs) = if fixed {
+        let (mut rect, child_abs) = if fixed {
             (
                 ResolvedRect::new(
                     slot.x - node_abs.x,
@@ -501,6 +463,32 @@ fn place_absolute(
                 node_abs,
             )
         };
+        // `within=` is checked last, in window coordinates, because keeping a box inside a region
+        // needs its measured size — a fact no coordinate states. The boundary is another box's rect or
+        // the window's, and a box too big for it keeps its leading edge and files one incident, the
+        // same sticky rule an oversized anchored box already follows.
+        if let Some(boundary) = arena.get(child).style.within.clone() {
+            let region = match &boundary {
+                Boundary::Window => {
+                    let (w, h) = arena.window_size();
+                    ResolvedRect::new(0.0, 0.0, w, h)
+                }
+                Boundary::Box(of) => of
+                    .node_id()
+                    .map_or(ResolvedRect::ZERO, |id| arena.node_absolute_layout_rect(id)),
+            };
+            // The box's own position in window coordinates — the space a region is stated in. A fixed
+            // slot is already there; an absolute one is parent-local and needs the parent's origin.
+            let abs = if fixed {
+                child_abs
+            } else {
+                Point::new(node_abs.x + rect.x, node_abs.y + rect.y)
+            };
+            let kept = clamp_into(abs, (rect.width, rect.height), region);
+            report_oversized(child, &boundary, (rect.width, rect.height), region);
+            rect.x = kept.x - node_abs.x;
+            rect.y = kept.y - node_abs.y;
+        }
         place_child(arena, child, rect);
         layout_node_full(
             arena,
@@ -555,8 +543,85 @@ fn finalize_layout(input: FinalizeInput<'_>) {
     if is_boundary && !is_root {
         result.record_boundary(abs_rect);
     }
+    // A container's overflow count is known while its plan is made, before its own box is; the record
+    // waits here, where the box exists.
+    result.resolve_overflow(node_id, abs_rect);
 }
 
+/// A container's tracks and the occupancy plan they imply — one value, because the plan is derived
+/// from the same list the tracks are and neither means anything without the other.
+struct Partitioned {
+    tracks: Resolved,
+    grid: Grid,
+}
+
+/// The container's partition for this pass — or `None` when it stated no track list on its own axis.
+///
+/// A track list on the flow's own axis forces the band path on even with wrap off, because a track
+/// count IS a partition statement (T4.3). Which list that is depends on the axis: `cols` on a
+/// `<row>`, `rows` on a `<col>`. The other axis's list states cross-axis tracks, which the band pass
+/// resolves against its own bands.
+///
+/// The count is read from the content box, so `repeat(auto, …)` follows the width and a resize
+/// reflows. An axis nobody bounded still resolves a *written* count; only the derived one needs the
+/// space, and `TrackList::expanded` answers a single track without it.
+fn resolve_partition(
+    dir: Direction,
+    cols: Option<&TrackList>,
+    rows: Option<&TrackList>,
+    content: (f32, f32),
+    gap_main: f32,
+    gap_cross: f32,
+    window: (f32, f32),
+    distribution: Distribution,
+    prep: &AxisPrep,
+    wants: &[Want],
+    pack: Pack,
+) -> Option<Partitioned> {
+    let (list, extent) = match dir {
+        Direction::Horizontal => (cols?, content.0),
+        Direction::Vertical => (rows?, content.1),
+    };
+    let available = extent.is_finite().then_some(extent);
+    let expanded = list.expanded(available, gap_main);
+    // How many tracks the container stated *across* the flow — the bound a child past it overflows.
+    // Read from the other axis's list with the other axis's extent, which is the same expansion the
+    // band pass will do, so the count and the bands cannot disagree.
+    let (cross_list, cross_extent) = match dir {
+        Direction::Horizontal => (rows, content.1),
+        Direction::Vertical => (cols, content.0),
+    };
+    let cross_available = cross_extent.is_finite().then_some(cross_extent);
+    let bound = cross_list.map(|list| list.expanded(cross_available, gap_cross).len());
+    // Who sits where, before anything is sized: a `fit` track reads the children that land in it, so
+    // the plan has to exist first. The order is the whole of the grid's dependency.
+    let grid = grid::plan(expanded.len(), bound, wants, pack);
+    let places: SmallVec<[(usize, usize); 8]> = (0..prep.desired_main.len())
+        .map(|item| {
+            let place = grid.place(item);
+            (place.main, place.main_span)
+        })
+        .collect();
+    // The child's outer main size, which the track reads rather than measuring anything again.
+    let own: SmallVec<[f32; 8]> = (0..prep.desired_main.len())
+        .map(|item| (prep.desired_main[item] - prep.margins[item]).max(0.0))
+        .collect();
+    let intrinsic = tracks::intrinsic_of(&expanded, &places, &own, gap_main);
+    let tracks = tracks::resolve(
+        &expanded,
+        tracks::TrackInput {
+            window,
+            available,
+            gap: gap_main,
+            intrinsic: &intrinsic,
+            distribution,
+        },
+    );
+    Some(Partitioned { tracks, grid })
+}
+
+/// Hands the placement to the wrapped pass, which needs the prepared axis and the partition in the
+/// same shape.
 struct WrappedFlow<'a> {
     normal: &'a [NodeId],
     prep: &'a AxisPrep,
@@ -567,8 +632,18 @@ struct WrappedFlow<'a> {
     gap_main: f32,
     gap_cross: f32,
     horizontal: bool,
-    force_cols: Option<usize>,
+    /// The resolved tracks and the plan, on the flow's own axis. `None` — the flow partitions by
+    /// content.
+    partition: Option<&'a Partitioned>,
+    /// The list stated across the flow (`rows` on a `<row>`, `cols` on a `<col>`). Resolved by the
+    /// band pass, because a `fit` cross track reads the bands' own heights.
+    cross: Option<&'a TrackList>,
+    /// The size of every cross track past that list (`auto-rows` on a `<row>`, `auto-cols` on a
+    /// `<col>`). `None` — implicit tracks are content-sized.
+    implicit: Option<&'a Track>,
     content_dist: Option<Distribution>,
+    /// The window, for the `vw`/`vh` family a cross track may state.
+    window: (f32, f32),
 }
 
 fn place_wrapped(
@@ -587,17 +662,21 @@ fn place_wrapped(
         gap_main,
         gap_cross,
         horizontal,
-        force_cols,
+        partition,
+        cross,
+        implicit,
         content_dist,
+        window,
     } = flow;
     let layout = WrapLayout {
         normal,
         desired: &prep.desired_main,
         is_fill: &prep.is_fills,
-        grow: &prep.grows,
-        shrink: &prep.shrinks,
+        weight: &prep.weights,
         margins: &prep.margins,
         min_sizes: &prep.min_mains,
+        stated: &prep.stated,
+        claims: &prep.claims,
         content_w,
         content_h,
         pad,
@@ -605,29 +684,88 @@ fn place_wrapped(
         dist,
         gap_main,
         gap_cross,
-        force_cols,
+        tracks: partition.map(|partition| &partition.tracks),
+        grid: partition.map(|partition| &partition.grid),
+        cross,
+        implicit,
+        window,
         content: content_dist,
     };
-    if horizontal {
-        layout_wrapped_horizontal(arena, layout, result, node_abs)
-    } else {
-        layout_wrapped_vertical(arena, layout, result, node_abs)
-    }
+    layout_wrapped(
+        arena,
+        layout,
+        result,
+        node_abs,
+        Sense::of(if horizontal {
+            Direction::Horizontal
+        } else {
+            Direction::Vertical
+        }),
+    )
 }
 
-/// The band-path column count for this pass: `cols=` forces the band path on
-/// a horizontal flow even with wrap off — a column count IS a wrapping
-/// statement (T4.3). The count recomputes from the content width every pass.
-fn grid_col_count(
-    dir: Direction,
-    cols: Option<GridCols>,
-    content_w: f32,
-    gap_main: f32,
-) -> Option<usize> {
-    if dir != Direction::Horizontal {
-        return None;
+/// Files what a container could not honour about its children's placement.
+///
+/// Silence is the one answer this must not give: an `at=` that lost its cell, and an `at=` on a
+/// container that states no tracks, both look exactly like a layout that worked. The registry
+/// collapses repeats, so a view that states the same conflict every frame costs one record.
+fn report_placement(
+    node_id: NodeId,
+    partition: Option<&Partitioned>,
+    slots: &[Slot],
+    result: &mut LayoutResult,
+) {
+    let Some(partition) = partition else {
+        if slots.iter().any(|slot| !slot.is_auto()) {
+            crate::runtime::incident::note(
+                crate::runtime::incident::IncidentKind::Parse,
+                "layout",
+                "`span=`/`at=` on a child whose container states no tracks: a slot needs \
+                 `cols=`/`rows=` on the parent, and was ignored",
+            );
+        }
+        return;
+    };
+    for &(item, refusal) in partition.grid.refusals() {
+        crate::runtime::incident::note(
+            crate::runtime::incident::IncidentKind::Parse,
+            "layout",
+            format!(
+                "child {item}'s placement was refused — {} — and it was placed by the cursor instead",
+                refusal.reason()
+            ),
+        );
     }
-    cols.map(|c| c.column_count(Px::from(content_w), gap_main))
+    // Layout overflow, said once per container rather than once per child: the count is the fact, and
+    // the four overflow facts are separate (`layout/report.rs`). Nothing grows a track the container
+    // did not state — the extra line paints outside the box, which is what `clip` crops and
+    // `<scroll>` turns into a viewport, and neither of those is this number's decision.
+    let overflowed = partition.grid.overflowed();
+    if overflowed > 0 {
+        crate::runtime::incident::note(
+            crate::runtime::incident::IncidentKind::Parse,
+            "layout",
+            format!(
+                "{overflowed} child(ren) past the tracks stated across this flow: layout overflow is \
+                 not a track the container owns"
+            ),
+        );
+        result.note_overflow(node_id, overflowed);
+    }
+    // Visual order against the tree's order. `pack=` and `at=` are allowed to move a box, and the
+    // accessibility tree keeps declaration order, so a divergence is a fact the author should be able
+    // to see rather than infer from a focus ring landing somewhere unexpected.
+    let displaced = partition.grid.displaced();
+    if displaced > 0 {
+        crate::runtime::incident::note(
+            crate::runtime::incident::IncidentKind::Parse,
+            "layout",
+            format!(
+                "{displaced} child(ren) sit in a different order than declared; focus and the \
+                 accessibility tree keep declaration order"
+            ),
+        );
+    }
 }
 
 /// Times a boundary's whole subtree, then hands the work to the dispatcher.
@@ -674,30 +812,53 @@ fn perform_node_layout_inner(
         (w - pad.horizontal()).max(0.0),
         (h - pad.vertical()).max(0.0),
     );
+    // The room this box was *offered*, published before anything it gates resolves.
+    //
+    // A responsive condition asks this and nothing else, so the fact has to exist before the tracks
+    // it decides do: the offer is the parent's ceiling minus this box's own padding, which is
+    // pre-resolution by construction — reading the box's own width instead would be the feedback
+    // loop the axis exists to avoid (`foundation::Available`).
+    publish_available(arena, node_id, constraints, pad);
     let ChildBuckets {
         normal,
         absolute,
         collapsed,
     } = classify_children(arena, node_id);
-    let (dir, gap, align, dist, flow_wrap, cols, content) = {
-        let l = arena.get(node_id).style.layout;
+    let (dir, gap, align, dist, wrap, pack, cols, rows, auto_cols, auto_rows, content) = {
+        // The style is borrowed for one read and the config owns its tracks, so the fields this
+        // pass needs are taken out of a clone rather than borrowed out of the arena — the arena is
+        // mutable again two lines later.
+        let l = arena.get(node_id).style.layout.clone();
+        // A band list the parent resolved for a sharing group stands in for the one the author
+        // would have written on the axis this box stacks along: `share-rows="product"` is a promise
+        // that the parent's pass answers with `rows="40 | 60 | 24"`.
+        let shared = arena.get(node_id).style.sharing.resolved(l.direction).cloned();
+        let (stated_cols, stated_rows) = (l.cols.clone(), l.rows.clone());
+        let (cols, rows) = match l.direction {
+            Direction::Vertical => (stated_cols, shared.or(stated_rows)),
+            Direction::Horizontal => (shared.or(stated_cols), stated_rows),
+        };
         (
             l.direction,
             l.effective_gap(),
             l.alignment,
             l.distribution,
-            l.flow_wrap,
-            l.cols,
+            l.wrap,
+            l.pack,
+            cols,
+            rows,
+            l.auto_cols,
+            l.auto_rows,
             l.content,
         )
     };
     let (gap_main, gap_cross) = gap.along(dir);
-    let wrapping = flow_wrap == FlowWrap::Wrap;
-    let cols_mode = grid_col_count(dir, cols, content_w, gap_main);
+    let wrapping = wrap == Wrap::Auto;
     let avail_main = match dir {
         Direction::Horizontal => content_w,
         Direction::Vertical => content_h,
     };
+    let window = arena.window_size();
     let node_abs = Point::new(
         parent_abs.x + arena.get(node_id).resolved_rect.x,
         parent_abs.y + arena.get(node_id).resolved_rect.y,
@@ -710,9 +871,74 @@ fn perform_node_layout_inner(
         pad,
         align,
     });
-    let wrapped_h = (dir == Direction::Horizontal && wrapping) || cols_mode.is_some();
-    let wrapped_v = dir == Direction::Vertical && wrapping && content_h.is_finite();
-    let flow_end = if wrapped_h || wrapped_v {
+    // What each child states about its parent's tracks, read once: `span=` and `at=` are item props,
+    // so the plan is made of the children's styles rather than of the container's.
+    let slots: SmallVec<[Slot; 8]> = normal
+        .iter()
+        .map(|&child| arena.get(child).style.slot)
+        .collect();
+    let wants = grid::wants(&slots, dir);
+    // The tracks and the plan, once for the whole container: every band then reads the same cells,
+    // which is what makes a partition a grid rather than a per-line coincidence.
+    let partition = resolve_partition(
+        dir,
+        cols.as_ref(),
+        rows.as_ref(),
+        (content_w, content_h),
+        gap_main,
+        gap_cross,
+        window,
+        dist,
+        &prep,
+        &wants,
+        pack,
+    );
+    let partitioned = partition.is_some();
+    report_placement(node_id, partition.as_ref(), &slots, result);
+    // The sharing groups, resolved once for the whole container before any child is placed: whose
+    // bands are shared, and with which extents. A child that names nothing costs one `Option` read.
+    share::publish(
+        arena,
+        share::SharePass {
+            normal: &normal,
+            dir,
+            cross: &prep.cross_content,
+            tracks: partition.as_ref().map(|partition| &partition.tracks),
+            grid: partition.as_ref().map(|partition| &partition.grid),
+        },
+    );
+    // A written count partitions an indefinite axis; only `wrap` cannot, because a line's extent is
+    // what decides where its neighbours land and the container's height depends on the wrap.
+    let wrapped_h = dir == Direction::Horizontal && (wrapping || partitioned);
+    let wrapped_v =
+        dir == Direction::Vertical && (partitioned || (wrapping && content_h.is_finite()));
+    // Masonry keeps the lanes and drops the rows, so it is the same partition with a different
+    // placement. It needs lanes — a stated track list — and a sense: a `<row>` grows its columns
+    // down the page, a `<col>` grows its rows across it, and the placement is one function either
+    // way (`masonry::Sense`).
+    let masonry_lanes = match (pack, partition.as_ref()) {
+        (Pack::Masonry, Some(partition)) if wrapped_h || wrapped_v => Some(partition),
+        _ => None,
+    };
+    let flow_end = if let Some(partition) = masonry_lanes {
+        let sense = Sense::of(dir);
+        masonry::place(
+            arena,
+            masonry::Masonry {
+                children: &normal,
+                lanes: &partition.tracks,
+                wants: &wants,
+                gap: gap_cross,
+                pad,
+                sense,
+                // Across the flow: a height for a row's lanes, a width for a column's.
+                extent: if wrapped_h { content_h } else { content_w },
+                content_w,
+            },
+            result,
+            node_abs,
+        )
+    } else if wrapped_h || wrapped_v {
         place_wrapped(
             arena,
             WrappedFlow {
@@ -725,8 +951,17 @@ fn perform_node_layout_inner(
                 gap_main,
                 gap_cross,
                 horizontal: wrapped_h,
-                force_cols: cols_mode,
+                partition: partition.as_ref(),
+                // The *other* axis's list: `rows` across a `<row>`, `cols` across a `<col>`, and
+                // the implicit size for the same axis.
+                cross: if wrapped_h { rows.as_ref() } else { cols.as_ref() },
+                implicit: if wrapped_h {
+                    auto_rows.as_ref()
+                } else {
+                    auto_cols.as_ref()
+                },
                 content_dist: content,
+                window,
             },
             result,
             node_abs,
@@ -778,14 +1013,6 @@ fn perform_node_layout_inner(
     });
 }
 
-fn promote_flex_fit(size: Size, flex: Flex) -> Size {
-    if size.is_fit() && flex.takes_free_space(false) {
-        Size::Fill
-    } else {
-        size
-    }
-}
-
 fn resolve_node_bounds(
     arena: &mut TreeArena,
     node_id: NodeId,
@@ -793,14 +1020,11 @@ fn resolve_node_bounds(
 ) -> (f32, f32) {
     let node = arena.get(node_id);
     let flex = node.style.flex();
-    // A box that asked for a share of the free space has no desire of its own on that axis, so a
-    // `Fit` axis behaves as `Fill` would: it takes the bound the parent gave it. Without this the
-    // intrinsic pass below overwrote the share with the content width (zero, for an empty box).
-    // Viewport units resolve HERE, not at the style: the window is fresh every pass, so a
-    // resize re-resolves a `vw`/`vh` box without a reconcile (T3.3).
+    // Viewport units resolve HERE, not at the style: the window is fresh every pass, so a resize
+    // re-resolves a `vw`/`vh` box without a reconcile (T3.3).
     let (w_size, h_size) = (
-        promote_flex_fit(node.style.width.resolve_viewport(arena.window_size()), flex),
-        promote_flex_fit(node.style.height.resolve_viewport(arena.window_size()), flex),
+        node.style.width.resolve_viewport(arena.window_size()),
+        node.style.height.resolve_viewport(arena.window_size()),
     );
 
     let (mut w, mut h) = (
@@ -812,13 +1036,18 @@ fn resolve_node_bounds(
         ),
     );
 
-    if w_size.is_fit() || h_size.is_fit() {
+    // A `fill` on an unbounded axis has nothing to divide and reads its content instead (`Size::
+    // resolves_from_content`), which is what keeps a `fill` child from being infinite — or zero — and
+    // a parent that measures it from adopting either.
+    let w_measures = w_size.resolves_from_content(constraints.max_width);
+    let h_measures = h_size.resolves_from_content(constraints.max_height);
+    if w_measures || h_measures {
         // Width sizes the item (max-content role, then capped): a `Fit` leaf in
         // a row keeps max-content so rows shrink-to-floor or overflow exactly
         // as before — narrowing re-wraps through the tight follow-up pass.
         // Retained for the height fast path below.
         let mut width_intrinsic: Option<IntrinsicSize> = None;
-        if w_size.is_fit() && !constraints.is_tight_width() {
+        if w_measures && !constraints.is_tight_width() {
             let intrinsic = compute_intrinsic(arena, node_id, constraints, false);
             w = intrinsic.width.at_most(constraints.max_width).get();
             width_intrinsic = Some(intrinsic);
@@ -828,7 +1057,7 @@ fn resolve_node_bounds(
         // height. Fast path: when the unwrapped width already fits, no wrap
         // occurred and the item probe's height is final — this keeps
         // non-wrapping layouts at exactly one shaping pass, as before.
-        if h_size.is_fit() && !constraints.is_tight_height() {
+        if h_measures && !constraints.is_tight_height() {
             let reused = width_intrinsic
                 .filter(|i| i.width.get() <= w + 0.01)
                 .map(|i| i.height);
@@ -851,9 +1080,9 @@ fn resolve_node_bounds(
     // `Fit×Fit` stays content-sized and unbounded `Fill` stays unbounded.
     if let Some(ratio) = arena.get(node_id).style.aspect_ratio {
         if ratio.is_finite() && ratio > 0.0 {
-            if !w_size.is_fit() && h_size.is_fit() && w.is_finite() {
+            if !w_measures && h_measures && w.is_finite() {
                 h = (w / ratio).min(constraints.max_height).max(0.0);
-            } else if !h_size.is_fit() && w_size.is_fit() && h.is_finite() {
+            } else if !h_measures && w_measures && h.is_finite() {
                 w = (h * ratio).min(constraints.max_width).max(0.0);
             }
         }
@@ -899,23 +1128,6 @@ fn resolve_axis(size: Size, bound: f32, is_tight: bool) -> f32 {
                 bound
             }
         }
-        Size::Fill | Size::Fit | Size::Fold => bound,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::promote_flex_fit;
-    use super::super::imports::*;
-
-    #[test]
-    fn flex_grow_promotes_fit_independently_of_axis() {
-        let growing = Flex {
-            grow: 1.0,
-            ..Flex::DEFAULT
-        };
-        assert_eq!(promote_flex_fit(Size::Fit, growing), Size::Fill);
-        assert_eq!(promote_flex_fit(Size::Fill, growing), Size::Fill);
-        assert_eq!(promote_flex_fit(Size::Fit, Flex::DEFAULT), Size::Fit);
+        Size::Fill { .. } | Size::Auto | Size::Fit | Size::Fold => bound,
     }
 }

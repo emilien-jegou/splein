@@ -1,4 +1,4 @@
-// Responsibility: End-to-end proof that shrink, grow and the four bounds reach a real layout.
+// Responsibility: End-to-end proof that a size's weight, its floor and the four bounds reach a real layout.
 
 //! The allocator has its own unit tests; what they cannot prove is that a prop written in the DSL
 //! arrives at `NodeStyle`. These rows are built through the same builders the demos use, laid out by
@@ -53,17 +53,22 @@ fn width(handle: &ElementRef) -> f32 {
 const OVERFLOWING: f32 = 260.0;
 
 #[test]
-fn shrink_zero_holds_while_its_sibling_gives_way() {
+fn a_floor_holds_while_its_sibling_gives_way() {
     let (_engine, left, right) = row(
-        |_| group().w(Size::Fixed(OVERFLOWING)).shrink(0),
+        |_| group().w(Size::Fixed(OVERFLOWING)).min_w(OVERFLOWING),
         |_| group().w(Size::Fixed(OVERFLOWING)),
     );
-    assert_eq!(width(&left), OVERFLOWING, "a shrink=0 box keeps what it asked for");
-    assert!(width(&right) < OVERFLOWING, "the other one gives way: {}", width(&right));
+    assert_eq!(width(&left), OVERFLOWING, "a floored box keeps what it asked for");
+    assert_eq!(
+        width(&right),
+        OVERFLOWING - (2.0 * OVERFLOWING - 400.0),
+        "the other one takes the whole overflow: 400 - {}",
+        OVERFLOWING
+    );
 }
 
-/// The default still gives way on both sides, evenly: the same row without `shrink=0` splits the
-/// 120-px overflow, so each box keeps 200.
+/// The default gives way on both sides, in proportion to size: two equal boxes split the 120-px
+/// overflow evenly, so each keeps 200.
 #[test]
 fn the_default_splits_the_overflow() {
     let (_engine, left, right) = row(
@@ -74,23 +79,24 @@ fn the_default_splits_the_overflow() {
     assert_eq!(width(&right), 200.0);
 }
 
-/// `grow` splits the free space by weight, and `fill` is a weight of one.
+/// The weight is part of the size: `fill(1)` and `fill(2)` split the free space one to two.
 #[test]
-fn grow_weights_split_the_free_space() {
+fn fill_weights_split_the_free_space() {
     let (_engine, left, right) = row(
-        |_| group().grow(1),
-        |_| group().grow(2),
+        |_| group().w(Size::fill()),
+        |_| group().w(Size::fill_weight(2)),
     );
     assert!((width(&left) - 400.0 / 3.0).abs() < 0.01, "{}", width(&left));
     assert!((width(&right) - 800.0 / 3.0).abs() < 0.01, "{}", width(&right));
 }
 
-/// A `fill` beside a `grow=2` is one share against two, not an even split.
+/// A bare `fill` beside `fill(2)` is one share against two, not an even split — and the weight
+/// reads the same whether the size was written `fill(1)` or `fill`.
 #[test]
-fn a_fill_is_one_share_against_a_grow() {
+fn a_bare_fill_is_one_share_against_a_weighted_one() {
     let (_engine, left, right) = row(
-        |_| group().w(Size::Fill),
-        |_| group().grow(2),
+        |_| group().w(Size::fill_weight(1)),
+        |_| group().w(Size::fill_weight(2)),
     );
     assert!((width(&left) - 400.0 / 3.0).abs() < 0.01, "{}", width(&left));
     assert!((width(&right) - 800.0 / 3.0).abs() < 0.01, "{}", width(&right));
@@ -100,8 +106,8 @@ fn a_fill_is_one_share_against_a_grow() {
 #[test]
 fn max_w_caps_a_fill() {
     let (_engine, left, _right) = row(
-        |_| group().w(Size::Fill).max_w(120),
-        |_| group().w(Size::Fill),
+        |_| group().w(Size::fill()).max_w(120),
+        |_| group().w(Size::fill()),
     );
     assert_eq!(width(&left), 120.0, "the cap wins over the split");
 }
@@ -112,11 +118,11 @@ fn max_w_caps_a_fill() {
 fn a_clamp_is_the_same_box_as_three_props() {
     let (engine_a, clamped, _) = row(
         |_| group().w(riode_core::dsl::prop::clamp(120, "fill", 160)),
-        |_| group().w(Size::Fill),
+        |_| group().w(Size::fill()),
     );
     let (engine_b, spelled, _) = row(
-        |_| group().w(Size::Fill).min_w(120).max_w(160),
-        |_| group().w(Size::Fill),
+        |_| group().w(Size::fill()).min_w(120).max_w(160),
+        |_| group().w(Size::fill()),
     );
     let box_a = clamped.rect().expect("laid out");
     let box_b = spelled.rect().expect("laid out");
@@ -132,9 +138,10 @@ fn a_clamp_is_the_same_box_as_three_props() {
 /// `min_w` keeps a box off the floor the line would otherwise push it to.
 #[test]
 fn min_w_raises_a_crushed_box() {
-    let (_engine, left, _right) = row(
-        |_| group().w(Size::Fixed(OVERFLOWING)).min_w(240).shrink(1),
-        |_| group().w(Size::Fixed(OVERFLOWING)).shrink(0),
+    let (_engine, left, right) = row(
+        |_| group().w(Size::Fixed(OVERFLOWING)).min_w(240),
+        |_| group().w(Size::Fixed(OVERFLOWING)).min_w(OVERFLOWING),
     );
     assert_eq!(width(&left), 240.0, "the floor holds while its sibling keeps 260");
+    assert_eq!(width(&right), OVERFLOWING, "the second floor takes the rest of the overflow");
 }

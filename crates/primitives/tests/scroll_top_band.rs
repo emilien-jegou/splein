@@ -43,7 +43,7 @@ fn ink() -> Color {
 fn row(index: usize) -> Element {
     let _bg: Chain = Chain::empty();
     group()
-        .w(Size::Fill)
+        .w(Size::fill())
         .h(ROW_H)
         .surface(Chain::empty())
         .child(
@@ -64,20 +64,20 @@ fn build_page(offset: &Signal<f32>) -> Element {
         .child(rows);
     let scroller = group()
         .scroll(ScrollAxis::Vertical)
-        .w(Size::Fill)
-        .h(Size::Fill)
+        .w(Size::fill())
+        .h(Size::fill())
         .offset(*offset)
         .thumb_fill(Chain::empty())
         .child(content.into_element())
         .into_element();
     group()
         .col()
-        .w(Size::Fill)
-        .h(Size::Fill)
+        .w(Size::fill())
+        .h(Size::fill())
         .child(
             group()
                 .row()
-                .w(Size::Fill)
+                .w(Size::fill())
                 .h(VIEW_H)
                 .clip(true)
                 .child(scroller)

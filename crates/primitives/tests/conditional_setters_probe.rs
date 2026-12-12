@@ -16,7 +16,7 @@ use std::rc::Rc;
 
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Alignment, Anchor, Distribution, FlowWrap, Place, Size, Transform};
+use riode_core::foundation::{Alignment, Anchor, Distribution, Pack, Wrap, Place, Size, Track, Transform};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::command::SceneCommand;
@@ -54,12 +54,21 @@ fn every_conditional_setter() -> GroupElement {
         .gated(always, |g| g.scroll_offset_x(12.0))
         .gated(always, |g| g.scroll_offset_y(24.0))
         .gated(always, |g| g.overscroll(40.0))
-        .gated(always, |g| g.flow_wrap(FlowWrap::Wrap))
+        .gated(always, |g| g.wrap(Wrap::Auto))
+        .gated(always, |g| g.pack(Pack::Masonry))
         .gated(always, |g| g.col())
         .gated(always, |g| g.row())
         .gated(always, |g| g.place(Place::single("center").expect("center parses")))
         .gated(always, |g| g.justify(Distribution::SpaceBetween))
         .gated(always, |g| g.items(Alignment::Stretch))
+        .gated(always, |g| g.self_align(Alignment::End))
+        .gated(always, |g| g.self_justify(Alignment::End))
+        .gated(always, |g| g.self_place(Alignment::End))
+        .gated(always, |g| g.cols(3u32))
+        .gated(always, |g| g.rows(3u32))
+        .gated(always, |g| g.auto_cols(Track::Fixed(240.0)))
+        .gated(always, |g| g.auto_rows(Track::Fixed(160.0)))
+        .gated(always, |g| g.content(Distribution::SpaceBetween))
         .gated(always, |g| g.gap(6.0))
         .gated(always, |g| g.gap_x(6.0))
         .gated(always, |g| g.gap_y(6.0))
@@ -141,8 +150,8 @@ fn the_audit_list_is_as_long_as_the_schema() {
     // like every other name and are called in the same list.
     assert_eq!(
         schema + 2,
-        43,
-        "the schema's gated names plus the two sizes are the 43 lines of \
+        52,
+        "the schema's gated names plus the two sizes are the 52 lines of \
          `every_conditional_setter` — if this fails, add the new name there"
     );
 }

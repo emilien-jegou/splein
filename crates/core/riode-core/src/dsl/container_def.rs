@@ -33,7 +33,18 @@ pub struct ContainerDef {
     pub padding: Padding,
     /// Which axes this box cuts at its own edge.
     pub clip: ClipAxes,
-    pub position: Position,
+    /// Where this box sits: in the flow or out of it, the anchor it pins to, and the coordinates it
+    /// states. One field, because those four facts answer one question — see [`Placement`].
+    pub placement: crate::dsl::placement::Placement,
+    /// This box's own cross-axis alignment (`self-align=`), overriding the container's `items=`.
+    pub self_align: Option<Alignment>,
+    /// This box's own main-axis placement inside the share the allocator gave it (`self-justify=`).
+    pub self_justify: Option<Alignment>,
+    /// Which siblings share this box's bands (`share-rows=`/`share-cols=`), and what the parent
+    /// resolved for the group. Author-stated names and parent-written extents, one value.
+    pub sharing: Sharing,
+    /// Where this box sits in its parent's tracks (`span=`/`at=`), physically.
+    pub slot: Slot,
     pub is_overlay: bool,
     pub has_layer: bool,
     /// Viewport semantics: this group is a scroll viewport (damage's
@@ -63,8 +74,6 @@ pub struct ContainerDef {
     pub layout_motion: Option<bool>,
     /// Children compile as their own chunks (the virtual-list split).
     pub isolate_children: bool,
-    /// Measured with the flow while placed by anchor (`position="absolute reserve"`).
-    pub reserve: bool,
     /// Latched disabled (T3.4): the engine blocks hits at this box and
     /// refuses it focus; `@disabled` styles the dim.
     pub disabled: bool,
@@ -72,7 +81,6 @@ pub struct ContainerDef {
     /// Latches the `@selected` bit at reconcile; mutual exclusion is the
     /// owner's job — the element never touches its siblings.
     pub selected: bool,
-    pub anchor: Option<Anchor>,
     pub aspect_ratio: Option<f32>,
     pub presence: LayoutPresence,
     /// Whether this group is drawn. A paint fact: the box keeps its slot (see `VisibleProp`).
@@ -152,18 +160,24 @@ impl ContainerDef {
         node.style.visible = self.visible;
         node.state.core.declared_transform = self.transform;
         node.transform = self.transform;
-        node.style.layout = self.layout;
+        node.style.layout = self.layout.clone();
         node.style.aspect_ratio = self.aspect_ratio;
         node.style.padding = self.padding;
         node.style.clip = self.clip;
-        node.style.position = self.position;
-        node.style.anchor = self.anchor;
+        node.style.position = self.placement.position;
+        node.style.self_align = self.self_align;
+        node.style.self_justify = self.self_justify;
+        node.style.insets = self.placement.insets.clone();
+        node.style.within = self.placement.within.clone();
+        node.style.sharing = self.sharing.clone();
+        node.style.slot = self.slot;
+        node.style.anchor = self.placement.anchor;
         node.style.is_overlay = self.is_overlay;
         node.style.has_layer = self.has_layer;
         node.style.scrollable = self.scrollable;
         node.style.overscroll = self.overscroll;
         node.style.isolate_children = self.isolate_children;
-        node.style.reserve = self.reserve;
+        node.style.reserve = self.placement.reserve;
         node.style.hit_test = self.hit_test;
         node.style.cursor = self.cursor;
         node.style.accessibility = self.accessibility.clone();
@@ -461,6 +475,10 @@ mod tests {
                 move || offset.get()
             }));
             ContainerDef {
+                self_align: None,
+                self_justify: None,
+                sharing: Default::default(),
+                slot: Default::default(),
                 #[cfg(feature = "devtools")]
                 props: Vec::new(),
                 key: None,
@@ -478,16 +496,13 @@ mod tests {
                 layout: Default::default(),
                 padding: Default::default(),
                 clip: ClipAxes::NONE,
-                position: Position::Absolute,
                 is_overlay: false,
                 has_layer: false,
                 scrollable: false,
                 overscroll: 0.0,
                 isolate_children: false,
-                reserve: false,
                 disabled: false,
                 selected: false,
-                anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
                 visible: true,
@@ -503,6 +518,7 @@ mod tests {
                 },
                 child_segments: Vec::new(),
                 axes: None,
+                placement: crate::dsl::placement::Placement { position: Position::Absolute, reserve: false, anchor: None, ..Default::default() },
             }
         };
 
@@ -554,6 +570,10 @@ mod tests {
                 tri * 120.0
             }));
             Element::new(ContainerDef {
+                self_align: None,
+                self_justify: None,
+                sharing: Default::default(),
+                slot: Default::default(),
                 #[cfg(feature = "devtools")]
                 props: Vec::new(),
                 key: Some(Key::from("mover")),
@@ -571,16 +591,13 @@ mod tests {
                 layout: Default::default(),
                 padding: Default::default(),
                 clip: ClipAxes::NONE,
-                position: Position::Absolute,
                 is_overlay: false,
                 has_layer: false,
                 scrollable: false,
                 overscroll: 0.0,
                 isolate_children: false,
-                reserve: false,
                 disabled: false,
                 selected: false,
-                anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
                 visible: true,
@@ -596,6 +613,7 @@ mod tests {
                 },
                 child_segments: Vec::new(),
                 axes: None,
+                placement: crate::dsl::placement::Placement { position: Position::Absolute, reserve: false, anchor: None, ..Default::default() },
             })
         }
 
@@ -632,6 +650,10 @@ mod tests {
                 Transform::from_translation(0.0, tri * 120.0)
             }));
             Element::new(ContainerDef {
+                self_align: None,
+                self_justify: None,
+                sharing: Default::default(),
+                slot: Default::default(),
                 #[cfg(feature = "devtools")]
                 props: Vec::new(),
                 key: Some(Key::from("mover")),
@@ -649,16 +671,13 @@ mod tests {
                 layout: Default::default(),
                 padding: Default::default(),
                 clip: ClipAxes::NONE,
-                position: Position::Absolute,
                 is_overlay: false,
                 has_layer: false,
                 scrollable: false,
                 overscroll: 0.0,
                 isolate_children: false,
-                reserve: false,
                 disabled: false,
                 selected: false,
-                anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
                 visible: true,
@@ -674,6 +693,7 @@ mod tests {
                 },
                 child_segments: Vec::new(),
                 axes: None,
+                placement: crate::dsl::placement::Placement { position: Position::Absolute, reserve: false, anchor: None, ..Default::default() },
             })
         }
 

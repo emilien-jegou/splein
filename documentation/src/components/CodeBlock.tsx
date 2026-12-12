@@ -12,7 +12,7 @@ interface CodeBlockProps {
  *  same whichever side it came from. */
 export default function CodeBlock({ code, language = "riode" }: CodeBlockProps) {
   return (
-    <pre className={PRE_CLASS}>
+    <pre className={PRE_CLASS} data-code-block data-code-language={language}>
       {tokenize(code.replace(/\n$/, ""), language).map((tokens, i) => (
         <div key={i}>
           {tokens.map((token, key) => (

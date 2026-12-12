@@ -112,6 +112,11 @@ fn boxed(
     children: Vec<Element>,
 ) -> Element {
     let def = ContainerDef {
+        placement: Default::default(),
+        self_align: None,
+        self_justify: None,
+        sharing: Default::default(),
+        slot: Default::default(),
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: Some(Key::from(key)),
@@ -124,7 +129,6 @@ fn boxed(
         layout: Default::default(),
         padding: Default::default(),
         clip: Default::default(),
-        position: super::super::foundation::Position::Flow,
         is_overlay: false,
         has_layer: false,
         scrollable: false,
@@ -135,10 +139,8 @@ fn boxed(
         layout_id: None,
         layout_motion: None,
         isolate_children: false,
-        reserve: false,
         disabled: false,
         selected: false,
-        anchor: None,
         aspect_ratio: None,
         presence: Default::default(),
         visible: true,

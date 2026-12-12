@@ -237,7 +237,7 @@ impl FlipHandle {
                 let Some(rect) = cell.runtime().borrow_mut().take_layout_id(&layout_id) else {
                     return;
                 };
-                let Some(now) = cell.target.position() else {
+                let Some(now) = cell.target.top_left() else {
                     return;
                 };
                 cell.handoff.set(HANDOFF_SPENT);

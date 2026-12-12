@@ -156,10 +156,11 @@ fn the_size_macro_is_the_from_str_twin() {
     // for. Both read `riode-grammar::sizing`, so this asserts the *rendering*, not two parsers'
     // agreement: the case that used to split them is `"100px"`, which the attribute accepted and the
     // run-time reader refused.
-    let cases: [(&str, Size); 9] = [
-        ("fill", Size::Fill),
-        ("stretch", Size::Fill),
+    let cases: [(&str, Size); 10] = [
+        ("fill", Size::fill()),
+        ("stretch", Size::fill()),
         ("fit", Size::Fit),
+        ("auto", Size::Auto),
         ("fold", Size::Fold),
         ("fill-min", Size::Fold),
         ("50%", Size::Percent(0.5)),
@@ -167,10 +168,11 @@ fn the_size_macro_is_the_from_str_twin() {
         ("240px", Size::Fixed(240.0)),
         ("100vw", Size::Vw(1.0)),
     ];
-    let built: [Size; 9] = [
+    let built: [Size; 10] = [
         sizing!("fill"),
         sizing!("stretch"),
         sizing!("fit"),
+        sizing!("auto"),
         sizing!("fold"),
         sizing!("fill-min"),
         sizing!("50%"),

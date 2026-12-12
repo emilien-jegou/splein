@@ -27,6 +27,29 @@ fn the_size_props_answer_beside_the_table() {
     assert!(!group_builtin("nonsense"));
 }
 
+/// A name that moved into another spelling is refused with the spelling named.
+///
+/// The refusal is the only place the migration can be explained while the author is looking at the
+/// attribute; a row that quietly became `None` would fall through to "not a prop on `<g>`", which
+/// is true about the wrong problem.
+#[test]
+fn a_retired_longhand_names_its_replacement() {
+    // `grow` is the size's weight now: the two were already one layout, and the number belongs in
+    // the attribute the reader is looking at.
+    assert_eq!(
+        super::super::removed_longhand("row", "grow"),
+        Some("`w=\"fill(2)\"`")
+    );
+    // A tag that states no size has no `w=` to point at.
+    assert_eq!(super::super::removed_longhand("img", "grow"), None);
+    // `shrink` was a factor where the model has a floor: the box that must not give way states a
+    // minimum, and the refusal names it rather than leaving the author with "not a prop".
+    assert_eq!(
+        super::super::removed_longhand("row", "shrink"),
+        Some("`min_w=`/`min_h=` (the box's own floor), or `w=\"clamp(fit, fill, N)\"`")
+    );
+}
+
 /// The paint slot's retired names stay retired. `material`, `overlay` and `effect` were stage arrays
 /// and closures in the macro's lowerer with no row behind them, so nothing could reach the branch
 /// that read them; the lowerer now refuses them with a message naming `fill=`. This is the other

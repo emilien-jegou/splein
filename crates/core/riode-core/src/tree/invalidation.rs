@@ -45,7 +45,7 @@ fn propagate_upward(arena: &mut TreeArena, node_id: NodeId) {
         let is_boundary = arena.get(parent).is_layout_boundary();
         let is_fit = {
             let p = arena.get(parent);
-            p.style.width.is_fit() || p.style.height.is_fit()
+            p.style.width.measures_content() || p.style.height.measures_content()
         };
 
         let p_mut = arena.get_mut(parent);

@@ -35,7 +35,6 @@ pub mod error;
 pub mod finite;
 pub mod gap;
 pub mod geometry;
-pub mod grid;
 pub mod namespace;
 pub mod place;
 pub mod phases;
@@ -43,6 +42,7 @@ pub mod sizing;
 pub mod spelling;
 pub mod text;
 pub mod timeline;
+pub mod track;
 pub mod transition;
 
 pub use error::{Error, Result};

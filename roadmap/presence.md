@@ -118,9 +118,13 @@ in-flow ghost is the state whose spelling is undecided below rather than a third
   `PAINT | INTERACTION` every frame it advances (`presence_step::apply_run`), the purge files its
   `last_painted_bounds` into `removed_damage` (`tree/arena.rs`), and the damage pass drains that into
   the plan on the same frame (`runtime/frame.rs` → `pipeline/damage.rs`, `removed_rects`). What is
-  left is the half I could not check by reading: the renderer's retained layer cache must not hand a
-  ghost's key to the content arriving behind it. Since keys are bound for the node's whole life and a
-  re-entry now *revives* the node it names rather than rebuilding it, this may already be true.
+  left was the half nobody had read: the renderer's retained layer cache must not hand a ghost's key to
+  the content arriving behind it. **Read on 2026-12-19, and it cannot:** the cache is keyed on the
+  node's packed *generational* identity, not on an author key — `LayerId::from_packed`
+  (`scene/command.rs`, fed at `pipeline/compile/hierarchy.rs`), with `cached_hit` also requiring
+  `entry.revision == revision` (`renderer/layers/cache.rs`). A ghost and the content behind it are two
+  different nodes with different generations, so the entry cannot be handed over. The reading half is
+  therefore satisfied too; only the two-frame probe is unwritten.
   - Why: a reused key paints the old subtree where the new one should be, which is a wrong frame and
     not a stale one.
   - Where: the retained layer cache in the engine (not `riode-core`), so this needs the renderer's
@@ -132,7 +136,8 @@ in-flow ghost is the state whose spelling is undecided below rather than a third
   completion kind and the time it has left, per subtree; block mode says which branch is waiting.
   - Why: a block that is slow is indistinguishable from a hang, and the inspector is where a
     frame's reasons are already read.
-  - Where: `riode-devtools`, the presence step's tally.
+  - Where: `crates/riode/inspector/` (`riode-inspector` — there is no `riode-inspector` crate), the
+    presence step's tally. Nothing there reports presence yet.
   - Gate: a `devtools` test reading the pending list for a scripted exit.
 
 - [ ] 🧭 **[PENDING] Whether an arbitrary completion is ever accepted** — the hook

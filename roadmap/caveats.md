@@ -53,8 +53,10 @@ true".
 
 - [ ] 🧱 **Twenty-six Clippy warnings are ratcheted rather than fixed** — `cargo lint` exits 0 on
       this branch (2026-12-17), and every warning it counts is now one of three structural classes
-      rather than a defect: twelve functions over the 100-line `too_many_lines` threshold, five
-      calls with more than five arguments, and the one function that is flagged for both
+      rather than a defect. **Re-counted 2026-12-19 from
+      `scripts/riode-project-lint-clippy-baseline.json`: eighteen `too_many_lines`, seven
+      `too_many_arguments`, one `cognitive_complexity` — 26 by class, not by file** (the earlier
+      "twelve and five" read the wrong three rows). The one function that is flagged for both
       `too_many_lines` (171) and `cognitive_complexity` (29/25). The mechanical half of the debt — 100
       of the 129 warnings, unused imports and closures and borrowed paths — is gone, and so is the
       first structural one: `scene::command::hash_commands` (104 lines) is under the threshold again,
@@ -80,16 +82,20 @@ true".
 ## p2 — the shape is knowingly unfinished
 
 - [ ] 🧱 **Two conditional-layout mechanisms still exist** — `Conditional<T>` lists (`x`/`y` only) and
-  `GroupPropEntry.active` for painted slots. The third — the `conditional_layout` action list that carried
+  `GroupPropEntry` + `PaintArm.active` for painted slots. The third — the `conditional_layout` action list that carried
   ~19 names — is deleted (2026-12-16), with 41 `_when` twins gone and every layout name composing its arm
   in the setter instead.
   - Why the two that remain are not laziness: `x`/`y` keep the list on purpose, because `transition=`
     reads each gate separately to animate it opening and closing — a composed prop cannot hand that
     structure back. Painted slots compose through `prop_when`, which is the only mechanism that never
     merges a part.
-  - Where: `elements/src/group/mod.rs` (`type Conditional`, `conditional_x`/`conditional_y`),
-    `elements/src/group/mod.rs` (`prop_with_condition`), `core/src/dsl/props_when.rs`.
-  - Gate: `rg "conditional_layout|push_conditional_layout"` finds nothing (**met 2026-12-16**); the pose
+  - Where: `crates/primitives/src/group/mod.rs` (`type Conditional`, `conditional_x`/`conditional_y`,
+    `prop_with_condition`), and `core/src/reactive/prop.rs` where `Prop::when` actually lives — there
+    is no `dsl/props_when.rs`. The painted-slot record is `GroupPropEntry { arm: PaintArm, dynamic:
+    bool }`: there is **no `active` field**; `active` belongs to `PaintArm`.
+  - Gate: `rg "conditional_layout|push_conditional_layout"` finds only the local `let
+    is_conditional_layout = …` that names the concept at a call site
+    (`macros/src/engine/generic.rs`), i.e. the *action list* is gone and the words remain; the pose
     pair either learns to read a composed prop's gates or the animated-gated-motion property is decided
     away, and the painted slots join `gated`.
 
@@ -103,30 +109,15 @@ true".
   - Gate: a measurement — build time and per-frame cost of a `g` with one gated spacing prop against
     one with the same value unconditional. Only worth doing if the difference shows.
 
-- [ ] 🧭 **An accessibility declaration is recorded and published by nobody** — found 2026-12-16 writing
-  `67Accessibility.mdx`. `role`, `label` and `tab-index` land in `riode_core::a11y::Accessibility` on the
-  retained box, and `riode-a11y` can do the rest of the job — `sample_tree(arena, root)` projects the
-  declarations with absolute rects, `to_atspi` maps them onto AT-SPI's shape, and behind the `atspi`
-  feature `AtspiSocket::register` + `AccessibilityExtension::on_change` publish them. **No crate in the
-  tree depends on `riode-a11y`**, so nothing samples the arena and no client is told anything.
-  - Why it matters: this is the one surface where doing nothing looks exactly like working, and the
-    declaration compiles, so a developer has no signal at all.
-  - Two smaller gaps in the same record: `disabled` and `selected` are interaction state (`@disabled`/
-    `@selected`), not part of `Accessibility`, so no client hears "unavailable" or "checked"; and the
-    socket exposes exactly `GetItems` (`EXPOSED`), so relationships — labelled-by, member-of — are absent
-    rather than empty.
-  - What would retire it: an engine (or app-shell) owner calling `sample_tree` after each build and
-    re-publishing from `on_change`, with `disabled`/`selected` added to the declared record beside the
-    other three.
-
 - [ ] 🧱 **The gate still cannot *see* a fence it never tried, and the shape list is a heuristic** —
   2026-12-16, closed and reopened in the same pass. Closed: nothing is skipped by shape any more. The
   script used to attempt a fence only when its first line was an item or a tag and `continue`d on
   everything else — 80 fences on this tree were never compiled and never said why. It now wraps what it
   can (`view!` blocks, statements above tags, statements in a `()`, tags nested in Rust control flow,
   rustdoc-hidden `# ` lines un-hidden) and compiles the rest; a fence that still cannot stand alone must
-  say so in its first line. The site is at **168 fences compiled by the façade, 23 by the toolkit crate,
-  136 carrying `// norun: <reason>`**, and the pass found ten page defects the silent half was hiding:
+  say so in its first line. The site is at **180 fences compiled by the façade, 23 by the toolkit
+  crate, 179 carrying `// norun: <reason>`** (`scripts/doc-snippets.py` prints its own totals;
+  re-read 2026-12-19), and the pass found ten page defects the silent half was hiding:
   `<g layout-motion="none">` lowered to a grammar module that did not exist, two ladders written as
   un-terminated expressions, a `DragValue` read after it moved, a two-colour glyph shadow, a `let`
   between two tags, a `ColorMatrix::from_str` with no `FromStr` in scope, two views with two roots, an
@@ -199,15 +190,6 @@ true".
     root-module collision).
   - Gate: a grammar declared in the same crate as its consumer resolves, or the page says why not.
 
-- [ ] 👁️ **No page was written for any spelling this branch added** — the five DSL changes are queued
-  in `documentation.md` (component-tag size arms, `#[axe(default)]`, spacing parts and their arms, the
-  live `overscroll`/`is_overlay`/`isolate_children`, and the unsettled report). Sixteen pages' worth of
-  queue, none of it written.
-  - Why: a spelling nobody documented is a spelling apps copy from the source, and the queue is the one
-    place that says so.
-  - Where: `roadmap/documentation.md`.
-  - Gate: the queued items land.
-
 - [ ] 👁️ **Nothing visual was checked** — no frame was rendered, captured or inspected for any of this
   branch's work, per the owner's standing rule that visual confirmation is theirs. Everything claimed
   here is an assertion over the tree, the compiled scene or the layout rects.
@@ -239,18 +221,19 @@ true".
   - Why: `Primitive::ink_reach(&self, style, state)` is asked before layout and is handed no box, so
     the scale is not in scope. Fixing it means either passing the resolved box to the question or
     letting the leaf state a scale-aware reach.
-  - Where: `crates/core/riode-elements/src/vector.rs`, `crates/core/riode-core/src/tree/kind.rs`
+  - Where: `crates/primitives/src/vector.rs`, `crates/core/riode-core/src/tree/kind.rs`
     (`Primitive::ink_reach`), `crates/core/riode-core/src/foundation/path/mod.rs`.
   - Gate: a `<vec w={2 × path}>` with a stroke, damaged partially, compared to a full redraw.
 
-- [ ] 🧱 **Twenty files are baselined as over the 250-line budget** — `cargo lint` now exits 0 on
-      this branch, and the honest part of that is here rather than in the baseline file: nineteen
-      modules and one generated test file were already past the budget and had no baseline entry, so
-      the gate was red for reasons nobody had recorded. Seven are within a handful of lines of the
-      limit (`app/runner/pointer.rs` +3, `dsl/reconcile_children.rs` +2, `riode-elements/src/vector.rs`
-      +10, `scene_pass/layer_ops/end.rs` +12, `macros/src/props_bundle.rs` +13, `dsl/presence.rs` +14,
-      `riode-elements/tests/component_axes_probe.rs` +1) and are the first splits; the rest need a real
-      seam (`dsl/axis.rs` +200, `scroll/motion_tests.rs` +157, `liquid_glass_lab`'s two probes).
+- [ ] 🧱 **63 files are baselined as over the 250-line budget** — `cargo lint` exits 0 on this
+      branch, and the honest part of that is here rather than in the baseline file. **Re-counted
+      2026-12-19 with the lint's own `code_lines`: `scripts/riode-project-lint-baseline.txt` carries 63
+      `file-length` rows (55 modules, 8 test files), not twenty.** Seven are within a handful of lines
+      of the limit (`dsl/reconcile_children.rs` +2, `tests/component_axes_probe.rs` +1,
+      `scene_pass/layer_ops/end.rs` +12, `dsl/presence.rs` +16, `macros/src/props_bundle.rs` +27,
+      `crates/primitives/src/vector.rs` +9, `app/runner/pointer.rs` +76) and are the first splits; the
+      rest need a real seam (`dsl/axis.rs` +205, `scroll/motion_tests.rs` +181, and **three**
+      `liquid_glass_lab` probes: `label_under_glass`, `render_probe`, `scroll_real_page`).
   - Why: the baseline is the ratchet that keeps a *new* violation from landing. Putting twenty
     existing ones in it restores the ratchet's meaning; leaving them unreported does not.
   - Where: `scripts/riode-project-lint-baseline.txt` (the twenty `file-length` rows added, six stale
@@ -258,9 +241,10 @@ true".
   - Gate: the twentieth entry is deleted, in the same commit as its split. `cargo lint` reports
     "baseline entries now clean" for each one as it goes.
 - [ ] 🧱 **`documentation_page_snippets.rs` is generated, and the budget does not apply to it** — the
-      doc gate writes one module per page (89 today), so the file grows with the page count and its
+      doc gate writes one module per page (96 today), so the file grows with the page count and its
       length says nothing about hand-written structure. It is baselined for that reason; the generator
       splitting its own output into a module per page is the alternative, if the file ever gets
       expensive to compile.
-  - Where: `scripts/doc-snippets.py`, `crates/core/riode-facade/tests/documentation_page_snippets.rs`.
+  - Where: `scripts/doc-snippets.py`, `crates/riode/tests/documentation_page_snippets.rs` (611 code
+    lines — the façade folder it used to sit in is gone).
   - Gate: either the split lands, or the baseline entry stays and this line says why.

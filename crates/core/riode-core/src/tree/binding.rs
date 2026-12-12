@@ -90,6 +90,8 @@ macro_rules! group_layout_fields {
 group_layout_fields! {
     margin: Margin,
     padding: Padding,
+    self_align: Option<crate::foundation::Alignment>,
+    self_justify: Option<crate::foundation::Alignment>,
     layout: LayoutConfig,
     clip: ClipAxes,
     position: Position,

@@ -56,6 +56,33 @@ pub fn key_value(token: &str) -> Option<(&str, &str)> {
     token.split_once('=')
 }
 
+/// The inside of `name(...)` when `token` is exactly that call, trimmed.
+///
+/// One reader for the whole kit: `fill(2)`, `clamp(120, fill, 300)` and `repeat(3, fill)` are the
+/// same shape, and a grammar that spelled its own would accept `fill (2)` or `fill(2))` on its own
+/// terms.
+pub fn call<'a>(token: &'a str, name: &str) -> Option<&'a str> {
+    let open = token.find('(')?;
+    if !token[..open].trim().eq_ignore_ascii_case(name) {
+        return None;
+    }
+    token[open + 1..].strip_suffix(')').map(str::trim)
+}
+
+/// An allocation weight: a whole number from 1.
+///
+/// `fill(0)` and `fill(2.5)` are refused rather than rounded: half a share is not a thing the
+/// allocator can honour, and a zero share is a track that occupies nothing while still taking a gap.
+pub fn weight(argument: &str, at: usize) -> crate::Result<u16> {
+    match argument.trim().parse::<u16>() {
+        Ok(0) | Err(_) => Err(crate::Error::new(
+            at,
+            format!("`{}` is not an allocation weight: a weight is a whole number from 1", argument.trim()),
+        )),
+        Ok(weight) => Ok(weight),
+    }
+}
+
 /// A comma-separated list's items, in order, trimmed and not deduplicated.
 ///
 /// Empty items are kept: an author who wrote `snap=0,,220` gets a message about

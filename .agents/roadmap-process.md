@@ -158,10 +158,19 @@ biting — `animation.md` needed a real split at 278 prose lines while sitting a
 
 ## Keeping the ledger true
 
-Every edit to a feature file updates that feature's row in `roadmap/status.md`: the counts for each
-flag, and `Status` when the state changed. The highest-priority section is re-argued when the top item
-closes, not left as a fossil. A feature reduced to zero open items is deleted from the folder and from
-the table.
+Every edit to a feature file updates that feature's row in `roadmap/status.md`: the three counts, the
+`P` rank when the ordering moves, and the `Now` line when the feature's state changed. `Now` is one
+sentence about what is actually left — the long per-row history the table used to carry is `git log`'s
+job, and a ledger that argues with the code is worse than a short one.
+
+The priority is a numbered ladder under four tiers, decided by what the framework *is*: a wrong frame
+or a wrong box first, then an instrument or a spelling every later item depends on, then fidelity whose
+cost is known, then housekeeping and whatever is blocked on a person. The order is the owner's call and
+is re-argued when the top item closes, not left as a fossil — an open count is never the ordering.
+
+A feature is deleted from the folder and from the table only when it owes nothing: zero open items
+**and** no live prose. Files whose work is prose rather than flags (`justify.md`, `crate.md`) stay in
+the table with zeros, and their `Now` line is what says they are live.
 
 ## Git
 

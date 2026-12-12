@@ -15,7 +15,7 @@ back as a design, with a user.
 
 - [!] 🧭 **Per-element `sticky`** (`position="sticky" top=0`) — the viewport already pins one
   element; per-child sticky is the general case and needs the clamp to own child geometry.
-  `foundation/positioning.rs:85` records that it lands with the containing-block work.
+  `foundation/positioning.rs:238` records that it lands with the containing-block work.
 
   ```rust
   // before — one pinned Element for the whole viewport, so only that one thing can stick
@@ -47,7 +47,8 @@ back as a design, with a user.
   ```
 
 - [!] 🧭 **`order` / `align_self`** — per-child flexbox overrides; the solver is small on purpose
-  and `grow`/`shrink` cover the common cases. Neither name exists in the group table today.
+  and `grow`/`shrink` cover the common cases. `align_self` has since landed as `self_align` (`schema/props.rs`); only `order` is still
+  absent.
 
   ```rust
   // before — nothing: order is source order, so a promoted child means two arrangements
@@ -60,10 +61,6 @@ back as a design, with a user.
       <g align_self="end">"footer"</g>
   </row>
   ```
-- [!] 🧭 **Container queries** — needs a per-node size signal readable during evaluation. Watch
-  it: `Viewport` (T1.13) is ~80% of the machinery already.
-- [!] 🧭 **Column spans / named tracks** — needs tracks and a second constraint solver; `cols=`
-  covers the reflowing grid and a span is expressible as a nested `row`.
 - [!] 🧭 **Percent padding and gap** (`p="5%"`) — `parse_box_spacing` takes 1–4 pixel numbers and
   `Padding` has no parent-size input; a percentage inset has to be resolved twice. `gap` is
   flow vocabulary, so the pair belongs on `<col>`/`<row>` (`macros/src/schema/group.rs:71`).
@@ -193,6 +190,94 @@ back as a design, with a user.
   warnings on today's Rust, and adding a compile *error* for code that works today violates the
   plan's eighth rule. One visitor away when `proc_macro_diagnostic` stabilises or the schema
   becomes a build-time generator.
+
+## Parked because it was refused, not postponed
+
+These were *decided against* while the placement surface was designed
+(`roadmap/spatial-refs.md`, which left the folder on 2026-12-19 when `within=` landed), so they are
+kept as decisions rather than as work: the first two do not reopen unless a user brings a case their
+answers cannot serve, and the third is the one edge the placement model deliberately does not cross.
+
+- [!] 🧭 **`ref="name"` and `ref("name").left` — local symbolic references to a sibling** — the
+  owner dropped it on 2026-12-19 as too much machinery for the gain. It needed a token pass over
+  every prop value, a hoist per `view!` body and a name table per component, and it turned absence
+  into a *value* in the DSL, which then wanted its own word (`pending=`) to say what absence means.
+  A handle plus the existing live `IntoProp` does the same job in plain Rust.
+
+  ```rust
+  // refused — a name in a string, resolved by a token pass over every prop value
+  <row gap=12>
+      <g ref="trigger" absolute />
+      <g left={ref("trigger").right + 8.0} absolute />
+  </row>
+
+  // written instead — a handle; the read is already live, and the layout pass knows the edge
+  let trigger = use_ref();
+
+  view! {
+      <row gap=12>
+          <g bind-ref={trigger} absolute />
+          <g left={trigger.right() + 8.0} absolute />
+      </row>
+  }
+
+  // and the word the names would have forced into the DSL, because an absent target had to
+  // become a value rather than an unread edge
+  <Tooltip left={ref("trigger").right} pending="hold" />
+  ```
+
+  What was lost: with names the graph was lexically closed, so a dependency cycle was a compile
+  error. With handles only the engine sees an edge, which is why the ordering walk
+  (`layout/placement_order.rs`) is load-bearing rather than decorative.
+
+- [!] 🧭 **`attach={ left: …; bottom: …; fallback { … } }` as a statement block** — dropped, not
+  deferred. One prop value would carry three roles (a keyword, a block, an assignment), which is a
+  small language inside a string, and `self.width` readable inside the box's own constraint is a
+  recursion the design spends its whole shape avoiding.
+
+  ```rust
+  // refused — one prop value doing three jobs: a keyword (`within`), a block (`fallback`) and an
+  // assignment
+  <Tooltip
+      attach={
+          within: viewport;
+          center-x: trigger.center_x();
+          bottom: trigger.top() - 8.0;
+          fallback { top: trigger.bottom() + 8.0 }
+      }
+  />
+
+  // written instead — each fact is a prop, so each is conditional on its own
+  <Tooltip
+      position="fixed"
+      within={Boundary::WINDOW}
+      center-x={trigger.center_x()}
+      bottom={trigger.top() - 8.0}
+  />
+  ```
+
+  What the block was also reaching for — *"above, else below"*, ordered placement candidates — has
+  no spelling today. `within` clamps; it does not choose between candidates, and it is not the same
+  feature in disguise.
+
+- [!] 🧭 **A box sized from another box's measured edge (`w={trigger.width()}`)** — the reading
+  exists (`Extent`, answered by `handle.width()`/`height()`) but no size prop takes one, and that is
+  deliberate for now: a box whose width came from another box's *measured* width feeds a layout
+  output back into the pass that computes it, which is the cycle class the placement design removes
+  statically rather than detecting. Placement is one-way today — a reading decides *where* a box is,
+  never *how big*. What a user does instead: state the number, or let a track size both boxes
+  (`cols="fit | fill"`, `share-rows=`).
+
+  ```rust
+  // today — the reading is arithmetic in your own code, then a stated size
+  let trigger = use_ref();
+  let width = use_signal(0.0_f32);
+  // ... sampled from a post-layout effect: width.set(trigger.width().value().unwrap_or(0.0))
+  <g absolute left={trigger.left()} w={width} h=64 />
+
+  // refused for now — the size itself is a dependency
+  <g absolute left={trigger.left()} w={trigger.width()} h=64 />
+  ```
 
 ## Parked behind another epic
 

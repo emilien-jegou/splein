@@ -473,7 +473,9 @@ macro_rules! impl_identity_prop {
     };
 }
 
-impl_identity_prop!(bool, f32);
+// `Span` and `At` are coordinates a placeholder record gathers (`span=(2, 1)`), where the value is
+// already the slot's own type — the identity shape, not a conversion.
+impl_identity_prop!(bool, f32, crate::foundation::Span, crate::foundation::At);
 
 
 

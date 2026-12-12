@@ -36,6 +36,28 @@ file from `keep_dont_delete/archive/` before investigating.
 | `quickshell-research.md` | `docs/research/` | Quickshell feature inventory; its hook-library sketch is unstarted |
 | `ui-ux-parity.md` | `docs/research/` | Parity audit; its open findings feed `bugs.md` |
 
+## Roadmap files archived on 2026-12-19
+
+The `roadmap/` folder was audited file by file against the working tree on 2026-12-19. A roadmap file
+is a *plan*: once every item in it is closed, landed or refuted, it stops being a plan and its content
+is a decision record. Those moved to `keep_dont_delete/archive/` (nothing deleted), and one review
+document moved to `docs/research/`. The table above's convention applies: the code is where the work
+lives, and the commit named is how you get the reasoning back.
+
+| Archived file | State at archival | Where the work lives now |
+|---|---|---|
+| `roadmap/layout.md` | Settled: A20 dropped 2026-12-12, both properties it wanted (idempotent, history-independent) now asserted instead | `layout/purity_tests.rs`; the snapshot refactor is not wanted |
+| `roadmap/reactivity.md` | Settled: A01 refuted, A15/A10 fixed, A02 closed-and-dropped — every finding answered | The code; the two binding decisions (epoch-and-panic, the `*const ()` marker) are cited in `reactive/signal.rs` |
+| `roadmap/clunky.md` | Settled: all reader-facing items landed or recorded, both work sections empty | `.agents/dsl.md` and the pages; the retired-name refusals are in `macros/src/engine/prop_value.rs` |
+| `roadmap/audit-defensive.md` | Settled: the two remaining entries were closed decisions, now plain bullets in the archive | The code; the rule itself is the archive's last section |
+| `roadmap/frame-integrity-proposal.md` | A design review, not a plan: F1–F6/F10 landed and transcribed into `roadmap/frame-integrity.md`; F8, §5.5, §10, §11 still live | `docs/research/frame-integrity-proposal.md`, and the open half is F8/§5.5 there |
+
+Three `status.md` rows were removed in the same pass because the files they named were already gone:
+`comment-plan.md` (its six items landed as the docs site's comment system — `documentation/lib/comment-*`,
+`indexed-db-store`, `CommentCopyMenu`), `crate-migration.md` and `grammars.md` (both rows already said
+closed and "the file left the folder").
+
+
 ## Active trackers (kept in place)
 
 `roadmap/dsl.md`, `bugs.md`, `animation-roadmap.md`, `roadmap/toolkit.md`,

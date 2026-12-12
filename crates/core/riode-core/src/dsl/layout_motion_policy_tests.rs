@@ -14,6 +14,11 @@ use super::reconcile_ctx::ReconcileCtx;
 /// One box. `None` for motion means "whatever my container says", which is the rule under test.
 fn box_(key: Option<&str>, motion: Option<bool>, children: Vec<Element>) -> Element {
     Element::new(ContainerDef {
+        placement: Default::default(),
+        self_align: None,
+        self_justify: None,
+        sharing: Default::default(),
+        slot: Default::default(),
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: key.map(Key::from),
@@ -26,7 +31,6 @@ fn box_(key: Option<&str>, motion: Option<bool>, children: Vec<Element>) -> Elem
         layout: Default::default(),
         padding: Default::default(),
         clip: Default::default(),
-        position: Position::Flow,
         is_overlay: false,
         has_layer: false,
         scrollable: false,
@@ -37,10 +41,8 @@ fn box_(key: Option<&str>, motion: Option<bool>, children: Vec<Element>) -> Elem
         layout_id: None,
         layout_motion: motion,
         isolate_children: false,
-        reserve: false,
         disabled: false,
         selected: false,
-        anchor: None,
         aspect_ratio: None,
         presence: Default::default(),
         visible: true,

@@ -45,7 +45,8 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
             super::numeric::parse_numeric_unit(syntax, &value)
         }
         Grammar::Ratio { prop, value } => super::numeric::parse_ratio(&prop, &value),
-        Grammar::Grid { prop, value } => super::grid::parse_grid(&prop, &value),
+        Grammar::Track { prop, value } => super::track::parse_track(&prop, &value),
+        Grammar::TrackOne { prop, value } => super::track::parse_track_one(&prop, &value),
         Grammar::Gap { prop, value } => super::gap::parse_gap(&prop, &value),
         Grammar::Flags { syntax, value } => super::composite::parse_flags(syntax, &value),
         Grammar::StageList { syntax, value } => super::composite::parse_stage_list(syntax, value),
@@ -96,6 +97,8 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
         Grammar::Phases { prop, value } => super::phases::parse_phases(&prop, &value),
         Grammar::Timeline { prop, value } => super::timeline::parse_timeline(&prop, &value),
         Grammar::Place { prop, value } => parse_place_pair(prop, value),
+        Grammar::Span { prop, value } => super::pair::parse_span(&prop, &value),
+        Grammar::At { prop, value } => super::pair::parse_at(&prop, &value),
         Grammar::Passthrough(value) => Ok(value),
     }
 }

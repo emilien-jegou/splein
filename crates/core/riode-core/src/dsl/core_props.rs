@@ -23,8 +23,6 @@ impl CoreProps {
     pub fn apply_to_node(&self, node: &mut LayoutNode) {
         node.style.margin = self.margin;
         node.style.z_index = ZIndex::from(self.z);
-        node.style.shrink = self.flex.shrink;
-        node.style.grow = self.flex.grow;
         node.style.min_width = self.flex.min_width;
         node.style.max_width = self.flex.max_width;
         node.style.min_height = self.flex.min_height;
@@ -91,21 +89,6 @@ pub trait CoreElement: HasCoreProps + Sized {
     fn my(mut self, v: impl crate::dsl::prop::Px) -> Self {
         let p = self.core_props_mut();
         p.margin = p.margin.merged(Margin::y(v.px()));
-        self
-    }
-
-    /// How readily this box gives way when its line overflows. `0.0` holds the size it asked for.
-    #[inline(always)]
-    fn shrink(mut self, factor: impl crate::dsl::prop::Px) -> Self {
-        self.core_props_mut().flex.shrink = factor.px().max(0.0);
-        self
-    }
-
-    /// Share of the parent's main-axis free space. `fill` counts as `1`, so two `fill`s split
-    /// evenly and `grow=1` beside `grow=2` splits one to two.
-    #[inline(always)]
-    fn grow(mut self, weight: impl crate::dsl::prop::Px) -> Self {
-        self.core_props_mut().flex.grow = weight.px().max(0.0);
         self
     }
 
