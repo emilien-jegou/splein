@@ -3,15 +3,11 @@ use riode::prelude::*;
 use riode::paint::props::*;
 
 #[component]
-pub fn Pg09_F8_Combined() -> impl IntoElement {
-    let width = use_signal(3);
-    let height = use_signal(4);
-    let area = width.combine(height, |w, h| w * h);
+pub fn Pg09_F8_Sheet() -> impl IntoElement {
+    let open = use_signal(false);
 
     view! {
-        <col gap=8>
-            "{width} by {height} is {area}"
-            <g on:click={move |_| width.increment()}>"wider"</g>
-        </col>
+        <g w=320 h=200
+           x=Prop::Static(0.0f32).when(move || open.get(), 240.0f32) />
     }
 }

@@ -1,0 +1,202 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::image::load_asset;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let avatar = load_asset(
+        "0123456789abcdef0123456789abcdef",
+        96,
+        96,
+        std::path::Path::new("assets"),
+    );
+
+    view! {
+        <col gap=12 p=16 w=320 fill="#101014">
+            <row gap=10 items="center">
+                <img src=avatar w=40 h=40 fit="cover" />
+                <text fs=15 fw=600 color="#FFFFFF">"Ada Lovelace"</text>
+            </row>
+            <g w="fill" h=1 fill="#1C1C22" />
+            <scroll axis="y" w="fill" h=120 gap=6>
+                for i in 0..20 {
+                    <text fs=12 color="#9CA3AF">{format!("row {i}")}</text>
+                }
+            </scroll>
+        </col>
+    }
+}`
+
+<SectionShell
+  description="Six tags cover every screen: a box that draws, two that stack, a run of text, a picture, and a box that scrolls."
+  code={code}
+>
+
+## What a primitive is here
+
+A **primitive** is a tag the framework ships. `g`, `col`, `row`, `text`, `img` and
+`scroll` are the six spellings you will write constantly.
+
+They are not special. Each is a Rust module that builds an element, and a crate of your
+own can add a tag the same way, or replace one of these by importing its own. There is no
+registry and no privileged list inside the engine — which matters when you hit something
+the framework does not do, because the answer is "write the tag", not "wait for us".
+
+Panels and cards, buttons and dialogs: those are **components**, which is just a
+function you wrote. This page is only the vocabulary the framework itself provides.
+
+| Tag | Is | Reach for it when |
+| :--- | :--- | :--- |
+| `<g>` | a box that draws and holds children | you need a shape, a colour, a shadow, a clip — anything visual |
+| `<col>` | the same box, children stacked vertically | a list of things, a page, a form |
+| `<row>` | the same box, children side by side | a toolbar, an icon and its label |
+| `<text>` | one run of styled text, as an element | you need a `ref`, a selection, or type that differs from its neighbours |
+| `<img>` | a picture | an icon, an avatar, a photo |
+| `<scroll>` | a box that scrolls | content that does not fit |
+
+## `<g>` — the box
+
+`<g>` is the element everything else is a variation of. It has a size, it can paint, and
+it holds children.
+
+```rust
+// norun: fragments taken from the page above
+<g w=200 h=120 rounded=12 fill="#1C1C22" />
+<g w="fill" h=1 fill="#2A2A32" />               // a divider: one pixel tall, full width
+<g p=16>"…children…"</g>                        // padding, then children in source order
+```
+
+Three things to notice, because they are where a CSS habit misleads you:
+
+- **There is no `display`.** A `<g>` lays its children out in a row, adjacent, with no
+  spacing of its own. Want spacing? Use `<col>` or `<row>`.
+- **There is no inheritance.** Nothing passes down: a colour written on a parent does not
+  reach a child, and a font size written on a parent does not reach a child either —
+  except for the text the parent itself owns (see below).
+- **A number with a unit is a string.** `w=200` is pixels; `w="fill"` means "take what is
+  left"; `w="50%"` is a percentage of the parent. The type is called `Size`, and the
+  same word works everywhere a size is asked for.
+
+## `<col>` and `<row>` — the same box, with an axis
+
+`<col>` and `<row>` *are* `<g>`, with the main axis stated in the tag. They are the only
+tags that accept the flow vocabulary — `gap`, `justify`, `items`, `place`. Writing `gap`
+on a `<g>` is a compile error that tells you to use `<col>` or `<row>`.
+
+```rust
+// norun: fragments taken from the page above
+<col gap=12>                        // children top to bottom
+<row gap=10 items="center">         // children left to right, centred across the row
+```
+
+`justify` places children along the axis and `items` across it, exactly like flexbox —
+`"start"`, `"center"`, `"end"`, `"between"`, `"around"`. The difference from flexbox:
+you state the axis once, in the tag, so there is no `flex-direction` to get wrong, and
+`<col>` inside `<col>` is a nested column with no surprises.
+
+## `<text>` — and the text a box owns
+
+Text has two spellings, and beginners reach for the wrong one.
+
+**A string inside a box is a run of that box.** It is not a child element, and it is
+styled by the box's `text:` attributes:
+
+```rust
+// norun: fragments
+<row gap=8 text:fs=14 text:color="#FFFFFF">"Save"</row>
+<col text:fs=13>"Save" "Cancel"</col>            // two runs, both at 13
+```
+
+That second line is not riode — there are no HTML tags here at all. Write the string,
+and use `text:fs`, `text:fw`, `text:color`, `text:lh` and their neighbours on the box to
+style every run it owns.
+
+**`<text>` is an element** — one run, with its own typography as bare props — and you
+need it when the run must be a thing in its own right: it has a `ref`, it is selectable
+or editable, or its type differs from everything around it.
+
+```rust
+// norun: fragments
+<text fs=15 fw=600 color="#FFFFFF">"Ada Lovelace"</text>
+<text fs=12 color="#9CA3AF" max_lines=2>"a description that clamps"</text>
+```
+
+Both spellings write the same run underneath. Choose `<text>` when you need identity,
+otherwise write the string.
+
+## `<img>` — a picture
+
+```rust
+// norun: fragments
+<img src=avatar w=40 h=40 fit="cover" />          // crops to fill, keeping the ratio
+<img src=avatar w=40 h=40 fit="contain" />        // letterboxes inside the box
+<img src=avatar w=24 h=24 tint="#9CA3AF" />       // recoloured — an icon in a text colour
+```
+
+`src` is a value, not a URL string in the DOM sense: it is a picture the build baked
+into the binary (`include_image!`), or one the asset pipeline loaded and decoded. `fit`
+decides what happens when the box and the picture disagree about the ratio, and `tint`
+multiplies the pixels — which is how one monochrome icon serves every colour in a theme.
+
+[Deeper: images](/docs/images)
+
+## `<scroll>` — a box that scrolls
+
+A viewport is a *mode*, not a setting: it clips, it keeps a little content ready beyond
+each edge, it owns an offset, it renders a bar. All of that follows from one word, so it
+is one tag and the word is required.
+
+```rust
+// norun: fragments
+<scroll axis="y" w="fill" h=400 gap=8>{"…content…"}</scroll>
+<scroll axis="both" w="fill" h="fill">{"…a page you can pan…"}</scroll>
+```
+
+`axis` says four things at once: which channel moves, that the box clips, that it keeps a
+rubber band at the ends, and how the content flows. `"y"`/`"vertical"` is a column that
+scrolls, `"x"`/`"horizontal"` a row, `"both"` a page that also pans sideways, and
+`"none"` a box that clips without scrolling.
+
+Everything else is box vocabulary — `w`, `h`, `p`, `gap`, `fill`, `text:color` — plus the
+words that are only a viewport's:
+
+| Attribute | Says |
+| :--- | :--- |
+| `scrollbar="auto"` | which bar to draw: `"auto"` (last input device decides), `"overlay"`, `"always"`, `"hidden"` |
+| `on:scroll` | a callback with the pair `{ x, y }` |
+| `handle` | a `ScrollHandle` from `use_scroll(0.0)`, to scroll from code |
+| `snap`, `snap-offset` | settling points: `"none"`, `"start"`, `"end"`, `"center"` |
+| `sticky` | an element pinned over the content (a header) |
+| `no-keybinds`, `no-bounce` | bare flags: don't steal keys, don't coast past the end |
+
+[Deeper: scrolling](/docs/scroll) — the bar's look, snapping, sticky headers, and lists
+long enough that you cannot build every row.
+
+## Which one do I reach for
+
+1. Something that draws, or groups other things: **`<g>`**.
+2. Several things in a line or a column: **`<col>` / `<row>`**.
+3. Words: **a string in the box that owns them**, styled with `text:`.
+4. Words that need a handle, a selection, or their own type: **`<text>`**.
+5. A picture: **`<img>`**.
+6. Content bigger than its frame: **`<scroll>`**.
+7. Anything reusable, or with state: **a component** — [components](/docs/components).
+
+## In React terms
+
+| riode | React / CSS |
+| :--- | :--- |
+| `<g>` | `<div>` with `display: inline-row`, no default styles |
+| `<col>` / `<row>` | `display: flex; flex-direction: column` / `row`, stated in the tag |
+| `gap`, `justify`, `items` | the same three flexbox ideas, with the same names |
+| a string in a box | a text node, styled by the box's `text:` attributes |
+| `<text>` | `<span>` — when a run needs to be an element |
+| `<img fit="cover">` | `object-fit: cover` |
+| `<scroll axis="y">` | `<div style={{ overflowY: "auto" }}>`, with the physics built in |
+
+The one that bites: **nothing is inherited.** In CSS you put a font on `body` and every
+`<span>` follows. Here a box styles only the runs it directly owns; a nested box starts
+from the defaults and states its own. It feels repetitive for an afternoon, and then it
+stops surprising you.
+
+</SectionShell>

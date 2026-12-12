@@ -1,0 +1,187 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        <col gap=16 p=24 w="fill" h="fill" fill="#0B0B0F">
+            <col gap=8 w=280 p=16 rounded=14 fill="#15151B"
+                 stroke="1 #FFFFFF14" shadow="0 12 32 #00000088">
+                <text fs=15 fw=600 color="#FFFFFF">"Night shift"</text>
+                <text fs=13 lh=1.5 color="#9CA3AF">
+                    "Starts at 22:00 and keeps the window open until morning."
+                </text>
+                <row gap=8 items="center">
+                    <g p=8 rounded=8 fill="#2563EB" text:fs=13 text:color="#FFFFFF"
+                       if @hovered { fill="#3B82F6" }
+                       on:click={move |_| {}}>"Enable"</g>
+                    <text fs=12 color="#6B7280">"can be changed later"</text>
+                </row>
+            </col>
+        </col>
+    }
+}`
+
+<SectionShell
+  description="Every visual decision is an attribute on the box that owns it. No stylesheet, no cascade, no inheritance — and typed values, checked where you write them."
+  code={code}
+>
+
+## The model, in three sentences
+
+A visual decision is an **attribute on a box**. There is no stylesheet, no class name,
+and no cascade: the value you write on a box is the value that box uses. Nothing is
+inherited, so a child never quietly picks up its parent's colour.
+
+That is the whole of it. Everything below is a vocabulary.
+
+## Size
+
+| Written | Means |
+| :--- | :--- |
+| `w=200` | 200 logical pixels |
+| `w="fill"` | take the space that is left in the parent |
+| `w="50%"` | half the parent |
+| `w="auto"` | ask the content — the default |
+| `min_w=120`, `max_w=400` | a floor and a ceiling, which win over `w` when they disagree |
+
+`h` is the same list for the other axis. One trap that costs everyone an hour:
+`h="fill"` inside a parent whose height is `auto` resolves to nothing, because there is
+no leftover space to fill. Give the parent a height, or a `fill` of its own.
+
+## Space: `p` and `m`
+
+`p` is padding (inside the box), `m` is margin (outside it) — the two boxes CSS draws,
+written as attributes. Both take the CSS shorthand:
+
+| Written | Top | Right | Bottom | Left |
+| :--- | --: | --: | --: | --: |
+| `p=16` | 16 | 16 | 16 | 16 |
+| `p="8 16"` | 8 | 16 | 8 | 16 |
+| `p="8 16 24"` | 8 | 16 | 24 | 16 |
+| `p="8 16 24 32"` | 8 | 16 | 24 | 32 |
+
+`px`/`py` and `pt`/`pr`/`pb`/`pl` are the same field written in parts, not separate
+values: `p=8 px=4` is one padding whose horizontal rank is 4 inside an 8 box. The more
+specific spelling wins whatever the order you wrote them in, so `pt=12 pr=8` and
+`pr=8 pt=12` are the same box.
+
+Any part may be live: `px={gutter}` follows a signal and re-pads without rebuilding.
+
+## Arranging children
+
+Only `<col>` and `<row>` take these; on a `<g>` they are a compile error.
+
+| Attribute | Does | Values |
+| :--- | :--- | :--- |
+| `gap` | space between children | a number, or `gap-x` / `gap-y` for one axis |
+| `justify` | place children along the axis | `"start"`, `"center"`, `"end"`, `"between"`, `"around"` |
+| `items` | place children across the axis | `"start"`, `"center"`, `"end"`, `"stretch"` |
+| `place` | both at once | `place="center"` |
+
+If you know flexbox you know these; the axis is stated by the tag, so there is no
+`flex-direction` and no `wrap`.
+
+## Paint
+
+```rust
+// norun: fragments
+<col rounded=12 fill="#15151B" />                       // a colour, and a corner radius
+<g fill="linear-gradient(120deg, #2563EB, #7C3AED)" />  // a gradient
+<g stroke="1 #FFFFFF14" />                              // an edge, painted inside the box
+<g outline="2 #6366F1 2" />                             // a ring outside it, with a gap
+<g shadow="0 12 32 #00000088" />                        // x y blur colour, CSS's order
+<g clip=true />                                         // cut children to the shape
+<g opacity=0.6 />                                       // the whole subtree, once
+```
+
+Each of these is a string with one grammar, parsed **while compiling**: a typo is a
+compile error that quotes the form the attribute accepts, not a silent default. The
+grammar is not a lesser API — `fill!` `shadow!` and friends build the same value in Rust
+when it comes from a signal.
+
+[Deeper: fill, shape and outline](/docs/fill-stroke-radius) ·
+[shadows](/docs/shadows) · [effects](/docs/effects)
+
+## Text
+
+A box styles the text it owns with the `text:` namespace, because a run of text is
+content of its box, not a child element:
+
+```rust
+// norun: fragments
+<col text:fs=13 text:color="#9CA3AF" text:lh=1.5>"a paragraph" "and another"</col>
+<text fs=15 fw=600 color="#FFFFFF">"one run, as an element"</text>
+```
+
+A bare `color=` or `fs=` on a container is a compile error that names the `text:`
+spelling, so you cannot half-remember which one you meant.
+
+## State: `if @…` inside a tag
+
+There is no `:hover` and no selector. A value that depends on interaction is the same
+attribute, written again under a condition:
+
+```rust
+// norun: fragments
+<g fill="#2563EB" if @hovered { fill="#3B82F6" } if @pressed { fill="#1D4ED8" } />
+```
+
+The states are `@hovered`, `@pressed`, `@focused`, and an arm that is off writes nothing —
+so the resting value is whatever the box declared, with no need to repeat it on the way
+out. [Press feedback](/docs/press-feedback) is the full list.
+
+## The compiler checks the value, not just the name
+
+`w="fill"` and `w=200` are both valid; `w=fill` (unquoted) is an error that names the
+attribute. `fill` takes a `Paint`, so `fill="#2563EB"`, `fill=five_signal` and
+`fill="linear-gradient(…)"` are all the same slot with three ways in. You cannot pass a
+colour where a size belongs — the mistake is caught at the call site, with the attribute
+name in the message.
+
+## The one that bites
+
+**Nothing inherits.** In CSS you set a font on `body` and every descendant follows. Here a
+box styles only the runs it directly owns, and a nested element starts from the defaults
+and states its own:
+
+```rust
+// norun: the surprise
+<col text:fs=20>
+    "this line is 20"                 // a run the column owns
+    <text>"this line is the default"</text>   // an element: its own typography
+</col>
+```
+
+That is worth being precise about, because it catches everyone once: `text:fs` on a box
+means "the strings written directly in this box", not "everything under this box". To size
+a subtree, size each element in it — which is the repetition people feel for a day, and
+the reason a `<Card>` component ends up owning its own type scale.
+
+The second bite: **`p` and `px` are the same field.** `p=16` then `px=8` leaves an 8-pixel
+horizontal rank inside a 16 box, not two separate statements — reading a box's padding
+means reading every spelling on it.
+
+## In React terms
+
+| riode | CSS / React |
+| :--- | :--- |
+| `w="fill"` | `flex: 1` / `width: 100%` |
+| `w="50%"` | `width: 50%` |
+| `p="8 16"` | `padding: 8px 16px` |
+| `gap=8` | `gap: 8px` on a flex container |
+| `rounded=12` | `border-radius: 12px` |
+| `fill="#15151B"` | `background: #15151B` |
+| `stroke="1 #FFFFFF14"` | `box-shadow: inset 0 0 0 1px #ffffff14` |
+| `shadow="0 12 32 #00000088"` | `box-shadow: 0 12px 32px #00000088` |
+| `if @hovered { fill=… }` | `:hover { background: … }` |
+| `text:fs=13` on a box | `font-size` on the element owning the text node |
+| a class name | nothing — there is no sharing mechanism, only components |
+
+Where the analogy stops: a stylesheet expresses *relationships* between boxes. riode has
+no such language, so a relationship becomes a component that takes props, or a context
+that carries values. That is the trade: no cascade to debug, and no stylesheet to
+centralise — the component is where shared styling lives.
+
+</SectionShell>

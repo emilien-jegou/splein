@@ -44,11 +44,11 @@ mod snippet_02group {
 mod snippet_02group_f2 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/02group.f2.rs"));
 }
-mod snippet_02group_f7 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/02group.f7.rs"));
-}
 mod snippet_02group_f8 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/02group.f8.rs"));
+}
+mod snippet_02group_f9 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/02group.f9.rs"));
 }
 mod snippet_03text {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/03text.rs"));
@@ -138,6 +138,9 @@ mod snippet_09signals {
 mod snippet_09signals_f0 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f0.rs"));
 }
+mod snippet_09signals_f1 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f1.rs"));
+}
 mod snippet_09signals_f2 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f2.rs"));
 }
@@ -152,9 +155,6 @@ mod snippet_09signals_f5 {
 }
 mod snippet_09signals_f6 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f6.rs"));
-}
-mod snippet_09signals_f7 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f7.rs"));
 }
 mod snippet_09signals_f8 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f8.rs"));
@@ -174,8 +174,8 @@ mod snippet_09signals_f12 {
 mod snippet_09signals_f13 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f13.rs"));
 }
-mod snippet_09signals_f14 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f14.rs"));
+mod snippet_09signals_f15 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f15.rs"));
 }
 mod snippet_10transitions {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/10transitions.rs"));
@@ -389,8 +389,8 @@ mod snippet_32elementref {
 mod snippet_32elementref_f0 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/32elementref.f0.rs"));
 }
-mod snippet_32elementref_f1 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/32elementref.f1.rs"));
+mod snippet_32elementref_f3 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/32elementref.f3.rs"));
 }
 mod snippet_33dynamicprop {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/33dynamicprop.rs"));
@@ -411,15 +411,12 @@ mod snippet_36controlflow {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/36controlflow.rs"));
 }
 
-mod snippet_36controlflow_f0 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/36controlflow.f0.rs"));
-}
 mod snippet_37fonts {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/37fonts.rs"));
 }
 
-mod snippet_37fonts_f2 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/37fonts.f2.rs"));
+mod snippet_37fonts_f3 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/37fonts.f3.rs"));
 }
 mod snippet_37fonts_f4 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/37fonts.f4.rs"));
@@ -546,21 +543,21 @@ mod snippet_63hooks_f0 {
 mod snippet_63hooks_f2 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/63hooks.f2.rs"));
 }
-mod snippet_64primitives {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/64primitives.rs"));
+mod snippet_64paintvalues {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/64paintvalues.rs"));
 }
 
-mod snippet_64primitives_f1 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/64primitives.f1.rs"));
+mod snippet_64paintvalues_f1 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/64paintvalues.f1.rs"));
 }
-mod snippet_64primitives_f2 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/64primitives.f2.rs"));
+mod snippet_64paintvalues_f2 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/64paintvalues.f2.rs"));
 }
-mod snippet_64primitives_f3 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/64primitives.f3.rs"));
+mod snippet_64paintvalues_f3 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/64paintvalues.f3.rs"));
 }
-mod snippet_64primitives_f4 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/64primitives.f4.rs"));
+mod snippet_64paintvalues_f4 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/64paintvalues.f4.rs"));
 }
 mod snippet_66images {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/66images.rs"));
@@ -600,6 +597,34 @@ mod snippet_70editabletext {
 mod snippet_70editabletext_f0 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/70editabletext.f0.rs"));
 }
+mod snippet_71overview {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/71overview.rs"));
+}
+
+mod snippet_72primitives {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/72primitives.rs"));
+}
+
+mod snippet_73state {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/73state.rs"));
+}
+
+mod snippet_74styling {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/74styling.rs"));
+}
+
+mod snippet_75lifecycle {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/75lifecycle.rs"));
+}
+
+mod snippet_76events {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/76events.rs"));
+}
+
+mod snippet_77animation {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/77animation.rs"));
+}
+
 
 /// Every page that carries an example: its source, its name, the hash of its template.
 const PAGES: &[(&str, &str, u64, u64)] = &include!(concat!(

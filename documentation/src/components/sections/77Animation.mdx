@@ -1,0 +1,139 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        <col gap=10 p=16 w=280 fill="#101014">
+            <g w=200 h=56 rounded=12 fill="#15151B" stroke="1 #FFFFFF14"
+               transition=Transition::spring(Spring::snappy())
+               if @hovered { x=20 }
+               if @hovered { fill="#1E1E28" }>
+                <text fs=13 color="#FFFFFF">"hover me"</text>
+            </g>
+        </col>
+    }
+}`
+
+<SectionShell
+  description="Three tools, one question each: should this value glide to its target, should this sequence play, or should this relayout animate? Start with the first."
+  code={code}
+>
+
+## Three tools, and how to choose
+
+| You want | Reach for | Page |
+| :--- | :--- | :--- |
+| a value to glide instead of jumping | `transition=` on the box | this page |
+| several changes in a row, seekable, skippable | a playback timeline | [playback](/docs/playback) |
+| to choose stiffness and damping instead of a duration | a spring | [springs](/docs/springs) |
+
+Most screens need the first one. The other two exist because a duration is a lie about
+how long a drag should take, and because a sequence is not a value.
+
+## `transition=` — the value follows
+
+A box declares its transition once. The changing value is the target; the box moves
+toward it over time instead of landing on it.
+
+```rust
+// norun: fragments
+<g transition=Transition::spring(Spring::snappy()) if @hovered { x=20 } />
+<g transition=Transition::ease(0.25) />                 // 250 ms, linear
+<g transition=Transition::ease(0.25).out_cubic() />     // the same, with a curve
+```
+
+Now the honest part, because getting this wrong wastes an afternoon: **`transition=`
+moves two things today — a gated `x` or `y` arm, and the `enter=`/`exit=` phases.** The
+arm is what makes the difference: `if @hovered { x=20 }` is a *target something can
+chase*, while a plain `x={…}` write is one value with no history, and a `w=` is
+re-measured rather than interpolated.
+
+So in the example at the top of this page, `x` glides and `fill` snaps. That is not a bug
+to work around; it is the current boundary, and a box that needs a smooth size has to
+either move its position or bind a spring to a signal and read it in a producer.
+
+## Appearance and departure
+
+```rust
+// norun: fragments
+<g enter=Transition::ease(0.2).out_cubic() exit=Transition::ease(0.15) />
+```
+
+`enter` runs when the box mounts, `exit` when it unmounts — including when the branch
+holding it disappears from an `if`. `presence="wait" | "pop"` on the same box decides
+whether the arrival waits for the departure or overlaps it.
+
+Inside a component that wants to own its own goodbye:
+
+```rust
+// norun: fragments
+let exit = use_exit(Transition::ease(0.24));
+```
+
+[Lifecycle](/docs/lifecycle) covers when to reach for this rather than an attribute on the
+caller's box.
+
+## Layout motion
+
+When boxes are laid out again — a row removed from a list, a panel resized — the survivors
+jump to their new positions by default. If they should glide instead, the *container* says
+so:
+
+```rust
+// norun: fragments
+<col layout-motion="animate">…</col>
+```
+
+It is opt-in, and it is per container, because a glide is not always what a relayout
+means: dragging a splitter should track the pointer exactly, and a page that has just
+loaded should not animate from nowhere.
+
+## The physics underneath
+
+A transition is either a timed ease or a spring. A spring is chosen by how it should
+*feel*, not by how long it should take, so it stays correct when the frame rate does not:
+
+```rust
+// norun: fragments
+Transition::spring(Spring::snappy())      // quick, barely overshoots
+Transition::spring(Spring::bouncy())      // overshoots, settles
+Transition::spring(Spring::smooth())      // slow and even
+transition!("spring:bounce=0.4:duration=0.6")   // by design terms, at compile time
+```
+
+Interruption is the normal case, and springs handle it without a restart: if the target
+moves mid-flight, the box continues from where it is, with the velocity it had.
+
+## The one that bites
+
+**Expecting any prop to glide.** The most common version is a width: `if @hovered { w=132 }`
+snaps, and no amount of `transition=` changes it. The three routes that do work:
+
+1. move the box instead — a gated `x`/`y` arm, which the follower owns;
+2. drive it by hand — bind a spring to a signal and read it in a producer
+   (`transform={move || Transform::scale(zoom.get())}`), which is a live binding, not the
+   follower;
+3. leave it to layout motion, if the change is really a relayout.
+
+The second bite: **a transition on a box that never changes.** An untriggered follower
+costs nothing, but a follower you have not gated will never move, and the fix is always
+the arm — a plain write has no target to chase.
+
+## In React terms
+
+| riode | React / CSS |
+| :--- | :--- |
+| `transition=Transition::ease(0.25)` on a box | `transition: all 250ms` on an element |
+| `if @hovered { x=20 }` plus a transition | `:hover { transform: translateX(20px) }` |
+| `enter=` / `exit=` | an `<AnimatePresence>` with `initial`/`exit` |
+| `use_exit(…)` in a body | the same, declared by the component itself |
+| `layout-motion="animate"` on the container | the layout animation of a motion library |
+| `Spring::snappy()` | a spring, as in `framer-motion`'s `type: "spring"` |
+
+Where the analogy stops: CSS can interpolate *any* property, and riode currently
+interpolates placement. If you are porting a screen that animates widths and gaps, expect
+to restructure it around position rather than translate it line for line.
+
+</SectionShell>

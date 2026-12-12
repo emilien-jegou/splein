@@ -3,16 +3,29 @@ use riode::prelude::*;
 use riode::paint::props::*;
 
 #[component]
-pub fn Pg09_F13_Trap() -> impl IntoElement {
-    let count = use_signal(0);
-    // Read once, at build time: a plain value, not a live one.
-    let snapshot = format!("{} items", count.get());
+pub fn Pg09_F13_Basket() -> impl IntoElement {
+    let apples = use_signal(0);
+    let pears = use_signal(0);
+    let total = apples.combine(pears, |a, p| a + p);
+    let label = total.map(|n| match n {
+        0 => String::from("nothing yet"),
+        1 => String::from("one fruit"),
+        n => format!("{n} fruits"),
+    });
 
     view! {
         <col gap=8>
-            "{count}"
-            {snapshot}
-            <g on:click={move |_| count.increment()}>"+1"</g>
+            "{label}"
+            <row gap=8>
+                <g on:click={move |_| apples.increment()}>"apple"</g>
+                <g on:click={move |_| pears.increment()}>"pear"</g>
+                <g on:click={move |_| {
+                    apples.set(0);
+                    pears.set(0);
+                }}>
+                    "clear"
+                </g>
+            </row>
         </col>
     }
 }

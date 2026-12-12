@@ -22,13 +22,15 @@ pub fn Profile() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="The toolkit family: persistence, fetching, routing, time — the same hook vocabulary as the elements."
+  description="The toolkit crates: what each one owns, the full list of hooks they provide, and the three properties every one of them shares."
   code={code}
 >
 
-The toolkits are plain crates with a hook each; they share one rule: **no engine
-dependency, no async runtime** — every IO call is blocking on a backend thread and
-delivered as state. A hook reads like the elements it feeds.
+A toolkit crate is the riode answer to an npm package: fetching, persisted state, routing,
+translation, time. Each one is a small crate whose hooks you call from a component body, the
+same way you call `useQuery` or `useLocalStorage`. Where the analogy stops is what runs the
+work. There is no async runtime here, and no engine dependency: every IO call blocks on a
+backend thread and arrives as state.
 
 | Crate | What it owns | The hook |
 | :--- | :--- | :--- |
@@ -39,10 +41,10 @@ delivered as state. A hook reads like the elements it feeds.
 | `riode-toolkit-intl` | translations, plurals, dates | `use_i18n`, `use_time_zone` |
 | `riode-toolkit-router` | routes, history, guards | `use_router` |
 
-## Every hook, not just the headline one
+## Every hook, not only the headline one
 
-The table above names the hook each crate is *for*; these are the rest, and they are
-the ones a page reader used to have to find by reading the crate.
+The table above names the hook each crate is *for*. These are the rest — the ones a reader
+used to have to find by opening the crate.
 
 | Hook | Crate | What it is |
 | :--- | :--- | :--- |
@@ -60,20 +62,20 @@ the ones a page reader used to have to find by reading the crate.
 | `use_persist` | store | write-behind durability: the signal stays the source of truth, the disk catches up |
 | `use_record` | store | a typed record opened at a key, in the app's own key space |
 
-Two doors exist for tests and sandboxes and are not the spelling an app writes:
-`use_desktop_entries_at`, `use_display_at`, `use_icon_theme_at`, `use_monitor_at` take their
-directories or sources explicitly instead of reading the environment.
+Some hooks have a second door for tests and sandboxes, which is not the spelling an app
+writes: `use_desktop_entries_at`, `use_display_at`, `use_icon_theme_at` and `use_monitor_at`
+take their directories or sources explicitly instead of reading the environment.
 
 ## The shape they share
 
-Every head is the same shape, which is what makes the table worth reading:
+Every hook is the same shape, which is what makes the tables worth reading:
 
-- its state is **signals**, so a view reads `head.data.get()` and re-runs only
-  on the change it touched;
-- its commands **no-op while `available` is false**, so a missing daemon is a
-  quiet head rather than an error path;
-- its IO runs on a **backend thread**, marshalled onto the reactive thread, so
-  nothing blocks a frame.
+- its state is **signals**, so a view reads `head.data.get()` and re-runs only on the change
+  it touched;
+- its commands **no-op while `available` is false**, so a missing daemon is a quiet hook
+  rather than an error path your app must handle;
+- its IO runs on a **backend thread**, marshalled onto the reactive thread, so nothing blocks
+  a frame.
 
 ## One call site
 
@@ -97,6 +99,12 @@ pub fn Page() -> impl IntoElement {
 
 The full crate list, one page each, is in [Libraries](/docs/libs-index).
 
+## The one that bites
+
+**A toolkit is two halves, not one package.** The head is the hook a view holds; the backend
+does the work off the UI thread. An app without the backend still builds and still runs,
+degraded — so a hook that returns nothing is more often a missing service than a wrong call.
+
 ## In React terms
 
 | riode | web |
@@ -106,7 +114,4 @@ The full crate list, one page each, is in [Libraries](/docs/libs-index).
 | `use_router(routes)` | `react-router` |
 | a head + a backend thread | a hook over a web worker |
 
-The one that bites: **a toolkit is two halves, not one package.** The head is the
-hook a view holds; the backend does the work off the UI thread — and an app without
-the backend still builds and runs, degraded.
 </SectionShell>

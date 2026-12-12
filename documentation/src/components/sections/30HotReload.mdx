@@ -12,28 +12,25 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Save, see it: the view reloads in a running app while state and window survive."
+  description="Save, and the view reloads inside a running app while state and window survive."
   code={code}
 >
 
-## What actually happens
+Fast Refresh re-runs your module and patches the module graph in place. riode gets the same result by a blunter route: it rebuilds your example as a dynamic library and swaps the component root in a process that never stopped. The window, the tree and every signal keep their state, so you edit a running app instead of restarting it.
 
-Hot reload is on by default in debug builds (`.hot_reload(false)` or `--no-hot`
-turns it off). On save, a watcher rebuilds your example as a **dynamic library**
-and the running app swaps the component root in place. The window, the tree and
-the signals' state all survive — you are editing the view, not restarting the app.
+## What happens on save
+
+Hot reload is on by default in debug builds; `.hot_reload(false)` or `--no-hot` turns it off. A watcher rebuilds your example as a **dynamic library** and the running app swaps the component root in place.
 
 ```bash
 dev example demo1        # nu scripts/toolbox.nu example demo1
 ```
 
-The loop is one incremental `cargo` build of the example crate; how long that
-takes is dominated by whatever else in the crate graph changed.
+The loop is one incremental `cargo` build of the example crate, and how long it takes is dominated by whatever else in the crate graph changed: edit one string and it is quick, touch a crate three levels down and it is a full build.
 
-## What survives, concretely
+## What survives the swap
 
-Hook storage is the thing being preserved, so the check is a signal you keep and a line you
-edit:
+Hook storage is what is being preserved, so the check is a signal you keep and a line you edit:
 
 ```rust
 #[component]
@@ -52,22 +49,15 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-Click a few times, change the sentence, save: the count is still there and the window never
-blinked. That works because the signal lives in the retained tree, which the dylib swap does
-not rebuild — the new library only supplies new *bodies* for the same instance.
+Click a few times, change the sentence, save: the count is still there and the window never blinked. The signal lives in the retained tree, which the swap does not rebuild — the new library only supplies new *bodies* for the same instance.
 
 ## What a swap refuses
 
-The reloaded library is checked against the host before it activates, by an ABI
-fingerprint. A mismatch — a struct layout that changed shape across the
-boundary — is refused, not applied:
+The reloaded library is checked against the host by an ABI fingerprint before it activates: a mismatch — a struct layout that changed shape across the boundary — is refused, not applied. A swap that fails to load keeps the **previous version active**, with the reason on the dev console, and the app never shows a half-applied rebuild. So view code, props, handlers and component bodies reload freely; changing ABI-relevant types is a restart.
 
-- a swap that fails to load keeps the **previous version active**, with the
-  reason on the dev console;
-- the app never shows a half-applied rebuild.
+## The one that bites
 
-So the rule is: view code, props, handlers and component bodies reload freely;
-changing ABI-relevant types is a restart.
+**Hot reload is a debug-build feature.** Release builds have no watcher and no swap path, so anything that assumes a reload is coming — a global you re-initialise by editing, a panic you plan to fix live — is not there when you ship.
 
 ## In React terms
 
@@ -77,7 +67,4 @@ changing ABI-relevant types is a restart.
 | state survives | the same guarantee, on a retained tree |
 | ABI fingerprint mismatch | a Fast Refresh "full reload" — except riode refuses instead of restarting |
 
-The one that bites: **hot reload is a debug-build feature.** Release builds
-have no watcher and no swap path — do not ship anything that assumes a reload
-is coming.
 </SectionShell>

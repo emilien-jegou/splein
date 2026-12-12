@@ -25,9 +25,20 @@ pub fn Card(paint: Prop<Paint>) -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Values that many components share ride a typed context, provided once at the top and resolved where it is bound."
+  description="Values many components share ride a typed context: declare a Ctx, provide it once, and read it where it binds — or hold it in the body as a service."
   code={code}
 >
+
+React's `createContext` gives you a key, and `useContext(Ctx)` reads the nearest value when the
+component runs. riode keeps the key and moves the moment. The key is the payload type —
+`const THEME: Ctx<Theme> = Ctx::new();` and nothing else, since two contexts over one type need a
+newtype. The read is not a hook: `THEME.clone()` hands back a *marker* carrying the context's identity
+and transformations, and the reconciler resolves it where the marker is bound into a prop.
+
+That is where the analogy stops, and for a reason: children are built before their provider runs, so a
+body cannot look a value up — there is no node yet.
+
+## A marker, not a value
 
 ```rust
 // norun: continues the `Theme` provider above
@@ -51,41 +62,31 @@ fn Page() -> impl IntoElement {
 }
 ```
 
-`get_or` is the same marker with an eager fallback, so a component can be used
-outside any provider:
+| You write | What happens |
+| :--- | :--- |
+| `Data::live(signal)` / `Data::held(value)` | what a provider carries: a channel that follows writes, or one that always answers the same value |
+| `<Provider data={…}>` | establishes the value for the subtree; innermost provider wins |
+| `THEME.clone()` / `THEME.get_or(default)` | a marker; `get_or` supplies an eager fallback instead of panicking |
+| `THEME.clone().map(\|t\| t.surface)` | a marker of a *different* type — statically checked (`Ctx<Theme>` → `Ctx<Paint>`) |
+| `fill={marker}` | where resolution happens: during node evaluation, with the ancestor chain live |
+
+Reading a marker in a component body, an effect or a `derived!` is meaningless, so `get()` offers no
+value there at all and the panic message says so. `get_or` is the same marker with an eager fallback,
+so a component can be used outside any provider:
 
 ```rust
 // norun: a fragment: it continues the code above
 let surface = THEME.get_or(Theme::dark()).map(|t| t.surface);
 ```
 
-## A marker, not a value
-
-`THEME.clone()` does **not** read anything. It hands back a `Ctx<Theme>` — a
-marker carrying the context's identity and a chain of transformations — which
-the reconciler resolves against the nearest provider when it evaluates the node
-it is bound into. That is why the read lives in a prop and not in the body:
-
-| You write | What happens |
-| :--- | :--- |
-| `THEME.provide(signal)` | erases the typed `Signal<Theme>` into a `Provided` grant |
-| `<Provider data={…}>` | establishes the value for the subtree; innermost provider wins |
-| `THEME.clone()` / `THEME.get_or(default)` | a marker; `get_or` supplies an eager fallback instead of panicking |
-| `THEME.clone().map(\|t\| t.surface)` | a marker of a *different* type — statically checked (`Ctx<Theme>` → `Ctx<Paint>`) |
-| `fill={marker}` | where resolution happens: during node evaluation, with the ancestor chain live |
-
-Reading a marker in a component body, an effect or a `derived!` is meaningless —
-there is no node yet — so `get()` offers no value there at all. The panic message
-says exactly that if you try to force it. A *service* — something a body has to
-hold while it builds, like an input controller or a focus scope — is the case
-that needs a value rather than a marker, and it has its own door: see
-[a service, not a value](#a-service-not-a-value) below.
+A *service* — something a body has to hold while it builds, like an input controller or a focus scope
+— needs a value rather than a marker. That is the next section.
 
 ## A service, not a value
 
 Children are built eagerly, so `<Provider>` establishes its value *after* its children have run: a
-plain provider can only ever feed a marker. A value a body must *hold* — an input controller, a focus
-scope — needs the other order, and a component says so on its own interface:
+plain provider can only ever feed a marker. A value the body must hold needs the other order, and a
+component asks for it on its own interface:
 
 ```rust
 // norun: continues the `Theme` provider above
@@ -105,7 +106,7 @@ body runs once the component is mounted beneath its provider, holding the value 
 lives, and its hooks belong to that scope exactly as any other component's do.
 
 Absence is an answer, never a panic. A required channel that nothing provides renders nothing for that
-subtree and writes one line to the console naming the type; a component that can work without it takes
+subtree and writes one line to the console naming the type. A component that can work without it takes
 the payload as an `Option`, which is `None` and says nothing:
 
 ```rust
@@ -126,10 +127,18 @@ fn Optional(#[context] label: Option<String>) -> impl IntoElement {
 | `Data::live(signal)` / `Data::held(value)` | a channel that follows writes / one that answers the same value |
 | `scoped(&[grant], \|\| view!{ … })` | the hand-written door, for a subtree built where no component tag exists |
 
-Two rules make this a service channel rather than a second context system. A channel **is its payload
-type**: there is nothing to declare, and two channels over one type need a newtype. And a value that
-must *follow* a signal is a marker, not a declaration — an identity that changes under a running
-component is a bug, not a feature.
+Two rules keep this a service channel rather than a second context system. A channel **is its payload
+type**, so there is nothing to declare. And a value that must *follow* a signal is a marker, not a
+declaration — an identity that changes under a running component is a bug, not a feature.
+
+## The one that bites
+
+**The default is explicit.** `get_or(default)` replaces the whole chain when nothing provides, so a
+component that silently falls back looks identical to one that was provided for. Reach for it when the
+fallback is genuinely fine; leave it out when you want to find out that a provider is missing.
+
+The good half: the chain is checked at compile time, so a `Ctx<Theme>` can never be provided with a
+`Signal<Color>`. The failure lands at the provider, not three levels down.
 
 ## In React terms
 
@@ -138,16 +147,11 @@ component is a bug, not a feature.
 | `Ctx<T>` (the payload type is the key) | `createContext` |
 | `<Provider data={...}>` | `<Ctx.Provider value={...}>` |
 | `THEME.map(...)` bound into a prop | `useContext(Ctx)` — but resolved at bind time, not at call time |
-| `re-providing down the tree` | the same: the nearest provider wins |
-| `presence::use_leaving()` / `use_presence_data()` | the pattern in the engine itself: a helper returning a marker |
+| re-providing down the tree | the same: the nearest provider wins |
+| `#[context] theme: Theme` as an argument | `useContext(Ctx)` at the top of the component |
 
-The one that bites: **the default is explicit.** `get_or(default)` replaces the
-whole chain when nothing provides, in the same way an unprovided read would
-have; and because the chain is checked at compile time, a
-`Context<Theme>` can never be provided with a `Signal<Color>`.
+Context shares values down a view subtree. For state shared outside that provider relationship but
+still within one reactive runtime, see [runtime-scoped `shared`](/docs/libs-common). It is keyed by
+runtime identity: separately constructed runtimes do not get the same shared value.
 
-Context shares values down a view subtree. For state shared outside that
-provider relationship but still within one reactive runtime, see
-[runtime-scoped `shared`](/docs/libs-common). It is keyed by runtime identity:
-separately constructed runtimes do not get the same shared value.
 </SectionShell>

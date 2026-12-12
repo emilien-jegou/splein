@@ -12,14 +12,17 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="visible hides a box without giving up its slot; layout-presence removes it from the flow entirely."
+  description="Hides a box without giving up its slot, and names the two other ways to make something disappear so you can pick the right one."
   code={code}
 >
 
-## Two questions, two props
+`visible=false` is CSS's `visibility: hidden`: the box stops being painted and the space it took stays reserved. Two other options finish the set: `layout-presence="absent"` is closer to `display: none`, and an `if` that is false is React's `{open && <Panel />}`.
 
-Whether a box takes room and whether it is drawn are separate questions, and
-each has exactly one prop:
+The comparison breaks on one point. In React, taking an element out of the tree destroys its state, so keeping state means staying mounted and hiding with CSS. Here a hidden box always stays mounted: you are choosing between its paint and its slot, not its existence. Signals, refs and scroll offsets survive everything below except the `if`.
+
+## Two questions, two attributes
+
+Whether a box takes room and whether it is drawn are separate questions, and each has one attribute:
 
 | You write | Keeps its space | Paints | Subtree stays mounted |
 | :--- | :--- | :--- | :--- |
@@ -33,22 +36,16 @@ each has exactly one prop:
 <g layout-presence="absent">…</g>                 // leaves the flow, keeps state
 ```
 
-The pair composes: `absent` keeps state without taking a slot, `visible=false`
-keeps the slot without drawing into it — so a collapsed panel keeps its scroll
-offset, its signals and its refs in either case, while an `if` branch destroys them
-(its `use_signal`s are gone when it comes back).
+The pair composes: `absent` keeps state without taking a slot, `visible=false` keeps the slot without drawing into it. An `if` branch destroys both — its `use_signal`s are gone when it comes back.
 
-## The cost
+## What a hidden box still costs
 
-`visible=false` is one predicate read by the paint walk, the hit chain and the
-focus walk together (`Node::contributes_paint`), so a hidden box costs no draw
-commands, no glyph runs, and cannot be clicked or tabbed to. It is a node flag,
-not a compile-time decision: the subtree still exists, and its signals, refs and
-layout slots are untouched. There was a `layout-presence="placeholder"` promising both at
-once; it is gone.
+`visible=false` is one predicate that the paint walk, the hit chain and the focus walk all read. A hidden box therefore costs no draw commands and no glyph runs, and it cannot be clicked or tabbed to. It is a node flag, not a compile-time decision: the subtree still exists.
 
-The one that bites: **`visible=false` still occupies layout.** If siblings
-should close up, that is `layout-presence` or an `if`, not `visible`.
+## `visible`, or `display`
+
+`visible` is a *paint* gate; `display` is a *layout* gate.
+
 ```rust
 // norun: continues the `shown` signal above
 // a signal drives it: the box keeps its slot, and paints or does not
@@ -58,19 +55,21 @@ should close up, that is `layout-presence` or an `if`, not `visible`.
 <g display=open.map(|on| if on { Display::Flow } else { Display::None }) />
 ```
 
-The difference is worth keeping straight: `visible` is a *paint* gate, `display`
-is a *layout* gate. A subtree that must keep its state and its slot is
-`visible`; one that must not occupy space is `display`.
+A subtree that must keep its state and its slot is `visible`; one that must not occupy space is `display` or `layout-presence`.
+
+## The one that bites
+
+**`visible=false` still occupies layout.** Siblings keep their distance from an invisible box, the parent keeps its height, and a `gap` still applies on both sides of it. The symptom is a hole where you expected the neighbours to close up.
+
+If the box should vanish from the flow, that is `layout-presence="absent"` or an `if`. If it should keep its state, it is `visible` or `absent` — never the `if`.
 
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
-| `visible=false` | `visibility: hidden` — the box keeps its space |
-| `layout-presence` removal | unmounting the element (the flow collapses) |
-| animating the exit | framer-motion's exit props; here, the presence machinery |
-| `display: none` vs `visibility` | the same distinction, same two spellings |
+| `visible=false` | `visibility: hidden` — the box keeps its space, and blocks clicks |
+| `layout-presence="absent"` | `display: none`, with the subtree still mounted |
+| `display=…` | switching between `display: block` and `display: none` |
+| an `if` around the element | `{open && <Panel />}` — state is destroyed |
 
-The one that bites: **`visible=false` still occupies layout.** If the box should
-vanish from the flow, that is `layout-presence` (or an `if`), not `visible`.
 </SectionShell>

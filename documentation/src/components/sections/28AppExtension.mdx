@@ -23,10 +23,9 @@ fn main() {
   code={code}
 >
 
-## The trait, not a tag
+A `requestAnimationFrame` loop in a `useEffect` is the React answer to "do this every frame". An app extension is riode's: a plain Rust type registered on the app, not something you put in a view. It owns no tree, renders nothing and holds no hooks — the loop calls it and hands it the engine. The devtools inspector is itself one.
 
-An extension is a Rust type implementing `AppExtension`, registered on the app —
-it is not a view element:
+## The trait, not a tag
 
 ```rust
 // norun: a shape of the trait's methods, not a program
@@ -41,6 +40,8 @@ impl AppExtension for MyTimers {
 
 App::config().extension(MyTimers).run(|| Root());
 ```
+
+Every hook is a default no-op, so an extension implements only what it needs.
 
 ## The hooks
 
@@ -59,23 +60,12 @@ App::config().extension(MyTimers).run(|| Root());
 | `overlay_damage()` | the bounds the overlay repainted | `Option<ResolvedRect>` |
 | `should_exit()` | polled | `true` exits after the current frame |
 
-The two `desktop` hooks only exist behind that feature: a headless embedder drives
-`Engine` directly and has no window to hand over.
+The two `desktop` hooks exist only behind that feature: a headless embedder drives `Engine` directly and has no window to hand over. `OverlayCaps` gives the overlay the backend tag, the viewport rect and the clear colour — how the engine's own progress bars stay legible on light and dark windows. The hot-reload host and the accessibility bridge ride the same trait, so the engine's own extensions are the working reference for writing yours.
 
-Every hook has a default no-op, so an extension implements only what it needs.
-`OverlayCaps` hands the overlay the backend tag, the viewport rect and the clear
-colour — this is how the engine's own progress bars stay legible on light and
-dark windows.
+## The one that bites
 
-## Who uses it
+**`on_update` runs every frame whether or not anything happened**, and returning `true` asks for another frame. An extension that returns `true` on every call is a permanent redraw loop: the CPU never idles and the on-demand loop never stops. Do work only when your own state says there is work, and return `false`.
 
-The engine's own machinery rides the same trait: the hot-reload host, the
-accessibility bridge and the devtools inspector are all `AppExtension`
-implementations, which is the working reference for writing your own.
-
-The one that bites: **`on_update` runs every frame whether or not anything
-happened.** Do work only when your own state says so, and return `false` — a
-`true` on every call is a permanent redraw loop.
 ## In React terms
 
 | riode | web |
@@ -85,7 +75,6 @@ happened.** Do work only when your own state says so, and return `false` — a
 | the extension's own state | a module-level ref |
 | work after layout, before paint | a layout effect, but with the frame's timing |
 
-The one that bites: **an extension is not a component.** It owns no tree and no
-hooks — it runs once per frame with the delta, which is the one thing a React
-effect cannot promise.
+The comparison stops at ownership: an extension is not a component. It has no tree and no hooks, and it runs once per frame *with the delta the engine measured* — the one thing a React effect cannot promise.
+
 </SectionShell>

@@ -2,11 +2,8 @@
 use riode::prelude::*;
 use riode::paint::props::*;
 
-fn example() -> impl IntoElement {
-    view! {
-        <g>
-            <g w=100 if @hovered { w=320 } />  // 320 while hovered, 100 otherwise
-            <g if @hovered { w=320 } w=100 />  // always 100 — the plain write after the arm replaces the whole prop
-        </g>
-    }
-}
+use riode::paint::props::{
+    blend, blur, fill, filter, glass, glass_tint, mask, opacity, outline, rounded, shadow,
+    squircle, stroke, superellipse,
+};
+// now `fill=`, `rounded=`, `blur=` … are attributes of the tag

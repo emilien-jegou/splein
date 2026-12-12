@@ -30,11 +30,19 @@ pub fn Toolbar() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="A component is a function: its arguments are its props, its body is the view, and call sites look like every other tag."
+  description="A component is a function that runs once: its arguments are its props, its body is the view, and the call site is an ordinary tag."
   code={code}
 >
 
-## The shape
+A React function component is called again on every render. A riode component is called once, when it
+mounts. The body builds a tree and returns it; after that, the only parts of the tree that change are
+the ones that read a signal. The mental model inverts: there is no render to be cheap and no reason to
+memoise a body.
+
+You still write a props signature and you still write markup. The signature is the function's
+arguments; the markup is `view!`.
+
+## A component is a function that runs once
 
 ```rust
 #[component]
@@ -54,7 +62,8 @@ pub fn Button(label: &'static str, on_press: riode::input::Handler<ClickInfo>) -
 }
 ```
 
-Arguments are props; the body is the tree; the call site writes the tag:
+Arguments are props, the body is the tree, and the return type is always `impl IntoElement`.
+The call site writes a tag, and passes values the way Rust passes arguments — positional or named:
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -62,7 +71,14 @@ let press = riode::input::Handler::new(|_: &ClickInfo| save());
 // <Button label="Save" on-press=press />
 ```
 
-## Children: a component takes them with `children`
+An argument named `on_press` is the attribute `on-press`. Rust arguments are snake_case, tag
+attributes are kebab-case, and a snake_case attribute at a call site is a compile error.
+
+Because the body runs once, an expression in it is evaluated at mount: `let total = rows.get().len();`
+is the length the list had when the component appeared. Read inside the view instead —
+`{rows.map(|r| r.len())}` — where the tree is updated.
+
+## Children arrive as an argument
 
 ```rust
 #[component]
@@ -77,9 +93,11 @@ pub fn Card(children: Vec<Element>) -> impl IntoElement {
 // <Card>"inside"</Card>
 ```
 
-## State lives inside, identity outside
+`children` works like `props.children`, with one difference: it is not magic. A component has children
+only if it declares the argument, and a call site that writes content into one that does not has
+nowhere to put it.
 
-A component's local state rides `use_signal` (once per mount) and keyed identity:
+## State lives in the body, identity comes from the key
 
 ```rust
 #[component]
@@ -94,20 +112,24 @@ pub fn Row(id: u32, title: String) -> impl IntoElement {
 }
 ```
 
+`use_signal` is `useState` without the re-render: the value is allocated once per mount, and the views
+that read it repaint on their own. Identity is the other half. Under a keyed `for` loop, the key
+decides which instance a row is: the same key keeps the same state, a new key mounts a fresh signal.
+That is why rows carry their id rather than relying on position.
+
 ## Two argument names are taken
 
-`key` and `surface` are the words the props builder already owns, so a component
-cannot take an argument of either name — the macro refuses it at the argument and says
-which one took the word.
+`key` and `surface` are words the props builder already owns, so a component cannot take an argument
+of either name. The macro refuses it at the argument and names the one that took the word.
 
 | Name | What claims it | Write instead |
 | :--- | :--- | :--- |
 | `key` | `key=` on the call site sets the element's identity | rename the argument, or set the key where the tag is written |
 | `surface` | the builder's paint stack, merged onto the element the body returns | rename it, or move that paint into the body |
 
-Those two are the *only* reserved words, and the error names the one that took the name. Every other
-word that sounds reserved is a prop — `when` and `attach` included, since neither is a bag any more
-(`<g when=…>` does not exist at all; `attach=` is a real attribute, and it takes a `Behavior`):
+Those two are the only reserved words. Everything else that sounds reserved is an ordinary
+argument — `when` and `attach` included. `<g when=…>` does not exist at all, and `attach=` is a real
+attribute that takes a `Behavior`:
 
 ```rust
 // norun: a fragment: the tag and the one attribute it states
@@ -120,14 +142,11 @@ fn Chip(when: String, attach: bool) -> impl IntoElement {
 <Chip when="today" attach=true />
 ```
 
-## Props passthrough
+## Forwarding props from a wrapper
 
-A component that wraps a box usually wants to forward props. Typed passthrough
-bundles do that: the component declares what it forwards and spreads that bundle
-onto its own box, and the call site hands the bundle over as one value. There are
-three, one per family of props — `GroupPositionProps` (placement, size and the
-spacing parts), `GroupMarkerProps` (the imported paint markers) and `GroupFlowProps`
-(`gap`/`justify`/`items`/`place`/`cols`, for a component that owns `<col>`/`<row>`).
+A component that wraps a box usually wants to stay as configurable as the box is. Typed passthrough
+bundles do that: the component declares what it forwards, spreads the bundle onto its own box, and the
+call site hands it over as one value.
 
 ```rust
 #[component]
@@ -142,20 +161,24 @@ pub fn Panel(props: riode::GroupPositionProps) -> impl IntoElement {
 // <Panel props=riode::GroupPositionProps::new().w(320.0).h(200.0) />
 ```
 
-Position decides who wins, and there are two positions. Inside the component,
-attributes written **after** the spread override what the spread carries;
-attributes before it are overridden by it — so a component locks a property by
-writing it after the spread. At the call site, the flat attributes a component
-tag accepts are the ones it can forward to its own box: `w`, `h`, the margins,
-`x`/`y`/`z`, `absolute`, `bind-ref` and the `on:` events. They ride a surface
-applied *around* the returned element, after the component's own box, so
-`<Panel w=320 />` beats the `w` the panel wrote. A name outside that set is not a layout attribute of
-the component — and the positional bundle deliberately carries no layout property either.
+There are three bundles, one per family of props: `GroupPositionProps` (placement, size and the
+spacing parts), `GroupMarkerProps` (the imported paint markers) and `GroupFlowProps`
+(`gap`/`justify`/`items`/`place`/`cols`, for a component that owns a `<col>` or `<row>`).
 
-### What an arm on a component tag can write
+Position inside the body decides who wins: attributes written **after** the spread override what it
+carries, and attributes before it are overridden by it. A component locks a property by writing it
+after the spread.
 
-`if @axis { … }` is not one feature with one outcome: the *name* you write decides what the arm does,
-and the three destinations are different mechanisms.
+At the call site, the flat attributes a component tag accepts are exactly the ones it can forward:
+`w`, `h`, the margins, `x`/`y`/`z`, `absolute`, `bind-ref` and the `on:` events. They ride a surface
+applied *around* the returned element, after the component's own box, which is why `<Panel w=320 />`
+beats the `w` the panel wrote. A name outside that set is not a layout attribute of the component, and
+the positional bundle deliberately carries no layout property either.
+
+## What an arm on a component tag can write
+
+`if @axis { … }` is not one feature with one outcome. The name you write decides what the arm does,
+and the three destinations are different mechanisms:
 
 ```rust
 // norun: continues the `Panel` component above
@@ -166,38 +189,36 @@ and the three destinations are different mechanisms.
 <Panel if @open { absolute y=8 } />    // the placement mode and pose the box re-resolves
 ```
 
-- **A declared prop** is set on the props record for as long as the condition holds, so the body sees
-  it and can act on it. The record's own `__when_<prop>` pairs the value with the condition; nothing is
+- **A declared prop** is set on the props record while the condition holds, so the body sees it and
+  can act on it. The record's `__when_<prop>` pairs the value with the condition; nothing is
   duplicated.
-- **A painted slot** — `fill`, `stroke`, `shadow`, `rounded`, … — is a *stage* in a layer, not
-  a value on the record, so its arm is delivered to the root node instead. The body does not opt in and
-  cannot refuse it, and no marker import is needed: the property table names the slot. A paint word the
-  table does not carry — `blur`, `glass`, `tint` — is spelled by the marker your file imports, exactly
-  as it is on a `<g>` (`use riode::paint::props::blur;`).
-- **`w` and `h` are a gate**, and this is the one rule worth memorising: the arm speaks while it holds
-  and says *nothing* when it does not, so the body's own `w` comes back. It is re-decided every frame
-  the condition is read, which is why it is not "the else branch wins" — an inert arm cannot override
-  anything.
+- **A painted slot** — `fill`, `stroke`, `shadow`, `rounded`, … — is a stage in a layer, not a value on
+  the record, so its arm goes to the root node instead. The body cannot refuse it and no marker import
+  is needed: the property table names the slot. A paint word the table does not carry — `blur`,
+  `glass`, `tint` — is spelled by the marker your file imports, as on a `<g>`
+  (`use riode::paint::props::blur;`).
+- **`w` and `h` are a gate**, the one rule worth memorising. The arm speaks while it holds and says
+  *nothing* when it does not, so the body's own `w` comes back. An inert arm cannot override anything,
+  which is why this is not "the else branch wins".
 
-`bind-ref` is the one name that refuses an arm, and it says why:
+`bind-ref` is the one name that refuses an arm, and the error says why:
 
-```
+```text
 view!: `if @axis { bind_ref=… }` on a `Panel` tag: a ref binds a *handle* to the box, and a handle is
 an identity rather than a value — it is written unconditionally
 ```
 
-A name the *box* owns is refused, and the refusal says which: `p`, `px`/`py`/`pt`/`pr`/`pb`/`pl`,
-`gap`, `gap-x`/`gap-y`, `anchor`, `aspect-ratio`, `position`. The split is deliberate — the caller owns
-the surface the tag can see (`w`, `h`, the margins, `x`/`y`/`z`, `absolute`), and the component owns
-everything inside its own box, which a call site could not lay out anyway:
+A name the *box* owns is refused too, and the refusal names it: `p`, `px`/`py`/`pt`/`pr`/`pb`/`pl`,
+`gap`, `gap-x`/`gap-y`, `anchor`, `aspect-ratio`, `position`. The caller owns the surface the tag can
+see; the component owns everything inside its box, which a call site could not lay out anyway.
 
-```
+```text
 view!: `if @axis { p=… }` on a `Panel` tag: `p` is inner spacing, and inner geometry is the box the
 body writes — a call site states the surface it owns (`w`, `h`, `m`*, `x`, `y`, `z`, `absolute`), a
 declared prop, a painted slot, or an `on:` event. Write the condition where the box is written
 ```
 
-## A live argument is `Prop<T>`, and everything else is a snapshot
+## A live argument is `Prop<T>`; everything else is a snapshot
 
 An argument's type decides whether the body sees a value or a binding:
 
@@ -213,21 +234,21 @@ fn Badge(label: String) -> impl IntoElement {        // a snapshot: read once, w
 }
 ```
 
-`<Card label={name} />` with a signal behind it keeps moving after the caller's body has returned;
-`<Badge label={name} />` paints what the signal held at mount. Both are legitimate — a snapshot is how
-a component says "this is an input, not a channel" — but they look identical at the call site, so it is
-the signature a reader has to look at.
+`<Card label={name} />` keeps following the signal after the caller's body has returned.
+`<Badge label={name} />` paints whatever the signal held at mount. Both are legitimate — a snapshot
+is how a component says "this is an input, not a channel" — but they look identical at the call site,
+so the signature is the place a reader has to look.
 
-The macro enforces one rule about the pair: `Prop<T>` cannot be `Option<Prop<T>>` — write
+The macro enforces one rule about the pair: `Prop<T>` cannot be `Option<Prop<T>>`. Write
 `Prop<Option<T>>`, or give the argument a default with `#[prop(default = …)]`. Two layers of "maybe"
-make the props record's builder unable to tell *absent* from *present and empty*.
+leave the props record's builder unable to tell *absent* from *present and empty*.
 
 ## A component can own a namespace
 
-The `on:` in `on:click` is not a keyword: an attribute name splits at its colon into
-a namespace and a member, and the namespace owns its members. A box's `on:` is the
-events it listens to; a component can declare its own the same way, so
-`<Chip on:click={…}>` works without the component forwarding anything by hand.
+The `on:` in `on:click` is not a keyword. An attribute name splits at its colon into a namespace and
+a member, and the namespace owns its members. A box's `on:` is the events it listens to; a component
+declares its own the same way, so `<Chip on:click={…}>` works without the component forwarding
+anything by hand.
 
 Declare the members as a record, then take the record whole:
 
@@ -254,27 +275,23 @@ pub fn Chip(#[prop(expand)] on: Listener, label: &'static str) -> impl IntoEleme
 }
 ```
 
-Four things to know:
+- **The argument's name is the namespace it serves.** `#[prop(expand)] on: Listener` serves the record
+  under `on` because the argument is called `on`; the namespace itself came from
+  `#[props(default_ns = "on")]` on the record.
+- **The setter takes the closure a view would write**, so the call site spells an event as it would on
+  an element: `<Chip on:click={move |_: &ClickInfo| …} />`.
+- **A member nobody listened to costs nothing, and still forwards.** `Callback::default()` is an empty
+  handler that answers `Bubble`, so a component need not wire every event it accepts, nor ask whether
+  the caller did.
+- **`#[prop(expand, ns = "onv2")]` serves one record under another name** — a legacy spelling is a call
+  site, not a second record kept in step.
+- **`input` is the one member a box does not own.** Every other member reaches a `GroupElement`
+  setter; an edit belongs to a text run, so `<text on:input={…}>` reaches `TextElement::on_input` and
+  takes `impl Fn(&InputInfo)`, the whole content after the edit, owned. There is no container form: a
+  container that wants a run's edit as its own event declares a prop for it.
 
-- **The argument's name is the namespace it serves.** `#[prop(expand)] on: Listener` serves
-  the record under `on` because the argument is called `on`; the namespace came from
-  `#[props(default_ns = "on")]` on the record, and the argument is how the
-  component reaches it.
-- **The setter takes the closure a view would write**, so the call site spells an event
-  exactly as it would on an element — `<Chip on:click={move |_: &ClickInfo| …} />`.
-- **A member nobody listened to costs nothing, and still forwards.** `Callback::default()` is an
-  empty handler: it answers `Bubble`, so a component need not wire every event it accepts, nor ask
-  whether the caller did.
-- **`#[prop(expand, ns = "onv2")]` serves one record under another name** — a legacy
-  spelling is a call site, not a second record kept in step.
-- **`input` is the one member a box does not own.** Every other member reaches a `GroupElement` setter;
-  an edit belongs to a text run, so `<text on:input={…}>` reaches `TextElement::on_input` and takes
-  `impl Fn(&InputInfo)` — the whole content after the edit, owned. It is still written `on:input`, and
-  there is no container form: a container that wants a run's edit as its own event declares a prop
-  for it.
-
-A stored handler is an event value: `Handler<T>` and `Callback<T>` implement `Fn(&T) -> Propagation`,
-so a member — or an argument, or a signal you keep — goes into an `on:` slot as the closure it is:
+A stored handler is an event value. `Handler<T>` and `Callback<T>` both implement `Fn(&T) -> Propagation`,
+so a member, an argument, or a signal you keep all go into an `on:` slot as the closure they are:
 
 ```rust
 // norun: continues the `Listener` record above
@@ -294,24 +311,20 @@ pub fn Chip(#[prop(expand)] on: Listener, label: &'static str) -> impl IntoEleme
 <Chip label="Empty" />                               // forwards a closure that bubbles
 ```
 
-Two stored types, one closure: `Handler<T>` is one handler that may be empty, and `Callback<T>` is the
-same emptiness stored where an `Option` would have been — which is why the *record* uses it and a
-forwarding body never branches on `Some`. The stored answer survives either way: a
-`Propagation::Stop` inside it still stops the walk. The long way is unchanged and needs no import —
+Two stored types, one closure. `Handler<T>` is one handler that may be empty; `Callback<T>` is the
+same emptiness stored where an `Option` would have been, which is why the *record* uses it and a
+forwarding body never branches on `Some`. Either way the stored answer survives: a
+`Propagation::Stop` inside it still stops the walk. The long way needs no import —
 `on:click={move |info: &ClickInfo| on.click.invoke(info)}`.
 
-`crates/primitives/tests/namespace_probe.rs` pins all three: the member
-reaching the component's box, an unnamed member staying empty, and the renamed
-namespace resolving the same members.
-
-Two errors, both at build time: an unknown member names the members the record
-declares, and an unknown namespace names the ones that exist. A member cannot
-collide with another, because a member *is* a field name — and `pointer-down` is not
-a Rust field, which is why the kebab spelling exists only at the call site.
+Both mistakes fail at build time. An unknown member names the members the record declares; an
+unknown namespace names the ones that exist. A member cannot collide with another, because a member
+*is* a field name — and `pointer-down` is not a Rust field, which is why the kebab spelling exists
+only at the call site.
 
 ## A prop can own its grammar
 
-The framework's grammars (`fill="…"`, `shadow="…"`) are not privileged: a component's own string
+The framework's grammars (`fill="…"`, `shadow="…"`) are not privileged. A component's own string
 argument can have one, read at the same moment by the same kind of table. Declare the words with
 `riode_grammar!`, in a crate of its own:
 
@@ -336,8 +349,8 @@ riode_grammar! {
 
 One declaration, two doors: `accent!("coral")` resolves the literal while the caller compiles, and
 `parse_accent("teal")` reads the same table at run time, answering `Result<Accent, _>`. A word is
-compared the way every grammar in this tree compares one — lowercase, `_` read as `-`, surrounding
-space dropped — and that is the only leniency, so a table that wants `tea_green` *and* `tea-green`
+compared the way every grammar in the tree compares one — lowercase, `_` read as `-`, surrounding
+space dropped — and that is the only leniency. A table that wants both `tea_green` and `tea-green`
 lists both.
 
 The argument then names the grammar, and the call site writes a string:
@@ -364,26 +377,26 @@ pub fn Card(
 Two boundaries decide whether this is the right tool:
 
 - **A keyword table is all the kit can carry.** A grammar with a *shape* — several words in order, an
-  optional tail, `"0 2 4 #00000033"` — needs a parser, and a parser a proc macro can call has to live
-  in a library that macro depends on. That is `riode-grammar` plus a renderer, the route the
-  framework's own grammars take; a table cannot express one, by design.
-- **The macro must live in a crate the consuming crate can name.** `#[prop(grammar = acme_card::accent)]` is
-  an absolute path, and a `macro_export` macro of the *calling* crate cannot be reached that way, so
+  optional tail, `"0 2 4 #00000033"` — needs a parser, and a parser a proc macro can call must live in
+  a library that macro depends on. That is `riode-grammar` plus a renderer, the route the framework's
+  own grammars take; a table cannot express one, by design.
+- **The macro must live in a crate the consuming crate can name.** `#[prop(grammar = acme_card::accent)]`
+  is an absolute path, and a `macro_export` macro of the *calling* crate cannot be reached that way, so
   the grammar crate and the component crate are two crates. Depend on both `riode-grammar-macros` and
   `riode-grammar` in the first: the emitted code names the latter. A `#[props]` record works the same
   way with one extra rule — its fields are *markers*, the field's name being the marker type it lands
-  on — so an ordinary argument belongs on the component, where the generated setter takes it.
+  on — so an ordinary argument belongs on the component.
 
 ## Axes: state a child publishes upward
 
-A prop goes down; an **axis** comes back up. It is how a caller says *while this is hovered,
-paint it differently* without the component growing a `hovered: Prop<bool>` it has to keep in sync
-with its own reality. Three operations, and the compiler holds all three.
+A prop goes down; an axis comes back up. It is how a caller says *while this is hovered, paint it
+differently* without the component growing a `hovered: Prop<bool>` it has to keep in sync with its
+own reality. Three operations, and the compiler holds all three.
 
 ### Declare
 
-One annotation declares the interface. The fields are vocabulary, not storage: order is the bit
-order, and the type of each field is what a caller's comparison sees.
+One annotation declares the interface. The fields are vocabulary, not storage: their order is the
+bit order, and each field's type is what a caller's comparison sees.
 
 ```rust
 #[axes]
@@ -404,14 +417,14 @@ fn Button(#[axe(group)] axes: ButtonAxes, label: String) -> impl IntoElement {
 }
 ```
 
-`@=axes` hands the instance's interface to a node, which is where the state is actually produced:
-a `<row>` knows when it is hovered. Nothing is stored twice and nothing is polled.
+`@=axes` hands the instance's interface to a node, which is where the state is actually produced: a
+`<row>` knows when it is hovered. Nothing is stored twice and nothing is polled.
 
 ### Publish what the body owns
 
-State that no engine interaction produces is exposed from the body. `expose!` binds a declared
-name to the signal the body already keeps; the read is lazy, so a caller's `if @open` asks that
-signal when the prop resolves.
+State that no engine interaction produces is exposed from the body. `expose!` binds a declared name
+to the signal the body already keeps; the read is lazy, so a caller's `if @open` asks that signal
+when the prop resolves.
 
 ```rust
 // norun: a shape of the call, not a program
@@ -428,8 +441,8 @@ fn Panel(#[axe(group)] axes: PanelAxes) -> impl IntoElement {
 
 ### State a fallback
 
-A declaration can state the value an axis reads *before* anything publishes one, which is what lets a
-component whose state only exists on one path answer a caller honestly:
+A declaration can state the value an axis reads *before* anything publishes one. That is what lets a
+component whose state exists only on one path answer a caller honestly:
 
 ```rust
 // norun: a shape of the call, not a program
@@ -449,13 +462,13 @@ fn Panel(#[axe(group)] axes: PanelAxes) -> impl IntoElement {
 ```
 
 Precedence is **source, then a write, then the default**: an exposed signal wins over a `@open={true}`
-the caller wrote, which wins over the declared default. An axis with neither a default nor a source
-does not quietly read `false` — it refuses by name, naming its type and the `expose!` line to add,
-because a silent `false` is indistinguishable from "off".
+the caller wrote, which wins over the declared default. An axis with neither a default nor a source does
+not quietly read `false` — it refuses by name, naming its type and the `expose!` line to add, because a
+silent `false` is indistinguishable from "off".
 
-Two mechanical notes: the default is spelled on the **field** (`#[axe(default = …)] open: bool`), not
-on the component argument — the argument is `#[axe(group)] axes: PanelAxes`, so the place an axis is
-named is the place its fallback belongs. And the struct has to be `pub` when the component is: the
+Two mechanical notes. The default is spelled on the **field** (`#[axe(default = …)] open: bool`), not
+on the component argument, because the argument is `#[axe(group)] axes: PanelAxes` — the place an axis
+is named is where its fallback belongs. And the struct has to be `pub` when the component is: the
 generated props type names it.
 
 ### Consume
@@ -478,45 +491,34 @@ A caller may also **state** an axis where it knows better — a test, a forced s
 <Chip @hovered=true if @hovered { tone=0xFF0000 } />
 ```
 
-### What a loop looks like
+### The loop an axis can create
 
 An axis reads state the child owns; a prop writes configuration down. Wire one into the other and the
-frame has a cycle — `<Comp if @disabled { disabled=false } />`, where the axis is a projection of the
-very prop the arm writes, flips on every pass.
+frame has a cycle: `<Comp if @disabled { disabled=false } />`, where the axis is a projection of the very
+prop the arm writes, flips on every pass.
 
-That used to be a silent 100 % CPU frame. Both drains now stop at their budget of 16 passes and file one
-`unstable` incident naming the stuck nodes, so the symptom is a row that says *bindings were still dirty
-after 16 passes* plus the node it could not settle — see [panic boundaries](/docs/panic-boundaries). The
-rule to keep out of it: an axis is not a prop's mirror, and an arm that writes the state its own
-condition reads is a loop by construction.
+That used to be a silent 100% CPU frame. Both drains now stop at their budget of 16 passes and file one
+`unstable` incident naming the stuck nodes, so the symptom is a row that says *bindings were still
+dirty after 16 passes* plus the node it could not settle — see
+[panic boundaries](/docs/panic-boundaries). An axis is not a prop's mirror: an arm that writes the
+state its own condition reads is a loop by construction.
 
-The vocabulary itself is where the two kinds of tag differ, and it is worth being exact about:
-a native box (`<g>`, `<col>`, `<row>`, `<text>`) declares the **engine's** axes — hovered, pressed,
-focused, disabled — so `<g if @pressed { … }>` compiles with no component in sight, and
-`<g @hovered={sig}>` states one from a signal. A component declares its **own** set, and only
-through the `#[axes] struct` above: there is no per-argument spelling, because the declaration is
-what fixes both the types a caller compares against and the order the bits live in. An undeclared
-`@name` is a compile error naming what is available — an axis is interface, not a global.
+Native and component tags differ in vocabulary. A native box (`<g>`, `<col>`, `<row>`, `<text>`)
+declares the **engine's** axes — hovered, pressed, focused, disabled — so `<g if @pressed { … }>`
+compiles with no component in sight, and `<g @hovered={sig}>` states one from a signal. A component
+declares its **own** set, only through the `#[axes] struct`: there is no per-argument spelling, because
+the declaration fixes both the types a caller compares against and the order the bits live in. An
+undeclared `@name` is a compile error naming what is available — an axis is interface, not a global.
 
-What the tree pins: `component_axes_probe` (the single annotation produces the `AXES` list and the
-`HasAxes` impl, in declaration order), `typed_condition_probe` (`if @progress >= 0.8` compiles
-without a cast), `axis_default_probe` and `axes_condition_probe`. What no test claims is how the
-result reads under your pointer — that is a frame.
+The suite pins the mechanics: one annotation produces the `AXES` list and the `HasAxes` impl in
+declaration order, `if @progress >= 0.8` compiles without a cast, and defaults and conditions resolve in
+the precedence above.
 
-## When a component re-renders
+## Text fields are components, not a browser control
 
-A component body runs **once per mount**. What re-runs is the part of the view that
-reads a signal that changed. A component does not need to "re-render" to show new
-data — its props' signals simply change under it. That is why a component argument is
-a `Signal<T>` (live) rather than a plain value (frozen at mount) when the value can
-change later.
-
-## Fields, not a browser control suite
-
-`riode-widgets` currently provides two editable fields: `Input` (single-line)
-and `TextArea` (multi-line). Their `value` is the initial text; the editable run
-owns subsequent edits and reports them through `on_input`, whose argument is
-`&str`. Copy it when storing into an owned `Signal<String>`:
+`riode-widgets` ships two editable fields: `Input` (single-line) and `TextArea` (multi-line). Their
+`value` is the *initial* text; the editable run owns every edit after that and reports it through
+`on_input`, whose argument is `&str`. Copy it when storing into an owned `Signal<String>`:
 
 ```rust
 // norun: a fragment: the two signatures side by side
@@ -534,23 +536,33 @@ view! {
 }
 ```
 
-`TextArea` has the same value/callback contract and wraps multiline text; Enter
-inserts a newline. Neither field is a controlled input after mount: changing
-the signal does not replace the text run's owned edit buffer.
+`TextArea` has the same contract and wraps multiline text; Enter inserts a newline. Neither field is a
+controlled input after mount: changing the signal does not replace the text run's owned edit buffer.
+These are field components, not a browser-compatible input API.
 
-These are field components, not a browser-compatible input API: the props and
-edit behavior above are the contract they expose.
+## The one that bites
+
+**A component body runs once per mount.** It is not re-invoked when state changes; the views that
+read the signal are what update. So an expression in the body is a constant, not a render.
+
+The symptom is silent, which is what makes it worth a paragraph. You write `let label = count.get().to_string();`
+above the `view!` and pass `{label}` to a `<text>`. The text never moves off the value it had at
+mount, however many times `count` changes elsewhere. Nothing errors, because nothing is wrong: you
+read a signal where it is sampled once. Move the read into the view — `{count.map(|n| n.to_string())}` —
+or make the argument `Prop<T>` if the value is arriving from a caller. That is also the whole answer
+to "when does this re-render": it does not. The signal's readers repaint.
+
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
 | `#[component] fn Card()` | a function component |
-| `children` | `props.children` |
+| `children: Vec<Element>` | `props.children` |
+| `use_signal(0)` | `useState(0)`, minus the render |
+| `Prop<T>` argument | a prop read on every render |
+| `String` argument | a prop captured once at mount |
 | `#[prop(expand)] on: Listener` | rest props, with a namespace |
-| `#[component] fn Row(id: u32)` | a `key` prop, plus props |
-| a component body running once per mount | a render function, run per state change |
+| `key=` at the call site | the `key` prop |
+| a body that runs once per mount | a render function, run per state change |
 
-The one that bites: **a component body runs once per mount.** It is not re-invoked
-when state changes — the views that read the signal are what update, so an
-expression in the body is a constant, not a render.
 </SectionShell>

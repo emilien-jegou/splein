@@ -16,15 +16,17 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="Filters and backdrop effects — the composite-stage grammar for blurring, saturating, and tinting what has already been painted."
+  description="Colour filters and backdrop blur: the two props that change what was already painted, on the box or behind it."
   code={code}
 >
 
+`filter` is the CSS `filter` property and `blur` is CSS `backdrop-filter: blur(...)`, both as attributes on the box. The grammar is close enough to CSS that a copied chain usually works.
+
+Where the analogy stops: both are composite-stage effects. The element is isolated as its own layer, painted, then run through a colour matrix or read against what is behind it — which is what the cost warning at the end is about.
+
 ## The filter grammar
 
-`filter=` takes a comma-chained list of filter functions, close to the CSS
-`filter` grammar, parsed at compile time — an unknown function or missing
-argument is a compile error that quotes the known list:
+`filter=` takes a comma-chained list of filter functions, parsed while compiling. An unknown function or a missing argument is a compile error that quotes the known list:
 
 ```rust
 #[component]
@@ -40,29 +42,26 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-The functions are `saturate n`, `grayscale` (no argument, implies 1),
-`brightness n`, `contrast n`, `invert n`, and `hue-rotate ndeg` (`hue_rotate`
-accepted too); `filter="none"` is the identity. The chain composes left to right
-into one colour matrix at macro time, matching CSS `filter: a b`.
+The functions are `saturate n`, `grayscale` (no argument, implies 1), `brightness n`, `contrast n`, `invert n`, and `hue-rotate ndeg` (`hue_rotate` accepted too); `filter="none"` is the identity. The chain composes left to right into one colour matrix, matching CSS `filter: a b`.
 
-The same list is a value, which is what a theme, a test fixture or a default
-needs:
+## The same list as a value
+
+A theme, a test fixture or a default needs the chain as a value:
 
 ```rust
 let muted = filter!("grayscale, saturate 0.5");    // one composed ColorMatrix
 <g filter=muted />
 ```
 
-`filter!` is the attribute's own parser, so the two spellings cannot disagree,
-and it expands to `ColorMatrix` — the type the prop takes. A string that only
-exists at run time — from a theme file, a config, the network — goes through
-`ColorMatrix::from_str`, which reads the same grammar and composes the same way:
+`filter!` is the attribute's own parser, so the two spellings cannot disagree, and it expands to `ColorMatrix` — the type the prop takes. A string that only exists at run time — from a theme file, a config, the network — goes through `ColorMatrix::from_str`, which reads the same grammar and composes the same way:
 
 ```rust
 // norun: a fragment: it continues the code above
 let chain = theme.surface_filter();               // e.g. "grayscale, saturate 0.5"
 let muted = chain.parse::<ColorMatrix>()?;        // the same matrix `filter!` builds
 ```
+
+For a single function the constructor is shorter; for a chain, the grammar is:
 
 ```rust
 #[component]
@@ -71,16 +70,11 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-For a single function the constructor is shorter; for a chain, the grammar is.
-Both produce the same matrix, and a chain built by hand composes the same way
-(`saturate(0.5).compose(&grayscale())`).
+Both produce the same matrix, and a chain built by hand composes the same way (`saturate(0.5).compose(&grayscale())`).
 
-## Backdrop blur is `blur=`
+## Backdrop blur sits behind the box
 
-`blur=8` is a separate prop: a backdrop pass that reads what is painted
-*behind* the element and blurs it by a sigma in logical px. It appends to the
-`composite` slot alongside `filter`, so `fill` + `blur` is frosted glass rather
-than an effect that erases the panel.
+`blur=8` is a separate prop: a backdrop pass that reads what is painted *behind* the element and blurs it by a sigma in logical px. It appends to the `composite` slot alongside `filter`, so `fill` + `blur` is frosted glass rather than an effect that erases the panel.
 
 ```rust
 #[component]
@@ -91,40 +85,31 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-Every named effect here is a `Pass` — a WGSL body and a lane count — so one you write yourself is
-called the same way, once it has a `ViewProps` marker — [Writing a pass](/docs/primitives) walks
-through one end to end.
+```rust
+<g fill="#101014" blur=8 />            // the shorthand: frost over the backdrop
+<g blur=8 />                             // the shorthand, which lowers to the blur stage
+```
 
-## When it pays
+Every named effect here is a `Pass` — a WGSL body and a lane count — so one you write yourself is called the same way, once it has a `ViewProps` marker. [Writing a pass](/docs/paint-grammar) walks through one end to end.
 
-Both props are composite-stage work, which isolates the element as its own layer.
-One frosted panel over changing content is free; one per list row multiplies the
-cost by the row count — frost the container once instead.
+## One slot, applied in the engine's order
+
+`blur`, `filter`, `opacity` and `blend` all land in `composite`, the slot that runs after the box's content exists. They are stages of one chain, applied in [Paint values](/docs/paint-grammar)' documented order, not in the order you wrote the attributes — and any of them makes the box a layer. [How painting works](/docs/paint-model) says what each slot is.
+
+## The one that bites
+
+**`grayscale` takes no argument and every other function requires one.** `filter="invert"` is a compile error; `filter="invert 1.0"` is not. The message quotes the list, so the fix is in the error, but the reflex from CSS — where `filter: invert()` is legal — writes the short form first.
+
+The second bite is cost. Composite work isolates the element as its own layer: one frosted panel over changing content is free, and one per list row multiplies that by the row count. Frost the container once instead.
 
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
 | `filter=` | the CSS `filter` property — nearly the same function grammar |
-| `blur={n}` | `backdrop-filter: blur(...)` |
+| `blur=8` | `backdrop-filter: blur(...)` |
 | the composite pass | the browser's own filter compositing |
-
-The one that bites: **`grayscale` takes no argument and every other function
-requires one** — `filter="invert"` is a compile error, `filter="invert 1.0"` is
-not.
-
-## Two ways to write it
-
-```rust
-<g fill="#101014" blur=8 />            // the shorthand: frost over the backdrop
-<g blur=8 />                             // the shorthand, which lowers to the blur stage
-```
-
-`filter=` takes the CSS-shaped function list as a string; the dynamic path is
-the same functions built as Rust values and passed as the composite stage.
-Remember the slot rule: these are stages of one chain, applied in
-[Primitives](/docs/primitives)' documented order — not source order. `blur`, `filter`, `opacity` and
-`blend` all land in `composite`, which is the slot that runs after the box's content exists — see [the
-paint model](/docs/paint-model) for what each slot is and why `composite` makes the box a layer.
+| a filter on the box | a rule on that element only; there is no class to share |
+| one layer per filtered box | the same layer cost, `will-change` and all |
 
 </SectionShell>

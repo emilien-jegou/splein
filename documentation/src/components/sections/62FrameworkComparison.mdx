@@ -23,12 +23,13 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="riode beside gpui and dioxus: retained tree vs element tree vs vdom, compile-time grammars vs builders, and the honest costs of each."
+  description="riode beside gpui and dioxus: what each one keeps, when it decides sizes, how a state change reaches the pixels, and what riode is worse at."
   code={code}
 >
 
-All three are Rust. The architectural difference is in what the framework keeps,
-when it decides sizes, and how a state change finds the pixels it affects.
+All three are Rust, and all three give you a tree you write in a macro. What differs is what
+each framework keeps between frames, when it decides sizes, and how a state change finds the
+pixels it affects. riode's costs get their own section at the bottom, and they are real.
 
 | Aspect | riode | gpui (Zed) | dioxus |
 | :--- | :--- | :--- | :--- |
@@ -43,19 +44,19 @@ when it decides sizes, and how a state change finds the pixels it affects.
 
 ## Tree model
 
-gpui keeps a retained element tree too, but elements are rebuilt every frame into
-a cached tree, and reactivity flows through `Entity` handles and `observe`. dioxus
-builds a vdom and diffs it: a `rsx!` block re-runs, produces new nodes, and a
-reconciliation compares them. riode has neither a diff nor a rebuild: a component
-body runs once per mount, and a signal write invalidates exactly the props,
-control-flow tags and text contents that read it. There is no reconciliation step
-to pay for or to reason about — but also nothing to paper over a wrong dependency.
+gpui keeps a retained element tree too, but rebuilds its elements every frame into a cached
+tree, and reactivity flows through `Entity` handles and `observe`. dioxus builds a vdom and
+diffs it: an `rsx!` block re-runs, produces new nodes, and a reconciliation compares them.
+
+riode does neither. A component body runs once per mount, and a signal write invalidates
+exactly the props, control-flow tags and text contents that read it. There is no
+reconciliation step to pay for or to reason about — but also nothing to paper over a wrong
+dependency.
 
 ## What a write touches
 
-The claim above is easier to check than to argue: this counter's body runs once, and the
-write at the bottom reaches exactly two places — the text run and the click handler's own
-signal, which is not re-read.
+This counter's body runs once, and the write at the bottom reaches exactly one rendered
+place: the text run.
 
 ```rust
 #[component]
@@ -75,41 +76,42 @@ pub fn Counter() -> impl IntoElement {
 }
 ```
 
-In gpui this is an `Entity` notification plus a frame; in dioxus it is a `rsx!` body
-re-running and a reconciliation pass. Here it is one invalidation with nothing to diff —
-and the cost of that is that a dependency you forget to read is a value that never
-updates. That is the trade, stated plainly.
+In gpui the same change is an `Entity` notification plus a frame; in dioxus it is an `rsx!`
+body re-running, then a reconciliation pass. Here it is one invalidation with nothing to
+diff. The price of that is the other half of the trade: a dependency you forget to read is a
+value that never updates.
 
 ## Styling
 
-gpui styles through builder chains (`div(...).flex().gap_2().bg(...)` plus its
-`styled()` macros), resolved at runtime. riode lowers every string prop through a
-**compile-time grammar**: `fill="linear-gradient(90deg, #f00, #00f 60%)"`,
-`lh="1.5"`, `shadow="0 8 24 #00000066"` — a typo is a compile error that quotes
-the accepted forms, which is the one advantage CSS itself does not have. The
-vocabulary is shaped like Tailwind on purpose, so web reflexes transfer; the
-behaviour underneath (one flex solver, no cascade, no inheritance) is a small,
-checkable subset. dioxus styles with CSS, so it inherits the cascade and the
-browser's quirks — or Blitz's subset of them.
+gpui styles through builder chains — `div(...).flex().gap_2().bg(...)` plus its `styled()`
+macros — resolved at runtime. riode lowers every string prop through a **compile-time
+grammar**: `fill="linear-gradient(90deg, #f00, #00f 60%)"`, `lh="1.5"`,
+`shadow="0 8 24 #00000066"`. A typo is a compile error that quotes the accepted forms, which
+CSS itself cannot do.
+
+The vocabulary is shaped like Tailwind on purpose, so web reflexes transfer. Underneath sits
+a small, checkable subset: one flex solver, no cascade, no inheritance. dioxus styles with
+CSS, so it inherits the cascade and the browser's quirks — or Blitz's subset of them.
 
 ## Paint and glass
 
-gpui composes quad passes with hitbox-based blending; effects exist but are not
-props on a box. In riode the paint stage pipeline is first-class: a box is up to
-five slots (`shape`, `underlay`, `surface`, `after_children`, `composite` — [the paint
-model](/docs/paint-model) is what each one is), and
-`Glass`, `Blur` and `Mask` are stage values you put in them — `fill` + `blur=8` is
-frosted glass, and `mask={Mask::new(MaskBox::new(24.0).feather(8.0))}` cuts with SDF
-coverage (`MaskBox` is the SDF, `Mask` is what the prop takes).
-The cost is honest: a `composite` stage isolates the box into its own layer, so
-put effects on containers, not on list rows.
+gpui composes quad passes with hitbox-based blending; effects exist there, but they are not
+props on a box. In riode the paint stage pipeline is first-class: a box is up to five slots —
+`shape`, `underlay`, `surface`, `after_children`, `composite`, and [the paint
+model](/docs/paint-model) covers what each one is. `Glass`, `Blur` and `Mask` are stage values
+you put in them: `fill` + `blur=8` is frosted glass, and
+`mask={Mask::new(MaskBox::new(24.0).feather(8.0))}` cuts with SDF coverage (`MaskBox` is the
+SDF, `Mask` is what the prop takes).
+
+The cost is honest: a `composite` stage isolates the box into its own layer, so put effects
+on containers, not on list rows.
 
 ## Hot reload
 
-gpui has no first-party hot reload; iteration is a rebuild. dioxus has hot
-reloading per platform, with the usual vdom caveats about which state survives.
-riode turns it on by default in debug builds: a watcher rebuilds the crate as a
-dynamic library and swaps the component body in place, keeping signal state.
+gpui has no first-party hot reload; iteration is a rebuild. dioxus has hot reloading per
+platform, with the usual vdom caveats about which state survives. riode turns it on by default
+in debug builds: a watcher rebuilds the crate as a dynamic library and swaps the component
+body in place, keeping signal state.
 
 ```bash
 cargo run -p my_app        # edit the view — the dylib swaps, state stays
@@ -117,18 +119,25 @@ cargo run -p my_app        # edit the view — the dylib swaps, state stays
 
 ## Reading layout back
 
-gpui measures in a layout pass you do not directly poll mid-frame; dioxus on the
-web reads the DOM. In riode, `use_ref()` + `ref=handle` gives a synchronous pull
-read: `handle.rect()`, `.size()`, `.center()` after the first layout — never
-before, and never reactively. Sample it from a gesture or `use_effect_post_layout`.
+gpui measures in a layout pass you cannot poll mid-frame; dioxus on the web reads the DOM.
+In riode, `use_ref()` + `ref=handle` is a synchronous pull read: `handle.rect()`,
+`.size()`, `.center()` — after the first layout, never before, and never reactively. Sample
+it from a gesture, or from `use_effect_post_layout`.
 
 ## Targets, and the honest costs
 
-dioxus targets web, desktop and mobile with a large ecosystem. gpui is proven at
-Zed's scale. riode is young: small ecosystem, a small flex subset (no grid, no
-block flow, no RTL), its own renderer, and **no web or wasm target**. Its claims
-are narrower — a compile-time grammar, exact invalidation, paint stages as props —
-and the rest is what you trade for them.
+dioxus targets web, desktop and mobile with a large ecosystem. gpui is proven at Zed's scale.
+riode is young: small ecosystem, a small flex subset (no grid, no block flow, no RTL), its own
+renderer, and **no web or wasm target**. Its claims are narrower — a compile-time grammar,
+exact invalidation, paint stages as props — and the rest is what you trade for them.
+
+## The one that bites
+
+Reading this table as a scoreboard. riode wins the rows it argues about and loses on
+ecosystem, targets and maturity — which is why the costs get their own section. **All four
+models here are trees; only two own the frame.** The vdom frameworks hand the render loop to a
+browser engine, which is the constraint riode is built not to have, and the reason it cannot
+run in a browser.
 
 ## In React terms
 
@@ -139,7 +148,4 @@ and the rest is what you trade for them.
 | dioxus | RSX and a virtual DOM, in Rust |
 | riode's model | a retained tree, signals, one frame the app owns |
 
-The one that bites: **all four are trees; only two own the frame.** The virtual DOM
-frameworks hand the render loop to a browser engine, which is the constraint this
-one is built not to have.
 </SectionShell>

@@ -19,9 +19,11 @@ pub fn Card(row: Row) -> impl IntoElement {
 // The failure is recorded, not lost — engine.incidents() reads it back.`
 
 <SectionShell
-  description="Every entry point that runs your code is a boundary: a panic there costs the component, the frame, the task or the present — never the process. Each one is recorded with the chain, the line and a stack."
+  description="Every entry point that runs your code is a boundary: a panic there costs the component, the frame, the task or the present — never the process. Each is recorded with the chain, the line and a stack."
   code={code}
 >
+
+In React an error boundary is a class component wrapping a subtree, and anything thrown outside render goes to `window.onerror`. riode puts the boundary in the engine: every entry point that calls your code — a component body, a handler, a frame, a task — catches a panic, files it and keeps going. There is no class to write and no subtree to wrap. The analogy stops at recovery: React asks for a fallback UI, riode gives a hole where the subtree was and a record of why.
 
 ## What a panic costs
 
@@ -35,24 +37,11 @@ pub fn Card(row: Row) -> impl IntoElement {
 | a `spawn_task` job, a `use_async` body | the job: the worker keeps running, later jobs are unaffected |
 | `Engine::drop` — cleanups, cancel hooks, the watcher | nothing; teardown finishes |
 
-No component panic reaches the process, and no panic is silent: each distinct
-failure prints one block, and the registry counts the repeats.
+No component panic reaches the process, and none is silent: each distinct failure prints one block, and the registry counts the repeats.
 
 ## What the terminal says
 
-A caught panic prints one block. Its head is the announcement a panic always
-prints — `thread '…' panicked at file:line:col:` and the message on the next line
-— so a grep, an editor's output parser and a test harness still find it, and
-still link the location. What follows is what only the engine knows: the chain of
-boundaries that was running, the boundary's own caller, the thread, and the
-stack. A frame's `at file:line` rides the frame that names it, so one frame is
-one line.
-
-The head is that *shape*, not std's bytes. Current std also prints the OS thread
-id — `thread 'riode-task' (4711) panicked at …` — which it reads through a
-`pub(crate)` helper with no stable equivalent. The engine prints the thread
-*name* instead, and writes `<unnamed>` for a thread that has none, exactly as std
-does.
+The head of a block is the announcement a panic always prints — `thread '…' panicked at file:line:col:` and the message — so a grep, an editor's output parser and a test harness still find it and still link the location. What follows is what only the engine knows: the chain of boundaries running, the boundary's own caller, the thread, and the stack. The head is that *shape*, not std's bytes: current std also prints the OS thread id, through a `pub(crate)` helper with no stable equivalent. The engine prints the thread *name* instead, and `<unnamed>` for a thread that has none, exactly as std does.
 
 ```text
 thread 'main' panicked at crates/app/src/view.rs:88:9:
@@ -68,21 +57,11 @@ riode · panic context
           … 24 more
 ```
 
-One panic, one block, one writer. The hook captures where the panic fired — it is
-the only place that can, before the stack unwinds — and prints nothing. The
-boundary files the incident. This block is rendered from that incident, once,
-when it is the first of its kind. There is no second copy of the message to
-disagree with the first, because nothing else in the process writes a panic a
-boundary caught.
+One panic, one block, one writer. The hook captures where the panic fired and prints nothing; the boundary files the incident, and the block is rendered from it once, when it is the first of its kind. Nothing else writes a panic a boundary caught, so no second copy of the message can disagree with the first.
 
-A panic *no* boundary will catch is a process failure, and there the engine steps
-out of the way: the hook it replaced — the standard one, or your reporter — prints
-exactly what it printed before the engine existed. It is still filed, under the
-boundary name `uncaught`, so a `Sink` forwarding to telemetry receives the one
-failure that took the process down.
+A panic *no* boundary will catch is a process failure, and there the engine steps out of the way: the hook it replaced — the standard one, or your reporter — prints exactly what it printed before the engine existed. It is still filed, under the boundary name `uncaught`, so a `Sink` forwarding to telemetry receives the failure that took the process down.
 
-Redirected to a file or under `NO_COLOR`, the same information arrives as plain
-lines — no escapes, six frames — and `RUST_BACKTRACE=1` asks for all of them:
+Redirected to a file or under `NO_COLOR`, the same information arrives as plain lines — no escapes, six frames — and `RUST_BACKTRACE=1` asks for all of them:
 
 ```text
 thread 'main' panicked at crates/app/src/view.rs:88:9:
@@ -96,9 +75,7 @@ riode: panic context
           … 26 more
 ```
 
-A failure that keeps happening does not keep printing. After the block, the
-second occurrence gets one line, and after that only the powers of ten — 10, 100,
-1000 — so a live terminal still shows the loop is running:
+A failure that keeps happening does not keep printing. After the block, the second occurrence gets one line, and after that only the powers of ten — 10, 100, 1000 — so a live terminal still shows the loop is running:
 
 ```text
 riode: still failing ×412
@@ -107,27 +84,11 @@ riode: still failing ×412
   thread  main
 ```
 
-A handler panicking every frame, for ten seconds, costs about eight lines instead
-of six hundred — and a window that has been frozen for a minute still says so. In
-between, the occurrence is counted in the registry and by nothing on the terminal.
-
-The `chain` is the useful half. It names what was *running*: a panic inside a
-component inside a portal inside a frame reads `frame > portal > Card`, which is
-the difference between "something in the click path" and "your `Card` at
-`view.rs:88`".
+A handler panicking every frame for ten seconds costs about eight lines instead of six hundred, and a window frozen for a minute still says so. In between, the occurrence is counted in the registry and by nothing on the terminal. The `chain` is the useful half, because it names what was *running*: a panic inside a component inside a portal inside a frame reads `frame > portal > Card` — the difference between "something in the click path" and "your `Card`".
 
 ## What the screen shows
 
-A caught component panic keeps the app alive and leaves a hole where that
-component's subtree was. What fills the hole is a decision the engine does not
-make: a red box is a *visual* language, and `riode-core` owns the tree, not the
-paint. So the hole is a seam — a `PanicSurface` gets the incident and answers
-with an element, or `None` for nothing.
-
-The default is nothing. A shipped app keeps the frame and says so in the log; a
-hole is cheaper than painting your own bugs on a user's screen. A debug build
-usually wants the opposite, and that is one line at startup, beside the tracing
-subscriber:
+A caught component panic leaves a hole where that subtree was, and filling it is a decision the engine does not make: a red box is a *visual* language, and `riode-core` owns the tree, not the paint. So the hole is a seam — a `PanicSurface` gets the incident and answers with an element, or `None` for nothing. The default is `None`, because a hole is cheaper than painting your own bugs on a user's screen. A debug build wants the opposite, and that is one line at startup, beside the tracing subscriber:
 
 ```rust
 fn main() {
@@ -136,9 +97,7 @@ fn main() {
 }
 ```
 
-It is `install_surface(Arc::new(ErrorBox))` behind `cfg!(debug_assertions)`, so a
-release build installs the default and nothing changes. The box is a plate of
-three lines: what failed and how often, what it said, and where it was written.
+It is `install_surface(Arc::new(ErrorBox))` behind `cfg!(debug_assertions)`, so a release build installs the default and nothing changes. The box is a plate of three lines — what failed and how often, what it said, where it was written:
 
 ```text
 Card panicked ×3
@@ -146,13 +105,7 @@ called `Option::unwrap()` on a `None` value
 src/view.rs:88:9
 ```
 
-It is rendered once per failed mount, from the incident as filed at that moment,
-so the count is the one the failure had when it landed — the repeats after that
-mount are counted on the terminal, not repainted.
-
-Write your own when the surface should match the app. `render` runs while the
-boundary is unwinding and outside the component's `Cx` scope, so it must not
-panic and must enter a reactive scope itself if it needs one:
+It is rendered once per failed mount, from the incident as filed at that moment, so the count is the one the failure had when it landed; repeats after that mount are counted on the terminal, not repainted. Write your own when the surface should match the app. `render` runs while the boundary is unwinding and outside the component's `Cx` scope: it must not panic, and it must enter a reactive scope itself if it needs one.
 
 ```rust
 // norun: a shape of the struct, not a program
@@ -197,12 +150,11 @@ fn dump(engine: &Engine) {
 }
 ```
 
-An `Incident` holds the kind, the site, the message, the captured stack, and a
-repeat count:
+An `Incident` holds the kind, the site, the message, the captured stack and a repeat count:
 
 | Field | Meaning |
 | :--- | :--- |
-| `kind` | `Panic`, `Gpu`, `Io`, `Parse`, `Task`, `Unstable` — the same registry serves all of them |
+| `kind` | `Panic`, `Gpu`, `Io`, `Parse`, `Task`, `Unstable` — one registry serves all of them |
 | `site.boundary` | the innermost boundary: `component`, a component's name, `frame`, `present`, `task`… |
 | `site.chain` | every boundary running, outermost first |
 | `site.origin` | the boundary's own entry site — your `on:click`, your `mount` |
@@ -211,26 +163,19 @@ repeat count:
 | `count` | how many times this exact failure repeated |
 | `detail` | the stack, captured once for the first occurrence |
 
-Repeats do not grow the list: a handler that panics every frame is one entry
-with `count: 412`. The registry is bounded at 64 distinct incidents and counts
-what it drops, so a runaway cannot become the leak that kills the app.
+Repeats do not grow the list: a handler that panics every frame is one entry with `count: 412`. The registry is bounded at 64 distinct incidents and counts what it drops, so a runaway cannot become the leak that kills the app.
 
 ### Reading it after the fact
 
-Three surfaces exist because the block is printed when the failure happens — often
-thousands of frames and a scrollback ago.
+Three surfaces exist because the block is printed when the failure happens — often thousands of frames and a scrollback ago.
 
 | You want | Call |
 | :--- | :--- |
-| the whole failure as text for a bug report | `incident.report()` — every coordinate, plus `detail`, the captured stack |
+| the whole failure as text for a bug report | `incident.report()` — every coordinate, plus `detail` |
 | the counts, without the list | `riode::runtime::incident::totals()` → `(distinct, total)`, and `summary()` → `riode: 3 distinct failure(s), 412 total` |
 | a test that fails when something was swallowed | `riode::runtime::incident::assert_no_incidents()` |
 
-The last one is the point of the whole registry. A swallowed panic is *invisible*
-by design: the frame keeps its last good scene and the component renders nothing,
-so a suite that only asserts on what it expected to see passes. Call
-`assert_no_incidents()` at the end of any test that exercises a path allowed to
-degrade, and degrading instead of panicking is noticed:
+The last one is the point of the registry. A swallowed panic is invisible by design: the frame keeps its last good scene and the component renders nothing, so a suite that asserts only on what it expected to see passes. Call `assert_no_incidents()` at the end of any test that exercises a path allowed to degrade:
 
 ```rust
 // norun: continues the test helper above
@@ -244,57 +189,30 @@ fn a_bad_row_mounts_a_blank_node_instead_of_dying() {
 }
 ```
 
-A run that ends with failures in the registry also says so once, on the way out
-(`riode: N distinct failure(s), M total`), for the same reason: a run that ends
-silently reads as a clean run.
+A run that ends with failures in the registry says so once on the way out (`riode: N distinct failure(s), M total`), because a run that ends silently reads as a clean run.
 
 ## The frame that never settles
 
-One kind is not a failure at all: `Unstable`. A reactive binding that keeps re-dirtying itself — an
-axis that drives a prop whose evaluation writes the axis back, through layout or the pointer — would
-spin the frame forever. Both drains stop at their budget of 16 passes and file one incident naming the
-stuck nodes:
+One kind is not a failure at all: `Unstable`. A reactive binding that keeps re-dirtying itself — an axis driving a prop whose evaluation writes the axis back, through layout or the pointer — would spin the frame forever. Both drains stop at their budget of 16 passes and file one incident naming the stuck nodes:
 
-```
+```text
 unstable@frame ×3 — the frame did not settle before layout: reactive bindings were still dirty after
 16 drain passes — a value that depends on state it writes, or a feedback loop through layout or the
 pointer. The frame stopped at its budget and the next frame picks it up; nothing here settles by
 itself
 ```
 
-The `detail` is one line per node, `node <index> <flags>`, sorted — which is what tells you *which*
-binding is the loop. Repeats are the count, like every other kind, so a page that shivers on every
-frame is one row with a number after it rather than a log to grep. The drain's name is in the message
-(`before layout` / `after layout`) so two different loops do not collapse into one line.
+The `detail` is one line per node, `node <index> <flags>`, sorted, which tells you *which* binding is the loop. Repeats are the count, like every other kind, so a page that shivers on every frame is one row with a number after it rather than a log to grep. The drain's name is in the message (`before layout` / `after layout`), so two loops do not collapse into one line.
 
 ## How it is put together
 
-Four layers, one question each. Useful to know if you write your own boundary, a
-sink, or you are working out why something printed twice:
+The order is fixed, and it answers "why did that print twice". Before anything unwinds, the process hook captures where the panic fired and on what stack, and offers it to the **innermost boundary running on that thread** — the frame that will stop the unwinding. That boundary folds the capture with its label chain and `#[track_caller]` origin into one incident. The narration ledger decides whether the occurrence is worth a line. The renderer draws the standard head, then `chain`, `origin`, `thread` and the stack.
 
-| Question | Owner | Answer |
-| :--- | :--- | :--- |
-| Where did it fire, and on what stack? | the process hook | captured at the origin and offered to the **innermost boundary running on that thread** — the frame that will stop the unwinding |
-| What was running, and who called it? | the boundary | the chain of labels plus the `#[track_caller]` origin, folded with the capture into one incident |
-| Is this occurrence worth a line? | the narration ledger | counted per distinct failure: the block once, then `still failing ×N` at 2 and every power of ten |
-| What does it look like? | the renderer | the standard head, then `chain`, `origin`, `thread` and the stack |
-
-What that buys, stated as the rules the code holds to:
-
-- **One writer per panic.** A caught panic prints one block, and the hook prints
-  nothing at all. A panic no boundary catches is announced by the hook the engine
-  replaced, so a real crash keeps its reporter.
-- **The message is never borrowed.** The block carries the payload, so no other
-  hook choosing silence can hide what failed.
-- **The terminal is not the sink's.** Installing a `Sink` redirects storage and
-  forwarding; it neither silences the block nor floods it, and the narration
-  count is the engine's own rather than anything the sink reports.
+Three rules follow. **One writer per panic:** a caught panic prints one block and the hook prints nothing. **The message is never borrowed:** the block carries the payload, so no other hook choosing silence can hide what failed. **The terminal is not the sink's:** a `Sink` redirects storage and forwarding, and the narration count stays the engine's own.
 
 ## Sending incidents elsewhere
 
-`Sink` is the seam. Capturing code builds an `Incident` and files it; it never
-learns where the value goes. Implement the trait and install it once, before the
-first frame:
+`Sink` is the seam: capturing code builds an `Incident` and files it, and never learns where the value goes. Implement the trait and install it once, before the first frame:
 
 ```rust
 // norun: a shape of the trait method, not a program
@@ -320,11 +238,7 @@ impl Sink for Forwarder {
 incident::install_sink(Arc::new(Forwarder));
 ```
 
-`record` must return the incident *as the registry holds it* — that is what gives
-the caller the assigned id and the incremented count. It is not, however, what
-decides how often the terminal speaks: that count belongs to the engine's own
-narration ledger, so a sink that collapses nothing cannot turn a per-frame panic
-into a per-frame block.
+`record` must return the incident *as the registry holds it* — that gives the caller the assigned id and the incremented count. It does not decide how often the terminal speaks; that count is the narration ledger's, so a sink that collapses nothing cannot turn a per-frame panic into a per-frame block.
 
 Failures that are not panics take the same road:
 
@@ -336,19 +250,11 @@ use riode::runtime::incident::{self, IncidentKind};
 incident::note(IncidentKind::Gpu, "present", "device lost");
 ```
 
-They land in the same list, with the same dedupe and the same overlay row as a
-caught panic, which is what makes the registry worth reading.
-
-What they do *not* do is narrate. Only a panic writes a block to the terminal,
-because only a panic is a failure you did not choose and cannot see any other
-way; a GPU validation error or a failed read is reported by the code that knows
-what it means, at the place that can add the context. `note` files, the overlay
-shows it, and the terminal stays out of it.
+They land in the same list, with the same dedupe and the same overlay row as a caught panic. What they do *not* do is narrate: only a panic writes a block, because only a panic is a failure you did not choose and cannot see any other way. A GPU validation error or a failed read is reported by the code that knows what it means — `note` files it, the overlay shows it, the terminal stays out of it.
 
 ## Writing your own boundary
 
-Boundaries are public because an app has entry points the framework cannot see —
-a socket reader, a timer, a plugin callback.
+Boundaries are public because an app has entry points the framework cannot see — a socket reader, a timer, a plugin callback.
 
 ```rust
 // norun: a fragment: the match on a kind
@@ -364,38 +270,17 @@ match boundary("ws-message", || self.handle(message)) {
 let parsed = boundary_or("config", Config::default, || Config::parse(&text));
 ```
 
-The label is what appears in `chain`. Each boundary pushes it, pops it on unwind
-even when the body panics, and records its own `#[track_caller]` entry site as
-`origin`. `#[track_caller]` is why an incident can point at *your* call site
-rather than at the framework's dispatch loop.
+The label is what appears in `chain`. A boundary pushes it, pops it on unwind even when the body panics, and records its own `#[track_caller]` entry site as `origin` — which is why an incident points at *your* call site, not at the framework's dispatch loop.
 
-## Where the boundaries are
-
-`component` (and named components under their own name), `reconcile`, `frame`,
-`input`, `present`, `set_root`, `set_root_at`, `hot_reload`, `task` (both pools),
-`teardown` — plus `hooks` and segment rebuilds, which catch only to restore state
-and re-raise, so the outer boundary files them.
+The engine's own boundaries: `component` (and named components under their own name), `reconcile`, `frame`, `input`, `present`, `set_root`, `set_root_at`, `hot_reload`, `task` (both pools), `teardown` — plus `hooks` and segment rebuilds, which catch only to restore state and re-raise, so the outer boundary files them.
 
 ## If you need your own hook
 
-The engine installs the process panic hook in `Engine::new` and it needs to own
-one thing: the hook is the only place that can capture a `file:line:col` and a
-stack before they unwind. That is all it does. It never prints — a panic a
-boundary will catch is rendered from the filed incident, and a panic no boundary
-will catch is handed to whatever hook the engine replaced.
+The engine installs the process panic hook in `Engine::new` and owns one thing: the hook is the only place that can capture a `file:line:col` and a stack before they unwind. It never prints. So a reporter like `color-eyre` keeps working — install it before the engine and it still prints every panic that takes the process down. It will not see a panic a boundary caught: that is a handled failure, and it goes to the registry.
 
-So a reporter like `color-eyre` keeps working: install it before the engine and
-it still prints every panic that takes the process down. What it will not see is
-a panic a boundary caught — that is a handled failure, and it goes to the
-incident registry instead.
+A hook installed with `std::panic::set_hook` *after* `Engine::new` replaces the engine's, and there is nowhere to chain from. Incidents still get the payload message, the chain and the origin, but `location` and `detail` are empty — and the engine says so once on stderr rather than degrading quietly:
 
-An application that installs its own hook with `std::panic::set_hook` *after*
-`Engine::new` replaces the engine's, and there is nowhere to chain from. Incidents
-still get the payload message, the chain and the origin, but `location` and
-`detail` are empty — and the engine says so once on stderr rather than degrading
-quietly:
-
-```
+```text
 riode: panic hook is not the engine's; incidents carry no location or stack.
   help: compose with runtime::panic::install_then instead of set_hook
 ```
@@ -414,35 +299,19 @@ panic::install_then(|info| {
 });
 ```
 
-There is deliberately no `panic::hook()` to wrap. Two ways into the same chaining
-closure — one called `hook()`, one called by every boundary — meant that a host
-following the wrap-it-yourself pattern silently ran the engine twice per panic,
-and the second pass overwrote the captured stack with a `detail`-less one. One
-path in, or none.
-
-## The cost
-
-Zero on the happy path. `catch_unwind` compiles to a landing pad, not to
-instructions on the call path, and the label stack is a thread-local push/pop.
-Wrap code that is *entered* — a component build, an event, a task, a frame — and
-not per-item hot paths such as a signal read or a measured node. A boundary
-returns `Result<T, Box<Incident>>`: the error is boxed because it carries four
-strings, and a component build's happy path should not pay for that.
+There is deliberately no `panic::hook()` to wrap: two ways into the same chaining closure meant a host following the wrap-it-yourself pattern ran the engine twice per panic, and the second pass overwrote the captured stack with a `detail`-less one. One path in, or none.
 
 ## What cannot be caught
 
-A stack overflow, a second panic while the first is unwinding, an allocation
-failure, and a panic in a build with `panic = "abort"` — the `embedded` preset
-does exactly that, so its boundaries are decorative by design. Everything else
-has a boundary.
+A stack overflow, a second panic while the first is unwinding, an allocation failure, and a panic in a build with `panic = "abort"` — which is what the `embedded` preset does, so its boundaries are decorative by design. Everything else has a boundary.
+
+## The cost
+
+Zero on the happy path: `catch_unwind` compiles to a landing pad, not to instructions on the call path, and the label stack is a thread-local push/pop. Wrap code that is *entered* — a component build, an event, a task, a frame — not per-item hot paths such as a signal read or a measured node. A boundary returns `Result<T, Box<Incident>>`; the error is boxed because it carries four strings.
 
 ## Keeping it true
 
-The policy is enforced, not remembered. `cargo lint` runs the `panic-site`
-rule: any `panic!`, `unreachable!`, `todo!` or `unimplemented!` in `crates/`
-outside tests, benches, examples and comments fails the gate at the exact
-`file:line`. A file joins the allow-list only with a reason, in
-`riode-project-lint.ron`:
+The policy is enforced, not remembered. `cargo lint` runs the `panic-site` rule: a `panic!`, `unreachable!`, `todo!` or `unimplemented!` in `crates/`, outside tests, benches, examples and comments, fails the gate at its exact `file:line`. A file joins the allow-list only with a reason, in `riode-project-lint.ron`:
 
 ```ron
 (
@@ -454,8 +323,11 @@ outside tests, benches, examples and comments fails the gate at the exact
 )
 ```
 
-The classes that may panic, and the reasons, are in `roadmap/never-crash.md` in the repo
-root — read §2 before adding a line above it.
+The classes that may panic, and the reasons, are in `roadmap/never-crash.md` — read §2 before adding a line above it.
+
+## The one that bites
+
+**A caught panic is invisible.** The app keeps painting, the component renders nothing, and every assertion you thought to write still passes. The symptom is a blank box and a green suite. Check `last_frame_error()` on the engine, and end any test that touches a degrading path with `assert_no_incidents()`.
 
 ## In React terms
 
@@ -466,8 +338,6 @@ root — read §2 before adding a line above it.
 | the boundary that keeps the app painting | the fallback UI |
 | the hook chain | `window.onerror` |
 
-The one that bites: **an error boundary is a class component in React; here it is
-one call.** `install()` chains whatever hook was already installed and the frame
-after a panic draws the boundary's content — the app keeps painting with no
-recovery code written.
+An error boundary is a class component in React; here it is one line at startup — `install_error_box()` — and the frame after a panic draws the surface's content, with no recovery code written.
+
 </SectionShell>

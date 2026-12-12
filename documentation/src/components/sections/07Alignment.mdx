@@ -18,18 +18,17 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="justify distributes on the main axis, items aligns the cross axis, place is the single-child shorthand."
+  description="Distributes children along a row or column's main axis, aligns them on the cross axis, and places a single child with one word."
   code={code}
 >
 
+`justify` is `justify-content` and `items` is `align-items`, spelled as attributes on a `<row>` or a `<col>`. The values are the ones you know: `between`, `center`, `start`…
+
+Two things differ from CSS. The axis comes from the tag, not from a `flex-direction` you set: a `<row>` is a row. And there is no stylesheet, so the alignment is written on that one container — no shared class, and no later rule to override it.
+
 ## Two props, two axes
 
-`justify` distributes on the **main** axis, `items` aligns on the **cross**
-axis. Their vocabularies are separate enums, and a word that belongs to the
-other axis is a compile error, not a silent fallback:
-
-Both live on the tags that *name* an axis — `<col>` and `<row>`. A `<g>` is a content box
-and refuses them (`<g justify="center">` is a compile error naming the two flow tags).
+`justify` distributes on the **main** axis, `items` aligns on the **cross** axis. They are separate enums, and a word from the other axis is a compile error, not a silent fallback:
 
 | Prop | Values | CSS |
 | :--- | :--- | :--- |
@@ -37,15 +36,13 @@ and refuses them (`<g justify="center">` is a compile error naming the two flow 
 | `items` | `start` `center` `end` `stretch` | `align-items` |
 | `place` | either vocabulary | `place-content` |
 
-`place` is the single-child shorthand: one token (`place="center"`) sets both
-axes; two tokens are `<cross> <main>`, the CSS `place-content` order. Each word
-is read through its own axis's table, so an axis-mismatched value is refused by
-name.
+Both live on the two tags that name an axis. A `<g>` is a content box and refuses them: `<g justify="center">` is a compile error naming `<col>` and `<row>`.
+
+`place` is the single-child shorthand. One token (`place="center"`) sets both axes; two tokens are `<cross> <main>`, the CSS `place-content` order. Each word is read through its own axis's table, so an axis-mismatched value is refused by name.
 
 ## A row that has to work
 
-The three props, in the shape they are actually used: a bar with a word at each end, a
-cluster of items that stays together, and an empty state centred both ways.
+A bar with a word at each end, a cluster of links that stays together, and an empty state centred both ways:
 
 ```rust
 #[component]
@@ -70,33 +67,11 @@ pub fn Toolbar() -> impl IntoElement {
 }
 ```
 
-`w="fill"` on the bar is what gives `between` room to push: a `<row>` with `w="fit"`
-has no free space, and `between` on no free space is `start`.
+`w="fill"` on the bar is what gives `between` room to push. A `<row>` is `fit` by default — as wide as its children — and a `between` with no free space is `start`.
 
-## The one that bites
+## A word is just a value
 
-`between` with one child, or in a `fit` box with no leftover room, is identical
-to `start` — the gap simply becomes 0. And centring a child that fills the main
-axis is a no-op: there is no free space to distribute, so reach for `place` or
-let the content be smaller than the box.
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `justify` | `justify-content` (same axis semantics) |
-| `items` | `align-items` |
-| `place` | `place-items`/`place-content` |
-| the distributing modes | `space-between`/`around`/`evenly`, unchanged |
-
-The one that bites: **`place` is a prop, not a shorthand grammar** — it takes the
-single-child placement spellings, and it wins over the individual axes when both are
-written.
-
-## The words as values
-
-A one-word vocabulary does not earn a macro: `cursor!("grab")` for
-`CursorIcon::Grab` would add a name and remove nothing, so those props are spelled
-as the value they are, and a component takes the same value a view would:
+A one-word vocabulary does not earn a macro. `cursor!("grab")` for `CursorIcon::Grab` would add a name and remove nothing, so those props are spelled as the value they are, and a component takes the same value a view would:
 
 ```rust
 let hand: CursorIcon = CursorIcon::Grab;
@@ -105,9 +80,23 @@ let centered: Alignment = Alignment::Center;
 let wide: Size = sizing!("50%");        // a unit grammar: worth a macro
 ```
 
-`sizing!` is the exception in this family because a size is a *unit* grammar, not a
-word — it reads the whole `w`/`h` vocabulary: `fill` (`stretch`), `fit`, `fold`
-(`fill-min`), a pixel value, a percentage, and the viewport units `vw`, `vh`,
-`vmin`, `vmax`. The literal grammar and `Size::from` accept the same list, so
-`w="100vw"` compiles and resolves against the window at layout time.
+`sizing!` is the exception in this family, because a size is a *unit* grammar and not a word: it reads the whole `w`/`h` vocabulary — `fill` (`stretch`), `fit`, `fold` (`fill-min`), a pixel value, a percentage, and the viewport units `vw`, `vh`, `vmin`, `vmax`. The literal grammar and `Size::from` accept the same list, so `w="100vw"` compiles and resolves against the window at layout time.
+
+## The one that bites
+
+**`between` needs free space.** With one child, or in a `fit` box with no room left over, `between` is identical to `start` — the gap becomes 0. The symptom is a bar that says `justify="between"` and looks left-aligned: the row is only as wide as its contents, so give the container `w="fill"`, or place the single child with `place="center"`.
+
+A second bite: **`place` beats the individual axes.** Write it on its own; combining it with `justify`/`items` on one box leaves those axes ignored.
+
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `justify` | `justify-content` (same axis semantics) |
+| `items` | `align-items` |
+| `place` | `place-content` |
+| the distributing modes | `space-between` / `around` / `evenly`, unchanged |
+| `fit` is the default width | `width: fit-content` — the parent does not stretch a child |
+| `justify` on a `<col>` | `justify-content` on a column flex container |
+
 </SectionShell>

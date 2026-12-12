@@ -19,14 +19,15 @@ fn main() {
 `
 
 <SectionShell
-  description="The devtools inspector: one extension that outlines every box, reports the hovered one, and shows the props and axes a view cannot."
+  description="The devtools inspector: one extension that outlines every box, reports the hovered one with its props, and shows the axes a view cannot."
   code={code}
 >
 
 ## One extension, no engine changes
 
-`riode-inspector` is a crate the facade's `devtools` feature pulls in; the inspector is an `AppExtension` and the whole
-registration is one line in the config:
+React DevTools is an extension you install and then forget. Here the inspector is an
+`AppExtension` in the `riode-inspector` crate, which the facade's `devtools` feature pulls in
+— one line in the app config, and registering it *is* turning it on:
 
 ```rust
 // norun: an expression, not a program: it is the tail of a `main`
@@ -37,28 +38,32 @@ App::config()
     .run(|| Page());
 ```
 
-It samples the retained tree each frame through `riode_inspector::sample_boxes(arena, root, viewport)` —
-its own walk, not engine telemetry — and draws with the overlay painter. Two consequences: it costs
-nothing when it is not registered, and it cannot disagree with the tree, because the tree is the input.
+It samples the retained tree each frame with
+`riode_inspector::sample_boxes(arena, root, viewport)` — its own walk, not engine telemetry
+— and draws with the overlay painter. Two consequences: it costs nothing when it is not
+registered, and it cannot disagree with the tree, because the tree is its input.
 
-**The chord**: `F12`, or the platform command chord — `Ctrl+I` on Linux and Windows, `Cmd+I` on macOS.
-The mapping is `inspector_toggle(key, command)`, which is a function on purpose: the chord is the sort
-of thing a UI test can assert without a window.
+**The chord**: `F12`, or the platform command chord — `Ctrl+I` on Linux and Windows,
+`Cmd+I` on macOS. The mapping is a function, `inspector_toggle(key, command)`, so a UI test
+can assert the chord without opening a window.
 
 ## What it draws
 
-- an **outline** on every box that has an area and lands inside the viewport, in paint order;
-- a **hover label** anchored at the cursor with the box's size, its role and its surface —
-  `320×120 · card · #1C1C22`(or `fill none` when the box paints no surface) — flipped inward when the cursor is near an edge, and picked by
-  `pick_at`, which walks paint order back to front so the topmost box wins;
-- a **props line**: `(ORDER, name)` in application order, `*` marking a tie (this prop shares its
-  `ORDER`, so the name is what put it there), and `props none` for a box with no named props. That list
-  is the layering decision the tag no longer states.
+- an **outline** on every box that has an area and lands inside the viewport, in paint
+  order;
+- a **hover label** at the cursor with the box's size, role and surface —
+  `320×120 · card · #1C1C22`, or `fill none` when the box paints nothing — flipped inward
+  near an edge, and picked by `pick_at`, which walks paint order back to front so the
+  topmost box wins;
+- a **props line**: `(ORDER, name)` in application order, with `*` marking a tie (this prop
+  shares its `ORDER`, so the name is what put it last), and `props none` for a box with no
+  named props — the layering decision the tag no longer states;
 - the **axes panel**, below.
 
 ## The two halves a view cannot show
 
-An inspected box carries its geometry, its applied props, and two things no page can express:
+An inspected box carries its geometry, its applied props, and two things no page can
+express:
 
 ```rust
 use riode::dsl::{AppliedProp, axis::AxisReport, component_manifest::ComponentArg};
@@ -73,10 +78,10 @@ pub struct InspectedBox {
 }
 ```
 
-`manifest` is read off the node, not looked up: a component boundary stows its props type's `MANIFEST`
-where it lands, so naming a component costs no registry and every component does not pay per-component
-code. `axes` is the other half — a `@name` condition is invisible in the view, and a panel is the only
-place it becomes inspectable.
+`manifest` is read off the node, not looked up: a component boundary stows its props type's
+`MANIFEST` where it lands, so naming a component costs no registry. `axes` is the other half:
+a `@name` condition is invisible in the view, and the panel is the only place it becomes
+inspectable.
 
 ## Reading an axis row
 
@@ -88,14 +93,13 @@ Each row is `AxisReport { name, kind, source, flag }`:
 | `source` | `Published` (a body's `expose!`), `Written` (a call-site override or the engine's latch), `Default` (a declared fallback), `Unbound` (nothing feeds it) | where the current value comes from |
 | `flag` | `Some(bool)` for a boolean axis, `None` for a typed one | the live value, when it can be rendered without a type |
 
-The distinction that matters is `Unbound` versus everything else: an axis nothing feeds reads `false`
-exactly like one that is off, so a component that forgot its `expose!` looks like a component that is
-closed. `source` is how a tool tells them apart, and why a report is worth more than a value.
+`Unbound` is the distinction that matters. An axis nothing feeds reads `false`, exactly like
+one that is off, so a component that forgot its `expose!` looks like a component that is
+closed. `source` is how a tool tells them apart, and it is why a report beats a value.
 
 ## One declaration, three rows
 
-The panel is the only place a declared interface becomes visible, so it is worth seeing what a
-declaration turns into. Given:
+Given this declaration, the panel draws one row per field:
 
 ```rust
 #[axes]
@@ -107,7 +111,7 @@ pub struct PanelAxes {
 }
 ```
 
-the axes panel draws one row per field, and the three differ in exactly the column that matters:
+The three rows differ in exactly the column that matters:
 
 | name | kind | source | flag |
 | :--- | :--- | :--- | :--- |
@@ -115,17 +119,23 @@ the axes panel draws one row per field, and the three differ in exactly the colu
 | `hovered` | `Momentary` | `Published` | `Some(false)` — the engine's bit, live |
 | `selected` | `Selection` | `Unbound` | `None` |
 
-`kind` comes from the name when the name is one of the engine's five (`hovered`/`pressed`/`focused` are
-`Momentary`, `disabled` is `Toggle`, `selected` is `Selection`) and is `Momentary` otherwise — so a
-declaration borrows the engine's semantics by naming its axis after one. `source` is where the current
-value came from, and `Unbound` in that column is the panel's whole reason for existing beside a value:
-`selected` reads `false`, and so does an axis that is off.
+`kind` comes from the name when the name is one of the engine's five —
+`hovered`/`pressed`/`focused` are `Momentary`, `disabled` is `Toggle`, `selected` is
+`Selection` — and is `Momentary` otherwise. So a declaration borrows the engine's semantics
+just by naming its axis after one.
 
 ## It is not a profiler
 
-There is no flame graph here and no frame timeline: this panel answers "what is this box, what did it
-apply, and what is its state", which is the question a view cannot answer about itself. Cost and frame
-budget live in the engine's own counters.
+There is no flame graph here and no frame timeline. This panel answers "what is this box,
+what did it apply, and what is its state" — the question a view cannot answer about itself.
+Cost and frame budget live in the engine's own counters.
+
+## The one that bites
+
+**An axis with no source looks like an axis that is off.** A component whose `expose!` was
+never written renders a row that reads `false` and refuses nothing, so the widget quietly
+declines to light up on hover. Read the `source` column before you debug the value:
+`Unbound` means nothing feeds it, and the fix is on the producer side.
 
 ## In React terms
 
@@ -135,5 +145,4 @@ budget live in the engine's own counters.
 | `F12` / `Cmd+I` | the devtools panel's own toggle |
 | the props line, in `ORDER` | the props pane, in source order |
 | the axes panel | nothing — a hook's value is only visible if the component renders it |
-
 </SectionShell>

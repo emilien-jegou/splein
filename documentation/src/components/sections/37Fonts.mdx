@@ -15,15 +15,18 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Load faces once at startup, select by family name anywhere in the tree."
+  description="Load a face once at startup, then pick it by family name on any run in the tree."
   code={code}
 >
+Text renders before you load anything, because the engine embeds one face. This page is about
+the others: bytes registered once at startup, then a family name any run can ask for — a
+`@font-face` plus a registry, with the loading done before the first frame.
 
 ## Loading faces
 
-`load_font` registers bytes under the family name the font itself carries; call it
-once at startup, before the first frame. Every face you load is available for the
-whole process — there is no per-view loading.
+`load_font` registers bytes under the family name the font carries. Call it once at startup,
+before the first frame: every face you load is available to the whole process, and there is
+no per-view loading.
 
 ```rust
 // norun: names `assets/inter.ttf`, which only the app crate has
@@ -39,13 +42,13 @@ pub fn App() -> impl IntoElement {
 }
 ```
 
-`include_bytes!` embeds the file at compile time; `load_font_file` reads at startup
-and suits faces the user installed. Both feed the same registry.
+`include_bytes!` embeds the file at compile time; `load_font_file` reads it at startup and
+suits faces the user installed.
 
 ## Switching faces
 
-`font-family=` picks which registry entry a run renders with. Nothing is inherited, so a
-run that does not ask for a family gets the embedded default.
+`font-family=` picks which registry entry a run renders with. Nothing is inherited, so a run
+that does not ask for a family gets the embedded default.
 
 ```rust
 // norun: a fragment: two faces compared
@@ -58,30 +61,10 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-## Two ways to write it
+## Axes: weight, and everything a variable face carries
 
-`variations=` and `features=` take string literals — and the same axes as typed
-values when they come from somewhere computed:
-
-```rust
-<text variations="wght 600">"spelled as a literal"</text>
-
-<text variations=text::Variations::parse("wght 600")>"the same axes, as a value"</text>
-```
-
-- The **string literal** (`"wght 600"`, `"ss01, tnum"`) is what you write when the
-  axes are known: tags, not code.
-- The **Rust value** is for axes driven by state — a display-density setting that
-  re-weights every run: `variations={text::Variations::parse(&axes)}`. The type is
-  `riode::text::Variations`; the prelude brings the `text` module, not its members.
-
-The one that bites: an unknown axis tag in the list is **silently dropped** — the
-shaper skips it rather than refusing the run, so a typo'd tag just does nothing.
-
-## Variable fonts: weight and axes
-
-A variable face carries its axes; ask for them per run with `variations=`. Weight is
-the common case — and it is a real interpolation, not a synthesized bold.
+A variable face carries its axes, and you ask for them per run. Weight is the common case,
+and it is a real interpolation rather than a synthesized bold:
 
 ```rust
 // norun: a fragment: three weights
@@ -94,6 +77,20 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
+`variations=` and `features=` take a literal, or a typed value when the axes are computed:
+
+```rust
+<text variations="wght 600">"spelled as a literal"</text>
+
+<text variations=text::Variations::parse("wght 600")>"the same axes, as a value"</text>
+```
+
+The literal (`"wght 600"`, `"ss01, tnum"`) is what you write when the axes are known: tags,
+not code. The typed value — `riode::text::Variations` — is for axes driven by state, such as
+a display-density setting that re-weights every run:
+`variations={text::Variations::parse(&axes)}`. The prelude brings the `text` module, not its
+members.
+
 ## OpenType features
 
 `features=` takes the standard feature tags:
@@ -103,16 +100,18 @@ pub fn Page() -> impl IntoElement {
 <text features="smcp">"small caps run"</text>
 ```
 
-## The gotchas
+## The one that bites
 
-- **A family name that matches nothing renders with the fallback face** — no error,
-  no crash. If text looks wrong, check the spelling first.
-- **`italic` selects the italic *face*.** It is not a synthesised slant: a family
-  that ships only an upright face renders upright, and the fix is to load the
-  italic file (or a variable face whose `ital` axis you can set).
-- **Weight is not a family.** If you loaded separate static faces per weight
-  (`Inter-Regular.ttf`, `Inter-Bold.ttf`), they are *different families* — pick them
-  with `font-family=`, or use the variable face and set weight with `variations=`.
+A family name that matches nothing renders with the fallback face: no error, no crash, just
+the wrong look. If text seems off, check the spelling first, then these two:
+
+- **`italic` selects the italic face.** It is not a synthesised slant, so a family that ships
+  only an upright face renders upright. Load the italic file, or a variable face whose `ital`
+  axis you can set.
+- **Weight is not a family.** If you loaded a static face per weight (`Inter-Regular.ttf`,
+  `Inter-Bold.ttf`), they are different families: pick them with `font-family=`, or use one
+  variable face and set the weight with `variations=`.
+
 ## In React terms
 
 | riode | web |
@@ -122,7 +121,7 @@ pub fn Page() -> impl IntoElement {
 | loading is a frame fact | `document.fonts.ready` |
 | a missing glyph | `.notdef` / a fallback per run |
 
-The one that bites: **fonts are loaded before the first frame, not during it.**
-There is no flash of unstyled text to design around, and no layout shift when a
-face lands.
+Fonts are loaded before the first frame, not during it. There is no flash of unstyled text to
+design around, and no layout shift when a face lands.
+
 </SectionShell>

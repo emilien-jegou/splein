@@ -16,9 +16,11 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Word wrap by default, exactly one of three modes — wrap, no-wrap, balance — and the width each is measured against."
+  description="The three wrap modes a run can be in, and what each one makes the run's minimum width."
   code={code}
 >
+Wrapping is one prop with three values, and each changes the run's minimum width — a layout
+decision as much as a typographic one.
 
 ## The three values
 
@@ -28,9 +30,7 @@ pub fn Page() -> impl IntoElement {
 | `wrap="nowrap"` | never break — the whole line is the run's min-content floor |
 | `wrap="balance"` | break at word boundaries, then even the line lengths out |
 
-## Two ways to write it
-
-`wrap` is the same prop whichever way you spell the value:
+## The literal, and the value
 
 ```rust
 <text wrap="balance">"a short display heading"</text>
@@ -38,25 +38,18 @@ pub fn Page() -> impl IntoElement {
 <text wrap=text::TextWrap::Wrap>"break at word boundaries"</text>
 ```
 
-- The **string literal** is what you write in a fixture or a design pass —
-  `"wrap"`, `"nowrap"`, `"balance"`.
-- The **Rust value** (`text::TextWrap::Wrap`) is for when the wrapping mode is
-  computed — chosen per breakpoint or read from a theme. The enum is
-  `riode::text::TextWrap`; the prelude brings the `text` module, not its members.
+The string is what you write in a fixture or a design pass. The typed value —
+`riode::text::TextWrap` — is for a computed mode, chosen per breakpoint or read from a theme;
+the prelude brings the `text` module, not its members.
 
 ## Which one for what
 
-Body text takes the default. `nowrap` is for the runs that must not fold — a
-label beside a control, a token in a row — and it is also the only way to stop
-a run shrinking: since the whole line is the floor, layout pressure cannot
-squeeze it below one line, and the *row* overflows instead.
+Body text takes the default. `nowrap` is for runs that must not fold — a label beside a control,
+a token in a row — and it is the only way to stop a run shrinking: with the whole line as the
+floor, pressure cannot squeeze it below one line, so the *row* overflows instead.
 
-`balance` is for short display lines — a heading over two or three lines reads
-better when the lengths even out. Do not balance a paragraph: the evened
-lengths come from forcing breaks, and a long paragraph gets ragged.
-
-`max-lines=n` with `overflow="ellipsis"` clamps a wrapped run; see
-[Text layout](/docs/text-layout).
+`balance` is for short display lines, where evened lengths read better. Do not balance a
+paragraph: the even lengths come from forcing breaks, so a long one gets ragged.
 
 ```rust
 // a paragraph that wraps and clamps to the box
@@ -72,6 +65,14 @@ lengths come from forcing breaks, and a long paragraph gets ragged.
 <text w=240 wrap="balance">"a headline that should not end on a lonely word"</text>
 ```
 
+For the clamp, see [Text layout](/docs/text-layout).
+
+## The one that bites
+
+`wrap` is the run's own property and no run inherits it. A `<text>` inside a container that
+wraps is still whatever its own `wrap` says — so a label folding where you did not expect is a
+run you forgot to mark `nowrap`, not a parent you styled wrong.
+
 ## In React terms
 
 | riode | web |
@@ -81,6 +82,6 @@ lengths come from forcing breaks, and a long paragraph gets ragged.
 | `wrap="balance"` | `text-wrap: balance` |
 | wrapping decided per run | wrapping decided by the inherited style |
 
-The one that bites: **a run does not inherit its wrap.** `wrap=` is the run's own
-property, and a `<text>` inside a wrapping container does not gain it.
+The one that bites: **a run does not inherit its wrap.**
+
 </SectionShell>

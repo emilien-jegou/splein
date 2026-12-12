@@ -1,0 +1,165 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let seconds = use_signal(0);
+    // starts at mount, is cancelled at unmount — nothing to clean up by hand
+    use_interval(1.0, move || seconds.increment());
+
+    view! {
+        <col gap=6 p=16 fill="#101014">
+            <text fs=14 color="#FFFFFF">"open for {seconds}s"</text>
+            <text fs=12 color="#6B7280">"closing this branch stops the timer"</text>
+        </col>
+    }
+}`
+
+<SectionShell
+  description="A component is created once, never re-rendered, and removed for good. What that means for timers, subscriptions, geometry and exit animations."
+  code={code}
+>
+
+## The life, in three moments
+
+1. **Mount.** The body runs, top to bottom, once. Everything it creates — signals,
+   refs, timers, subscriptions — belongs to this mount.
+2. **Changes.** The body does not run again. Signals update the spots that read them.
+   This is why there is no dependency array anywhere in riode: nothing to re-run means
+   nothing to declare.
+3. **Unmount.** The mount is destroyed, and with it every signal it allocated, every
+   timer it started, every effect it registered.
+
+The third moment is the one a React developer underestimates, because in React unmounting
+is something that usually happens to *your* component by someone else's `if`. Here it is
+the same — and the cleanup that React makes you write in a `useEffect` return is, for
+framework-owned things, already written.
+
+## Timers are cancelled for you
+
+```rust
+// norun: fragments
+use_interval(1.0, move || tick.increment());     // every second
+use_timeout(2.5, move || toast.set(None));       // once
+let blink = use_interval_toggle(0.6);            // a Signal<bool> that flips on a period
+```
+
+All three are owned by the mount. Remove the component and the clock stops — there is no
+leaked `setInterval` to find later.
+
+## Effects, and the teardown you do write
+
+Some work has an *outside*: a socket, a file watcher, a native handle. There the teardown
+is yours, and `use_effect` is shaped for it — the body returns the cleanup:
+
+```rust
+// norun: ``subscribe`` and ``unsubscribe`` stand in for whatever your own client is
+use riode::prelude::*;
+
+#[component]
+pub fn Connection(url: String) -> impl IntoElement {
+    let state = use_signal("idle".to_string());
+
+    use_effect(move || {
+        let url = url.clone();
+        let state = state;
+        subscribe(url, move |event| state.set(event));
+
+        // returned to the mount: called when this component goes away
+        move || unsubscribe()
+    });
+
+    view! { <text fs=13>{state.map(|s| s.to_string())}</text> }
+}
+```
+
+Two things differ from `useEffect`:
+
+- **No dependency array.** The body runs once per mount, so there is nothing to
+  re-subscribe. If a value inside the closure must be fresh, read it from a signal.
+- **The teardown is the return value**, not a branch inside the body.
+
+`use_effect_post_layout` is the second effect: it runs every frame, after layout, with the
+frame delta. That is where a measurement-driven animation starts.
+
+## Geometry: a ref, not a query
+
+You cannot measure a box before it exists, and a body runs before layout. So you take a
+handle and read it later:
+
+```rust
+// norun: fragments
+let panel = use_ref();
+view! {
+    <g ref={panel.clone()} w="fill" h=120 fill="#1C1C22"
+       on:click={move |_| {
+           if let Some(size) = panel.size() { println!("measured: {size:?}"); }
+       }} />
+}
+```
+
+`ref` binds the handle to the node; `.size()`, `.rect()` and `.center()` read what layout
+did, and each answers `Option`, because a box that has not been laid out yet has no
+answer. They are a *pull*, not a subscription, which is deliberate: reading geometry must
+not be able to invalidate the layout that would produce it.
+
+[Deeper: element refs](/docs/element-ref)
+
+## Leaving: a departure that takes time
+
+Removing a branch is immediate. If the leaving thing should animate out, say so where it
+is:
+
+```rust
+// norun: fragments
+<g exit=Transition::ease(0.2) />
+```
+
+and inside a component, when the timing is the component's business rather than the
+caller's:
+
+```rust
+// norun: fragments
+let exit = use_exit(Transition::ease(0.24));    // how long *my* departure lasts
+```
+
+`use_exit` lets the replacement mount immediately and keeps painting the departing tree
+for the stated time. `use_exit_block` is the neighbour that instead makes the *arrival*
+wait. Both are declared in the body, so a component owns its own goodbye.
+
+[Deeper: transitions](/docs/transitions)
+
+## The one that bites
+
+**Work that outlives the mount, and then writes to it.** A background task, a native
+callback or a `spawn_task` that later sets a signal belonging to a dead component does not
+crash — it writes into a cell nobody reads, and the symptom is a screen that quietly stops
+matching reality.
+
+The rule that prevents it: anything with an *outside* goes in `use_effect`, and the
+teardown it returns is what cancels the outside. Framework-owned things (signals, timers,
+refs) need nothing.
+
+The second bite: **a `use_*` call must run on every mount, in the same order.** Hooks are
+identified by call order within the body, so a `use_signal` inside an `if` that is
+sometimes false gets a different slot each time. Declare state at the top, unconditionally
+— the same discipline React enforces with its own error message, minus the message.
+
+## In React terms
+
+| riode | React |
+| :--- | :--- |
+| the body runs once per mount | the body runs on every render |
+| `use_interval(1.0, f)` | `useEffect(() => { const id = setInterval(f, 1000); return () => clearInterval(id) }, [])` |
+| `use_effect(‖ …)` returning a closure | `useEffect` with a cleanup, and no dependencies |
+| `use_effect_post_layout(‖dt‖ …)` | `useEffect` + `requestAnimationFrame` |
+| `use_ref()` + `ref={handle}` | `useRef` + `ref={}` |
+| `use_exit(…)` in the body | a library like `framer-motion`'s `AnimatePresence` |
+| state is dropped by the mount, automatically | state is dropped by the mount, automatically |
+
+The one that bites: **there is no re-render to sweep up after you.** In React a stale
+closure is corrected by the next render; here the body never runs again, so a value
+captured in a handler is the value from mount — read a signal when you need the present.
+
+</SectionShell>

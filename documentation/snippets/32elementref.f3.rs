@@ -1,15 +1,15 @@
-// 32ElementRef.mdx, fence 1 — compiled by `scripts/doc-snippets.py`.
+// 32ElementRef.mdx, fence 3 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
 use riode::paint::props::*;
 
 #[axes]
-pub struct Pg32_F1_FieldAxes {
+pub struct Pg32_F3_FieldAxes {
     valid: bool,
     hovered: bool,
 }
 
 #[component]
-pub fn Pg32_F1_Field(#[axe(group)] axes: Pg32_F1_FieldAxes) -> impl IntoElement {
+pub fn Pg32_F3_Field(#[axe(group)] axes: Pg32_F3_FieldAxes) -> impl IntoElement {
     let row = use_ref();
     let valid = use_signal(true);
 

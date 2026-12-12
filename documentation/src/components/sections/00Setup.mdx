@@ -15,24 +15,31 @@ fn main() {
 }`
 
 <SectionShell
-  description="Create the project, run it, and watch edits land live — the smallest complete riode app."
+  description="A project that opens a window, runs a view, and reloads that view when you save. Two crates, three files."
   code={code}
 >
 
-## Create the project
+## Two crates, and why
 
-A riode app is two crates in one package: a **binary** that configures the
-engine, and a **library** that holds the tree. The split is what makes hot
-reload work — the watcher swaps the library's dynamic object while the binary
-keeps running.
+A riode app is one package with a **binary** and a **library**.
 
-```
+- The binary opens the window and configures the engine. It runs once, at startup.
+- The library holds the view. It is compiled on its own and can be swapped into the
+  running process, which is what hot reload does.
+
+That split is not ceremony. Because the view is a separate shared library, a code edit
+replaces the view *inside the live process*: your window stays open, your counters keep
+their values, and only the drawing changes.
+
+```text
 my_app/
   Cargo.toml
   src/main.rs        <- the binary: App::config() and nothing else
   src/lib.rs         <- define_hot_ui! exports the hot entry point
   src/view.rs        <- the tree; this file is what hot reload swaps
 ```
+
+## Cargo.toml
 
 ```toml
 [lib]
@@ -44,9 +51,16 @@ riode-primitives = "0.2"
 riode-engine-wgpu = "0.2"
 ```
 
-`lib.rs` is three lines: the `view` module, a re-export of the root component,
-and `riode::define_hot_ui!(Page)` — the macro that names the engine's
-hot-reload entry point:
+`crate-type` is the line hot reload needs: `cdylib` makes the crate loadable, `rlib`
+keeps it usable as a normal library so tests and `--no-hot` builds still work.
+
+Both `cdylib` and `rlib` are ordinary Cargo. The part worth understanding is why the
+dependency is called `riode-devkit` and imported as `riode`: the devkit is the one
+shared copy of the engine that the binary and the swappable library both link, so
+signals, hooks and the runtime exist exactly once in the process. Renaming it on import
+means your code says `use riode::prelude::*` and never has to know.
+
+## lib.rs — three lines
 
 ```rust
 pub mod view;
@@ -56,10 +70,10 @@ pub use view::Page;
 riode::define_hot_ui!(Page);
 ```
 
-The binary's job is configuration only: window facts (`title`, `size`,
-`background`), the render backend (`backend_factory`), CLI parsing
-(`parse_cli` — where `--width`, `--height`, `--fps` and `--uncapped` come from)
-and `run`, which takes the root component — and is where `--no-hot` is read:
+`define_hot_ui!` exports the entry point the watcher calls after each rebuild, bound to
+your root component. Everything else in a riode app is ordinary Rust.
+
+## view.rs — what you actually write
 
 ```rust
 use riode::prelude::*;
@@ -80,49 +94,67 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
+That is `view.rs`, and it is the file you will spend your time in. The binary —
+the code at the top of this page — is six calls:
+
+| call | what it decides | does hot reload change it? |
+| :--- | :--- | :--- |
+| `title`, `size`, `background` | the window | no — restart needed |
+| `backend_factory` | the rasterizer (`riode_engine_wgpu::create_backend`) | no |
+| `parse_cli` | reads `--width`, `--height`, `--fps`, `--uncapped` | no |
+| `hot_reload(true)` | whether saves are applied live | no |
+| `run(|| my_app_ui::Page())` | the root component | the *component* does |
+
 ## Run it
 
 ```bash
 cargo run
 ```
 
-The window opens on `{count}` at 0 and the button increments it — a signal
-read as `.map(...)` in the tree stays live; the component body ran once at
-mount and never needs to run again.
+The window opens showing 0. Press the box: it increments. Notice that `Page` is not
+running again — the text node that read `count` is rewritten, and nothing else is
+touched.
 
-## Hot reload — edit and keep the window open
+## Hot reload
 
-With `hot_reload(true)`, the engine watches the UI library, rebuilds it as a
-dynamic object, swaps it into the live process, and re-runs the root. Edit
-`view.rs` — change the label, the colour, the layout — save, and the running
-window shows the new tree without restarting. Local state survives the swap:
-`count` keeps its value because only the library was replaced.
+With `hot_reload(true)`, the engine watches the UI library, rebuilds it when a file
+changes, and swaps it into the live process. Change the colour, the label or the layout
+in `view.rs`, save, and the open window shows the new tree.
 
-The examples in this repo run the same way:
+State survives the swap because only the library was replaced: `count` still holds its
+value, the scroll position is still where you left it, the window never closed.
+
+The examples in this repository run the same way:
 
 ```bash
 ./scripts/example.sh demo1        # hot-reload mode (default)
 ./scripts/example.sh demo1 --no-hot
 ```
 
-`--no-hot` runs the binary statically — same app, no watcher.
+`--no-hot` runs the same app statically, which is the mode you ship.
 
 ## The one that bites
 
-Hot reload swaps the **library**, so anything in `main.rs` is frozen for the
-process's lifetime: window size, background, backend. Configuration changes
-need a restart; view changes do not.
+**Configuration is frozen at startup; only the view reloads.** Changing `size`, the
+background or the backend in `main.rs` shows no effect until you restart the process.
+That is the trade for keeping your state: the binary is not the part that is swapped.
+
+The second one: if a change to `view.rs` does *nothing at all*, check that the file is
+actually in the library the watcher builds — a new module needs a `pub mod` line in
+`lib.rs`.
 
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
 | `cargo run` | `npm run dev` |
-| `App::config().size(900, 600).run(Page)` | `createRoot(el).render(<App />)` + a window size in CSS |
-| hot reload swapping the view | HMR, but the process keeps its state |
+| `App::config().size(900, 600).run(Page)` | `createRoot(el).render(<App />)` plus a window size |
+| hot reload swapping the view | HMR, but the process and its state survive |
 | a `.rs` file per view | a `.tsx` file |
+| `parse_cli()` | reading `process.env` and `location.search` yourself |
 
-The one that bites: **the app is the binary.** There is no dev server and no
-bundle in the middle — the engine owns the window, the frame loop and the view, so
+The one that bites in both worlds: **the app is the thing you run.** There is no dev
+server and no bundle step — the engine owns the window, the frame loop and the view, so
 `cargo run` is the whole toolchain.
+
 </SectionShell>

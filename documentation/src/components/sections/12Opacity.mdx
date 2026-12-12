@@ -17,14 +17,17 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Fades a whole subtree at once. Composes with transitions for enter/exit."
+  description="Fades a box and everything inside it with one number, and says why that number is not the same as hiding the box."
   code={code}
 >
 
+`opacity` is the CSS `opacity` property: one number from `0.0` to `1.0`, multiplied into the box's finished image. Like its CSS twin it fades the whole subtree, because the box becomes one layer with the children inside it.
+
+There is no cascade, so the number is on the box and nothing overrides it — and a child at `opacity=1.0` inside a faded parent is still faded, because the parent's alpha was applied to the layer.
+
 ## One number, the whole subtree
 
-`opacity` multiplies the alpha of the box's finished image — children included,
-and no child can escape it:
+`opacity` multiplies the alpha of the box's finished image — children included, and no child can escape it:
 
 ```rust
 // norun: continues the `fade` signal above
@@ -34,12 +37,9 @@ and no child can escape it:
 <g opacity=fade />            // fade = Transition::snappy().playback(0.0, 1.0).0
 ```
 
-## Two ways to write it
+## The literal, or a signal
 
-One number, two spellings — the literal is parsed at compile time, the value
-form is what a signal rides. Note that `transition=` does **not** animate this
-prop: the motion comes from whatever writes the signal, which is why a playback
-channel (or a follower you bind yourself) is the tool:
+One number, two spellings. The literal is fixed; the value form is what a signal rides:
 
 ```rust
 // norun: continues the `fade` signal above
@@ -49,19 +49,17 @@ channel (or a follower you bind yourself) is the tool:
 <g opacity=fade />   // fade = Transition::snappy().playback(0.0, 1.0).0 — a live binding
 ```
 
-- **The literal** (`opacity="0.5"`) is for a fixed fade pasted from a design.
-- **The value form** is everything dynamic — a signal, a `computed`, a playback
-  channel: `opacity=fade`.
-
-The one that bites: the value is clamped to `0.0..=1.0`, and **opacity is not
-presence** — `opacity=0.0` still takes its slot in the layout. See below.
+Note that `transition=` does **not** animate this prop. The motion comes from whatever writes the signal, which is why a playback channel — or a follower you bind yourself — is the tool.
 
 ## The cost
 
-`opacity` is a `composite` stage: it makes the box its own isolated layer. The
-subtree renders offscreen, then composites. On one card that is nothing; on
-thousands of list rows it is the difference between one pass and thousands. Put
-opacity on the **container**, not the rows.
+`opacity` is a `composite` stage: it makes the box its own isolated layer. The subtree renders offscreen, then composites. On one card that is nothing; on a thousand list rows it is the difference between one pass and a thousand. Put opacity on the **container**, not on the rows.
+
+## The one that bites
+
+**Opacity is not presence.** A box at `opacity=0.0` still takes its slot in the layout: siblings keep their distance from something invisible, and the parent is as tall as it was. Hiding means `visible=false` or `layout-presence="absent"`, not alpha.
+
+The value is also clamped to `0.0..=1.0` — the engine clamps rather than refuses.
 
 ## In React terms
 
@@ -69,9 +67,8 @@ opacity on the **container**, not the rows.
 | :--- | :--- |
 | `opacity=0.5` | `opacity: 0.5` |
 | it composites the whole subtree | the same — CSS opacity also groups |
-| animating it re-encodes paint only | `transform`/`opacity`, the cheap pair |
+| `opacity=0.0` still takes its slot | `opacity: 0` on a `<div>` — still in the flow |
+| `transition=` does not drive it | `transition: opacity` has no equivalent; a signal drives it |
+| a change re-encodes paint only | the same cheap pair, `transform` and `opacity` |
 
-The one that bites: **opacity is not presence.** A box at `opacity=0.0` still
-takes its slot in the layout; hiding means
-`visible=false` or `layout-presence="absent"`, not alpha.
 </SectionShell>

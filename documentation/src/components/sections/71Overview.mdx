@@ -1,0 +1,154 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let count = use_signal(0);
+
+    view! {
+        <col justify="center" items="center" w="fill" h="fill" gap=12 fill="#101014">
+            <text fs=40 fw=600 color="#FFFFFF">"{count}"</text>
+            <g p=12 rounded=10 fill="#2563EB" text:fs=14 text:color="#FFFFFF"
+               on:click={move |_| count.increment()}>
+                "press me"
+            </g>
+        </col>
+    }
+}`
+
+<SectionShell
+  description="What riode is, in the terms you already have: one component, one signal, one screen. Start here."
+  code={code}
+>
+
+## What riode is
+
+riode is a UI framework for Rust. You describe a screen with a JSX-shaped macro called
+`view!`, and an engine keeps that screen alive: it measures, paints, and repaints only
+the pieces that changed. Windows, GPU, event loop, fonts and hot reload are part of the
+framework, so a riode app is one binary you run.
+
+If you write React, you already know 80 % of the shape. This page is about the other
+20 %.
+
+## The one idea
+
+In React, a component is a *description you keep producing*. State changes, the function
+runs again, a new copy of the tree goes through a diff, and the DOM is patched.
+
+In riode, a component **runs once**, when it mounts. It returns a tree of live objects:
+boxes, text runs, pictures. Nothing runs again. What changes is the values inside those
+objects, and the way you change them is a signal.
+
+```text
+React                            riode
+─────                            ─────
+render → diff → patch the DOM    build once → rewrite the piece that reads a signal
+```
+
+That single difference explains almost everything else on this site. Where React asks
+"what does the screen look like now?", riode asks "which of these values moved?".
+
+One analogy, and where it stops: a React component is a stencil you press against the
+screen again and again; a riode component is a sculpture you build once and then adjust
+in place. The analogy breaks for the parts you *do* want to rebuild — a different route,
+a replaced list row — and that is what control flow is for: `if`, `match` and `for` add
+and remove branches of the sculpture.
+
+## The five words you will need
+
+| React | riode | what it is |
+| :--- | :--- | :--- |
+| JSX | `view! { … }` | the markup macro; it lowers to typed builder calls |
+| a function component | `#[component] fn Card() -> impl IntoElement` | a function that builds one piece of the tree, once |
+| `useState` | `use_signal(0)` | a value that lives outside the body and can change |
+| a props object | typed function arguments | the same thing, but the compiler checks every call site |
+| CSS, or a `style` object | attributes on the box | `w=200 p=12 gap=8 fill="#2563EB"` |
+
+The one with no React counterpart: **there is no stylesheet**. No cascade, no
+inheritance, no class names. Every value is written on the box it applies to, in a
+kebab-cased attribute. That sounds verbose and is, in fact, the thing people stop
+missing first — you can read one tag and know exactly what it looks like.
+
+## The example, piece by piece
+
+```rust
+// norun: the `Page` component above, with the parts named
+let count = use_signal(0);            // 1. state: created once, lives until unmount
+```
+
+`use_signal` allocates a cell that belongs to this mount. It survives every change to
+the screen, and is dropped when the component goes away.
+
+```rust
+// norun: continued
+<text fs=40 fw=600 color="#FFFFFF">"{count}"</text>   // 2. a read
+```
+
+A text child is a string, and `{count}` is a hole in it, filled from whatever is in
+scope. Because the hole names a signal, the text is rewritten whenever the signal moves.
+This is the whole of riode's reactivity: *a read in the view is a subscription*.
+
+```rust
+// norun: continued
+on:click={move |_| count.increment()}                 // 3. a write
+```
+
+`on:click` takes a closure. Writing to the signal does not re-run `Page`; it marks the
+one text node that read `count` as dirty, and the next frame rewrites it.
+
+## Running it
+
+A riode app is two crates: a **library** that holds the view, and a **binary** that
+opens the window and runs it. The split exists so the dev loop can swap the library
+while the process keeps running — that is hot reload, and it means your window, your
+scroll position and your state survive a code edit.
+
+```rust
+// norun: the whole binary
+use riode::prelude::*;
+
+fn main() {
+    App::config()
+        .title("My App")
+        .size(900, 700)
+        .backend_factory(riode_engine_wgpu::create_backend)
+        .hot_reload(true)
+        .run(|| my_app_ui::Page());
+}
+```
+
+[Install and run](/docs/setup) walks the project setup; you do not have to understand
+the binary yet.
+
+## What to read next
+
+The Get started pages are a path, in this order:
+
+1. [Install and run](/docs/setup) — a project that opens a window.
+2. [The primitives](/docs/primitives) — the six tags every screen is made of.
+3. [State](/docs/state) — signals, properly.
+4. [Control flow](/docs/control-flow) — how branches and lists appear and disappear.
+5. [Styling](/docs/styling) — size, space, colour, and what replaces CSS.
+6. [Lifecycle](/docs/lifecycle) — what happens when a component arrives and leaves.
+
+Then Basics takes the parts that need a chapter: [components in depth](/docs/components),
+[events](/docs/events), [hooks](/docs/hooks), [context](/docs/context),
+[routing](/docs/routing) and [fetching data](/docs/data).
+
+## In React terms
+
+| riode | React |
+| :--- | :--- |
+| a component runs once per mount | it runs on every render |
+| a signal read in the view subscribes that spot | state + reconciliation pick what to update |
+| attributes on a box, no stylesheet | `className` and a CSS file |
+| one native binary, engine included | a browser and a bundler |
+| hot reload swaps the view, state stays | HMR, usually remounting the module |
+
+The one that bites: **do not read a signal with `.get()` in a component body and expect
+the screen to follow.** The body ran once; a `.get()` there is a snapshot. Reads that
+should stay live belong in the view, as `{count}` or `count.map(|n| …)`.
+
+</SectionShell>

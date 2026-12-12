@@ -35,13 +35,15 @@ pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Focus order, key bindings, and chord handling — the keyboard half of an app, over one controller and one keymap."
+  description="What Tab visits and in what order, how a dialog traps the keyboard, and how a key chord becomes a named action — all behind one input controller."
   code={code}
 >
 
-## The tab stop
+## A tab stop is a wrapper
 
-`Focusable` wraps a control and registers it in the walk order:
+`Focusable` wraps a control and puts it in the walk order. It is the closest
+thing here to `tabIndex` on an element, except that the ordering, the ring and the
+activation key all come from one controller instead of from the browser.
 
 ```rust
 // norun: a fragment: it reads the handler and the controller above
@@ -51,14 +53,20 @@ let on_activate = Rc::new(move || save()) as Rc<dyn Fn()>;
 </Focusable>
 ```
 
-Its props: `input` (the controller, threaded explicitly), `name` (a diagnostic
-`&'static str` label — it is not identity, so two stops may share one), `control`
-(the handle that *is* its identity; omit it and the wrapper mints one), `tab-index`,
-`on-activate` (an `Rc<dyn Fn()>`, not a bare closure), `scrollers` (scroll views
-wrapping the control, nearest first, so Tab reveals it), `ring-radius` so the
-ring follows a rounded box, and `scope` — declared rather than inherited,
-because a component builds before its parent. Two more make the walk order match
-what the user sees:
+Its props:
+
+| Prop | What it is |
+| :--- | :--- |
+| `input` | the controller, threaded explicitly — nothing is ambient |
+| `name` | a diagnostic `&'static str` label; it is **not** identity, so two stops may share one |
+| `control` | the handle that *is* the identity; omit it and the wrapper mints one |
+| `tab-index` | the stop's position in the order |
+| `on-activate` | what Enter and Space call — an `Rc<dyn Fn()>`, not a bare closure |
+| `scrollers` | the scroll views wrapping the control, nearest first, so Tab can reveal it |
+| `ring-radius` | so the focus ring follows a rounded box |
+| `scope` | declared, not inherited, because a component builds before its parent |
+
+Two more props make the walk order match what the user sees:
 
 ```rust
 // norun: a shape of the markup, not a program
@@ -75,20 +83,22 @@ what the user sees:
 ## Where the keys are handled
 
 Not in `Focusable`. The controller's root handler owns Tab, Shift+Tab, Enter and
-Space, which is why `on:key={input.key_handler()}` goes on the root box;
-every other key bubbles past the wrapper untouched. An app can rebind them like
-any binding — `input.bind("Ctrl+N", "focus-next", …)` — and held
-Tab repeats on purpose, because crossing a long form is the feature.
+Space, which is why `on:key={input.key_handler()}` goes on the root box of the app.
+Every other key bubbles past the wrapper untouched.
+
+Those four are rebindable like any other binding — `input.bind("Ctrl+N", "focus-next", …)`
+— and holding Tab repeats on purpose, because crossing a long form is the feature.
 
 The ring is themeable: `input.set_theme(FocusTheme { accent, contrast, width, gap })`,
-or `FocusTheme::plain(color)` for a single-colour ring. Focus changes reveal the
-stop through the registered scrollers after layout — one scroll per frame,
+or `FocusTheme::plain(color)` for a single colour. When focus changes, the stop is
+revealed through its registered scrollers after layout: one scroll per frame,
 innermost first.
 
 ## Scopes: the dialog, the menu, the roving list
 
-`FocusScope` is a **marker**, not a container: it pushes a policy on mount, pops
-it on unmount, and wraps its children in a plain group so it imposes no layout.
+`FocusScope` is a **marker, not a container**. It pushes a policy when it mounts,
+pops it when it unmounts, and wraps its children in a plain group, so it adds no
+layout of its own.
 
 ```rust
 // norun: a shape of the call, not a program
@@ -110,16 +120,17 @@ const DIALOG: ScopeId = 1;
 | `opaque` | the scope models an opaque overlay: presses behind it are not the page's |
 | `on_dismiss` | what Escape does; bound as a capture binding, so it wins over the page |
 
-A stop joins a scope by **declaring** it (`scope=DIALOG`), never by
-inheriting it — a riode component body builds before its parent, so there is no
-ambient scope to read. `Roving` + `input.focus_roving(&roving, &keys, forward)` (where `keys` are the
-children's `ControlKey`s) is
-the third shape: one tab stop for a whole list (a toolbar, a segmented control),
-arrows moving within it.
+A stop joins a scope by **declaring** it (`scope=DIALOG`), never by inheriting it:
+a component body builds before its parent, so there is no ambient scope to read.
 
-The one that bites: **moving focus from code is a call on the handle you declared**,
-not a prop you set and not a lookup by name. Mint the handle in the body that owns
-the control and pass it in:
+`Roving` plus `input.focus_roving(&roving, &keys, forward)` — where `keys` are the
+children's `ControlKey`s — is the third shape: one tab stop for a whole list, such
+as a toolbar or a segmented control, with the arrow keys moving inside it.
+
+## Moving focus from code
+
+**A move is a call on the handle you declared** — not a prop you set, and not a
+lookup by name. Mint the handle in the body that owns the control and pass it in:
 
 ```rust
 // norun: a shape of the markup, not a program
@@ -130,23 +141,29 @@ save.is_focused(&input);
 <Focusable input=input.clone() name="save" control=save on-activate=on_activate>…</Focusable>
 ```
 
-Identity is minted per mounted instance and recalled across rebuilds, which is why
-two copies of one widget — a toolbar reused twice, a dialog opened over its own
-sibling — are two stops instead of fighting over one slot. `focus_next()` and
-`focus_prev()` still walk, and `input.focused()` names whichever control owns focus.
-The input crate (`riode-input`) exposes one controller and one
-keymap, both ambient per runtime:
+Identity is minted per mounted instance and recalled across rebuilds, so two copies
+of one widget — a toolbar used twice, a dialog opened over its own sibling — are
+two stops instead of two things fighting over one slot. `focus_next()` and
+`focus_prev()` walk the order; `input.focused()` names whoever owns focus.
+
+## The controller and its keymap
+
+`riode-input` gives you one controller and one keymap, both ambient per runtime.
 
 - **`use_input()`** returns the app's `InputController`: focus queries
-  (`focused()`, `is_focused()`), focus movement (`focus_next()`), the
-  `focus`/`blur` entry points, and `set_reduced_motion(reduced)` — the one
-  writer of the motion preference. It sets this window's reveals and publishes
-  the engine's copy that the animation primitives read; `prefers_reduced_motion()`
-  is the read side, and `input.prefers_reduced_motion()` is this window's own
-  answer.
+  (`focused()`, `is_focused()`), movement (`focus_next()`), the `focus` and `blur`
+  entry points, and `set_reduced_motion(reduced)` — the one writer of the motion
+  preference, which sets this window's reveals and publishes the engine's copy
+  that the animation primitives read. `prefers_reduced_motion()` reads it back;
+  `input.prefers_reduced_motion()` is this window's own answer.
 - **`Keymap`** is the table of chords to actions. A `Binding` carries its chord
-  sequence, its action handler, and the policies that decide whether it applies:
-  a `when` condition, `allow_repeat`, `capture`, and an optional scope.
+  sequence, its handler, and the policies that decide whether it applies: `when`,
+  `allow_repeat`, `capture`, and an optional scope.
+
+`bind` takes three things, and the middle one is not optional: the chord sequence,
+a `&'static str` action name (what a menu quotes back through `chord_for`), and the
+handler. A sequence is one chord (`"Primary+S"`), a modifier-qualified key, or
+several presses (`"Primary+K Primary+C"`).
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -156,47 +173,46 @@ input
     .when(|| dirty.get());
 ```
 
-`bind` returns the one row it created, and the chain names what it changes —
-`when`, `allow_repeat`, `capture`, `in_scope`, `at_root`. The controller is the
-table's only writer: there is no way to reach another app's binding, and no
-borrow of the table that could outlive the call.
+`bind` answers a `Result`, so a bad chord is settled before the chain runs. It
+returns the one row it created, and the chain names what it changes: `when`,
+`allow_repeat`, `capture`, `in_scope`, `at_root`. The controller is the table's
+only writer, so nothing can reach another app's binding, and no borrow of the
+table outlives the call.
 
-`bind` takes three things, and the middle one is not optional: the chord
-sequence, a `&'static str` action name (what a menu or a tooltip quotes back
-through `chord_for`), and the handler. A sequence is one chord (`"Primary+S"`),
-a modifier-qualified key, or several presses (`"Primary+K Primary+C"`).
+Scopes gate whole groups of bindings: `.in_scope(DIALOG)` on a binding. A scope
+id that is not on the stack matches nothing, so a modal turns off the editor
+bindings beneath it without unbinding anything. `allow_repeat` decides whether
+held keys refire, and defaults to off. `capture` makes a binding win before
+anything else sees the key.
 
-Scopes gate whole groups of bindings: `.in_scope(DIALOG)` on a binding, a scope id
-that is not on the stack simply matches nothing, so a modal can disable the
-editor bindings beneath it without unbinding anything. `allow_repeat` controls
-whether held keys refire, and defaults to off; `capture` makes a binding win
-before anything else sees the key.
+## Keyboard behaviour is not a role
+
+A `Focusable` and an `on:click` give a box keyboard and pointer behaviour. They do
+not give it a button role, and nothing here infers one. Write a group's visible
+text directly, `<g>"Save"</g>`, rather than wrapping a simple text child in another
+`<text>` element, and declare the accessibility facts on the group itself where a
+client should see them.
+
+Two limits are worth knowing. Whatever a box declares is recorded, but **nothing
+publishes that record at runtime yet**, so a screen reader on this tree hears
+nothing today. And **focus is not projected**: the controller is the only thing
+that knows which control owns focus, and no client is told.
+
+## The one that bites
+
+**Bindings match by scope stack, not by focus.** A binding fires even when nothing
+is focused, unless its scope policy says otherwise. So "this shortcut only works
+in the editor" is `.in_scope(EDITOR)` on the binding, not a check inside the
+handler.
 
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
-| `use_input()` controller | a global `keydown` listener + focus manager |
-| `Keymap` bindings | a hotkey library (react-hotkeys-hook) |
-| scope gating | conditional hotkeys by route/modal state |
+| `use_input()` controller | a global `keydown` listener plus a focus manager |
+| `Focusable` | `tabIndex` on an element |
+| `FocusScope` + `trap` | a focus-trap library, or `<dialog>` |
+| `Keymap` bindings | a hotkey library |
+| scope gating | conditional hotkeys by route or modal state |
 
-The one that bites: **bindings match by scope stack, not by focus** — a binding
-fires even when no element is focused, unless your scope policy says otherwise.
-
-## Accessibility declarations are separate
-
-Write a group's visible text directly: `<g>"Save"</g>`. Do not wrap a simple
-text child in another `<text>` element. A clickable/focusable composition is
-still a composition, though: the click handler and `Focusable` supply input
-behavior, not a native button role.
-
-The group API currently accepts explicit `role`, `label`, and `tab-index`
-declarations. Roles include `button`, `text_input`, `checkbox`, `radio`, `link`,
-`image`, `static_text`, and `toggle`; these are projected into the accessibility
-tree (AT-SPI on Linux). The tree currently includes only explicitly declared
-accessibility data—it does not infer a button role or accessible name from a
-group's visible text. Avoid repeating a visible label as a separate `label`
-prop as routine button markup; the missing text-to-accessibility inference is a
-framework limitation, not something `Focusable` fills in. The current model
-also has no checked or disabled accessibility state.
 </SectionShell>

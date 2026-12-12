@@ -13,22 +13,21 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="z-order without reflow: an overlay paints in a later pass, whatever the tree order says."
+  description="A box that paints above its siblings without moving them: z-order as a layer, and how to escape a clip when it has to."
   code={code}
 >
 
-## What it does
+In React you reach for a portal and fixed positioning when a box has to escape the flow and paint on top. riode has no portal: the box says so itself, with one prop.
 
-`layer="overlay"` (the same fact `is-overlay` states) raises the box above its
-siblings: it paints in a later pass, whatever the tree order says, and it does
-not reflow anything — siblings never close up, and the box still takes its
-normal place in layout underneath.
+## What `layer="overlay"` does
 
-For a box that must not be clipped by the boxes it escapes, pair it with
-`position="fixed"` (`fixed` is a value of `position=`, not a prop of its own): an
-overlay anchored to the window ([Anchors](/docs/anchors)) is exempt from
-ancestor clips,
-which is what makes a toast work from anywhere in the tree.
+`layer="overlay"` (the same fact `is-overlay` states) raises a box above its siblings: it paints in a later pass, whatever the tree order says, and it does not reflow anything. Siblings never close up, and the box still takes its normal place in layout underneath.
+
+## Two jobs, and when to add `position="fixed"`
+
+A plain overlay is still clipped by the boxes it sits inside. For a box that must not be clipped by what it escapes, pair it with `position="fixed"` (`fixed` is a value of `position=`, not a prop of its own). An overlay anchored to the window ([Anchors](/docs/anchors)) is exempt from ancestor clips, which is what makes a toast work from anywhere in the tree.
+
+Both jobs on the same `<Card />`:
 
 ```rust
 // norun: continues the `Card` component above
@@ -49,18 +48,21 @@ which is what makes a toast work from anywhere in the tree.
 
 ## The ordering rule
 
-A box is above another because its **layer is later**, not because a z-index
-compare won. There are two layers, base and overlay; within a layer, `z`
-orders siblings. No stacking-context arithmetic, no portals — the escape from
-reflow is the same reason portals exist, without the ceremony.
+A box is above another because its **layer is later**, not because a z-index comparison won. There are two layers, base and overlay, and within a layer `z` orders siblings. No stacking-context arithmetic, no portals.
+
+## The one that bites
+
+**No stacking-context arithmetic.** You cannot lift a box above an overlay by giving it a bigger `z`, because `z` only orders siblings inside one layer.
+
+The symptom: a `z=9999` that changes nothing, and a tooltip stuck under an overlay it should have covered. To go above, the box has to be in the later layer.
+
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
 | `layer="overlay"` | a portal + fixed positioning, minus the ceremony |
-| z-order | `z-index`, but scoped to the layer, not global |
+| `z` | `z-index`, but scoped to the layer, not global |
+| `position="fixed"` | `position: fixed` |
 | the escape from reflow | the same reason portals exist |
 
-The one that bites: **no stacking-context arithmetic.** A box is above another
-because its layer is later, not because a z-index compare won across documents.
 </SectionShell>

@@ -18,20 +18,21 @@ pub fn Counter() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="A signal is a value the view reads and the handlers write. This page builds one up a piece at a time: read it, write it, derive from it, hand it around, and tie it to hooks."
+  description="A signal is a value the view reads and the handlers write: how to read it, write it, derive from it, pass it around, and why it never goes stale."
   code={code}
 >
 
-That is a working counter, and everything on this page is a variation on it.
-Three things happen in it: `use_signal(0)` makes the value, `"{count} items"`
-reads it, and `count.increment` writes it. Run it, click `+1`, and the text
-changes — no component re-runs, no diff, the text's content is simply rewritten.
+A signal is a value that a view reads and a handler writes. `use_signal(0)` creates one, `"{count} items"`
+reads it, `count.increment()` writes it. When the value moves, the text that read it is rewritten in
+place: the component does not run again and no tree is diffed.
 
-The first thing to get used to is where the read lives.
+In React you would keep the number in the component that renders it and thread a setter down. Here the
+value lives behind a handle. `Signal<T>` is `Copy`, so you pass the handle itself — to closures, to
+functions, to child components — and every place that read it updates on its own.
 
 **`use_signal` takes a value, not a closure.** `use_signal(Vec::new())` is a `Signal<Vec<T>>`;
-`use_signal(|| Vec::new())` is a `Signal<closure>` — the hook has no lazy form because a component body
-already runs once, and the mistake surfaces far from the call site, as a type error on whatever prop or
+`use_signal(|| Vec::new())` is a `Signal<closure>`. The hook has no lazy form, because a component body
+already runs once. The mistake surfaces far from the call site, as a type error on whatever prop or
 child the signal is handed to:
 
 ```rust
@@ -39,26 +40,10 @@ let items = use_signal(Vec::<String>::new());   // Signal<Vec<String>>
 let wrong = use_signal(|| Vec::<String>::new()); // Signal<{closure}>
 ```
 
-**A scalar is a child, not a string.** `{count}` in child position formats anything `Display`, but no
-scalar converts into a *typed* `String` slot — not `f32`, `i32`, `u32`, `usize`, `isize` or `bool` — so
-an argument declared `Prop<String>` needs the formatting done at the call site:
-
-```rust
-// norun: continues the `Card` component above
-<Card label=count />                              // error: no `String` slot takes a number
-<Card label=format!("{n}") />                     // ok: a plain value, formatted once
-<Card label=count.map(|c| format!("{c}")) />      // ok: live, re-read where it is painted
-```
-
-The reason is worth one line: a type that answers two questions — `bool` as text and `bool` as a
-condition — makes `@hovered={true}` unanswerable, and that ambiguity was a real compile error until the
-conversion was removed.
-
-
 ## Reading is a hole in the string
 
-A text child is a string, and `{name}` is a hole in it. The hole is filled from
-the identifier in scope, and it re-fills itself whenever that value changes:
+A text child is a string, and `{name}` is a hole in it. The hole fills from the identifier in scope and
+re-fills itself whenever that value changes:
 
 ```rust
 #[component]
@@ -74,13 +59,13 @@ pub fn Reading() -> impl IntoElement {
 }
 ```
 
-Two holes, two independent signals, one string. Change `count` and only that
-number changes — the template around it is not rebuilt.
+Two holes, two independent signals, one string. Change `count` and only that number changes — the
+template around it is not rebuilt.
 
-## Writing: set, update, and the small helpers
+## Writing goes through the handle
 
-Every write goes through the handle. `set` replaces the value, `update` edits it
-in place, and the numeric and boolean signals have the one-word helpers:
+`set` replaces the value, `update` edits it in place, and numeric and boolean signals have the
+one-word helpers:
 
 ```rust
 #[component]
@@ -102,15 +87,14 @@ pub fn Writing() -> impl IntoElement {
 }
 ```
 
-That closure is the whole spelling: `move |_| open.toggle()` takes the click and ignores
-it. A signal method is not a handler on its own — `on:click={open.toggle}` names a method
-with no call, which is not a value in Rust — so the counter above and this toggle are the
-same shape, one word apart.
+The closure is the whole spelling: `move |_| open.toggle()` takes the click and ignores it. A signal
+method is not a handler by itself — `on:click={open.toggle}` names a method without calling it, which
+is not a value in Rust.
 
-## A derived value is computed once per change
+## Deriving: `map`, then `combine`
 
-`map` builds a second value that follows the first. Nobody stores it, nobody
-remembers to recompute it — it reads `count` and re-derives when `count` moves:
+`map` builds a second value that follows the first. Nobody stores it and nobody remembers to
+recompute it:
 
 ```rust
 #[component]
@@ -131,13 +115,34 @@ pub fn Derived() -> impl IntoElement {
 }
 ```
 
-`label` is a `Computed<String>`, and it is just as readable as a signal: in a
-hole, in a prop, or with `.get()` inside another derivation.
+`label` is a `Computed<String>`, and it reads anywhere a signal reads: in a hole, in a prop, or with
+`.get()` inside another derivation.
 
-## The handle is Copy — pass it, don't clone it
+`combine` does the same from two sources, re-deriving when either one moves:
 
-`Signal<T>` is a handle, not the value. Copying it copies the reference, so the
-same signal can be handed to as many closures, props and helpers as you like:
+```rust
+#[component]
+pub fn Combined() -> impl IntoElement {
+    let width = use_signal(3);
+    let height = use_signal(4);
+    let area = width.combine(height, |w, h| w * h);
+
+    view! {
+        <col gap=8>
+            "{width} by {height} is {area}"
+            <g on:click={move |_| width.increment()}>"wider"</g>
+        </col>
+    }
+}
+```
+
+Chain `.map()` for a third step. Each link is one derivation, recomputed only when something it
+actually read changed.
+
+## The handle is `Copy`
+
+`Signal<T>` is a handle, not the value. Copying it copies the reference, so one signal can go to as
+many closures, props and helpers as you like:
 
 ```rust
 fn bump(by: i32, count: Signal<i32>) {
@@ -160,14 +165,13 @@ pub fn Copied() -> impl IntoElement {
 }
 ```
 
-Two handlers, one signal, no borrow, no clone dance. That is the whole reason
-the handlers in this framework are written as they are: there is no stale
-capture to avoid, because the handle always points at the live value.
+Two handlers, one signal, no borrow, no clone dance. Because the handle always points at the live
+value, a handler cannot capture a stale one.
 
-## A signal can drive a prop
+## A signal can fill a prop
 
-Text is the easy case. Every prop takes a signal as readily, and the prop is
-re-applied when the value changes:
+Text is the easy case. Every prop takes a signal as readily, and the prop is re-applied when the
+value changes:
 
 ```rust
 #[component]
@@ -186,14 +190,28 @@ pub fn InProps() -> impl IntoElement {
 }
 ```
 
-A layout prop that changes costs a re-measure; a paint prop (`fill`, `opacity`)
-costs a re-encode. Either way it is the element's own prop being written, not a
-render pass over the tree.
+A layout prop that changes costs a re-measure; a paint prop (`fill`, `opacity`) costs a re-encode.
+Either way the element's own prop is rewritten, not the tree.
 
-## A value that is only sometimes this one
+**A scalar is a child, not a string.** `{count}` in child position formats anything `Display`, but no
+scalar converts into a *typed* `String` slot — not `f32`, `i32`, `u32`, `usize`, `isize` or `bool` — so
+an argument declared `Prop<String>` needs the formatting done at the call site:
 
-A prop does not need a signal behind it to be live: `Prop::when` composes a base value with a
-condition, which is the replacement for the deleted `*_when` attributes and for `surface={[…]}`:
+```rust
+// norun: continues the `Card` component above
+<Card label=count />                              // error: no `String` slot takes a number
+<Card label=format!("{n}") />                     // ok: a plain value, formatted once
+<Card label=count.map(|c| format!("{c}")) />      // ok: live, re-read where it is painted
+```
+
+One line of reason: a type that answers two questions — `bool` as text and `bool` as a condition —
+makes `@hovered={true}` unanswerable, and that ambiguity was a compile error until the conversion was
+removed.
+
+## A prop that is only sometimes this one
+
+A prop does not need a signal behind it to be live. `Prop::when` composes a base value with a
+condition, and replaces the deleted `*_when` attributes and `surface={[…]}`:
 
 ```rust
 #[component]
@@ -208,46 +226,21 @@ pub fn Sheet() -> impl IntoElement {
 ```
 
 `x` is `240` while `open` holds and `0` otherwise, and the write is a prop write like any other —
-nothing re-runs. The three spellings you have, in the order to reach for them:
+nothing re-runs. Three spellings, in the order to reach for them:
 
 | The value | The spelling |
 | :--- | :--- |
 | comes from a signal of the prop's own type | `x={pos}` |
-| is derived from something | `x={move \|\| pos.get() * 2.0}` |
+| is derived from something | `x={move \| \| pos.get() * 2.0}` |
 | is one of two constants | `x={Prop::Static(0.0f32).when(cond, 240.0f32)}` |
-
-## Two signals at once
-
-`combine` derives from two sources and re-derives when either one moves:
-
-```rust
-#[component]
-pub fn Combined() -> impl IntoElement {
-    let width = use_signal(3);
-    let height = use_signal(4);
-    let area = width.combine(height, |w, h| w * h);
-
-    view! {
-        <col gap=8>
-            "{width} by {height} is {area}"
-            <g on:click={move |_| width.increment()}>"wider"</g>
-        </col>
-    }
-}
-```
-
-Chain `.map()` for a third step. Each link is one derivation, recomputed only
-when one of the values it read actually changed.
 
 ## Where hooks come in
 
-`use_signal` is a **hook**: it allocates the signal in the component's hook
-scope and recalls it on the next build, which is why it must be called
-unconditionally in the body, before any early return. Every other `use_*` hook
-follows the same rule and composes with the same handles.
+`use_signal` is itself a hook: it allocates the signal in the component's hook scope and recalls it on
+the next build, so it is called unconditionally in the body, before any early return. Every other
+`use_*` hook follows the same rule and takes the same handles.
 
-Timers hand you state instead of making you schedule it — here the signal is
-written by the clock:
+Timers hand you state instead of making you schedule it:
 
 ```rust
 #[component]
@@ -259,8 +252,8 @@ pub fn Ticking() -> impl IntoElement {
 }
 ```
 
-An effect is a subscription: it runs on mount and again whenever something it
-read changed, and whatever it returns is its teardown:
+An effect is a subscription: it runs on mount and again whenever something it read changed, and
+whatever it returns is its teardown:
 
 ```rust
 #[component]
@@ -281,8 +274,7 @@ pub fn Effected() -> impl IntoElement {
 }
 ```
 
-And the animation hooks take a signal as their target, giving back another one
-to bind:
+The animation hooks take a signal as their target and give back another one:
 
 ```rust
 #[component]
@@ -301,48 +293,19 @@ pub fn Gliding() -> impl IntoElement {
 }
 ```
 
-`x` stays the truth — you keep writing to it — and `glide` is its animated
-present. Interrupt it by writing `x` again; the spring retargets from where it
-is, it does not restart.
+`x` stays the truth and `glide` is its animated present. Write `x` again to interrupt: the spring
+retargets from where it is rather than restarting.
 
-One more spelling worth knowing before you need it: a hook that sits inside a
-conditional, after an early return, or in a reordering list should be recalled
-**by key** rather than by call order, which is what the macro form does:
+One more spelling for when a hook cannot sit in a fixed position — inside a conditional, after an
+early return, or in a reordering list. Recall it **by key** instead of by call order:
 
 ```rust
 let selected = use_signal!("selected", 0);
 ```
 
-## The one trap: reading in the body
+## All of it at once
 
-A body read happens once, at build. That is not a re-render limitation, it is
-what the code says:
-
-```rust
-#[component]
-pub fn Trap() -> impl IntoElement {
-    let count = use_signal(0);
-    // Read once, at build time: a plain value, not a live one.
-    let snapshot = format!("{} items", count.get());
-
-    view! {
-        <col gap=8>
-            "{count}"
-            {snapshot}
-            <g on:click={move |_| count.increment()}>"+1"</g>
-        </col>
-    }
-}
-```
-
-Click `+1`: the first line moves, `snapshot` does not. It is a `String` that was
-computed when the component mounted. Keep the value in a signal, and read it
-where it is *bound* — a hole, a prop, a derivation — not where the body runs.
-
-## Put together
-
-Two signals, a combined total, a derived label, and three handlers. Nothing is
-stored twice, and nothing has to be invalidated by hand:
+Two signals, a combined total, a derived label, three handlers, nothing stored twice:
 
 ```rust
 #[component]
@@ -374,20 +337,12 @@ pub fn Basket() -> impl IntoElement {
 }
 ```
 
-## Where to go next
+## Batch related writes together
 
-- [Transitions](/docs/transitions) — a signal as the target of motion.
-- [Hooks](/docs/hooks) — the whole `use_*` family and the recall rules.
-- [Keyed lists](/docs/keyed-for) — signals inside a list, and why identity matters.
-- [Context](/docs/context) — a value many components read without threading it.
-
-## Batch related writes
-
-When several writes to the same runtime must be observed as one coherent
-update, use `riode::reactive::batch::batch` around them. Subscribers are
-flushed when the outer batch ends, including when its closure exits by
-unwinding. Batching groups notifications; it does not make the writes
-transactional or roll them back if the closure fails.
+When several writes to the same runtime must be seen as one coherent update, put
+`riode::reactive::batch::batch` around them. Subscribers flush when the outer batch ends, including
+when its closure exits by unwinding. Batching groups notifications; it does not make the writes
+transactional and does not roll them back if the closure fails.
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -397,8 +352,43 @@ riode::reactive::batch::batch(&runtime, || {
 });
 ```
 
-The function takes the `Rc<RefCell<ReactiveRuntime>>` that owns both signals.
-Do not batch signals from different runtimes together.
+The function takes the `Rc<RefCell<ReactiveRuntime>>` that owns both signals. Do not batch signals
+from different runtimes together.
+
+## The one that bites
+
+**A read in the body happens once, at build.** That is not a re-render limitation, it is what the code
+says:
+
+```rust
+#[component]
+pub fn Trap() -> impl IntoElement {
+    let count = use_signal(0);
+    // Read once, at build time: a plain value, not a live one.
+    let snapshot = format!("{} items", count.get());
+
+    view! {
+        <col gap=8>
+            "{count}"
+            {snapshot}
+            <g on:click={move |_| count.increment()}>"+1"</g>
+        </col>
+    }
+}
+```
+
+Click `+1` and the first line moves while `snapshot` sits still. It is a `String` computed when the
+component mounted, and no amount of clicking will refresh it. Keep the value in a signal and read it
+where it is *bound* — a hole, a prop, a derivation — not where the body runs. The same rule explains
+why `glide.get()` above needed `move ||`: a read inside a prop closure happens when the prop is
+resolved, which is every frame.
+
+## Where to go next
+
+- [Transitions](/docs/transitions) — a signal as the target of motion.
+- [Hooks](/docs/hooks) — the whole `use_*` family and the recall rules.
+- [Keyed lists](/docs/keyed-for) — signals inside a list, and why identity matters.
+- [Context](/docs/context) — a value many components read without threading it.
 
 ## In React terms
 
@@ -408,9 +398,9 @@ Do not batch signals from different runtimes together.
 | `count.get()` | reading the value in a render |
 | `count.set(3)` / `.update(\|n\| …)` | the setter |
 | `count.map(\|n\| …)` | `useMemo` over a dependency |
-| passing a `Signal<T>` down | prop-drilling a state + its setter |
+| passing a `Signal<T>` down | prop-drilling a state and its setter |
 
-The one that bites: **there are no dependency arrays.** A `Copy` handle reads live
-state wherever it is used, so a handler cannot capture a stale value — the failure
-mode `useEffect` dependency lists exist to prevent does not happen here.
+There are no dependency arrays, because there is nothing to re-run: a `Copy` handle reads live state
+wherever it is used, so the failure mode those arrays exist to prevent does not happen here.
+
 </SectionShell>

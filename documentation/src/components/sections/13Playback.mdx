@@ -25,15 +25,13 @@ pub fn Spinner() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Timelines sequence writes behind one seekable cursor: play, reverse, repeat, scrub to a signal."
+  description="A timeline puts several writes behind one cursor you can play, reverse, repeat and scrub."
   code={code}
 >
 
-## Timelines, not loops
+A CSS animation with keyframes is a loop you start and forget. A timeline is that idea with a handle: several writes sequenced on one cursor you can play, pause, reverse, seek and scrub. Reach for **a timeline** when the motion is a sequence — a spinner, an intro that must not restart halfway — not a single value chasing a target. A single value is a **transition**, declared on the box itself; the physics of any one leg is **springs**, and a step names a `Transition`, so the easing is not a second vocabulary.
 
-A timeline sequences writes behind one seekable cursor. Each step is one
-`at()` builder: a position, a `Segment` (from, to and the motion between) and the
-write it feeds.
+## A step is a position, a segment and a write
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -47,12 +45,7 @@ let handle = timeline()
     .repeat_forever();
 ```
 
-Each step is a builder call, because a step is five values and four positional
-arguments is a call site nobody can read: `position`, `from`, `to`, `transition`,
-`write`.
-
-When the step is "take this value to there", the subject is the value and two of
-those five are not choices at all:
+When the step is "take this value to there", two of the five fields are not choices at all:
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -62,26 +55,17 @@ timeline()
     .play();
 ```
 
-`to` writes through the target — a `Signal<f32>`, or an `Animated` whose write
-retargets the follower it already owns — so a glide stays a glide and a plain
-signal jumps, exactly as those two do everywhere else. The start value is read
-**when the timeline plays**, not when the segment is declared, which is why a
-segment declared in a component body follows the value the last frame left
-behind.
+`to` writes through the target — a `Signal<f32>`, or an `Animated` whose write retargets the follower it already owns — so a glide stays a glide and a plain signal jumps, exactly as those two do everywhere else. The start value is read **when the timeline plays**, not when the segment is declared, which is why a segment declared in a component body follows the value the last frame left behind.
 
-Positions are seconds or the position grammar — `"<"` starts where the
-previous entry started, `">"` where it ended, `"+="`/`"-="` offset from there,
-and `.label("name")` names a time.
+## Where a step starts
 
-`.call()` ends the builder and `.play()` starts the clock — those two are the
-boundary between declaring a timeline and running one. Everything about the run
-lives on the handle that comes back: `.repeat(n)` bounds it, `.repeat_forever()`
-does not, `pause`/`resume`/`reverse` steer it, and `seek(fraction)` moves the
-cursor. A manual `seek` to the end is terminal and never spends a repeat.
+Positions are seconds, or the position grammar: `"<"` starts where the previous entry started, `">"` where it ended, `"+="`/`"-="` offset from there, and `.label("name")` names a time.
 
-`.repeat_delay(secs)` spaces the passes: the timeline rests on its last frame for
-that long before the next one starts, so a pulsing indicator is one count and one
-gap rather than a hand-rolled effect.
+## Steering the run
+
+`.call()` ends the builder and `.play()` starts the clock — that pair is the boundary between declaring a timeline and running one. The run itself lives on the handle: `.repeat(n)` bounds it, `.repeat_forever()` does not, `pause`/`resume`/`reverse` steer it, `seek(fraction)` moves the cursor. A manual `seek` to the end is terminal and never spends a repeat.
+
+`.repeat_delay(secs)` spaces the passes: the timeline rests on its last frame that long before the next starts, so a pulsing indicator is one count and one gap rather than a hand-rolled effect.
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -96,14 +80,11 @@ timeline()
     .repeat_delay(0.2);   // five pulses 200 ms apart, then it holds
 ```
 
-The gap is *between* passes and never inside one — the hold belongs to the
-repeat, not to the segment — so the total is five passes plus four gaps.
+The gap is *between* passes and never inside one — the hold belongs to the repeat, not to the segment — so the total is five passes plus four gaps.
 
 ## A run of entries: `stagger`
 
-One `at(...)` per item is a wall of code, so a run is declared once and fanned out.
-`riode::anim::Stagger` says how the items are spaced; the builder writes each one at its own
-offset:
+One `at(...)` per item is a wall of code, so a run is declared once and fanned out. `Stagger` says how the items are spaced; the builder writes each one at its own offset:
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -116,20 +97,11 @@ let handle = timeline()
     .play();
 ```
 
-A `Segment` is one entry's three facts in one value: where it starts, where it
-lands, and the motion between (`Segment::new(from, to)`, then `.ease(secs)` or
-`.transition(t)`). The same value is what `then`, `at` and `stagger` take, so a
-timeline says *what happens* instead of a run of loose numbers.
+A `Segment` is one entry's three facts in one value — where it starts, where it lands, the motion between — spelled `Segment::new(from, to)` then `.ease(secs)` or `.transition(t)`. `then`, `at` and `stagger` all take it, so a timeline says *what happens* instead of stringing loose numbers together.
 
-`Stagger::new(count, delay)` is the one-row case. Two more spellings exist, and
-both are the reason the type is not just a pair of numbers:
+`Stagger::new(count, delay)` is the one-row case. Two more spellings exist, and both are why the type is more than a pair of numbers:
 
-- **`Stagger::grid(rows, cols, delay, from)`** — a wall of cells, where the offset
-  is the **ring** distance from the anchor cell (Chebyshev: the larger of the row
-  and column distance), not a running index. A square ring around the anchor shares
-  one beat, so the run reads as a ripple spreading out from a cell rather than as
-  lines sweeping down. `from` picks the anchor: `StaggerFrom::First` (top left),
-  `Last` (bottom right) or `Center`.
+- **`Stagger::grid(rows, cols, delay, from)`** — a wall of cells, where the offset is the **ring** distance from the anchor cell (Chebyshev: the larger of the row and column distance), not a running index. A ring shares one beat, so the run reads as a ripple spreading from a cell rather than lines sweeping down. `from` picks the anchor: `StaggerFrom::First` (top left), `Last` (bottom right) or `Center`.
 
   ```rust
 // norun: a fragment: it continues the code above
@@ -138,13 +110,7 @@ both are the reason the type is not just a pair of numbers:
   let ripple = Stagger::grid(6, 8, 0.04, StaggerFrom::Center);
   ```
 
-- **`Segment::each(from, |index| …)`** — the per-item *target*, when each item
-  lands somewhere different. The closure is called **once per item, at play time —
-  not at declaration** — so it may read state that is only true when the animation
-  begins. `stagger_tests.rs` pins exactly that: a counter is `0` after declaring
-  and `3` after `play()`, for a three-item run. A run with one target and a run
-  with one target per item are the same call with a different landing, which is
-  why there is no second method.
+- **`Segment::each(from, |index| …)`** — the per-item *target*, when each item lands somewhere different. The closure runs **once per item, at play time — not at declaration** — so it may read state only true when the run begins; the test that pins it counts `0` after declaring and `3` after `play()`, for three items. One target or one per item is the same call with a different landing, which is why there is no second method.
 
   ```rust
 // norun: a fragment: it continues the code above
@@ -158,12 +124,9 @@ both are the reason the type is not just a pair of numbers:
       .play();
   ```
 
-## Driving it
+## Driving the cursor from a signal
 
-The `TimelineHandle` answers `pause`, `resume`, `reverse` and `seek(fraction)`
-— a **fraction** of the total, not seconds — and reports `progress()` and
-`is_finished()`. `scrub_with` binds the cursor to a signal so a slider becomes
-the transport:
+The handle answers `pause`, `resume`, `reverse` and `seek(fraction)` — a **fraction** of the total, not seconds — and reports `progress()` and `is_finished()`. `scrub_with` binds the cursor to a signal, so a slider becomes the transport:
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -172,15 +135,11 @@ let binding = scrub_with(handle.clone(), progress, Scrub::Direct);
 // Scrub::Smooth(secs) settles the playhead toward the source instead
 ```
 
-`scrub_with` pauses the timeline's own playhead and returns the subscription —
-hold it for the binding's lifetime.
+`scrub_with` pauses the timeline's own playhead and returns the subscription; hold it for the binding's lifetime.
 
-## Landing on a beat: `snap_to_*`
+## Landing on a beat
 
-A scrubbed playhead stops wherever the last input left it, which is fine for a
-slider and wrong for a story: a scroll-driven timeline should settle on a declared
-beat instead of between two. Name the beats once, then spend a spring landing on
-one:
+A scrubbed playhead stops wherever the last input left it. That is right for a slider and wrong for a story: a scroll-driven timeline should settle on a declared beat instead of between two. Name the beats once, then spend a spring landing on one:
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -195,21 +154,11 @@ let handle = timeline()
     .play();
 ```
 
-- `snap_to_nearest_label(seconds)` reads the playhead where it is **now** and
-  glides to the closest label over `seconds` — a hard throw still lands on a beat.
-  It pauses the timeline's own playback first, because two clocks writing one
-  playhead is the one thing that cannot be allowed, and a travel already in flight
-  is retargeted in place rather than restarted.
-- `snap_to_label("read", seconds)` is the same travel to a named beat, and returns
-  `false` when the timeline declares no such label — a typo is a silent non-event
-  rather than a jump to zero.
-- `handle.labels()` lists the declared beats as `(name, fraction)` pairs, which is
-  what a chapter list draws.
+- `snap_to_nearest_label(seconds)` reads the playhead where it is **now** and glides to the closest label over `seconds`, so a hard throw still lands on a beat. It pauses the timeline's own playback first — two clocks writing one playhead cannot be allowed — and retargets a travel already in flight instead of restarting it.
+- `snap_to_label("read", seconds)` is the same travel to a named beat, and returns `false` when there is no such label: a typo is a silent non-event rather than a jump to zero.
+- `handle.labels()` lists the beats as `(name, fraction)` pairs, which is what a chapter list draws.
 
-The one consumer this exists for is `GesturePhase::Ended` — the moment the reader
-stops scrolling and no more intent is coming. `on:wheel` on the viewport itself is refused:
-that wheel is the one that moves it. The box *inside* the viewport watches it and lets it
-through, which is the shape that keeps the scroll and gains the observation:
+The consumer this exists for is `GesturePhase::Ended` — the reader stopped scrolling and no more intent is coming. `on:wheel` on the viewport itself is refused: that wheel is the one that moves it. The box *inside* the viewport watches it and lets it through, which keeps the scroll and gains the observation:
 
 ```rust
 // norun: continues the `handle` above
@@ -225,8 +174,11 @@ through, which is the shape that keeps the scroll and gains the observation:
 </scroll>
 ```
 
-Both doors are a *fraction* of the total, like `seek`, so a timeline whose steps
-changed length does not need its snap targets rewritten.
+Both doors are a *fraction* of the total, like `seek`, so a timeline whose steps changed length needs no snap targets rewritten.
+
+## The one that bites
+
+Building the timeline in the component body runs **once per mount**, like any other hook work. A second build is a second clock writing the same signals — the symptom is motion that fights itself, or speeds up each time the view re-renders. Declare it in a keyed scope (`enter_keyed`) and hold the handle.
 
 ## In React terms
 
@@ -236,6 +188,4 @@ changed length does not need its snap targets rewritten.
 | `.seek(fraction)` | `currentTime = fraction * total` |
 | `scrub_with` | driving `currentTime` from a state value |
 
-The one that bites: building the timeline in the component body runs **once per
-mount**, like any other hook work — rebuild it and you start a second clock.
 </SectionShell>

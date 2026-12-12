@@ -17,22 +17,35 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="Hover and press states are prop switches on the same node — no re-mount, no state loss."
+  description="Hover, press, focus, disabled and selected as values a box reads, and the props it switches while they hold — without re-mounting anything."
   code={code}
 >
 
-## States are axes, not pseudo-classes
+## Axes, not pseudo-classes
 
-An element declares engine-owned states by name, and `if @name` switches props
-on them:
+In React you reach for `:hover` and `:active` in CSS, or you keep `useState` and
+swap a `className`. riode does the second thing, with the state supplied by the
+engine: a box names an **axis**, and `if @name` switches props while that axis
+holds.
+
+Those axes are **values, not selectors**. The engine writes one value per box, and
+the box reads it in the same place it declares its other props. There is no
+stylesheet, no selector matching, and no cascade — nothing can match a box from
+somewhere else in the tree.
 
 | Axis | True while |
 | :--- | :--- |
 | `@hovered` | the pointer is over the box or something inside it |
 | `@pressed` | a button went down on the box and has not come up |
-| `@focused` | the focus owner is this box |
+| `@focused` | this box owns focus |
 | `@disabled` | latched until cleared |
 | `@selected` | chosen among its siblings |
+
+## Switching a prop, not restyling
+
+The switch is **per prop**: you say exactly which values change while the axis
+holds, and nothing else on the box is touched. The node stays mounted, so a press
+can change padding without losing the state of anything inside it.
 
 ```rust
 <g p=8 rounded=8 fill="#2563eb"
@@ -42,16 +55,11 @@ on them:
 </g>
 ```
 
-The switch is per-prop: you say exactly which values change, and nothing else on
-the box is touched. The node stays **mounted** — no re-mount, no state loss,
-which is why a press can change padding without the text re-flowing its
-identity.
+## A press is three values
 
-## The press, as a timeline
-
-A press is three values changing in the same frame — the fill darkens, the box drops a
-pixel, and the shadow loses its offset, so it reads as the surface meeting the box rather
-than the box moving on its own.
+A press reads well when three values move in the same frame: the fill darkens, the
+box drops a pixel, and the shadow loses its offset, so the surface reads as meeting
+the box rather than the box sliding on its own.
 
 ```rust
 #[component]
@@ -71,12 +79,20 @@ pub fn PressCounter() -> impl IntoElement {
 }
 ```
 
-Two details worth copying: `y=1` is a **paint** offset, so a press never touches layout —
-the row does not reflow under the pointer. And the label is `presses.map(…)`, a derived
-value, so the click writes one signal and only that text run is rebuilt.
+Two details worth copying. `y=1` is a **paint** offset, so a press never touches
+layout — the row does not reflow under the pointer. And the label is
+`presses.map(…)`, a derived value, so the click writes one signal and only that
+text run is rebuilt.
 
-`@pressed` stays true for as long as the button is down, wherever the pointer goes; it is
-the down/up pair, not the click.
+`@pressed` stays true for as long as the button is down, wherever the pointer
+travels. It is the down/up pair, not the click.
+
+## The one that bites
+
+**There is no hover rule anywhere to reach for.** The instinct is to look for a
+stylesheet, a class, or a selector that restyles the box; there is none. You
+declare which value changes, on the box, and the box only restyles — a `<g>` that
+switches props rebuilds no children.
 
 ## In React terms
 
@@ -85,10 +101,7 @@ the down/up pair, not the click.
 | `if @pressed { … }` | the `:active` pseudo-class |
 | `if @hovered { … }` | `:hover` |
 | `if @focused { … }` | `:focus-visible` |
-| the prop switch | conditional classNames |
+| the prop switch | conditional `className`s |
+| the node staying mounted | a CSS rule (no render at all) |
 
-The one that bites: **the switch is per-prop, not per-stylesheet, and there is no
-hover rule to reach for.** A pseudo-class instinct is really a signal change here:
-you say exactly which value changes on press, nothing else on the box is touched,
-and a `<g>` that only restyles never rebuilds its children.
 </SectionShell>

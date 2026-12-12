@@ -14,13 +14,13 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="A box declares its transition once: the gated paint props follow it, and so do its enter and exit phases."
+  description="A box declares its transition once, and the placement values it owns follow it instead of jumping."
   code={code}
 >
 
-## The `transition` prop
+CSS transitions are declarative: name a property, a duration and a curve, flip a class, and the browser interpolates. riode keeps that shape and changes the subject — a box declares one `transition=`, and the values it owns glide to their target instead of landing on it. There are three ways to move something here, and this is the first. Reach for **a transition** when a prop changes and the box should follow: a hover, a focus, a boolean flipping. **Playback** is the sequenced kind, several writes behind one seekable playhead. **Springs** is the physics underneath both, and the page for choosing stiffness and damping rather than a duration.
 
-A box declares its transition once, and the motion it owns rides it:
+## What a transition animates
 
 ```rust
 <g transition=Transition::spring(Spring::snappy()) />
@@ -28,11 +28,9 @@ A box declares its transition once, and the motion it owns rides it:
 <g transition=Transition::ease(0.25).out_cubic() />        // the same, bent
 ```
 
-The value is either a spring (`Transition::spring(...)`, or the presets
-`Transition::snappy()` / `::bouncy()` / `::smooth()`) or a timed ease.
-
-**What it animates is narrow, and worth knowing before you reach for it.** The
-declared transition serves two consumers:
+The value is a spring (`Transition::spring(...)`, or the presets
+`Transition::snappy()` / `::bouncy()` / `::smooth()`) or a timed ease. It serves
+exactly two consumers:
 
 1. **a gated `x` or `y` arm** — the two placement props that route through the
    follower today, so `if @hovered { x=40 }` glides to its new value while every
@@ -41,22 +39,22 @@ declared transition serves two consumers:
    own (see the phase grammar below).
 
 Everything else lands at once: `w`, `h` and `gap` are re-measured, and a plain
-`x={…}` — a write with no gate on it — is not routed through the follower either.
-The gate is what makes the difference: an arm says "this value while that holds",
-which is a target the follower can chase, while a plain write is one value and no
-history. The follower is built on a scalar track, and width and transform followers are
-not written yet — so a size that has to move smoothly either becomes a gated
-`x`/`y` arm (the one pair the follower owns), or is driven by hand: bind a
-`Spring` to a signal and read it inside a producer,
-`transform={move || Transform::scale(zoom.get())}`, which is a live binding and
-not the follower. A layout change that has to move can also be left to the
-builtin layout motion below, which is what a relayout wants anyway.
+`x={…}` — a write with no gate on it — never reaches the follower. The gate is
+what makes the difference. An arm says "this value while that holds", which is a
+target something can chase; a plain write is one value and no history.
 
-### A timed ease is linear until you name a curve
+The follower is built on a scalar track, and width and transform followers are
+not written yet. A size that must move smoothly therefore has three routes: make
+it a gated `x`/`y` arm; drive it by hand — bind a `Spring` to a signal and read it
+inside a producer, `transform={move || Transform::scale(zoom.get())}`, a live
+binding and not the follower; or leave it to the builtin layout motion below,
+which is what a relayout wants anyway.
+
+## A timed ease is linear until you name a curve
 
 `Transition::ease(0.25)` *is* `Transition::ease(0.25).linear()`, so the curve is
-named only when naming it is the point. Each curve is a chain method, and each
-one keeps the duration:
+named only when naming it is the point. Each curve is a chain method, and each one
+keeps the duration:
 
 ```rust
 Transition::ease(0.25).linear();         // constant rate — the default
@@ -70,17 +68,11 @@ Transition::ease(0.25).curve(Ease::OutCubic);                    // a curve you 
 Transition::ease(0.25).curve(Ease::curve(0.4, 0.0, 0.2, 1.0));   // a custom bezier
 ```
 
-Two things the chain will not do. A spring has no curve to bend — it is physics,
-and a shape applied to one would have to be ignored — so `.curve` on a spring
-answers the same spring. And `.curve` never changes a duration: the number stays
-the number you typed.
+Two things the chain will not do. `.curve` never changes a duration — the number
+stays the number you typed — and `.curve` on a spring answers the same spring,
+because a spring is physics and a shape applied to one would have to be ignored.
 
-`Transition::ease_with(duration, ease)` still exists as the *inner* form, the one
-`transition!("…")` and `Transition::from_str(…)` emit when both values are already
-in hand. It is not the spelling an author reaches for, because it makes a call site
-restate a default as though it were a decision.
-
-### The same transition as a word
+## The same transition, written as a word
 
 A transition is also a grammar, and it reads shorter than the constructor:
 
@@ -94,9 +86,7 @@ let curve  = transition!("cubic-bezier(0.4, 0, 0.2, 1) 250ms");  // a custom cur
 `bounce` is the overshoot the spring is allowed — `0` is critically damped, `1` is
 undamped — and `duration` is its natural period. Together they say what
 `stiffness=400:damping=34` says, so the argument you have is the argument you
-write.
-
-The same pair builds a spring in Rust, without a string in sight:
+write. The same pair builds a spring in Rust, with no string in sight:
 
 ```rust
 let soft = Spring::from_feel(0.4, 0.6).expect("a 600 ms spring with 40 % bounce");
@@ -117,13 +107,12 @@ parsed by that same parser at the same moment — one grammar, one answer:
 <g transition=transition!("ease-out 250ms") />          // the same value, built first
 ```
 
-A typo is a build error at whichever spelling you wrote, naming the byte it
+So a typo is a build error at whichever spelling you wrote, naming the byte it
 failed at: `transition="spring:bonce"` reports `` `bonce` is not a spring
-parameter `` and points at the literal. When the string only exists at run time —
-a config file, a stored preference — use `Transition::from_str(…)`, which is
-allowed to degrade instead of failing to build.
+parameter ``. When the string only exists at run time — a config file, a stored
+preference — `Transition::from_str(…)` degrades instead of failing the build.
 
-## The phase grammar: `enter=` and `exit=`
+## Enter and exit
 
 A box under a presence container can declare what its *arrival* and *departure*
 look like, in the same `name value` shorthand:
@@ -140,7 +129,7 @@ look like, in the same `name value` shorthand:
 - `stagger <secs>` — a per-child delay the engine applies by child index.
 
 `stagger` is the whole answer to "how do I stagger a list", and the author never
-names the index:
+names an index:
 
 ```rust
 // norun: continues the `rows` signal above
@@ -149,25 +138,23 @@ for row in rows.get() key={|r| r.id} {
 }
 ```
 
-That is five rows arriving 40 ms apart, because the engine turns one declaration
-into one offset per child: `index * 0.04`, which is exactly what
-`riode::anim::Stagger::new(count, 0.04).offset(index)` does by hand
+Five rows, arriving 40 ms apart: the engine turns one declaration into one offset
+per child, `index * 0.04` — what
+`riode::anim::Stagger::new(count, 0.04).offset(index)` computes by hand
 (`dsl/presence_stagger_tests.rs::the_element_site_stagger_is_one_offset_per_child_index`
-pins it). The index is the child's position in the container, not its position in
-the run — a loop body is one child per item, so the two agree.
+pins it). The index is the child's slot in the container, and a loop body is one
+child per item, so the two agree.
 
-`scale` is the factor the box is *drawn* at, about its **own centre** — so it grows
-and shrinks in place instead of sliding toward a corner, and the box's layout slot
-never changes. `0.94` is a card that pops in slightly small, `1.04` one that settles
-from a touch too big. `0` and negative factors are refused while compiling: a
-collapsed box is not a draw size, and a renderer handed one would paint a degenerate
-quad instead of saying so.
+`scale` is the factor the box is *drawn* at, about its **own centre**: it grows and
+shrinks in place instead of sliding toward a corner, and its layout slot never
+changes. `0.94` is a card that pops in slightly small, `1.04` one that settles from
+a touch too big. `0` and negative factors are refused while compiling — a collapsed
+box is not a draw size.
 
-The vocabulary is checked **while compiling**: `exit="opacity oops"` and
-`enter="ease 0.2"` (a declaration that targets nothing) are errors at the
-literal. The string is the value that reaches the element, because a phase's
-transition is the element's own `transition=` — that is the one thing the
-grammar cannot decide on its own.
+The vocabulary is checked **while compiling** too: `exit="opacity oops"` and
+`enter="ease 0.2"` (a declaration that targets nothing) are errors at the literal.
+The string is what reaches the element, because a phase's transition is the
+element's own `transition=` — the one thing the grammar cannot decide for you.
 
 ```rust
 <g transition="spring:snappy" exit="opacity 0" />        // rides the spring
@@ -178,9 +165,9 @@ grammar cannot decide on its own.
 
 A prop change animates the box's *own* values. A **relayout** is a different
 event: a sibling's width grew, a row collapsed, the list reordered, and every box
-below the change was given a new slot. Turning that into an animation is FLIP —
-measure where the box came from, draw it there, and spring it to where layout put
-it — and the engine does it for you, once the arrangement says it travels:
+below the change was given a new slot. Animating that is FLIP — measure where the
+box came from, draw it there, spring it to where layout put it — and the engine
+does it for you, once the arrangement says it travels:
 
 ```rust
 view! {
@@ -191,70 +178,58 @@ view! {
 }
 ```
 
-The declaration goes on the container that owns the arrangement and is inherited
-by everything under it, so a card does not have to know whether its list wanted
-motion. Nothing is declared and nothing glides: a layout pass measuring a box is a
-measurement first, and a motion is something an author asked for.
-
-The engine already knows both ends of the move — it is the same pair of rects the
-damage pass compares — so there is no ref, no hook and no transform binding at the
-call site. The displacement is measured in layout space before the device-pixel
-snap, integrated rather than computed from absolute positions, and it lands on
-exactly zero, so a settled box is placed by its layout rect bit for bit and an
-idle frame costs nothing.
+The declaration sits on the container that owns the arrangement and is inherited by
+everything under it, so a card does not have to know whether its list wanted
+motion. Nothing is declared, nothing glides: measuring a box is a measurement
+first, and motion is something an author asks for. There is no ref, no hook and no
+transform binding at the call site, because the engine already holds both ends of
+the move — the same pair of rects the damage pass compares. It lands on exactly
+zero, so a settled box is placed by its layout rect bit for bit and an idle frame
+costs nothing.
 
 What it deliberately does **not** do:
 
-- **A viewport resize is not an arrangement change.** Resizing the window moves
-  every box at once; gliding through it would smear the layout across the screen,
-  so motion settles instantly for the duration of the resize.
-- **A scroll is not a move.** Scrolling translates content through a viewport;
-  the boxes did not change slots, and they do not animate.
+- **A viewport resize is not an arrangement change.** Resizing moves every box at
+  once; gliding through it would smear the layout across the screen, so motion
+  settles instantly for the duration of the resize.
+- **A scroll is not a move.** Scrolling translates content through a viewport; the
+  boxes did not change slots, and they do not animate.
 - **A box that must jump inside an animating container says so.**
   `layout-motion="none"` breaks one box out: a resize grip under the pointer, a
   scrubber mid-drag, a row being dragged.
 - The spring is the engine-wide one (`riode::anim::config::set_layout_spring`,
   snappy by default), not the container's `transition=`.
 
-`use_layout` remains as the escape hatch for a bespoke case: an explicit trigger
-rather than layout's own move. The shared-element hand-off across an unmount and
-a mount — the one arrival where there is no rect delta to diff — is
-`handle.shared_from("hero")`, one call after the flip.
+`use_layout` remains the escape hatch for an explicit trigger rather than layout's
+own move, and the shared-element hand-off across an unmount and a mount — the one
+arrival with no rect delta to diff — is `handle.shared_from("hero")`, one call
+after the flip.
 
-Each claim above is pinned by a test rather than by an eye:
-`pipeline/layout_motion_tests.rs` asserts the exact-zero landing at 1× **and at
-1.25×** (the fractional case is where a "close enough" threshold leaves a
-residue), the still-box placement performing no addition, the retirement that
-stops the frame being requested, and the resize landing everything.
-`dsl/layout_motion_policy_tests.rs` pins the policy: a container that declares
-`animate` makes its whole subtree glide (a grandchild that never named it
-included), a box that says `none` breaks out of such a subtree, and a tree that
-declares nothing anywhere still jumps.
-What nobody has looked at yet is the feel: whether the snappy default reads as a
-glide or a slide at your frame rate, on your window, with your list.
+The tests pin the exact-zero landing at 1.25×, where a "close enough" threshold
+would leave a residue. Nobody has looked at the feel yet: whether snappy reads as
+a glide or a slide at your frame rate, on your window, with your list.
 
 ## Retargeting, not restarting
 
 Changing the target mid-flight **retargets** the follower from its current value
 and velocity: the motion bends, it does not snap or restart. Interruption is the
-normal case — a hover ending before the hover-in finished still lands smoothly.
+normal case — a hover that ends before the hover-in finished still lands smoothly.
 
-## The boundary
+## The boundary: only a mounted box animates
 
-The follower is a **mounted** node's: it lives for as long as the box does, and it
-is recalled across a rebuild so a row that keeps its slot keeps its motion.
-Unmounting is not a transition — an element removed by an `if` branch or a `for`
-row is gone — so a leave animation needs the subtree to stay mounted while it
-fades, which is exactly what `exit=` under a presence container is for. And a
-declaration does not have to sit on the box the parent removes: removing a box
-starts every `exit=` declared inside it, so a component that animates itself out
-declares it on its own element, and the purge waits until nothing in the subtree is
+The follower belongs to a **mounted** node. It lives as long as the box does and is
+recalled across a rebuild, so a row that keeps its slot keeps its motion.
+Unmounting is not a transition: an element removed by an `if` branch or a `for` row
+is gone. A leave animation needs the subtree to stay mounted while it fades, which
+is what `exit=` under a presence container is for. Removing a box starts every
+`exit=` declared inside it, and the purge waits until nothing in the subtree is
 still leaving.
 
 ## A component declares its own departure
 
-`exit=` is written by whoever holds the element, so it belongs to the call site. A card that
-animates *itself* out says so in its own body, and what it declares is a lifetime:
+`exit=` is written by whoever holds the element, so it belongs to the call site. A
+card that animates *itself* out says so in its own body, and what it declares is a
+lifetime:
 
 ```rust
 #[component]
@@ -270,10 +245,11 @@ pub fn Panel() -> impl IntoElement {
 }
 ```
 
-The two spellings are not alternatives to the same thing. `exit="opacity 0 y -20"` names the **axes**
-the engine applies to the box; `use_exit(…)` names **how long** the departure lasts and hands the body
-a clock to paint with. That is why one is a string of pairs and the other takes a `Transition` or a
-`Duration` — and why a body that wants to slide *and* fade writes both halves itself.
+The two spellings are not alternatives to the same thing. `exit="opacity 0 y -20"`
+names the **axes** the engine applies to the box; `use_exit(…)` names **how long**
+the departure lasts and hands the body a clock to paint with. That is why one takes
+a string of pairs and the other a `Transition` or a `Duration` — and why a body
+that wants to slide *and* fade writes both halves itself.
 
 ```rust
 #[component]
@@ -290,10 +266,19 @@ pub fn Sliding(distance: f32) -> impl IntoElement {
 }
 ```
 
-The declaration travels with the removal: a `Panel` removed from an `if` branch starts its clock, is
-kept mounted while the clock runs, and is purged when it lands — with no `exit=` anywhere at the call
-site. `use_exit_block` is the same clock asking for a different *arrival*: instead of the replacing
-branch mounting beside the leaver, it mounts in its place, on the frame the clock lands.
+The declaration travels with the removal: a `Panel` removed from an `if` branch
+starts its clock, stays mounted while the clock runs, and is purged when it lands —
+with no `exit=` anywhere at the call site. `use_exit_block` is the same clock asking
+for a different *arrival*: the replacing branch mounts in the leaver's place, on
+the frame the clock lands, instead of beside it.
+
+## The one that bites
+
+**There is no exit animation by default.** An unmounted element is gone, and no
+`transition=` brings it back: a box that replaces another in an `if` branch
+disappears on the frame the branch flips. The symptom is a menu that glided in and
+blinks out. The leave half belongs to the presence machinery and `exit=`, not to a
+CSS class.
 
 ## In React terms
 
@@ -306,7 +291,4 @@ branch mounting beside the leaver, it mounts in its place, on the frame the cloc
 | `use_exit(Transition)` in a body | an exit variant owned by the component itself |
 | a box with no `transition=` | `transition: none` |
 
-The one that bites: **there is no exit animation by default.** An unmounted element
-is gone; the presence machinery (and its exit half) is the tool for the leave
-transition, not a CSS class.
 </SectionShell>

@@ -1,4 +1,4 @@
-// 64Primitives.mdx, fence 2 — compiled by `scripts/doc-snippets.py`.
+// 64PaintValues.mdx, fence 2 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
 use riode::paint::props::*;
 

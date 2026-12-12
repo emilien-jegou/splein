@@ -16,14 +16,17 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="A text run: size, weight, colour, style. A container owns the runs written inside it, and every run states its own look — nothing descends."
+  description="One run of type: its size, weight, colour and style, who owns it, and what happens when the value comes from a signal."
   code={code}
 >
+`<text>` is one run of type. In JSX the browser's cascade does most of this work; here a run
+states its own size, weight and colour, so each run is readable without looking at its
+parents.
 
 ## The run
 
-`<text>` is one run of type. It measures, wraps and paints by itself — it is a
-flex item of its parent, not inline flow.
+`<text>` is one run of type. It measures, wraps and paints by itself, and it takes its place
+as a flex item of its parent — never as inline flow.
 
 | Prop | CSS | Notes |
 | :--- | :--- | :--- |
@@ -31,27 +34,26 @@ flex item of its parent, not inline flow.
 | `color` | `color` | `#rrggbb` or `#rrggbbaa` |
 | `lh` | `line-height` | `"1.4"` multiple or `"24px"` absolute |
 | `align` | `text-align` | `start` `center` `end` `justify` |
-| `decoration` | `text-decoration` | `underline`, `line-through`, `overline`, joined with `\|` |
+| `decoration` | `text-decoration` | `underline`, `line-through`, `overline`, joined with a pipe |
 | `italic`, `ls` | `font-style`, `letter-spacing` | a bare `0` for `ls` means normal |
 
-`fw` is the one run scalar with no unit, so it takes the words a stylesheet uses —
-`thin`, `extralight`, `light`, `regular`, `medium`, `semibold`, `bold`, `extrabold`,
-`black`, with either spelling of a compound (`semibold`, `semi-bold`) — and still takes a
-`wght` number in `1`–`1000` for a variable face:
+**Nothing is inherited.** The defaults are 14px, weight 400, white, wrap, clip: what a run
+does not state, it does not get. A theme reaches a `<text>` through its props — usually a
+context — never through the tree.
+
+`fw` is the one run scalar with no unit, so it takes the words a stylesheet uses (`thin`,
+`semibold`, `black`, and either spelling of a compound) and a `wght` number in `1`–`1000` for
+a variable face:
 
 ```rust
 <text fs=15 fw="semibold">"Same weight, two spellings"</text>
 <text fs=15 fw=650>"A variable face between the steps"</text>
 ```
 
-**Nothing is inherited.** The defaults are 14px, weight 400, white, wrap, clip —
-what a run does not state, it does not get. A theme reaches a `<text>` through
-its props (usually a context), never through the tree.
+## Every value is a producer
 
-## Every value is a binding
-
-A run's typography is not a set of constants set at build: each attribute takes a producer, so a
-signal re-shapes or re-paints the run without rebuilding anything.
+Typography is not fixed at build: each attribute takes a producer, so a signal re-shapes or
+re-paints the run without rebuilding anything.
 
 ```rust
 #[component]
@@ -72,22 +74,16 @@ pub fn Heading() -> impl IntoElement {
 }
 ```
 
-Three rules make that code what it is:
+- **A signal of the right type goes in bare.** `fs` is an `f32` prop, so `fs={size}` needs a
+  `Signal<f32>`; a `Signal<i32>` is a type error, not a cast hidden in the macro.
+- **A derived value is a closure**, read where the run is measured, so it tracks whatever the
+  closure reads.
+- **An arm is a subclass of base.** `if @hovered { text:fs=30 }` means 30 while hovered and the
+  base otherwise; going off **restores** it rather than freezing the last value. The arm sits on
+  the container because a run holds no axes.
 
-- **A signal of the right type goes in bare.** `fs` is an `f32` prop, so `fs={size}` needs
-  `Signal<f32>`; a `Signal<i32>` is a type error, which is the compiler keeping you honest rather
-  than a cast hidden in the macro.
-- **A derived value is a closure.** `fs={move || size.get() * 0.6}` is read where the run is
-  measured, so it tracks whatever the closure reads.
-- **An arm is a subclass of base.** `if @hovered { text:fs=30 }` means "30 while hovered, the base
-  value otherwise" — going off **restores**, it does not freeze at the last value. It is an attribute
-  of the *container* because a run holds no axes of its own, and it is an attribute rather than a child
-  because an arm modifies the node it is written on, it does not render beside it.
-
-## One lane, two spellings
-
-`color=` and `text:color=` are the same deferred entry written at two places, not a live form and a
-dead one:
+`color=` on a run and `text:color=` on a container write the same kind of entry, at the two
+places each can be written — not a live form and a dead one:
 
 ```rust
 #[component]
@@ -104,15 +100,7 @@ pub fn Inked() -> impl IntoElement {
 }
 ```
 
-- **On a run**, `color=` writes that run's entry, whether the value is a word, a literal or a producer.
-  There is no second, deferred spelling waiting behind it.
-- **On a container**, `text:color=` writes the entry its own anonymous runs inherit — the container has
-  no other way to state run typography, and the runs inside it have no axes, which is why an arm like
-  `if @hovered { text:color=… }` is always written on the box.
-- **In code**, `TextElement` carries no `color` field: it carries the entry. Ask it for the run after
-  its entries with `resolved_config()`, or for the unmodified run with `base_config()`.
-
-## A run can have a layer
+## A run can carry a layer
 
 `blend` is the one run prop that is not typography: it decides how the run's own **layer**
 composites, so asking for it asks for a layer.
@@ -133,31 +121,26 @@ pub fn Marked() -> impl IntoElement {
 }
 ```
 
-Three things about it: `normal` is the identity and asks for no layer at all, so a run that states
-nothing pays nothing; it takes a producer like every other member (`blend={mode}` follows the signal
-without a rebuild); and the layer is the **run's**, not the box's — blending a run never blends the
-container around it, which is why `<g blend="multiply">` and `<text blend="multiply">` are different
-pictures.
+`normal` is the identity and asks for no layer, so a run that states nothing pays nothing. The
+layer is the **run's**, not the box's: `<g blend="multiply">` and `<text blend="multiply">` are
+different pictures.
 
 ## When you do not need a `<text>` at all
 
-Most of the text in an app is a label inside a box, and there `<text>` is noise:
-a container already owns the runs written inside it, styled by its `text:` props.
+Most text in an app is a label inside a box, and there `<text>` is noise: a container already
+owns the runs written inside it, styled by its `text:` props.
 
 ```rust
 <row gap=8 text:fs=13 text:color="#FFFFFF">"Sidebar"</row>
 ```
 
-That row lays `"Sidebar"` out as an anonymous text leaf beside its other children, at
-the row's own typography. It is the same thing as wrapping it in a `<text>` — one node
-less to write.
+That row lays `"Sidebar"` out as an anonymous text leaf beside its other children, at the row's
+own typography — the same thing as wrapping it in a `<text>`, one node less.
 
-A computed body is not a reason to reach for `<text>` either. A `{…}` child is decided by
-its *type*: text (a `String`, `&'static str`, `Prop<String>`, a signal, a computed read, a
-context read, a number) becomes the container's run, and an element tree is spliced in
-unchanged. The context read is the one worth pointing at: `{title}` with a `Ctx<String>`
-paints what the nearest provider holds, resolved where the node reconciles — no signal in
-between.
+A `{…}` child follows its *type*, not its spelling: text (a `String`, a `&'static str`, a
+`Prop<String>`, a signal, a number) becomes the container's run, and an element tree is spliced
+in unchanged. A `Ctx<String>` read is the one worth pointing at — `{title}` paints what the
+nearest provider holds, resolved where the node reconciles, with no signal in between.
 
 ```rust
 // norun: continues the `message` signal above
@@ -165,9 +148,9 @@ between.
 <col gap=6 p=10 text:fs=12>"Your message: {message}"</col>
 ```
 
-`<text>`'s own content slot takes the same set — a `String`, a `&'static str`, a scalar, a `char`,
-an `Option` (`None` is an empty run), a `Signal`/`Computed` of anything displayable, a `Prop<String>`,
-or a closure — so a value in a run is not a detour through `to_string()`:
+The run's own content slot takes the same set — a `String`, a `&'static str`, a scalar, a
+`char`, an `Option` (`None` is an empty run), a signal of anything displayable, a closure — so
+a value in a run is not a detour through `to_string()`:
 
 ```rust
 #[component]
@@ -187,29 +170,25 @@ pub fn Counts() -> impl IntoElement {
 }
 ```
 
-The one place `to_string()` earns its keep is a **borrowed** string from a struct — `entry.name()`
-hands back a `&str` tied to `entry`, and a child must be `'static`, so `{entry.name().to_string()}`
-is the spelling. A whole `String` you already own goes in as itself.
+`to_string()` earns its keep in one place: a **borrowed** string from a struct. `entry.name()`
+hands back a `&str` tied to `entry`, and a child must be `'static`, so
+`{entry.name().to_string()}` is the spelling.
 
-Both rows paint one run at the column's own type. Reach for `<text>` when you need the
-run *as an element*: the styled paragraph grammar, a leaf that is nothing but text, or a
-run whose own props differ from the container it sits in. See [Group](/docs/group) for
-the full `text:` vocabulary.
+Reach for `<text>` when you need the run *as an element*: the full styled paragraph grammar, a
+leaf that is nothing but text, or a run whose props differ from the container it sits in. See
+[Group](/docs/group) for the `text:` vocabulary.
 
-A **view root** is one element, not a child list, so a view that is nothing but a run
-spells it out — `view! { <text fs=13>{label}</text> }`. There is no container above it to
-own the run, which is also why nothing can lend it typography.
+### A view root, and a component
 
-**A component is not a container either.** A `{…}` child handed to one of your own
-components is built inside that component, and a component owns no typography — so
+A view root is one element, not a child list, so a view that is nothing but a run spells it
+out: `view! { <text fs=13>{label}</text> }`. Nothing sits above it to own the run.
+
+A component is not a container either: a `{…}` child handed to one of your own components is
+built inside that component, and a component owns no typography. So
 `<Focusable name="save">{label}</Focusable>` paints at 14 px however the box around it is
-styled. Same rule as control flow: the run is made where it was written, and only an
-element that declares `text:` props lends it a look.
+styled.
 
-## Two ways to write it
-
-The string literal is parsed at compile time; the Rust value form is for values
-computed at runtime.
+## Colours: strings, values, and the integer that is refused
 
 ```rust
 <text fs=15 color="#9CA3AF">"a static run"</text>
@@ -223,20 +202,19 @@ computed at runtime.
 </text>
 ```
 
-- **Strings are for statics** pasted from a design — `color="#9CA3AF"` reads and
-  diffs better than a constructor call.
-- **Rust values are for computed colours** — anything derived from a signal or a
-  token table: `color={accent}`.
+Strings are for statics pasted from a design; Rust values for computed colours. The grammar is
+every hex width CSS accepts — `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, short forms expanded by
+doubling their digits — plus six words (`transparent`, `black`, `white`, `red`, `green`,
+`blue`). There is no `rgb()` spelling. And a **bare integer carries no alpha**: `0x80FFFFFF` is
+not "50% white", it is refused where it is written, telling you to write the string form or
+drop the last two digits.
 
-The colour grammar is every hex width CSS accepts — `#rgb`, `#rgba`, `#rrggbb`,
-`#rrggbbaa`, each short form expanded by doubling its digits — plus the six words
-(`transparent`, `black`, `white`, `red`, `green`, `blue`). There is no `rgb()` /
-`rgba()` function spelling. The one that bites: a **bare integer carries no alpha**,
-and one past `0xFFFFFF` is refused where it is written rather than flattened —
-`0x80FFFFFF` is not "50% white", it is a compile error that tells you to write the
-string form or drop the last two digits.
+## The one that bites
 
-For the wrapping, clamping and selection props see the next sections.
+Typography looks like a poster you hang once; here it is per run. Put a `<text>` inside three
+styled boxes and it still paints 14 px white, because there is no cascade and no stylesheet — a
+symptom that reads as "my theme is not applied" rather than as a missing prop.
+
 ## In React terms
 
 | riode | web |
@@ -246,7 +224,7 @@ For the wrapping, clamping and selection props see the next sections.
 | nothing inherited | the browser's default inheritance is **off** |
 | `italic`, `ls` | `font-style`, `letter-spacing` |
 
-The one that bites: **every run restates its typography.** There is no cascade, so a
-theme does not reach a `<text>` by being a parent — the theme's values ride props
-(usually through a context).
+The one that bites: **every run restates its typography.** A theme does not reach a `<text>` by
+being a parent; its values ride props, usually through a context.
+
 </SectionShell>

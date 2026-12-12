@@ -21,23 +21,23 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Render a subtree somewhere else in the scene tree: content declared here, laid out and painted by an anchor elsewhere."
+  description="Render a subtree somewhere else in the scene: content declared here, laid out and painted by an anchor elsewhere."
   code={code}
 >
 
-## The shape
+## Two ends and a handle
 
-A portal is two ends and a handle between them. The **anchor** is an
-ordinary element — a group with `ref={...}` bound to a portal handle. The
-**portal** is content that names the handle. Whatever the portal declares
-becomes the anchor's children: it positions in the anchor's coordinate
-space, paints with the anchor's layer, and takes hits through the anchor's
-ancestors. The code that wrote it keeps its own reactivity — signals,
-effects, and context run where the content was written, only the tree
-position moves.
+A portal is the same idea as `createPortal`: content written in one place, rendered in
+another. The **anchor** is an ordinary element with a portal handle bound to it. The
+**portal** is content that names that handle. Whatever the portal declares becomes the
+anchor's children, so it positions in the anchor's coordinate space, paints with the
+anchor's layer, and takes hits through the anchor's ancestors.
 
-Create the handle with `use_portal()`, the same way you create a ref. No
-context threading: hooks read the ambient runtime.
+The analogy stops at reactivity. Signals, effects and context still run where the
+content was written; only its tree position moves.
+
+Create the handle with `use_portal()`, the way you create a ref. There is no context to
+thread — hooks read the ambient runtime.
 
 ```rust
 // norun: continues the page's own `INK`
@@ -68,14 +68,14 @@ fn SaveButton(label: Signal<String>) -> impl IntoElement {
 }
 ```
 
-The tooltip positions just below the trigger (`y=26.0`) but never stretches
-the button, and it paints above whatever scroll view the button lives in —
-because its parent for painting is the anchor, not the button's subtree.
+The tooltip sits below the trigger (`y=26.0`) and never stretches the button, because it
+is not in the button's subtree. It paints above whatever scroll view the button lives
+in, because its parent for painting is the anchor.
 
-## The imperative form
+## Mount from code
 
-When content is produced by code that has no render site — a task, a
-gesture, a network callback — mount it through the handle:
+When content comes from code that has no render site — a task, a gesture, a network
+callback — push it through the handle:
 
 ```rust
 // norun: continues the page's own `anchor`
@@ -86,19 +86,17 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-Both forms compose on one anchor: `mount` appends alongside whatever a
-`<portal>` rendered, and the portal's removal tears down only its own
-contribution.
+Both forms compose on one anchor: `mount` appends alongside whatever a `<portal>`
+rendered, and the portal's removal tears down only its own contribution.
 
 ## One anchor, many producers: toasts
 
-The shell declares one anchor; any feature deep in the tree raises a toast.
-The ref travels through context — declared once, provided once, consumed
-anywhere under the provider without prop threading:
+The shell declares one anchor; any feature deep in the tree raises a toast. The handle
+travels through context, so nothing in between prop-threads it:
 
 ```rust
 // norun: continues the page's own `children`
-static TOASTS: Context<PortalRef> = initContext!();
+const TOASTS: Ctx<PortalRef> = Ctx::new();
 
 #[component]
 fn ToastProvider() -> impl IntoElement {
@@ -106,17 +104,17 @@ fn ToastProvider() -> impl IntoElement {
     let channel = use_signal(anchor.clone());
 
     view! {
-        <Provider grant=TOASTS.provide(channel)>
+        <Provider data={Data::live(channel)}>
             <col w="fill" h="fill">
                 {children}
-                <ToastHost toasts=TOASTS.get() />
+                <ToastHost toasts={TOASTS.clone()} />
             </col>
         </Provider>
     }
 }
 
-// A context read is a prop: the argument is `Prop<PortalRef>`, evaluated in
-// the body against the nearest provider below it.
+// A context read is a prop: the argument is `Prop<PortalRef>`, resolved against
+// the nearest provider when the node is evaluated.
 #[component]
 fn ToastHost(toasts: Prop<PortalRef>) -> impl IntoElement {
     let anchor = toasts.evaluate();
@@ -135,25 +133,25 @@ fn push_toast(toasts: &PortalRef, message: String) {
 }
 ```
 
-## What portal does and does not do
+## What moves, and what does not
 
 | | |
 | :--- | :--- |
 | Layout | Portaled children are the anchor's children: they position in the anchor's space and size the anchor. Give the anchor an explicit size if it must not grow. |
-| Painting | Portaled content paints with the anchor's layer/z-order — above clipped ancestors of the authoring site. |
-| Events | Hits are resolved by walking the real tree from the root, so a portaled box is hit first, then its ancestors *are the anchor's*. A click rises through the anchor's ancestors and never through the group that wrote the markup; the handler closures themselves are the authoring scope's, so a click there writes the authoring signals. Paint order decides overlaps: an anchor declared after the content wins the hit, which is why overlays sit last. |
-| Inherited style | Flows from the anchor's ancestors, not the authoring site's. A portal inside an `opacity=0.5` container does not dim its content. |
-| Reactivity | Unchanged: props, signals, effects run in the scope where the content is written. |
-| Lifetime | The portal owns its content: the anchor dying removes it, and a `<portal>` unmounted by an `if` branch or a `for` row takes its content with it — the drain detaches it on the next frame, through the anchor's ordinary child diff, so an `exit=` declared on the portaled box runs and is purged when it lands. The `<portal>` marker itself declares nothing, so a departure declared on the branch around it has nothing of its own to animate: put the exit on the content. |
+| Painting | The anchor's layer and z-order, so content escapes clipped ancestors of the authoring site. |
+| Events | Hits walk the real tree from the root: the portaled box is hit first, and its ancestors *are the anchor's*. A click rises through the anchor's ancestors, never through the group that wrote the markup — but the closures are the authoring scope's, so it writes the authoring signals. Paint order decides overlaps, so a later anchor wins the hit, which is why overlays sit last. |
+| Inherited style | From the anchor's ancestors, not the authoring site's. A portal inside an `opacity=0.5` container does not dim its content. |
+| Reactivity | Unchanged: props, signals and effects run where the content is written. |
+| Lifetime | The portal owns its content: the anchor dying removes it, and a `<portal>` unmounted by an `if` branch or a `for` row takes its content with it. The drain detaches it on the next frame through the anchor's child diff, so an `exit=` on the portaled box runs and is purged when it lands. The `<portal>` marker declares nothing, so put the exit on the content. |
 
 ## Rules of thumb
 
-- Use `<portal>` when the content is *declared with* the feature that owns
-  it: tooltips, modals, dropdowns, badges.
-- Use `ref.mount()` when the content is *produced by* code that has no
-  render site: tasks, gestures, callbacks.
-- Portals compose best with **empty anchors**. If the anchor also declares
-  children of its own, give it a dedicated childless group:
+- Use `<portal>` when the content is *declared with* the feature that owns it: tooltips,
+  modals, dropdowns, badges.
+- Use `ref.mount()` when the content is *produced by* code that has no render site:
+  tasks, gestures, callbacks.
+- Prefer **empty anchors**. If the anchor also declares children of its own, give the
+  portal a dedicated childless group:
 
 ```rust
 #[component]
@@ -169,19 +167,25 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-- One `<portal>` per anchor. A second live `<portal>` on the same handle is
-  refused with one console error rather than a panic: the rival renders nothing
-  of its own, the first owner's content stands, and the tree around it is
-  untouched. An anchor nested inside its own portaled content is refused the
-  same way. Every refusal is logged once per handle, not per frame. To share one screen region between features, chain: the anchor
-  holds one portal whose content contains a second anchor.
-- Mounts before the anchor exists are buffered and applied on the first
-  frame the anchor is bound — producer-first ordering just works.
-- The mounted portal keeps its own handle alive, so `on=anchor` may be the
-  last reference you hold: let the variable go and the content still renders.
-  The handle is released when the portal goes away.
-- Click-through is `hit-test="passthrough"` on the portaled root; a modal
-  scrim is the opposite, `hit-test="opaque"`.
+- One `<portal>` per anchor. A second live one on the same handle is refused with a
+  single console error rather than a panic: the rival renders nothing, the first owner's
+  content stands, the tree is untouched. An anchor nested inside its own portaled content
+  is refused the same way, and each refusal is logged once per handle, not per frame. To
+  share a screen region between features, chain: one portal whose content holds a second
+  anchor.
+- A mount before the anchor exists is buffered and applied on the first frame the anchor
+  is bound, so producer-first ordering works.
+- The mounted portal keeps its own handle alive, so `on=anchor` may be the last reference
+  you hold; the handle is released when the portal goes away.
+- Click-through is `hit-test="passthrough"` on the portaled root; a modal scrim is the
+  opposite, `hit-test="opaque"`.
+
+## The one that bites
+
+**A portal keeps the authoring site's reactivity and loses the authoring site's
+geometry.** Styles come from where it is written; position comes from where it lands. The
+symptom is a tooltip that follows the theme of its trigger but appears in the wrong
+corner of the screen, because the anchor is where it actually lives.
 
 ## In React terms
 
@@ -191,8 +195,4 @@ pub fn Page() -> impl IntoElement {
 | `<portal on={handle}>` | `createPortal(children, node)` |
 | a portal anchor | the DOM node you portal into |
 | z-order by tree position | stacking contexts, and the bugs that come with them |
-
-The one that bites: **a portal keeps the authoring site's context and loses the
-authoring site's geometry.** Styles come from where it is written; position comes
-from where it lands.
 </SectionShell>

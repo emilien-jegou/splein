@@ -11,16 +11,17 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Fonts are registered once and selected by family name; variable axes are plain props."
+  description="How a face gets the name a run asks for, and which spellings of that name reach it."
   code={code}
 >
+A face has a name, and `font-family=` is how a run asks for it: register bytes, then name the
+family a run renders with. Every font file carries two names; here is which one wins.
 
 ## Register, then name
 
-One typeface ships with the engine: an **Inter variable** font, embedded and
-loaded at bootstrap, so text renders before you register anything. Registering a
-face declares the family name `font-family` selects it by — the string you pass,
-the same way CSS `@font-face { font-family: … }` works:
+One typeface ships with the engine: an **Inter variable**, embedded and loaded at bootstrap,
+so text renders before you register anything. Registering a face declares the name
+`font-family` selects it by, as CSS `@font-face { font-family: … }` does:
 
 ```rust
 // norun: a fragment: `include_bytes!` reads a file the app keeps, not the site
@@ -30,13 +31,10 @@ App::config().font("Commit Mono", font).run(App);
 <text fs=15 font-family="Commit Mono">"Loaded face."</text>
 ```
 
-Declaring any face replaces the embedded default. The face's own `name` table
-keeps resolving too, so `font-family="CommitMono"` and
-`font-family="Commit Mono"` reach the same face here; where the two names
-collide with another registered family, the declared one wins.
-
-Loading bytes without a name skips the declaration, and the `name` table is then
-the only spelling:
+Declaring any face replaces the embedded default. The face's own `name` table keeps resolving
+too, so `font-family="CommitMono"` and `font-family="Commit Mono"` reach the same face; where
+they collide with another registered family, the declared name wins. Loading bytes without a
+name skips the declaration, and the `name` table is then the only spelling:
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -58,24 +56,24 @@ pub fn Page() -> impl IntoElement {
 
 ## The attribute is `font-family`
 
-There is no `family` short form — short names exist for `fs` and `lh`, but the
-face is always spelled `font-family`, and it resolves against the registered
-family name. A face that ships a true italic is picked with `italic=true`
-(that selects the italic the font provides, it is not a synthetic slant).
-
-## Variable axes and OpenType features
+There is no `family` short form: short names exist for `fs` and `lh`, but the face is always
+spelled `font-family`. A face that ships a true italic is picked with `italic=true`, which
+selects that italic.
 
 | Prop | Takes |
 | :--- | :--- |
-| `fw` | integer; the CSS weight scale (400 regular, 700 bold) |
+| `fw` | integer on the CSS weight scale (400 regular, 700 bold) |
 | `ls` | letter spacing: px, or `em` to scale with the type size |
 | `variations` | the variable-font axis list, e.g. `"opsz 32, wght 320"` |
 | `features` | OpenType feature tags, e.g. `"ss01"` |
 
-The one that bites: **text has no inheritance** — `font-family` is per run,
-like `fs` and `color`. Set it once on a container as `text:font-family` and it
-styles the runs that container owns; a nested box still starts from the
-defaults. Wrap a `<text>` in a component if a face should be the default.
+## The one that bites
+
+Text has no inheritance: `font-family` is per run, like `fs` and `color`. Set it on the page
+root and the run three boxes down still paints in the embedded default. The fix is
+`text:font-family` on the container that owns the runs, or a `<text>` wrapper if the face should
+be the default everywhere.
+
 ## In React terms
 
 | riode | web |
@@ -85,7 +83,7 @@ defaults. Wrap a `<text>` in a component if a face should be the default.
 | `features="smcp, tabular-nums"` | `font-feature-settings` |
 | a family loaded at startup | `@font-face` + `document.fonts.ready` |
 
-The one that bites: **a family is a name, not a fallback list.** There is no
-`font-family: Inter, system-ui, sans-serif` — the face either loaded or the run
-paints in the embedded default.
+The one that bites: **a family is a name, not a fallback list** — there is no
+`Inter, system-ui, sans-serif`, so the face either registered or the run paints in the default.
+
 </SectionShell>

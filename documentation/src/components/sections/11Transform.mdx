@@ -16,32 +16,26 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Translation, rotation and scale as paint transforms. A transform never re-measures: animating one is free."
+  description="Moves, rotates and scales a box in paint, with a string grammar or a Rust value, and never touches layout."
   code={code}
 >
 
+`transform` is the CSS `transform` property — translate, scale, rotate — written as an attribute on the box. The value is on the element, so no stylesheet rule can override it.
+
 ## Paint-time, never layout
 
-A transform composes into the box's painted matrix. It moves, rotates and
-scales the finished pixels — **no re-measure, no reflow** — which is why
-animating a transform is free while animating `w`/`h` re-runs layout.
+A transform composes into the box's painted matrix. It moves, rotates and scales the finished pixels — **no re-measure, no reflow**. The box keeps its slot and its siblings stay where they are, while animating `w`/`h` re-runs layout. That is the opposite of the CSS habit of animating `width` because it "looks the same".
 
-## Two ways to write it
-
-Two spellings, same value:
+## Two spellings, one value
 
 ```rust
 <g transform="translate 4 8 rotate 6" />                  // ops compose left to right
 <g transform=Transform::from_translation(4.0, 8.0) />     // the same, as a value
 ```
 
-- **The string literal** is for a fixed transform — `transform="rotate 12 scale 1.2"`
-  reads exactly as it composes.
-- **The Rust value** is for anything computed — a rotation driven by a signal, a
-  scale from a press state: `transform={Transform::from_scale(1.2, 1.2)}`.
-- **A string that only exists at run time** — a theme, a config, the network —
-  goes through `Transform::from_str`, which reads the same grammar and folds the
-  same way: `"translate 4 8 rotate 6".parse::<Transform>()`.
+- **The string literal** is for a fixed transform — `transform="rotate 12 scale 1.2"` reads exactly as it composes.
+- **The Rust value** is for anything computed — a rotation driven by a signal, a scale from a press state.
+- **A string that only exists at run time** — a theme, a config, the network — goes through `Transform::from_str`, which reads the same grammar and folds the same way: `"translate 4 8 rotate 6".parse::<Transform>()`.
 
 | Op / constructor | Notes |
 | :--- | :--- |
@@ -50,18 +44,9 @@ Two spellings, same value:
 | `rotate deg` / `from_rotation_degrees(deg)` | degrees, not radians |
 | `skew` | refused — the matrix has no skew yet |
 
-One number where two are expected is CSS's own reading, in both ops: `translate 4`
-is `(4, 0)` — the x, with the y filled in as zero — and `scale 1.2` is uniform. A
-`px` suffix is accepted on each value, so `translate 4px 8px` is the same list read
-the long way; the suffix says the unit the number already is, and it never changes
-the value.
+One number where two are expected is CSS's own reading, in both ops: `translate 4` is `(4, 0)` — the x, with the y filled in as zero — and `scale 1.2` is uniform. A `px` suffix is accepted on each value, so `translate 4px 8px` is the same list read the long way; the suffix names the unit the number already is and never changes the value.
 
-Because the ops compose left to right, `translate 4 8 rotate 6` and
-`rotate 6 translate 4 8` land the box in different places — the rotation turns
-the later translation's axes.
-
-`x`/`y` are the cheap one-prop translate channel for animation; `transform` is
-the full matrix.
+Because the ops compose left to right, `translate 4 8 rotate 6` and `rotate 6 translate 4 8` land the box in different places: the rotation turns the later translation's axes.
 
 The whole vocabulary in one box, in paint order:
 
@@ -73,10 +58,11 @@ The whole vocabulary in one box, in paint order:
 <g transform=transform!("rotate 45") />
 ```
 
-## A live transform
+`x`/`y` are the cheap one-prop translate channel for animation; `transform` is the full matrix.
 
-A `Transform` is a value, so a transform can follow a signal — the one paint prop whose *type* used to
-be unreachable, which is why older examples of a moving box reached for `x` instead:
+## A transform that follows a signal
+
+A `Transform` is a value, so it can follow a signal. Read where the box is painted, so a write repaints and nothing re-measures:
 
 ```rust
 #[component]
@@ -90,9 +76,15 @@ pub fn Pulse() -> impl IntoElement {
 }
 ```
 
-Read where the box is painted, so a write repaints and nothing re-measures. `Transform` is
-`riode::paint::Transform` (and in the prelude), so the value form no longer depends on a grammar
-string.
+`Transform` lives at `riode::paint::Transform` and in the prelude.
+
+## The one that bites
+
+**A transform never touches layout** — so it cannot be used to make room. A box scaled to `1.5` still owns its original slot: its neighbours do not shift, and a scaled child can paint over them. Same for a rotation or a translation, which is why an off-screen `translate` leaves a gap where the box was.
+
+The symptom is an overlap or a hole you cannot explain from the props, because the props that decide the slot are `w`, `h` and the flow of the container. If you need the layout to move, change those; reach for `transform` when only the picture should move.
+
+The second bite is order. `translate 4 8 rotate 6` is not `rotate 6 translate 4 8`, and both compile: there is no warning for writing them the wrong way round.
 
 ## In React terms
 
@@ -102,8 +94,6 @@ string.
 | `Transform::from_scale(1.2, 1.2)` | `scale(1.2)` |
 | ops composing left to right | the matrix multiplication order |
 | animating a transform | a GPU-composited CSS transition |
+| `transform` on the box | `transform` on that element, with no cascade around it |
 
-The one that bites: **a transform never touches layout.** It is paint-only by
-construction, so there is no reflow to measure and animating one is free — the
-opposite of the CSS habit of animating `width` because it "looks the same".
 </SectionShell>

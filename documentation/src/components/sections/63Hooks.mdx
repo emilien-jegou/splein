@@ -21,30 +21,36 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Every use_* hook allocates state in the component's hook scope and recalls it by call order on rebuild. A component body runs once per mount; hooks are what survive."
+  description="Every use_* call files its state in the component's hook scope and finds it again by call order — the one rule that makes hooks work."
   code={code}
 >
 
-## The family
+`use_signal` is `useState`, `use_effect` is `useEffect`, `use_ref` is `useRef`, and the rules of hooks
+are the same rule you already follow. What differs is the reason. A component body runs once per
+mount, so there is no render to repeat — but the body can still run again, and a hook is how its state
+survives that. There is no dependency array anywhere.
 
-A hook is a call that runs inside a component body. It allocates state in the
-component's **hook scope**, remembers it, and hands back a handle. When the
-component rebuilds, the body runs again from the top and each hook recalls its
-own state from the previous build — which is why a hook must sit in the body
-unconditionally. A hook behind a branch or after an early return shifts the
-call order, and every later hook hands each one the wrong state. For anything
-that can move, the keyed variants (`use_signal!`, `use_signal_keyed`) recall
-by key instead of by position.
+## What a hook is
 
-### Two spellings, and the rule between them
+A hook is a call inside a component body. It allocates state in the component's **hook scope**,
+remembers it, and hands back a handle. If the body runs again, it runs from the top, and each hook
+recalls its own state from the previous run.
 
-A hook whose subject is a **value** is a method on that value; `use_` marks a hook
-that **claims a slot**. The second half is the one that matters: a hook recalls its
-state by call order on the next build, so it may only be called unconditionally, from
-a stable scope. A method on a value you already hold claims no slot — it is a
-follower you keep — which is why `t.bind(x)` and `t.track(x)` are different words for
-the same operation: `bind` claims the slot (right for a row in a list), `track` does
-not (right for a one-off).
+That recall is by **call order**, which is both the mechanism and the constraint. A hook behind a
+branch, or after an early return, shifts the order, and every later hook picks up the wrong state.
+Where a call can move, use a keyed variant — `use_signal!("file#k", initial)` or
+`use_signal_keyed("k", initial)` — which recalls by name instead of by position.
+
+## Two spellings, and the rule between them
+
+A hook whose subject is a **value** is a method on that value. `use_` marks a call that **claims a
+slot**. Only the second kind carries the call-order rule; a method on a value you already hold claims
+nothing, so it can sit anywhere in the body.
+
+That is why `bind` and `track` both exist: `t.bind(x)` claims the slot (right for a row in a list),
+`t.track(x)` does not (right for a one-off).
+
+## The daily set
 
 | Hook | Gives you | Spelling | Replaces (React terms) |
 | :--- | :--- | :--- | :--- |
@@ -59,24 +65,23 @@ not (right for a one-off).
 | `use_portal()` | a `PortalRef` to mount content into a portal anchor | `use_portal()` | `createPortal` |
 | `use_query(key).fetch(fetcher)` | a keyed, cached read with status to branch on | `use_query(KEY).fetch(load)` | TanStack-style `useQuery` |
 | `use_mutation().run(work)` | a `Mutation<I, O>` you trigger with its handle | `use_mutation().run(save)` | `useMutation` |
-| context | a value read against the nearest `<Provider grant={…}>` | `Context<T>` / `initContext!()` / `cx.get()` | `createContext` + `useContext` |
+| context | a value read against the nearest `<Provider data={…}>` | `Ctx::new()` as a prop marker, or a `#[context]` argument | `createContext` + `useContext` |
 | a viewport question | how far through the viewport a box is, and whether it crossed a threshold | `r.viewport_progress()` / `r.in_view(0.3)` | an `IntersectionObserver` |
 | the FLIP follower alone | a `Signal<Transform>` plus a `FlipHandle` | `use_layout(r.clone(), Spring::snappy())` — the ref by value, it is `Clone` | the escape hatch: layout motion is declared on the container (`layout-motion="animate"`, inherited) |
 
-There is no `use_computed` in `riode::prelude`: derive with `.map()` when a
-value is reused, or build a one-off prop with `Prop::dynamic(move || …)`. The
-remembered variant (`use_computed`, `use_derived`) does exist, in
-`riode-toolkit-util`, for a derivation you want to keep across rebuilds by key.
+There is no `use_computed` in `riode::prelude`: derive with `.map()` when a value is reused, or build
+a one-off prop with `Prop::dynamic(move || …)`. The remembered variant does exist — `use_computed`,
+`use_derived` — in `riode-toolkit-util`, for a derivation you want to keep across rebuilds by key.
 
 ## The rest of the family
 
-The table above is the daily set. These are the same contract — a call in the
-body, state filed in the hook scope, recalled by call order:
+The table above is the daily set. These are the same contract — a call in the body, state filed in
+the hook scope, recalled by call order:
 
 | Hook | Gives you |
 | :--- | :--- |
 | `use_signal_keyed("k", initial)` / `use_signal!("file#k", initial)` | a signal recalled **by key** — the form to use behind a conditional, after an early return, or in a reordering list |
-| `use_effect(move \|\| …)` | a subscription that re-arms on rebuild; the body returns an `impl FnOnce()` teardown |
+| `use_effect(move \| \| …)` | a subscription that re-arms on rebuild; the body returns an `impl FnOnce()` teardown |
 | `use_effect_post_layout(move \| dt \| …)` | a per-frame callback, after layout, with the frame delta in seconds |
 | `use_interval(seconds, action)` / `use_timeout(seconds, action)` / `use_interval_toggle(seconds)` | a repeating timer, a one-shot, and a `Signal<bool>` that alternates on that period |
 | `Transition::gates(0.0).gate(cond, value).bind()` | a follower that chases the first gate that is active — `hovered` → `4.0`, `pressed` → `6.0`, else `0.0`, in one chain instead of a signal kept in step |
@@ -89,22 +94,21 @@ body, state filed in the hook scope, recalled by call order:
 | `use_motion_config()` / `use_reduced_motion()` | the app's motion policy, and whether the platform asked for less motion |
 | `use_scroll(initial)` / `offset.scroll_info(max)` | a `ScrollHandle` you can drive, and the clamped geometry of a viewport |
 | `use_gesture()` | a `Signal<Option<Point>>` for the pointer, when you need the position rather than a drag |
-| `use_async(move \|\| fetch())` | a `Signal<AsyncValue<T>>` fed from a worker thread: `Loading`, `Ready`, `Failed` |
+| `use_async(move \| \| fetch())` | a `Signal<AsyncValue<T>>` fed from a worker thread: `Loading`, `Ready`, `Failed` |
 | `spawn_task(work, apply)` / `pump_tasks(&runtime)` | the two halves `use_async` is built from, for a task whose result you apply yourself |
-| `computed!(move \|\| …)` / `use_format!("{a} {b:.2}")` | a named `Computed`, and a tracked format string whose holes are signals |
+| `computed!(move \| \| …)` / `use_format!("{a} {b:.2}")` | a named `Computed`, and a tracked format string whose holes are signals |
 | `use_exit(Transition::ease(0.24))` | declare how long *this* component's departure lasts, and get the clock to paint it with — see below |
 | `use_exit_block(Duration::from_millis(240))` | the same clock, asking instead that the branch replacing this component wait for it |
 | `use_leaving()` | a `Ctx<bool>` that flips the moment this subtree is removed — read it where the paint is |
 
-Effects re-run on every rebuild of a *stable* scope — that is how a body that
-started reading a different signal re-subscribes. In an anonymous scope there is
-nothing to recall, so state is not filed at all: put hooks in a `#[component]`
-or a keyed scope.
+Effects re-run on every rebuild of a *stable* scope, which is how a body that started reading a
+different signal re-subscribes. In an anonymous scope there is nothing to recall, so state is not
+filed at all: put hooks in a `#[component]` or in a keyed scope.
 
-### The one hook that runs backwards
+## The one hook that runs backwards
 
-Every other hook answers a question about *this* frame. `use_exit` answers one about the frame
-this component stops existing in, which is why it takes a lifetime rather than a target:
+Every other hook answers a question about *this* frame. `use_exit` answers one about the frame this
+component stops existing in, which is why it takes a lifetime rather than a target:
 
 ```rust
 #[component]
@@ -122,20 +126,20 @@ pub fn Panel() -> impl IntoElement {
 
 `<Panel />` inside an `if` animates itself out with no `exit=` at the call site: removing it starts
 the clock, the box stays mounted while it runs, and it is purged when the clock lands. Three things
-are worth knowing and none of them is a rule to memorise:
+are worth knowing:
 
 - **A `Transition` there is a lifetime, not a trajectory.** `exit="opacity 0 y -20"` names axes the
   engine applies; `use_exit(…)` names how long the departure lasts and hands you the clock, so the
   body decides what leaving looks like. A spring has no duration of its own, so it runs the engine's
   0.2 s default; pass a `Duration` when you mean an exact time.
-- **`use_exit_block` is about the arrival, not the clock.** `use_exit` lets the branch that replaces
-  this component mount immediately, and the pixels linger. `use_exit_block` holds that branch back
-  and mounts it instead — the swap waits. That is the whole difference; the clock is the same.
-- **`exit.done()` is for whatever has to wait.** `done()` flips on the frame the departure lands,
-  which is what a caller needs for a hand-off, a follow-up animation, or a test.
+- **`use_exit_block` is about the arrival, not the clock.** `use_exit` lets the replacing branch mount
+  immediately and the pixels linger. `use_exit_block` holds that branch back and mounts it afterwards
+  — the swap waits. The clock is the same either way.
+- **`exit.done()` is for whatever has to wait.** It flips on the frame the departure lands, which is
+  what a caller needs for a hand-off, a follow-up animation, or a test.
 
-`use_leaving()` is the read side, for a subtree that should react to being removed without owning
-the declaration — it is a `Ctx<bool>`, so it goes straight into a paint prop:
+`use_leaving()` is the read side, for a subtree that reacts to being removed without owning the
+declaration. It is a `Ctx<bool>`, so it goes straight into a paint prop:
 
 ```rust
 // norun: continues the component above
@@ -143,41 +147,38 @@ let leaving = use_leaving();
 view! { <g opacity={leaving.map(|gone| if gone { 0.0 } else { 1.0 })} /> }
 ```
 
-`use_async(work)` runs `work` on a worker thread and returns its result through
-`AsyncValue`. Rebuilding the owning component cancels the previous task and
-starts the new one; unmounting cancels its task. The worker closure must be
-`Send + 'static` and must not access signals or tree state—the result is applied
-on the UI thread when the runtime pumps tasks.
+## Async work runs on a worker thread
 
-Work never runs on the UI thread, however busy the pool is. A submission the
-worker queue cannot take is parked in the session and offered again next frame,
-so the cost of overload is a frame of latency rather than a frozen handler — a
-blocking read or a job waiting on the UI thread would otherwise deadlock. A pool
-that never has room gives up after a bound and says so once, at warn; the task's
-`AsyncValue` stays `Loading`, which is what "this never ran" looks like.
+`use_async(work)` runs `work` on a worker thread and returns its result through `AsyncValue`.
+Rebuilding the owning component cancels the previous task and starts the new one; unmounting cancels
+its task. The worker closure must be `Send + 'static` and must not touch signals or tree state — the
+result is applied on the UI thread when the runtime pumps tasks.
 
-## The closure-capture gotcha
+Work never runs on the UI thread, however busy the pool is. A submission the queue cannot take is
+parked in the session and offered again next frame, so overload costs a frame of latency rather than
+a frozen handler. A pool that never has room gives up after a bound and says so once, at warn; the
+task's `AsyncValue` stays `Loading`, which is what "this never ran" looks like.
 
-`Signal<T>` is `Copy`, so a handler never captures a stale value — the handle
-moves in, reads live state, and stays correct across rebuilds:
+## A signal is `Copy`, so a handler never goes stale
+
+`Signal<T>` moves into a closure as a handle. The closure reads live state whenever it fires, which
+is why nothing has to be captured fresh:
 
 ```rust
 let count = use_signal(0);
 <g on:click={move |_| count.set(count.get() + 1)}>"count"</g>   // always current
 ```
 
-A plain captured variable would freeze at whatever the body saw when it ran;
-that is the failure mode hooks exist to remove. Handlers, `.map()` closures
-and `use_effect` bodies all take the `Copy` handle — there is no clone dance
-and nothing to go stale.
+A plain captured variable would freeze at whatever the body saw when it ran — that is the failure
+mode hooks exist to remove. Handlers, `.map()` closures and `use_effect` bodies all take the handle.
 
-## What a component publishes
+## What a component publishes about itself
 
-A `#[component]` writes a props type beside the function (`MixerProps`), and that
-type carries the signature as static text: `MANIFEST`, a `&'static [ComponentArg]`
-with one entry per argument in declaration order — the name, the type as written,
-the default as written, and three flags for the implicit sources: the `children`
-slot, an `#[prop(expand)]` record, and a `#[prop(grammar = …)]` string form.
+A `#[component]` writes a props type beside the function (`MixerProps`), and that type carries the
+signature as static text: `MANIFEST`, a `&'static [ComponentArg]` with one entry per argument in
+declaration order — the name, the type as written, the default as written, and three flags for the
+implicit sources: the `children` slot, an `#[prop(expand)]` record, and a `#[prop(grammar = …)]`
+string form.
 
 ```rust
 // norun: a shape of the signature, not a program
@@ -198,18 +199,16 @@ MixerProps::MANIFEST
 //   children  Vec<Element>    -                            children
 ```
 
-Every field is the author's own token text, which is the whole point: the manifest
-is a *rendering* of the signature, not a second declaration, so it cannot drift
-from the arguments it names. Nothing interprets a type — `Option<String>` reads as
-`Option<String>`, an enum reads as its own text, and deciding what that means is
-the reader's job. `ComponentArg::is_required()` is the one question a panel asks
-before it draws a default.
+Every field is the author's own token text, which is the point: the manifest is a *rendering* of the
+signature, not a second declaration, so it cannot drift from the arguments it names. Nothing
+interprets a type — `Option<String>` reads as `Option<String>`, and deciding what that means is the
+reader's job. `ComponentArg::is_required()` is the one question a panel asks before it draws a
+default.
 
-The component boundary stows the list on the node it owns
-(`ComponentOwner::manifest`), so a tool answers *what does this box take* from the
-box itself — no name-to-manifest registry, and no per-component code in the tool.
-Its one reader today is the `riode-inspector` inspector, which draws it as a third
-line under the hover badge:
+The component boundary stows the list on the node it owns (`ComponentOwner::manifest`), so a tool
+answers *what does this box take* from the box itself, with no name-to-manifest registry. Its one
+reader today is the `riode-inspector` inspector, which draws it as a third line under the hover
+badge:
 
 ```
 128x32 · Button
@@ -217,9 +216,23 @@ line under the hover badge:
 label: String = "Save" · children: Vec<Element> (children)
 ```
 
-And the warning: `MANIFEST` is a debug format for tools. An app that parsed it to
-drive its own behaviour would be reading `stringify!` output, so build what you
-need from the signature instead.
+`MANIFEST` is a debug format for tools. An app that parsed it to drive its own behaviour would be
+reading `stringify!` output — build what you need from the signature instead.
+
+## The one that bites
+
+**A hook claims a slot in call order, so it is called unconditionally, from a stable scope.** Same
+rule as React's, and the same mistake produces it: a `use_signal` written inside `if flag { … }`.
+
+The symptom is not a warn about hook order. Later hooks quietly pick up the state that belonged to
+their neighbour — a count that shows someone else's number, a transition that follows the wrong
+signal, an `ElementRef` that points at a different node — because recall is positional and the
+positions shifted. Where the call genuinely has to be conditional, give it a key
+(`use_signal!("row#k", …)`) or move it into a component of its own.
+
+The escape is the other spelling. Anything that is a method on a value you already hold —
+`t.bind(x)`, `x.velocity()`, `r.viewport_progress()` — claims no slot and can sit anywhere, including
+behind a branch.
 
 ## In React terms
 
@@ -231,8 +244,4 @@ need from the signature instead.
 | `use_ref()` | `useRef` |
 | a hook behind a branch | a hook behind a branch, same rule |
 
-The one that bites: **the rules of hooks are one rule here** — a hook claims a slot
-in call order, so it is called unconditionally from a stable scope. A method on a
-value you already hold (`t.bind(x)`, `x.velocity()`, `r.viewport_progress()`) claims
-nothing and can sit anywhere.
 </SectionShell>

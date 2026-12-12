@@ -52,13 +52,21 @@ pub fn App() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Routes are a Rust enum; the router owns history and guards, and the view matches on the current route."
+  description="Routes are a Rust enum, guards are a closure, and the view is a match: the router owns history while your enum owns the URLs."
   code={code}
 >
 
+In React, routes are a config of path strings and `useParams` hands you strings back. riode makes the
+route a value: one enum with one variant per screen, carrying its parameters as typed fields. The
+router holds the current one and drives history; your view matches on it.
+
+The analogy stops at the URL: nothing parses a path for you. A route type implements `Route`
+(`to_uri` / `from_uri`) to turn a link into a route and back, so deep-linking is serialization your app
+owns.
+
 ## The shape
 
-Routes are your enum — the router holds it, history records it, the view matches on it:
+Routes are your enum. The router holds it, history records it, and the view matches on it:
 
 ```rust
 // norun: the shape, not a program: an enum and the call site that reads it
@@ -71,7 +79,8 @@ enum Route {
 let router = use_router(Route::Home).call();
 ```
 
-Navigation mutates history (back/forward included):
+`use_router(initial)` takes the route to show first; `.call()` gives you the handle. Navigation mutates
+history, back and forward included:
 
 ```rust
 // norun: a fragment: `router` is the `use_router` handle above
@@ -80,9 +89,12 @@ router.back();
 router.can_go_back();
 ```
 
+Because the view is a Rust `match` over an enum, adding a variant breaks every view that forgot to
+handle it — at build time, not on a 404.
+
 ## Guards
 
-A guard runs before a route lands — cancel or redirect:
+A guard runs before a route lands and chooses between cancel and redirect:
 
 ```rust
 // norun: a fragment: `Route` and `signed_in` are the page's own
@@ -96,28 +108,25 @@ let router = use_router(Route::Home)
     .call();
 ```
 
-## The web parallel
+The closure sees the route being left and the route being entered, and answers `Guard::Allow` or
+`Guard::Redirect(to)`; `to` is a value, so redirecting needs no path string.
 
-| riode | web |
-| :--- | :--- |
-| `use_router(Route::Home)` | `useRouter` / the router context |
-| `router.push(...)` | `navigate()` |
-| the guard | a loader/interceptor |
-| `match router.location_value() { … }` | the route switch at the app root |
+## The one that bites
 
-The one that bites: **routes are values, not URLs** — there is no string path to
-parse, so a typo is a compile error, and deep-linking (if wanted) is a serialization
-the app owns.
+**Routes are values, not URLs.** No string path is parsed, so a typo is a compile error — and nothing
+resolves a URL you did not teach your type to read. A link round-trips only if `to_uri` and `from_uri`
+agree, so write the pair together in one `impl Route`.
+
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
 | routes as a Rust enum | a route config object |
-| `use_router(routes)` | `useRoutes` / `<BrowserRouter>` |
-| a match handed to the view | `useParams` |
-| a typed path | a template literal path |
+| `use_router(Route::Home)` | `useRouter` / the router context |
+| `router.push(...)` | `navigate()` |
+| `match router.location_value() { … }` | `useRoutes`, or the route switch at the app root |
+| a variant carrying its parameters | `useParams`, as strings |
+| the guard | a loader or an interceptor |
+| `to_uri` / `from_uri` | a path template, read in both directions |
 
-The one that bites: **the route is a value, not a string.** A match is an enum
-variant carrying its parameters, so a misspelled segment is a compile error rather
-than a 404 nobody noticed.
 </SectionShell>

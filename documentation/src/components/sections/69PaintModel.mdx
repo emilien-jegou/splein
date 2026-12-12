@@ -16,15 +16,15 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="Five paint slots, what fills each one, the order the layer runs them in — and when a slot makes the box its own layer."
+  description="The five paint slots a box has, what fills each one, the fixed order the layer runs them in, and when a slot turns the box into its own layer."
   code={code}
 >
 
-## Five slots, one box
+Every painted box is one `LayerPaint`: five slots, each holding an ordered chain of stages. In React one element carries `box-shadow`, `background`, `border` and `filter` as a property list, and their interaction is whatever the spec says. Here the slots decide.
 
-Every painted box is one `LayerPaint`: five slots, each holding an ordered chain of stages. A prop
-**appends** to the slot it names, so two props that name one slot compose, and two that name different
-slots never meet.
+## What the five slots are
+
+A prop **appends** to the slot it names, so two props naming one slot compose, and two naming different slots never meet.
 
 | Slot | When it runs | What a prop puts there |
 | :--- | :--- | :--- |
@@ -34,63 +34,50 @@ slots never meet.
 | `after_children` | after the children, inside the box's own layer | `stroke=`, `outline=` |
 | `composite` | when the box's layer lands on its parent | `blur=`, `filter=`, `opacity=`, `blend=`, `glass=` |
 
-`shape` is the odd one: it is the only slot that is not a chain, because a box has exactly one clip and
-two shapes are a contradiction the type refuses. A `mask=` is not a sixth slot either — it is coverage
-that multiplies the finished layer, so it cuts the surface *and* the stroke above it.
+`shape` is the odd one: the only slot that is not a chain, because a box has exactly one clip and two shapes are a contradiction the type refuses. `mask=` is not a sixth slot either — it is coverage that multiplies the finished layer, so it cuts the surface *and* the stroke above it.
 
-## The two orders, and which one you control
+## The order, and who owns it
 
-You control neither. The declaration order of the props is irrelevant — `ORDER` sorts them, and the
-table on [Primitives](/docs/primitives) is that order. What the slots decide is the *layer's* order:
+You own neither the slot order nor the order you wrote the props in. Declaration order is irrelevant; a fixed order sorts them, and the table on [Paint values](/docs/paint-grammar) is that order. What the slots decide is the *layer's* order:
 
 ```
 shape → underlay → surface → children → after_children → composite → mask
 ```
 
-So `shadow` cannot cover a `fill`, a `stroke` cannot cover a `blur` (the blur runs when the layer
-lands, the stroke was already inside it), and a mask cuts everything before it.
+So `shadow` cannot cover a `fill`; a `stroke` cannot cover a `blur`, because the blur runs when the layer lands and the stroke was already inside it; and a mask cuts everything painted before it.
 
-## `shadow=` is its own draw, not the fill's first stage
+## A shadow is its own draw
 
-The renderer draws the underlay as a **separate surface pass** — a `LayerPaint` holding only the shape
-and the underlay chain — and then draws the box's own surface with its own fusion groups. Two chains,
-two sets of draws.
+The renderer draws the underlay as a **separate surface pass** — a `LayerPaint` holding only the shape and the underlay chain — then draws the box's own surface with its own fusion groups.
 
-That is what makes the layering honest: a shadow is *behind* the fill in the same accumulation, so a
-translucent fill shows it through, and no shader has to decide whether it is painting a shadow or a
-surface. It is also why a shadow's `spread` and the fill's alpha cannot be mixed: they are not in one
-chain to mix.
+That is what makes the layering honest: a shadow is *behind* the fill in the same accumulation, so a translucent fill shows it through, and no shader has to decide whether it is painting a shadow or a surface. It is also why a shadow's `spread` and the fill's alpha cannot be mixed — they are not in one chain to mix.
 
-## A box with a fill is not a layer; a box with a composite is
+## When a box becomes a layer
 
-Isolation is forced, never assumed. A chain of shapes and premultiplied fills produces exactly the
-pixels a layer stamped over transparent would, so it paints straight into its parent's pass — no
-offscreen target, no composite step. Isolation is only what a pass *cannot do otherwise*:
+Isolation is forced, never assumed. A chain of shapes and premultiplied fills produces exactly the pixels a layer stamped over transparent would, so it paints straight into its parent's pass — no offscreen target, no composite step. Isolation is only what a pass *cannot do otherwise*:
 
 - a non-normal `blend=`, which needs a destination to blend against;
-- a pass that reads the **parent capture** (`blur=`), the **layer's own content**, or the **group's own
-  accumulated colour**;
+- a pass that reads the **parent capture** (`blur=`), the **layer's own content**, or the **group's own accumulated colour**;
 - anything in `composite=`, which by definition runs after the content exists.
 
-So `fill=` + `stroke=` is one pass, and adding `opacity=` or `filter=` turns the same box into a layer.
+So `fill=` + `stroke=` is one pass; adding `opacity=` or `filter=` to the same box makes it a layer.
 
 ## Reading what is behind
 
-A stage declares what it reads; the engine allocates for it. `Needs::backdrop(true)` in a pass is what
-makes `(*payload).backdrop` hold a sample of the parent capture — and it is legal in **any** of the four
-chains, because the capture is what is behind the box, taken before its layer exists.
+A stage declares what it reads and the engine allocates for it. `Needs::backdrop(true)` is what makes `(*payload).backdrop` hold a sample of the parent capture, and it is legal in **any** of the four chains, because the capture is what is behind the box, taken before its layer exists.
 
-Two consequences worth knowing when a custom stage is involved:
+Two consequences once a custom stage is involved:
 
-- **The capture is sized by every phase's read.** The region grows by each pass's `Reach::inset` and
-  takes the deepest `backdrop_sigma` any of the four chains asks for. A surface stage that samples 40 px
-  outward gets a 40 px margin; it does not read the snapshot's edge.
-- **`Needs::content` is not the same thing.** It reads the layer's own content so far, which does not
-  exist until the group is closed and materialised, so declaring it splits the chain into two draws.
-  `Needs::isolate` names the same requirement directly: "I need the colour of the passes before me as a
-  texture".
+- **Every phase's read sizes the capture.** The region grows by each pass's `Reach::inset` and takes the deepest `backdrop_sigma` any of the four chains asks for. A surface stage sampling 40 px outward gets a 40 px margin, so it does not read the snapshot's edge.
+- **`Needs::content` is not the same thing.** It reads the layer's own content so far, which does not exist until the group is closed and materialised, so declaring it splits the chain into two draws. `Needs::isolate` names the requirement directly: "I need the colour of the passes before me as a texture".
 
-The full stage contract — lane count, body, needs — is [Writing a pass](/docs/primitives).
+The full stage contract — lane count, body, needs — is in [Writing a pass](/docs/paint-grammar).
+
+## The one that bites
+
+**CSS orders a box's paint and its filter by the property list; riode orders them by slot.** A `blur=` on a box that also has a `stroke=` blurs the stroke, because the stroke is inside the layer the blur lands.
+
+The symptom: you add `blur=` to soften a background and the border goes soft with it. No spelling reverses the order, so the fix is structural — take the border out of that box, or drop one of the two.
 
 ## In React terms
 
@@ -102,7 +89,4 @@ The full stage contract — lane count, body, needs — is [Writing a pass](/doc
 | `Needs::backdrop` | `backdrop-filter`, with the capture region computed |
 | `mask=` multiplying the finished layer | `mask` on the element, but cutting the border too |
 
-The one that bites: **CSS orders a box's paint and its filter by the property list; riode orders them by
-slot.** A `blur=` on a box with a `stroke=` blurs the stroke, because the stroke is inside the layer the
-blur lands — and there is no spelling that reverses that.
 </SectionShell>

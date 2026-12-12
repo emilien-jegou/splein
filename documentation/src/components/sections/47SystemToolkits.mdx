@@ -18,14 +18,19 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="The platform half: DBus watches, sound, power, tray, notifications — one hook per daemon."
+  description="The platform half of the toolkits: one crate per daemon — DBus watches, sound, power, tray, notifications — and how each one behaves when the daemon is absent."
   code={code}
 >
 
-The system toolkits wrap one daemon each. They share the DBus plumbing
-(`riode-toolkit-dbus`) and the availability rule: `availability()` tracks the service's
-name on the bus — a daemon that starts later is picked up, nothing is delivered
-before the first sync completes.
+System toolkits are where riode talks to the desktop: battery, volume, network, tray,
+notifications. There is one crate per daemon, each a thin reactive head over a service the app
+does not own. If you have used `navigator.getBattery()`, the shape will feel familiar — the
+same device information, except delivery is a subscription rather than a promise, and it keeps
+arriving.
+
+Every crate shares the DBus plumbing (`riode-toolkit-dbus`) and one rule: `availability()`
+tracks the service's name on the bus. A daemon that starts later is picked up, and nothing is
+delivered before the first sync completes.
 
 | Crate | Watches |
 | :--- | :--- |
@@ -38,7 +43,9 @@ before the first sync completes.
 | `riode-toolkit-display` | backlights, LEDs, DDC/CI monitors |
 | `riode-toolkit-xdg` | portal appearance, the home trash |
 
-## The property-group pattern (every watcher works this way)
+## The property-group pattern
+
+Every watcher works this way:
 
 ```rust
 #[component]
@@ -59,29 +66,26 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-Changes buffer until the initial `GetAll` lands — a change in the sync window is
-never lost, which is the quickshell rule the plumbing implements.
+You name a destination, an object path and an interface, and the group hands back the
+properties as reactive state. Changes buffer until the initial `GetAll` lands, so a change
+that arrives during the sync window is never lost.
 
-## The web parallel
+## The one that bites
 
-| riode | web |
-| :--- | :--- |
-| `PropertyGroup::subscribe` | a subscription to a device/permission API |
-| the availability head | `navigator.getBattery()`'s promise, made reactive |
-| one crate per daemon | one module per browser API |
+**Daemons come and go, and absence is a normal state.** Read `availability()` before you read
+a watcher's value: with no session bus the hook reports absence, and it does not fail the
+build or the frame. Treating a missing daemon as an error is the mistake — and so is reading
+the value first, because `None` means "not there yet" as often as it means "not there".
 
-The one that bites: **daemons come and go.** Code that reads a watcher's state must
-read `availability()` first — an absent daemon is a normal state, not an error.
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
+| `PropertyGroup::subscribe` | a subscription to a device or permission API |
+| the availability head | `navigator.getBattery()`'s promise, made reactive |
+| one crate per daemon | one module per browser API |
 | `use_notification_server(…)` | the Notification API |
-| a DBus daemon as a hook | `navigator` APIs, or nothing |
 | `use_polkit(…)` | a permission prompt |
 | a tray icon | nothing — a page has no tray |
 
-The one that bites: **a system toolkit is a backend with a head, and the head
-works alone.** With no session bus the hook reports absence; it does not fail the
-build or the frame.
 </SectionShell>

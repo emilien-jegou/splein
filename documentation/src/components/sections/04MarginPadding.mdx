@@ -20,14 +20,17 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="One shorthand family for both. More-specific declarations win whatever the write order."
+  description="Sets the space inside and outside a box with margin and padding attributes, resolved by rank rather than by write order."
   code={code}
 >
 
+`m` is margin and `p` is padding — the two boxes CSS draws around an element, written as attributes. `m` sits outside the box, `p` inside it, and both take logical pixels only.
+
+Think of `style={{ padding: 16 }}`: the value lives on the element, so nothing else in the tree can override it. Here that is the whole model. There is no cascade and no stylesheet, so the value you write on a box is the value that box uses, and a nested box never picks it up.
+
 ## The box form
 
-`m` and `p` take one to four logical-px values, expanded exactly like the CSS
-shorthand — clockwise from the top:
+`m` and `p` take one to four logical-px values, expanded clockwise from the top exactly as the CSS shorthand is:
 
 | Written | Top | Right | Bottom | Left |
 | :--- | --: | --: | --: | --: |
@@ -36,59 +39,34 @@ shorthand — clockwise from the top:
 | `m="8 16 24"` | 8 | 16 | 24 | 16 |
 | `m="8 16 24 32"` | 8 | 16 | 24 | 32 |
 
-A `px` suffix on a value is accepted and ignored, per value: `m="16px 8px"` is
-`m="16 8"` — vertical first, horizontal second, the same order the table reads. Five values or a bare word is a compile
-error that quotes the form the prop accepts — the grammar is read while
-compiling, so `m="8 x 24"` never reaches the app.
+A `px` suffix on a value is accepted and ignored, per value: `m="16px 8px"` is `m="16 8"` — vertical first, horizontal second, the order the table reads. Five values, or a bare word, is a compile error that quotes the form the prop accepts. The grammar is read while compiling, so `m="8 x 24"` never reaches the app.
 
 ## One field, written in parts
 
-`p` is not one setter and `px`, `py`, `pt`… four others: they are the same field, and each name states
-the part it covers. `p=8 px=4` is one `Padding` with a 4-px horizontal rank inside an 8-px box, and the
-resolved box is what layout reads.
+`p` is not one setter with `px`, `py`, `pt`… four others beside it. They are the same field, and each name states the part it covers. `p=8 px=4` is one `Padding` with a 4-px horizontal rank inside an 8-px box, and layout reads the resolved box.
 
 | All | Axes | Sides |
 | :-- | :--- | :---- |
 | `m=16` / `p=16` | `mx` `my` / `px` `py` | `mt` `mr` `mb` `ml` / `pt` `pr` `pb` `pl` |
 
-Two rules, and they are the reason it is a merge rather than a chain of assignments:
+Two rules follow, and they are why this is a merge rather than a chain of assignments:
 
-- **The more specific declaration wins, whatever the write order.** Sides (`mt`) beat axes (`my`), which
-  beat the box (`m`). CSS's last-write-wins does not apply, because the box is resolved once, by rank.
-  `pt=12 pr=8` and `pr=8 pt=12` are the same box.
-- **A part may be live.** A part is a `Prop<Padding>`/`Prop<Margin>` underneath, so `px={gutter}` follows
-  a signal and the box re-pads without a rebuild; `p={move || Padding::all(space.get())}` is the whole-box
-  form of the same thing. A string has no holes — a live side is a value.
+- **The more specific spelling wins, whatever the write order.** Sides (`mt`) beat axes (`my`), which beat the box (`m`). The box is resolved once, by rank, so `pt=12 pr=8` and `pr=8 pt=12` are the same box.
+- **A part may be live.** Each part is a `Prop<Padding>` / `Prop<Margin>` underneath, so `px={gutter}` follows a signal and the box re-pads without a rebuild; `p={move || Padding::all(space.get())}` is the whole-box form. A string has no holes — a live side is a value.
 
-`p` takes a whole `Padding` (`p="10 20"`, `p={Padding::symmetric(10.0, 20.0)}`) while a *part* takes a
-number, which is why the two are not interchangeable: `p={4}` and `px={4}` are different claims, one
-about all four sides and one about two.
+`p` takes a whole `Padding` (`p="10 20"`, `p={Padding::symmetric(10.0, 20.0)}`), while a *part* takes a number. So `p={4}` and `px={4}` are different claims: four sides against two.
 
-## An arm on a part states nothing when it is off
+## An arm that is off writes nothing
 
-`if @pressed { p=16 }` is the plain setter under a gate, so it composes with what the box already said —
-and an arm that is **off** contributes the merge's identity rather than a value:
+`if @pressed { p=16 }` is the plain setter under a gate, so it merges with whatever the box already said — and an arm that is **off** contributes the merge's identity rather than a value:
 
 ```rust
 <g p=4 if @pressed { p=16 } />     // 4 at rest, 16 while pressed, 4 again after
 ```
 
-That is the whole difference from CSS: there is no `p: 0` to fall back to and nothing is written, so a
-resting box keeps the padding it declared. `padding_part_probe` pins both halves: a `p` whose amount is
-a signal re-pads without a rebuild, and the armed box measures 4, then 16, then 4 — including the margin
-twin, where the assertion reads the box's own rect in its parent.
+That is the difference from CSS that matters most. There is no `p: 0` to fall back to and nothing is written on the way out, so a resting box keeps the padding it declared.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `m=16` / `p=16` | `margin: 16px` / `padding: 16px` |
-| `m="8 16 24 32"` | `margin: 8px 16px 24px 32px` |
-| `mx` / `my` | `margin-inline` / `margin-block` |
-| logical px | CSS px at 1× — no other unit exists |
-
-
-## Two ways to write it
+## The long form, and the run-time string
 
 The box string lowers to the same struct the long form writes:
 
@@ -99,34 +77,37 @@ The box string lowers to the same struct the long form writes:
 <g m=Margin::symmetric(8.0, 16.0) />             // the same pair
 ```
 
-Strings are for statics a designer pastes; the Rust value is for boxes whose
-sides come from signals or computation. There is no interpolation in the
-string — a live side is a value, not a hole.
-
-The string has a run-time twin, parsed by the same function, so a box that only
-exists at run time reads the same shorthand:
+Strings are for statics a designer pastes; the Rust value is for boxes whose sides come from signals or computation. A box that only exists at run time reads the same shorthand, parsed by the same function:
 
 ```rust
 let card = Padding::from("10 20");      // vertical 10, horizontal 20 — rank axis
 let page = Margin::from("8 16 24 32");  // top right bottom left — rank sides
 ```
 
-An unparseable string does not panic: it logs once and answers the zero box,
-because a spacing is not worth taking the process down for. The attribute is the
-spelling that is checked while compiling; `From` is for the config value.
+An unparseable string does not panic: it logs once and answers the zero box, because a spacing is not worth taking the process down for. The attribute is the spelling the compiler checks; `From` is for the config value.
 
 ## Every spacing number here is physical
 
-`m` and `p` are physical — `top` is the top of the screen, whatever the box's
-direction. So is `gap`: `gap="8 16"` is rows first, then columns, in a `<row>`
-as much as in a `<col>`, and `gap-x` / `gap-y` name the physical axis.
+`m`, `p` and `gap` are physical: `top` is the top of the screen whatever the box's direction, and `gap="8 16"` is rows first, then columns, in a `<row>` as much as in a `<col>`. `justify` and `items` are the exception — they are `justify-content` and `align-items`, and stay flow-relative, because that mental model transfers from CSS.
 
-`justify` and `items` are the exception: those are `justify-content` and
-`align-items`, and they stay flow-relative, because that is the mental model
-that transfers from CSS.
+## The one that bites
 
-The two forms are one value with one precedence rank, so they compose: a pair
-written as `m="8 16"` is an *axis* declaration, and a later `mt=4` still
-wins over its top side, exactly as `Margin::symmetric` would.
+Both mistakes come from the same habit: a stylesheet resolves by walking rules in source order, and a box here does not.
+
+- **Order does not decide.** `px=8 pt=12` and `pt=12 px=8` are the same box. A padding written after the axis, expecting the last-rule-wins behaviour, still loses to it: rank is fixed at side, then axis, then box.
+- **An off arm leaves no trace.** When `if @hovered { p=16 }` goes back to rest, the box recovers what it declared before the arm, not `0`. A CSS rule that resets `padding: 0` on the way out has no equivalent, because nothing was ever written.
+
+The symptom is a box that keeps padding you tried to switch off, or ignores the declaration you wrote last. The fix in both cases is to write the box you mean, once.
+
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `m=16` / `p=16` | `margin: 16px` / `padding: 16px` |
+| `m="8 16 24 32"` | `margin: 8px 16px 24px 32px` |
+| `mx` / `my` | `margin-inline` / `margin-block` |
+| sides beat axes beat box | last-write-wins, replaced by a fixed rank |
+| `m=16` on one box | one element's inline style — no rule shared across the tree |
+| logical px | CSS px at 1× — no other unit exists |
 
 </SectionShell>

@@ -32,9 +32,15 @@ pub fn Profile(id: u32) -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Fetch, cache, invalidate: the query hook owns the request lifecycle so the view states only the key."
+  description="Fetch, cache and invalidate: the query hook owns the request lifecycle, so the view only states the key."
   code={code}
 >
+
+If you have used TanStack Query, the shape is familiar: a key, a fetcher, a status to branch on, and a
+cache shared across the app. `use_query(key).fetch(work).call()` is `useQuery`. Two things differ. The
+key *is* the identity — there is no dependency array, so the same key never fetches twice while cached
+and a changed key refetches. And the fetcher is blocking code on a backend thread, not a promise: it
+returns `Result` and receives a cancellation token.
 
 ## The shape
 
@@ -48,9 +54,7 @@ let profile = use_query(id)
     .call();
 ```
 
-`use_query(key)` is the identity: the same key never fetches twice while cached,
-and a key change refetches. `.fetch(work)` is the request; the closure runs on a
-backend thread and its result lands in the view's state.
+The closure's result lands in the view's state; `.call()` turns the builder into the handle you keep.
 
 ## The statuses
 
@@ -61,7 +65,9 @@ backend thread and its result lands in the view's state.
 | `Error` | the attempt errored — the previous data survives beside it |
 | `Idle` | no fetch has been started |
 
-## Retries and invalidation
+The status is a signal, so a `match` in the view re-runs only that branch.
+
+## Retries, staleness and invalidation
 
 ```rust
 // norun: a fragment: `id`, `work` and `Retry` are the page's own
@@ -72,7 +78,7 @@ let profile = use_query(id)
     .call();
 ```
 
-A mutation invalidates by key — the queries that read the mutated resource refetch:
+A mutation invalidates by key, and every query over that key refetches:
 
 ```rust
 // norun: a fragment: `User`, `http_put` and `Cancel` are the page's own
@@ -84,11 +90,10 @@ let save = use_mutation().run(move |user: &User, _cancel: &Cancel| {
 });
 ```
 
-For an optimistic cache write, `QueryClient::set_data` seeds an existing entry
-and timestamps it as fresh, so it is not immediately overwritten by a refetch.
-It returns `false` if that typed key has no cached entry; it does not create an
-entry or provide automatic rollback. Keep the prior value if the caller needs
-to restore it after a failed mutation.
+For an optimistic write, `QueryClient::set_data` seeds an existing entry and timestamps it fresh, so a
+refetch does not overwrite it immediately. It returns `false` when that typed key has no cached entry:
+it does not create one and does not roll back, so keep the prior value if you need to restore it after
+a failed mutation.
 
 ```rust
 // norun: a fragment: `key` and `optimistic_value` are the page's own
@@ -96,16 +101,25 @@ let client = use_query_client();
 let had_cached_entry = client.set_data(&key, optimistic_value);
 ```
 
-## Persistence (use_stored)
+## Persistence: `use_stored`
 
-`use_stored` is the same idea over a value that outlives the process: reads write
-through a coalescer, so a churned key hits the disk once, not per frame.
+`use_stored` is the same idea for a value that outlives the process. Writes go through a coalescer, so a
+churned key hits the disk once rather than per frame:
 
 ```rust
 // norun: a fragment: `Theme` is the app's own enum
 let theme = use_stored("theme", Theme::Dark);
 theme.set(Theme::Light);               // persisted, debounced
 ```
+
+## The one that bites
+
+**The key is the identity.** A different key is a different cache entry, so a rebuild does not refetch
+and a changed key does. Two components asking for the same key share one entry and neither owns it;
+`use_query(user.id)` and `use_query(user.email)` are two entries for one record, fetched twice.
+
+Choose the key as carefully as you choose the type, and invalidate on the key.
+
 ## In React terms
 
 | riode | web |
@@ -114,8 +128,7 @@ theme.set(Theme::Light);               // persisted, debounced
 | `use_mutation().run(work)` | `useMutation` |
 | a keyed cache | the query client's cache |
 | `QueryStatus` to branch on | `isLoading` / `isError` / `data` |
+| `client.invalidate(&Exact(key))` | `queryClient.invalidateQueries` |
+| `use_stored("theme", default)` | persisted state, written through and debounced |
 
-The one that bites: **the key is the identity.** A different key is a different
-entry, so a rebuild does not refetch and a changed key does — there is no
-dependency array to get wrong.
 </SectionShell>

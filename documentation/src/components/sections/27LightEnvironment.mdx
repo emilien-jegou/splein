@@ -20,19 +20,24 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="A light direction is declared once for a subtree, and every elevation shadow below resolves against it."
+  description="One light direction for a subtree: declare it once, and every elevation shadow below casts from the same place."
   code={code}
 >
 
-## One light for the elevation shadows
+## One direction for a subtree
 
-`LightEnvironment` is the shared lighting direction the shadow stages resolve
-against. It is three numbers, not a scene:
+Every raised surface on a screen has a shadow, and all those shadows should agree
+about where the light is. Today that agreement is a design decision someone
+re-types per shadow. `LightEnvironment` makes it one value: the direction the
+shadow stages resolve against, declared once and inherited by everything below.
+
+It is three numbers, not a scene. There is no light object in the tree, no
+material, no emissive colour.
 
 | Field | Meaning |
 | :--- | :--- |
 | `azimuth` | horizontal angle in degrees — 0 is light from the right, 90 from below |
-| `altitude` | vertical angle in degrees — 90 directly overhead, 0 at the horizon |
+| `altitude` | vertical angle in degrees — 90 is directly overhead, 0 at the horizon |
 | `intensity` | 0..1 multiplier on shadow opacity |
 
 ```rust
@@ -42,7 +47,9 @@ LightEnvironment::DEFAULT
 
 ## Declaring one
 
-`LIGHT` is the channel, and a provider is where a declaration lives:
+`LIGHT` is the channel; a provider is where a declaration lives. The provider
+grants a **signal**, so a value that changes re-resolves the shadows beneath it
+instead of rebuilding them:
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -55,44 +62,57 @@ let env = use_signal(LightEnvironment::from_angles(135.0, 45.0));
 ```
 
 Both names come from `riode::paint` (`use riode::paint::{LightEnvironment, LIGHT};`),
-and the attribute markers ride beside them (`use riode::paint::props::{rounded, shadow};`).
+and the attribute markers ride beside them
+(`use riode::paint::props::{rounded, shadow};`).
 
-Read it once and the rest follows: the *nearest* declaration wins, so one panel
-can sit under a different sun than the window around it, and a declaration that
-changes at run time re-resolves the shadows beneath it — a theme that moves the
-light is a signal, not a rebuild. With nothing declared, the default answers and
-no shadow pays for the channel.
+From there the rules are short. The **nearest** declaration wins, so one panel can
+sit under a different sun than the window around it. With nothing declared, the
+default answers and no shadow pays for the channel. A theme that moves the light
+is a signal change, not a rebuild.
 
-What the tree holds: `an_undeclared_light_is_the_default_direction` and
-`a_declared_light_reaches_the_shadow_a_subtree_paints` read the offset lanes the
-shadow writes, so "the declaration arrived" is a number, not a promise. What no
-test claims is how the shadow *looks* — that is a frame on screen.
+Two tests check that a declaration arrives: an undeclared light resolves to the
+default direction, and a declared one reaches a shadow a subtree paints. Both read
+the offset lanes the shadow writes, so the answer is a number rather than a
+promise. No test claims how the shadow *looks* — that is a frame on screen.
 
 ## What reads it
 
-Only shadows that are authored as an **elevation** consult the light:
-`Shadow::elevation(n)` asks the light where the sun is and gets `(dx, dy)` from
-`offset_for(n)` — overhead light casts almost no offset, horizon light casts a
-long one. A shadow with an explicit offset (`Shadow::from("0 8 24 #00000060")`)
-never looks at the light, so mixing the two forms on one surface is how a
-"same elevation, different direction" bug happens.
+Only shadows authored as an **elevation** consult the light. `Shadow::elevation(n)`
+asks the light where the sun is and gets `(dx, dy)` from `offset_for(n)`: light
+from overhead casts almost no offset, light at the horizon casts a long one.
 
-The light is a direction, not a colour or a glow: nothing in it tints glass or
-brightens fills. If a design wants those, they are their own paint stages.
+A shadow with an explicit offset (`Shadow::from("0 8 24 #00000060")`) never looks
+at the light: it is a constant.
 
-One cost worth knowing: an elevation shadow is a *context* read, so its value
-resolves where the node's providers are live rather than in the component body.
-A shadow made only of explicit offsets stays a constant and reads no light.
+One cost worth knowing: an elevation shadow is a **context read**, so its value
+resolves where the node's providers are live, not in the component body that
+wrote it. A shadow made only of explicit offsets stays a constant and reads
+nothing.
+
+## What it is not
+
+The light is a direction. It is not a colour and not a glow: nothing in it tints
+glass or brightens a fill. If a design wants those, they are their own paint
+stages.
+
+## The one that bites
+
+**Two shadow spellings, one surface.** `Shadow::elevation(n)` follows the declared
+light and `Shadow::from("0 8 24 #00000060")` does not, so a card and the toolbar
+above it can disagree about the sun while both look deliberate. Pick one spelling
+for a surface and its neighbours.
+
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
-| the light environment | the wallpaper the browser never sees |
-| glass and blur stages | `backdrop-filter: blur(…)`, over one stacking context |
+| the light environment | a CSS custom property the whole subtree reads |
+| `Shadow::elevation(n)` | `box-shadow` written from a theme token |
 | sampling the desktop behind a window | nothing — a page cannot read the desktop |
-| a per-monitor light value | a media query, at best |
+| glass and blur stages | `backdrop-filter: blur(…)` over one stacking context |
 
-The one that bites: **a web page can blur what the browser already composited; a
-riode window can sample the desktop itself.** That is why the light environment is
-data the app can read rather than a CSS function.
+The comparison stops at the important point: a web page can blur what the browser
+already composited, while a riode window samples the desktop itself. That is why
+the light is data the app can read rather than a CSS function.
+
 </SectionShell>

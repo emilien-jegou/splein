@@ -15,50 +15,37 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="<scroll> is the viewport: it states its axis, clips, keeps a preload band, and owns the offset. The content inside it flows like any other container."
+  description="<scroll> is the scrollable box: one tag that clips, scrolls, and publishes where it is looking to everything inside it."
   code={code}
 >
 
-## The viewport is a tag
+## A box that scrolls
 
-A scroll viewport is a mode, not a tuning knob: it clips, it keeps a preload band
-either side of the edge, it applies the scroll damage rule, it owns an offset and a
-rubber band. All of that follows from one word — so it is a tag.
+In React a scroller is a `<div>` with `overflow: auto`, and you read `scrollTop` off it. riode has no CSS, so the scroller is a tag: `<scroll>`. Content inside it flows like any other container, the tag clips what overflows, and that same box owns the offset.
+
+Where the analogy stops: being a viewport is a mode, not a style. The box keeps a preload band past each edge, it clamps and flings, it draws a thumb and takes keys — all of it implied by one word on the tag.
 
 ```rust
 // norun: a shape of the markup, not a program
 <scroll axis="vertical" w="fill" h=400>…</scroll>
 ```
 
-`axis=` is required, and it is also the content's main axis: `axis="vertical"` is a
-column that scrolls, `axis="horizontal"` a row that scrolls. The flow and the viewport
-are one fact, decided once, by the tag that has to know it.
+## The axis is required
 
-| Prop | Meaning |
-| :--- | :--- |
-| `axis` | **required** — `"vertical"`, `"horizontal"`, `"both"` or `"none"`; which channels may move, the clip, and the flow |
-| `overscroll` | preload band in px, kept encoded beyond each edge; `0` is viewport-only |
-| `scroll-offset-x` / `scroll-offset-y` | the live translation, bound to a signal on the **content child** — this is what actually moves |
-
-The four words are the four corners of one grid, and each is a real state:
+`axis=` has no default, on purpose: it settles which channels may move **and** which way the content flows, because those are one fact.
 
 | `axis=` | Moves | Content flows | For |
 | :--- | :--- | :--- | :--- |
-| `"vertical"` | y | column | a list, a page |
-| `"horizontal"` | x | row | a strip, a carousel |
+| `"vertical"` (or `"y"`) | y | column | a list, a page |
+| `"horizontal"` (or `"x"`) | x | row | a strip, a carousel |
 | `"both"` | x and y | column | a page that also pans sideways — one gesture may steer both |
 | `"none"` | nothing | row | `overflow: hidden`: it clips, it is not a viewport |
 
-`axis="both"` flows **vertically**: a viewport that moves both ways is a page, and a page
-flows down, with the sideways pan as the exception. A `"none"` box keeps `<g>`'s own
-default flow and is not scrollable, so nothing can drive an offset it does not own.
+`axis="both"` flows **vertically**: it is a page that also pans sideways, and a page flows down. `axis="none"` keeps `<g>`'s default flow and moves nothing, so nothing can drive an offset the box does not own.
 
-Everything else is the container vocabulary it shares with `<col>`/`<row>`: `gap`,
-`justify`, `items`, `p`, `fill`, `bind-ref`, the handlers.
+The rest is the container vocabulary `<col>` and `<row>` already gave you: `gap`, `justify`, `items`, `p`, `fill`, `bind-ref`, the handlers.
 
-**`<g>`/`<col>`/`<row>` refuse the viewport words.** `axis`, `overscroll` and
-`scrollable` are a compile error outside `<scroll>`, which retires the two ways a box
-used to look like it scrolled without being one:
+`<g>`, `<col>` and `<row>` refuse `axis`, `overscroll` and `scrollable`: a compile error outside `<scroll>`. That retires the two ways a box used to look like it scrolled without being one:
 
 ```rust
 // norun: a fragment: the rest of the tag is in the prose
@@ -66,16 +53,15 @@ used to look like it scrolled without being one:
 <g scroll="vertical">     // error: `scroll` is `<scroll axis=…>` now
 ```
 
-`scroll_offset_*` is *not* in that set: it is a paint translation (`-x`, `-y`) that the
-viewport's content wrapper uses, and any box may use it — `transform` is the general
-form of the same thing.
+`<ScrollView>` is gone for the same reason: there is no second name for a viewport, so code that still writes it becomes `<scroll axis=…>` with the wrapper deleted. `scroll-offset-x` and `-y` are *not* refused — they are a paint translation any box may use, and `transform` is the general form of the same thing.
 
-## The viewport, and what it publishes
+## What the viewport publishes
 
-`<scroll axis=…>` is the whole viewport — there is no second name for it. Stating the axis is
-what makes the box one, and everything that implies (the clamping, the fling, the thumbs, the
-snap, the keys) assembles from that same box. It owns one thing nobody else can know: **where it
-is looking**. It publishes that to its whole subtree as a `ScrollArea`.
+Stating the axis is what makes the box a viewport: the clamping, the fling, the thumbs, the snap and the keys all assemble from that one box. It owns the fact nobody else can know — **where it is looking** — and publishes it three ways:
+
+- `on:scroll`, an `OnScroll` over `ScrollOffsets { x, y }`. One callback carries the pair, so a two-axis viewport does not need two.
+- `use_scroll(initial)`, a `ScrollHandle` that drives the box from code.
+- `scroll_area()`, a prop marker that resolves against the nearest enclosing viewport.
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -90,29 +76,9 @@ view! {
 }
 ```
 
-Because the tag is a box, the box vocabulary is still the box vocabulary: `gap="8"`, `p=12`,
-`fill=…`, `text:color=…` and `if @hovered { … }` mean on a viewport exactly what they mean
-anywhere else. The flow words describe how the *content* flows — the content is one group inside
-the box — and the paint, the run style and the accessibility record are the viewport's own.
+The box vocabulary still applies: `gap="8"`, `p=12`, `fill=…`, `text:color=…` and `if @hovered { … }` mean on a viewport what they mean anywhere else. The flow words describe the content, which is one group inside the box; the paint and the accessibility record are the viewport's own.
 
-A list of a hundred thousand rows is **not** a prop of the tag — see
-[the window is app code](#the-window-is-app-code) below, where the same list is
-built from a `ScrollWindow` and a `ScrollTrack` in a few lines.
-
-| Prop | Meaning |
-| :--- | :--- |
-| `w`, `h` | the viewport's size — a `Size`, so `"fill"` works, the same two letters every box uses |
-| `axis` | `"y"`/`"vertical"`, `"x"`/`"horizontal"`, `"both"` or `"none"`: the word that makes the box a viewport, with one settling clamp and one thumb per enabled channel |
-| `offset` | a `Signal<f32>` to bind instead of letting the view own its scroll position |
-| `offsets` | both channels at once, `(x, y)`; `offset` binds the one moving channel and warns — binding neither — when the view has two or none |
-| `handle` | a `ScrollHandle` from `use_scroll(initial)` to drive it imperatively |
-| `on:scroll` | an `OnScroll` over `ScrollOffsets { x, y }` — one callback carries the pair, so a two-axis viewport does not need two |
-| `scrollbar` | the bar's style: `"auto"` (the default — the last input device decides, so a wheel gets a bar that stays to be grabbed and a trackpad an overlay), `"overlay"`, `"always"` or `"hidden"`. The constants `ScrollerStyle::Automatic` and its three siblings are the same four |
-| `thumb-fill`, `overscroll`, `no-bounce`, `sticky` | the thumb's paint (a `Chain`), the preload band, whether the release coasts past the end, and an `Element` pinned over the content |
-| `no-keybinds` | the viewport registers no key bindings, so every key bubbles to the enclosing view — a bare flag, not `no-keybinds=false` |
-| `offset`, `offsets` | the app's own signals for the channels, instead of the ones the viewport mints |
-| `snap`, `snap-offset` | one word for the whole viewport — `"none"`, `"start"`, `"end"`, `"center"` — plus the offset the snap is measured from (`ScrollSnap` is the type behind it, at `riode_primitives::scroll::ScrollSnap`) |
-| `children` | the content. There is no `len`: virtualisation is not the viewport's business |
+What it publishes to its subtree is a `ScrollArea`:
 
 ```rust
 // norun: continues the `ScrollOffsets` helpers above
@@ -127,27 +93,35 @@ pub struct ScrollArea {
 }
 ```
 
-The third argument is the one that stops a jump: a caller that passed only a rect and a
-margin had no way to say "glide", so every reveal through this door landed instantly
-while the handle's own `reveal` glided.
+`reveal`'s third argument is `smooth`. A caller that passed only a rect and a margin had no way to say "glide", so every reveal through that door landed instantly.
 
-Any descendant reads it with `scroll_area()`, which is a **prop marker**: bind it and it
-resolves against the nearest enclosing viewport during node evaluation. A status line
-that shows `visible`, a header that follows `offset.map(|o| -o.x)`, a minimap over
-`max` — all of them are ordinary children now, and none of them had a handle threaded
-through a component to get here.
+`scroll_area()` resolves during node evaluation, so a status line showing `visible`, a header following `offset.map(|o| -o.x)` or a minimap over `max` is an ordinary child. None of them needs a handle threaded through a component.
 
-## The window is app code
+## The options
 
-Nothing in `riode-primitives` windows anything. The two pieces an app composes are:
+| Prop | Meaning |
+| :--- | :--- |
+| `w`, `h` | the viewport's size — a `Size`, so `"fill"` works |
+| `scrollbar` | `"auto"` (the default: the last input device decides, so a wheel gets a bar that stays to be grabbed and a trackpad an overlay), `"overlay"`, `"always"` or `"hidden"`. The four `ScrollerStyle` constants are the same four |
+| `thumb-fill` | the thumb's paint, as a `Chain` |
+| `snap`, `snap-offset` | snapping for the whole viewport — `"none"`, `"start"`, `"end"`, `"center"` — and the offset it is measured from (`ScrollSnap`, in `riode_primitives::scroll`) |
+| `sticky` | an `Element` pinned over the content |
+| `no-bounce` | whether the release coasts past the end |
+| `overscroll` | the preload band in px kept beyond each edge; `0` is viewport-only |
+| `no-keybinds` | the viewport registers no key bindings, so every key bubbles. A bare flag, not `no-keybinds=false` |
+| `handle` | a `ScrollHandle` from `use_scroll(initial)` |
+| `offset`, `offsets` | the app's own `Signal<f32>`, or `(x, y)` for both. `offset` binds the one moving channel and warns when the view has two or none |
+| `scroll-offset-x` / `-y` | the live translation, bound to a signal on the **content child**; this is what moves |
+| `children` | the content. There is no `len`: virtualisation is not the viewport's business |
 
-- **`ScrollTrack`** — one axis of geometry: a default size plus sparse overrides, so
-  "16 384 columns of 100 px, except three" is a default and three entries. `start(i)`
-  and `index_at(px)` are `O(log k)`, and `insert`/`remove` keep an edit log a container
-  replays to hold its anchor still.
-- **`ScrollWindow`** — the index range an area is showing over one or two tracks, plus
-  the extent a content box must state. `segment(|row, col| …)` turns it into children at
-  drain time, which is what keeps the mounted cells in the frame that scrolled.
+Left alone, the viewport binds keys the way Chrome does: ↑/↓ and ←/→ move a channel that moves, Page Up/Down and Space move the leading one by 90% of the viewport, Home/End jump to the ends. Only a key it actually scrolls with is consumed, so Ctrl+C and typing keep working inside a scroller. `no-keybinds` is for a viewport that must claim none of them.
+
+## A list of a hundred thousand rows
+
+A hundred thousand rows is **not** a prop of the tag. Nothing in `riode-primitives` windows anything; an app composes two pieces:
+
+- **`ScrollTrack`** — one axis of geometry: a default size plus sparse overrides, so "16 384 columns of 100 px, except three" is a default and three entries. `start(i)` and `index_at(px)` are `O(log k)`.
+- **`ScrollWindow`** — the index range an area shows over one or two tracks, plus the extent the content box must state. `segment(|row, col| …)` turns it into children at drain time, which keeps the mounted cells in the frame that scrolled.
 
 ```rust
 // norun: continues the `extent` and `windowed` helpers above
@@ -176,43 +150,21 @@ fn VirtualList(cell: CellFn, track: ScrollTrack, len: Option<usize>) -> impl Int
 }
 ```
 
-The box's stated height **is** the extent: the viewport measures the content and derives
-`max` from it, so the window never talks to the scroll engine. That is why the split
-works — and why the components are examples (`examples/scroll_demo/windowed.rs`), not
-elements.
+The box's stated height **is** the extent. The viewport measures the content and derives `max`, so the window never talks to the scroll engine — which is why these pieces are examples, not elements.
 
-Three traps the shape above encodes, each of which was a bug first:
+Three traps the shape encodes, each a bug first:
 
-- **`scroll_area()` is a marker, not a value.** A component body has no node, so evaluating
-  it there is a panic placeholder, not a read. It resolves inside a segment builder — which
-  is where the window is built.
-- **`mounted`, not `segment`, for a window built in a drain.** A derivation created inside a
-  drain is disposed with it, taking the subscription with it: the segment then never re-runs
-  and the cells freeze on the window they were born with. `mounted` reads the area *now*,
-  from the builder that resolved it, so the subscription belongs to the segment.
-- **An open axis states `open_extent`, not a number.** Its extent is the ratchet, and the
-  ratchet is a read of the viewport; `open_extent(area, track, axis, origin)` hands back the
-  `h=`/`w=` prop that reads it where that is legal and claims forward, so the box never
-  shrinks when the user scrolls back. What the tree checks is the number, not the scrollbar:
-  `an_open_axis_states_an_extent_that_only_grows` parks two viewports and pins that the extent
-  is larger after a page of scroll and unchanged after scrolling back. That the *thumb* grows
-  the same way is a frame on screen, and no headless test claims it.
+- **`scroll_area()` is a marker, not a value.** A component body has no node, so evaluating it there is a panic placeholder. It resolves inside a segment builder — which is where the window is built.
+- **Use `mounted`, not `segment`, for a window built in a drain.** A derivation created inside a drain is disposed with it, subscription included: the segment never re-runs and the cells freeze on the window they were born with. `mounted` reads the area now, from the builder that resolved it.
+- **An open axis states `open_extent`, not a number.** `open_extent(area, track, axis, origin)` hands back the `h=`/`w=` prop that reads the viewport where that is legal and claims forward, so the box never shrinks when the user scrolls back. A headless test pins that the extent is larger after a page of scroll and unchanged after scrolling back; that the *thumb* grows the same way is a frame on screen, and no test claims it.
 
-Which also means a sized box *around* the window breaks it, silently: the wrapper becomes
-what the viewport measures, so the stated extent never arrives, `max` comes out short and
-the tail of the list is unreachable. Nothing throws, so the window says it once —
-`RIODE_TRACE_FRAME=1` prints a `scroll.extent` line naming the two heights and the wrapper.
-Drop the wrapper; size the window's own box.
+A sized box *around* the window breaks it silently: the wrapper becomes what the viewport measures, so `max` comes out short and the tail of the list is unreachable. Nothing throws, so `RIODE_TRACE_FRAME=1` prints a `scroll.extent` line naming the two heights and the wrapper. Drop the wrapper.
 
-**Fixed sizes are the window's assumption, not the viewport's.** An axis needs a stated
-track size to map a pixel to an index, which is why a virtual axis takes a `ScrollTrack`
-and a plain viewport takes measured children. `ScrollTrack` is f64, so a million rows
-of 24 px resolves exactly.
+**Fixed sizes are the window's assumption, not the viewport's.** Mapping a pixel to an index needs a stated track size, which is why a virtual axis takes a `ScrollTrack` and a plain viewport takes measured children. `ScrollTrack` is f64, so a million rows of 24 px resolves exactly.
 
-## A canvas is the same two pieces, on two axes
+## A canvas on two axes
 
-A grid whose coordinates may go negative — a board, a minimap, a spreadsheet — needs no component the
-framework forgot to ship. It is the window over two tracks plus one extra fact: **where index 0 sits**.
+A grid whose coordinates may go negative — a board, a minimap, a spreadsheet — is the window over two tracks plus one fact: **where index 0 sits**.
 
 ```rust
 // norun: continues `tile_canvas` above
@@ -237,49 +189,16 @@ fn tile_canvas(cell: CellFn, tile: f32, rows: usize, cols: usize, pad: f32) -> i
 
 Two rules make the three numbers agree, and each one is a bug when skipped:
 
-- **The box states `pad + rows × tile`, not the grid.** It is what the viewport measures, so a box short
-  by `pad` caps scrolling exactly that far early — and "the far corner is unreachable" is the symptom.
-  `ScrollWindow::extent`, `height` and `width` are measured *from the origin*, so a box that has to cover
-  the dead space adds it back, exactly as above.
-- **The offset is a paint translation, not a layout one.** `scroll-offset-x` moves what is drawn and
-  leaves the layout box the size the viewport derived `max` from.
+- **The box states `pad + rows × tile`, not the grid.** It is what the viewport measures, so a box short by `pad` caps scrolling exactly that far early, and "the far corner is unreachable" is the symptom. `ScrollWindow::extent`, `height` and `width` measure *from the origin*, so a box covering the dead space adds it back.
+- **The offset is a paint translation, not a layout one.** It moves what is drawn and leaves the layout box the viewport derived `max` from.
 
-And the window needs `origin(pad, pad)` for the same reason the group needs the translation: without it
-the window mounts the cells for one coordinate space while the translation draws them in the other, so
-the right pixels land on the wrong cells. Nothing throws.
+The window needs `origin(pad, pad)` for the same reason. Without it the window mounts cells for one coordinate space while the translation draws them in the other, so the right pixels land on the wrong cells, and nothing throws.
 
-`examples/scroll_demo/canvas_probe.rs` reads all three numbers back through layout, headless and with no
-GPU. It prints the box, then cell `(0,0)` three times — parked at `(pad, pad)`, at `(0, 0)` once the
-viewport is scrolled to `pad`, and back at `(pad, pad)` after returning — and exits non-zero when any of
-them disagrees. The pixels are your own check; these numbers are the part a test can hold.
-
-## One gesture, every axis it touches
-
-A viewport with both channels enabled is steered on both offsets at once, which is what
-a trackpad does:
-
-- **Wheel and touchpad.** `delta_x` and `delta_y` are both used, and the gesture's
-  *phase* (`Started` / `Moved` / `Ended` / `Cancelled`) rides along: a fresh streak
-  rebases the aim on the live offset, and the lift carries no intent — it is not a
-  notch of zero. A wheel-only mouse
-  cannot produce `delta_x`, so a sideways strip answers `delta_y` instead. A channel
-  pinned at its edge — or with no range at all — lets the event through to whatever
-  encloses the viewport, so a caption box at its end does not freeze the page behind it.
-- **Drag.** Both channels pan in the same drag, and there is no cross-axis veto: a
-  diagonal drag on a vertical page scrolls it by `delta.y` instead of abandoning the
-  gesture the moment the sideways component wins.
-- **Keys, Chrome's map.** ↑/↓ move y and ←/→ move x *when that axis moves*; Page
-  Up/Down and Space move the leading channel by 90 % of the viewport; Home/End jump to
-  the ends. An arrow naming an axis this viewport does not move bubbles, so an app is
-  free to bind it.
-
-Only a key the viewport actually scrolls with is consumed. Everything else bubbles, so
-Ctrl+C, typing and app shortcuts keep working inside a scroller.
+The headless probe in the scroll demo reads all three numbers back through layout, with no GPU: the box, then cell `(0,0)` parked at `(pad, pad)`, at `(0, 0)` once scrolled to `pad`, and back at `(pad, pad)` after returning. It exits non-zero when any of them disagrees. The pixels are your own check; these numbers are the part a test can hold.
 
 ## A box that reveals itself as you scroll
 
-The most common scroll-driven motion needs no Rust at the call site at all: a
-card declares the pose it starts from and the band of scrolling that drives it.
+A card declares the pose it starts from and the band of scrolling that drives it. No Rust at the call site.
 
 ```rust
 <scroll axis="vertical">
@@ -291,10 +210,7 @@ card declares the pose it starts from and the band of scrolling that drives it.
 </scroll>
 ```
 
-`from=` is the **phase** grammar — the same vocabulary `enter=` uses, so a card
-that fades up on arrival and one that fades up on scroll are written the same
-way. `timeline=` names the slice of the box's travel through the viewport to
-spread that pose over, in CSS's *view-timeline* words:
+`from=` is the **phase** grammar, the same vocabulary `enter=` uses, so a card that fades up on arrival and one that fades up on scroll are written the same way. `timeline=` names the slice of the box's travel through the viewport that the pose spreads over, in CSS's *view-timeline* words:
 
 | Written | Means |
 | :--- | :--- |
@@ -304,39 +220,21 @@ spread that pose over, in CSS's *view-timeline* words:
 | `view exit` | from the box passing the viewport's start edge until it is gone |
 | `view entry 20% cover 40%` | start 20% into the entry phase, finish 40% into the cover |
 
-Each word takes an optional percentage **of that phase**, and the defaults are the
-ones that make the words you must write the words that carry meaning: a start
-edge means its phase's beginning, an end edge its phase's end. `view` is written
-rather than assumed so a declaration says out loud what it is measured against —
-and so a second source (a scrolling ancestor, say) can arrive without re-reading
-every call site.
+Each word takes an optional percentage **of that phase**. A start edge means its phase's beginning and an end edge its phase's end, so the words you write are the ones that carry meaning. `view` is written rather than assumed so a declaration says out loud what it is measured against, and so a second source can arrive without re-reading every call site.
 
-The pair is checked while compiling, and **half a declaration is not a
-declaration**: `from=` with no band has no playhead, and a band with no pose has
-nothing to seek, so either one alone is a compile error — the macro refuses the
-pair at the literal, and a hand-built element that reaches the engine with only
-half of it says so once and drops the motion, because a box that silently does
-nothing is the hardest bug to see.
+Half a declaration is not a declaration: `from=` with no band has no playhead, and a band with no pose has nothing to seek. Either one alone is a compile error — a hand-built element that reaches the engine with only half says so once and drops the motion, because a box that silently does nothing is the hardest bug to see.
 
-The band **is** the timing, so the phase's timing words are refused there: a
-`from=` that names a duration or a stagger reads as if it did something.
+The band **is** the timing, so timing words are refused there:
 
 ```text
 from="opacity 0 ease 0.2"     ^ `ease 0.2` has nothing to time here: the scroll position is the timing
 from="opacity 0 stagger 0.1"  ^ `stagger 0.1` has nothing to stagger here: the scroll position drives it
 ```
 
-Two invariants are worth stating because they are easy to guess wrong:
+- **The motion is clamped.** Before the band the box holds the declared pose, after it the box's own. Nothing overshoots on a fast flick.
+- **It is paint only.** The slot never moves, so a reveal never reflows the page it is scrolling.
 
-- **The motion is clamped.** Before the band the box holds the declared pose;
-  after it the box's own. Nothing overshoots on a fast flick, and a box already
-  scrolled past is not mid-animation.
-- **It is paint only.** The slot never moves — the box is measured through its
-  layout slot and the pose is drawn from there — so a reveal never reflows the
-  page it is scrolling.
-
-When the pose only exists at run time — a threshold computed from a theme, a
-state that must not un-reveal — the Rust twin is one hook:
+When the pose only exists at run time — a threshold from a theme, a state that must not un-reveal — the Rust twin is one hook:
 
 ```rust
 let r = use_ref();
@@ -344,18 +242,11 @@ let shown = r.viewport_progress().map(|v| v >= 0.3).once();   // latches: never 
 <g bind-ref=r opacity={if shown.get() { 1.0 } else { 0.0 }} />
 ```
 
-`once()` is what separates "revealed" from "currently on screen": without it the
-box hides again on the way out, which is the wrong answer for a card that has
-already been read.
+`once()` separates "revealed" from "currently on screen". Without it the box hides again on the way out, which is the wrong answer for a card that has already been read.
 
-## Driving it
+## Driving it from code
 
-`ScrollHandle` (from `use_scroll(initial)`, or from the view's `handle` prop)
-is a `Copy`-shaped grip on the viewport: two channels, `x` and `y`, and the geometry
-they move. `offset()`, `max()`, `velocity()`, `scroll_to`, `scroll_by` and `animate_to`
-speak for the **leading** channel — vertical when the viewport moves vertically — so
-one-axis code reads them exactly as before; `x` and `y` reach the channels directly and
-`scroll_to_xy` moves both.
+`ScrollHandle` — from `use_scroll(initial)` or the view's `handle` prop — is a grip on the viewport: two channels, `x` and `y`, and the geometry they move. `offset()`, `max()`, `velocity()`, `scroll_to`, `scroll_by` and `animate_to` speak for the **leading** channel, vertical when the viewport moves vertically, so one-axis code reads them as it always did.
 
 | Method | Does |
 | :--- | :--- |
@@ -365,14 +256,16 @@ one-axis code reads them exactly as before; `x` and `y` reach the channels direc
 | `scroll_to_index(i, row_size)` | jump to a virtual row |
 | `scroll_into_view(pos, size, view_size)` | the arithmetic of a reveal, in axis coordinates |
 | `crawl(speed)` / `stop()` / `is_animating()` | the slow auto-scroll a marquee or a drag-to-edge needs |
-| `reveal(rect, margin, smooth)` / `viewport_rect()` / `axis()` | "bring this measured rect on screen", where the viewport is, and which axis this handle moves |
-| `offset()`, `max()`, `velocity()` | the leading channel's signals, to read in a handler or bind in a style — `x` and `y` carry the same three as public fields |
+| `reveal(rect, margin, smooth)` / `viewport_rect()` / `axis()` | "bring this measured rect on screen", where the viewport is, which axis this handle moves |
+| `offset()`, `max()`, `velocity()` | the leading channel's signals; `x` and `y` carry the same three as public fields |
 
-`ScrollInfoExt::scroll_info(max)` packages an axis's signals into a `ScrollInfo`
-— `offset`, a `progress` `Computed<f32>` in `0.0..=1.0`, and a `dir` of
-`1.0`/`-1.0` — so a custom scrollbar paints from one read instead of
-recomputing the arithmetic, and never resets when a wheel retargets mid-fling.
-It is a method on the offset signal: `handle.offset().scroll_info(handle.max())`.
+`ScrollInfoExt::scroll_info(max)` packs an axis's signals into a `ScrollInfo` — `offset`, a `progress` in `0.0..=1.0` and a `dir` of `1.0`/`-1.0` — so a custom scrollbar paints from one read and never resets when a wheel retargets mid-fling. It is a method on the offset signal: `handle.offset().scroll_info(handle.max())`.
+
+## The one that bites
+
+**The viewport is the box, not the content.** You wrap `<scroll>` around what should scroll, then go looking for the element that scrolls — the one you would measure, style or hang a ref on in the DOM. There isn't one. The tag is the box *and* the clamping, fling, thumb, snap and keys that follow from being a viewport.
+
+The symptom that finds you: you reach for a child to be the "scroll container", or you add a wrapper `<g>` and the scroll range comes out short by that wrapper's size. Size `<scroll>` itself.
 
 ## In React terms
 
@@ -380,12 +273,9 @@ It is a method on the offset signal: `handle.offset().scroll_info(handle.max())`
 | :--- | :--- |
 | `<scroll>` | `overflow: auto` on the box |
 | `ScrollArea` | `scrollTop`/`scrollLeft` + a resize observer + a context |
-| the scroll policy props | `overscroll-behavior`, custom scrollbar styling |
-| scroll-into-view | `scrollIntoView({ block: 'nearest' })` |
+| `on:scroll`, `use_scroll` | an `onScroll` handler and a `ref` with `scrollTo` |
+| `snap`, `scrollbar`, `no-bounce` | `scroll-snap-*`, custom scrollbar styling, `overscroll-behavior` |
+| `scroll_into_view` | `scrollIntoView({ block: 'nearest' })` |
 | nested scrollers | the same, but the chain is explicit in the tree |
 
-The one that bites: **the viewport is the box, not the content.** A `<scroll>` clips and
-scrolls whatever is inside it — there is no separate scroll-container element, and the
-machinery is the tag: `<scroll axis=…>` is the box plus the clamping, fling, thumb and snap
-that follow from being one — and there is nothing else to reach for.
 </SectionShell>

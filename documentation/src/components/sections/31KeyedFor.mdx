@@ -27,9 +27,17 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="for with a key: reorders move state with the item, and unmounted rows drop their subscriptions."
+  description="for with a key: a reorder carries each row's state with the item, and a removed row drops its subscriptions."
   code={code}
 >
+
+You already know this list from React: `items.map(…)` with a `key` per item, because without one the
+reconciler matches by position and state follows the slot instead of the item. riode has the same diff
+and the same failure, so the fix is the same fix.
+
+Two things change. The loop is Rust inside `view!` — `for row in rows.get() key={|row| row.id}` — and
+the key is a closure over the item, not a prop on a child. And `for` is the reactive version: a plain
+`map()` in a body is Rust building a list once, at mount.
 
 ## The shape
 
@@ -40,20 +48,17 @@ for row in rows.get() key={|row| row.id} {
 }
 ```
 
-`row` is the loop variable the header binds; `key` is a closure over `&item`
-producing a **stable identity** per item — one argument, the item, not the index.
-The body renders one row per item; the index is in scope only when the header
-pattern asks for it, `for (index, row) in rows`. The loop adds no box of its
-own — rows splice into the parent's flex line, so a loop in a row yields row
-items.
+`row` is the loop variable the header binds. `key` is a closure taking `&item` and producing a
+**stable identity** — one argument, the item, never the index. The loop adds no box of its own: rows
+splice into the parent's flex line, so a loop inside a `<row>` yields row items and one inside a `<col>`
+yields column items. The index is in scope only when the header pattern asks for it,
+`for (index, row) in rows`.
 
 ## What the key buys
 
-With a key, the diff moves state with the item: a reorder keeps each row's
-`use_signal`s, focus and in-flight transitions. Without it, the diff falls back
-to **position**, so state follows the slot instead of the item — the React list
-bug, with the same fix. Unmounted rows drop their subscriptions; a signal write
-from a removed row goes nowhere.
+With a key, the diff moves state with the item: a reorder keeps each row's `use_signal`s, its focus and
+any transition already in flight. Without one, the diff falls back to **position** and state follows
+the slot. Unmounted rows drop their subscriptions, so a write from a removed row goes nowhere.
 
 ## The impostor
 
@@ -70,13 +75,19 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-In a component body that is just Rust building a list at mount time — it splices
-children that never update. `for` is the reactive version.
+In a component body that is Rust building a list at mount time: it splices children that never update,
+because the body runs once. `for` is the reactive version.
 
-The one that bites: **the key must be stable across reorders**, not derived
-from the item's index — a key of `|row| row.id` keeps a row's text field alive
-while it is dragged; keying by position is the explicit `key=_`, which resets
-state to the slot.
+## The one that bites
+
+**The key must be stable across reorders.** A key derived from the item's index is position by another
+name: reorder the list and every row's state stays in its slot. Keying by position is what `key=_`
+states explicitly, and it resets state to the slot — deliberately, for rows that really are
+interchangeable.
+
+The symptom is the React one: type into the third row, sort the list, and the text is in whichever row
+moved into third place. Focus and in-flight animations follow the same wrong slot.
+
 ## In React terms
 
 | riode | web |
@@ -85,8 +96,6 @@ state to the slot.
 | `key={\|row\| row.id}` | the `key` prop — same rule, same reason |
 | the diff | React's reconciler keyed diff |
 | state per row | component state per keyed item |
+| `key=_` | an index key, written on purpose |
 
-The one that bites: **keys are load-bearing here too.** Without a key the diff falls
-back to position, so input focus and animations follow the wrong row — exactly the
-React list bug, same fix.
 </SectionShell>

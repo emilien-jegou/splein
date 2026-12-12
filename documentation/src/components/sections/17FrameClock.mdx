@@ -12,30 +12,21 @@ pub fn Clock() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Animation time is banked in whole quanta per frame: frame rate varies, motion does not."
+  description="The clock motion reads, and why a 30 fps window and a 144 fps one land in the same place."
   code={code}
 >
 
+A `requestAnimationFrame` callback fires at the display's rate, so a hand-written accumulator gives different motion on different machines. riode hands you the accumulated answer: `use_frame_clock()` returns animation time as a `Signal<f64>`, and everything that moves — a **transition**, a **timeline**, a **spring** — reads that one clock. It is not a stopwatch: wall time says how long the user has waited, this says how much animation time has been spent.
+
 ## Animation time, not wall time
 
-`use_frame_clock()` returns the clock's animation time as a `Signal<f64>`. The
-clock integrates animation in a **fixed 1/120 s quantum**, banking each frame's
-delta until it covers a whole step:
+The clock integrates animation in a **fixed 1/120 s quantum**, banking each frame's delta until it covers a whole step:
 
-- frames arrive at whatever rate the display agrees on; animation advances on
-  the grid, so a 30 fps window lands where a 144 fps one does;
-- a measured delta is capped (0.1 s), so a stall cannot teleport an animation —
-  the hitch costs one clamp, not ten seconds of skipped physics;
-- the counter only counts **whole quanta actually integrated**, which is what
-  makes headless tests deterministic: force a delta, step the integrators, and
-  two frame rates line up on the same simulated instant.
+- frames arrive at whatever rate the display agrees on; animation advances on the grid, so a 30 fps window lands where a 144 fps one does;
+- a measured delta is capped (0.1 s), so a stall cannot teleport an animation — the hitch costs one clamp, not ten seconds of skipped physics;
+- the counter only counts **whole quanta actually integrated**, which is what makes headless tests deterministic: force a delta, step the integrators, and two frame rates line up on the same simulated instant.
 
-Two things the clock deliberately does *not* clamp. A **forced** delta is
-honoured in full — a headless step that asks for 400 ms means 400 ms, or every
-test would assert against a different simulation than the one it described — and
-the **wall** delta is kept unclamped beside the animation one, because a double
-click's burst has to expire after an idle stretch and a clamped delta would make
-that impossible. Animation reads the animated one; a timeout reads the wall one.
+Two things the clock deliberately does *not* clamp. A **forced** delta is honoured in full — a headless step that asks for 400 ms means 400 ms, or every test would assert against a different simulation than the one it described. And the **wall** delta stays unclamped beside the animation one, because a double click's burst has to expire after an idle stretch.
 
 ```rust
 #[component]
@@ -49,13 +40,13 @@ fn Counter() -> impl IntoElement {
 }
 ```
 
-The wall delta is the engine's, and **no hook reaches it**: `Clock::wall_delta` is
-read where gesture timeouts advance (`pointer_input`, the click-burst ledger), so a
-double click still expires after an idle stretch even though animation time stopped.
-An app-level timeout is not that clock — write `use_timeout(0.4, move || burst.set(false))`,
-the hook built for it, rather than mapping the frame signal onto `Instant::now()`: the
-frame signal does not fire while the on-demand loop is idle, so the mapped value arrives
-late, or not at all.
+## An app timeout is not this clock
+
+The wall delta is the engine's, and **no hook reaches it**: `Clock::wall_delta` is read where gesture timeouts advance. For your own, write `use_timeout(0.4, move || burst.set(false))` rather than mapping the frame signal onto `Instant::now()` — the frame signal does not fire while the on-demand loop is idle, so the mapped value arrives late, or not at all.
+
+## The one that bites
+
+**Do not measure animation with wall time.** `Instant::now` keeps running while the clock is stopped or clamped, so anything driven off it drifts from the springs and transitions. A spinner on `Instant::now()` jumps a whole second after the window was hidden for a second; on this clock it resumes where it stopped.
 
 ## In React terms
 
@@ -65,8 +56,4 @@ late, or not at all.
 | the 0.1 s clamp | the "tab was backgrounded" jump, handled for you |
 | fixed quantum | a fixed-timestep game loop |
 
-The one that bites: **do not measure animation with wall time.** `Instant::now`
-keeps running while the clock is stopped or clamped; anything driven off the
-frame signal agrees with the springs and transitions, and anything driven off
-the wall clock drifts away from them.
 </SectionShell>

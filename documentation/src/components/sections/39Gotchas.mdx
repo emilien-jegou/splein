@@ -22,11 +22,16 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Every silent failure mode, by its symptom. If something looks wrong, this page is where you look first."
+  description="The silent failures, listed by the symptom you see, with the cause and the fix for each."
   code={code}
 >
 
-The three that account for most of the "why is it in a row" reports:
+In HTML and CSS, a browser default fills in anything you leave out. In riode nothing is
+filled in: a prop you do not write is off, and a prop that does not exist is a compile
+error. Most of what surprises you is therefore a default you assumed. What follows is the
+list of surprises that compile cleanly — one symptom, one cause, one fix per row.
+
+The two that account for most of the "why is it in a row" reports:
 
 ```rust
 // norun: shows a spelling that must not compile, on purpose
@@ -43,58 +48,68 @@ The three that account for most of the "why is it in a row" reports:
 
 ## Layout
 
-| Symptom | Cause |
-| :--- | :--- |
-| my two children sit side by side | a `<g>` lays them out in a row — wrap them in a `<col>` |
-| `<g gap=8>` will not compile | the flow vocabulary belongs to `<col>`/`<row>`; a `<g>` is a content box |
-| a run on a nested `<g>` kept the parent's size | `text:` props style the runs a container *owns*, never the boxes inside it |
-| my box is tiny / hugs its text | default size is `fit` — state `w="fill"` to take space |
-| `w=320` shrank to nothing | a fixed size is a *desire*; the floor is min-content, and `clip` floors at 0 |
-| `w="50%"` became 0 | the parent had no finite size on that axis — percentages die in unbounded parents |
-| `fill` inside a `fit` parent looks wrong | `fill` claims the room and drags the `fit` parent along |
-| aspect ratio did nothing | height must be `fit`, width must be bounded |
-| `gap-x` spaced vertically | `gap-x` is the *physical* horizontal axis, not the flow axis |
-| `align_h="end"` moved things down | it never existed — `justify` is the **main** axis, `items` the cross axis |
-| child paints outside the rounded card | nothing clips by default — declare `clip` |
-| absolute pinned to the wrong box | absolute anchors to its **direct parent**, always |
-| animated `x` didn't move siblings | `x`/`y` are translates, not layout |
+| Symptom | Cause | Fix |
+| :--- | :--- | :--- |
+| my two children sit side by side | a `<g>` lays its children out in a row | wrap them in a `<col>` |
+| `<g gap=8>` will not compile | `gap` belongs to `<col>`/`<row>`; a `<g>` is a content box | put the `gap` on the `<col>` |
+| a run inside a nested `<g>` kept the parent's size | `text:` props style the runs a container *owns*, never the boxes inside it | set `text:` on the box that owns the run |
+| my box is tiny, or hugs its text | the default size is `fit` | state `w="fill"` to take the space |
+| `w=320` shrank to nothing | a fixed size is a *desire*; the floor is min-content, and `clip` floors at 0 | give the box room, or drop `clip` |
+| `w="50%"` became 0 | a percentage needs a finite parent size on that axis | bound the parent's width |
+| `fill` inside a `fit` parent looks wrong | `fill` claims the room and drags the `fit` parent along | make the parent `fill` too |
+| aspect ratio did nothing | it needs height `fit` and width bounded | set `h="fit"` and a bounded width |
+| `gap-x` spaced things vertically | `gap-x` is the *physical* horizontal axis, not the flow axis | use `gap` for the flow axis |
+| an `align_h` attribute moved things down | no such attribute; `justify` is the **main** axis, `items` the cross axis | pick `justify` or `items` by axis |
+| a child paints outside the rounded card | nothing clips by default | declare `clip` |
+| an absolute box pinned to the wrong box | absolute anchors to its **direct parent**, always | move the box, or make the parent the one you meant |
+| animating `x` did not move the siblings | `x`/`y` are translates, not layout | animate the layout prop, or accept the overlay |
 
 ## Reactivity
 
-| Symptom | Cause |
-| :--- | :--- |
-| `{sig.get()}` in a view froze | `{sig.get()}` reads once; `{sig.map(...)}` or the handle stays live |
-| my component's local variable is stale | bodies run once per mount — the changing value lives in a signal |
-| `use_computed` isn't in `riode::prelude` | core has `.map()` and `Prop::dynamic(move \|\| ...)`; the remembered variant lives in `riode-toolkit-util` |
-| `{sig.get()}` froze as a child | `.get()` hands over a plain value; the child `{sig}` (no `.get()`) is a binding and stays live |
-| hover styling did nothing | there are no pseudo-classes — the `@hovered` axis or a signal drives it |
+| Symptom | Cause | Fix |
+| :--- | :--- | :--- |
+| `{sig.get()}` in a view froze | `.get()` reads once | use `{sig.map(...)}`, or pass the handle so it stays live |
+| a component's local variable is stale | the body runs once, at mount | keep the changing value in a signal |
+| `{sig.get()}` froze as a child | `.get()` hands over a plain value | pass `{sig}` with no `.get()`; a binding stays live |
+| `use_computed` is not in `riode::prelude` | core has `.map()` and `Prop::dynamic(move \|\| ...)` only | the remembered variant lives in `riode-toolkit-util` |
+| hover styling did nothing | there are no pseudo-classes | drive it from the `@hovered` axis or a signal |
 
 ## Paint
 
-| Symptom | Cause |
-| :--- | :--- |
-| text is white on white | text colour is not inherited — every run states its colour |
-| `fill=0x18181BCC` came out opaque | a bare integer hex drops the alpha channel — use the string form |
-| two shape props failed to compile | `rounded`/`squircle`/`superellipse` are exclusive |
-| border didn't grow the box | `Stroke` paints **inside** the outline — the border eats into the box |
-| `blend` looked wrong on a list | a child blends with its parent's layer, not the window |
-| list janked with shadows/blur | composite effects force a layer per row — hoist the effect |
-| rounded image corners ignored | the leaf paints on a layer — a `rounded=` needs `has_layer`, which any paint prop asks for |
-| an icon looks soft when enlarged | the asset was baked at its declared size — bake at the largest size |
-| an icon silently vanished | a missing asset is a warning plus a magenta block (transparent in release) |
+| Symptom | Cause | Fix |
+| :--- | :--- | :--- |
+| text is white on white | text colour is not inherited | state the colour on every run |
+| `fill=0x18181BCC` came out opaque | a bare integer hex drops the alpha channel | use the string form, `fill="#18181BCC"` |
+| two shape props failed to compile | `rounded`, `squircle` and `superellipse` are exclusive | keep one of the three |
+| a border did not grow the box | `Stroke` paints **inside** the outline | size the box for the content plus the stroke |
+| `blend` looked wrong on a list | a child blends with its parent's layer, not the window | blend at the level that owns the layer |
+| a long list janked with shadows or blur | composite effects force a layer per row | hoist the effect off the rows |
+| rounded image corners were ignored | the leaf paints on a layer, and a `rounded=` needs `has_layer` — any paint prop asks for it | add a paint prop to the leaf |
+| an icon looks soft when enlarged | the asset was baked at its declared size | bake at the largest size you will draw |
+| an icon silently vanished | a missing asset is a warning plus a magenta block, transparent in release | check the asset path, and watch for the block |
 
-## Input & scrolling
+## Input and scrolling
 
-| Symptom | Cause |
-| :--- | :--- |
-| `on:key` never fired | keyboard belongs to the root's `use_input` router |
-| no pointer hand on a clickable card | `cursor` is not implied by a handler — declare it |
-| no caret in my text field | `caret_fill` is required, and the run must be `selectable` |
-| `<g scrollable=true>` will not compile | the viewport vocabulary belongs to `<scroll axis=…>`; it implies the clip and the band, and the offset lives on the scroll handle |
+| Symptom | Cause | Fix |
+| :--- | :--- | :--- |
+| `on:key` never fired | the keyboard belongs to the root's `use_input` router | route keys from the root |
+| no pointer hand on a clickable card | `cursor` is not implied by a handler | declare `cursor` |
+| no caret in my text field | `caret_fill` is required, and the run must be `selectable` | set both |
+| `<g scrollable=true>` will not compile | the viewport vocabulary belongs to `<scroll axis=…>`, which implies the clip and the band | use `<scroll>` and hold the offset on the scroll handle |
 
-The general shape of a riode gotcha: **an HTML default you assumed, that riode
-declares instead.** When something surprises you, look for the prop that states the
-behaviour — it is almost always explicit here.
+## The one that bites
+
+The one at the top of the heap is the `<g>` with two children. It is the mistake the example
+at the top of this page shows, and it accounts for so many reports because it looks correct: a
+box with a title and a body in it. A `<g>` is a content box, so it lays those two children out
+in a row. A `<col>` stacks them.
+
+The framing that saves you the most time after that: every entry here is **an HTML default
+you assumed, that riode declares instead**. When something surprises you, do not hunt for the
+CSS that must be doing it — look for the prop that states the behaviour. It is almost always
+explicit, and often required. The silent failures that remain are few: a rule stated twice, a
+scope that is not stable, a hook behind a branch.
+
 ## In React terms
 
 | riode | web |
@@ -104,7 +119,4 @@ behaviour — it is almost always explicit here.
 | a `<g>` with `gap=` | a flex container with `gap`, on the wrong tag |
 | `layout-presence` removal | unmounting without an exit |
 
-The one that bites: **most of these are compile errors, not silent failures.** The
-ones that are not are the ones on this page — a rule stated twice, a scope that is
-not stable, a hook behind a branch.
 </SectionShell>

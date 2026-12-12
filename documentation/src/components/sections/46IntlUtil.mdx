@@ -18,9 +18,15 @@ pub fn Greeting(last_seen: Signal<i64>) -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Translations, relative times, time zones: locale-aware text without hand-rolled plurals."
+  description="Translation, relative times and time zones through one hook: a catalogue per locale, plurals as data, and the platform's zone."
   code={code}
 >
+
+You know the shape already: a `t(key)` call, a catalogue per locale, a relative-time
+formatter. `riode-toolkit-intl` gives you all three through one hook, `use_i18n()`, which you
+configure as a builder and then read in the view. Where the analogy stops: the locale comes
+from the platform's environment, not from a value you thread down, and the plurals live in
+the message file.
 
 ## Translations
 
@@ -32,7 +38,7 @@ intl.t("greeting.hello").arg("name", "Ada").get();
 // fall back to the default locale, then to the key itself.
 ```
 
-Loading a locale's messages — on the builder, before `.call()`:
+Load a locale's messages on the builder, before `.call()`:
 
 ```rust
 // norun: a fragment: `fr.ftl` is the app's own catalogue file
@@ -43,12 +49,12 @@ let intl = use_i18n()
     .call();
 ```
 
-Each `t(key)` returns a `Text`; `.arg(name, value)` adds an argument and
-`.get()` renders the message. Missing keys fall back to the default locale.
+Each `t(key)` returns a `Text`: `.arg(name, value)` adds an argument, `.get()` renders the
+message. A half-translated app shows the fallback language rather than blank runs.
 
 ## Relative times
 
-`relative` / `relative_at` pluralize per locale — "3 minutes ago" vs "vor 3 Minuten" is
+`relative` and `relative_at` pluralise per locale. "3 minutes ago" versus "vor 3 Minuten" is
 the toolkit's job, not a format string of yours:
 
 ```rust
@@ -57,6 +63,9 @@ the toolkit's job, not a format string of yours:
 <text fs=13>{intl.relative(last_seen_signal)}</text> // keeps itself current
 ```
 
+`relative_at` formats a fixed instant. `relative` takes a signal, so the text keeps itself
+current instead of freezing at the value it had when the view was built.
+
 ## Time zones
 
 ```rust
@@ -64,27 +73,23 @@ the toolkit's job, not a format string of yours:
 let tz = use_time_zone();               // the system zone, as a value
 ```
 
-## The web parallel
+## The one that bites
+
+**Plurals are data, not code.** The message file carries the plural rules per locale, so
+adding a locale needs no `if` anywhere — and an `if count == 1` in a view will be wrong for
+every locale you have not tested. The second one: the locale is the platform's. It is read
+from the app's environment, so a French desktop formats dates in French without a setting to
+thread through.
+
+## In React terms
 
 | riode | web |
 | :--- | :--- |
 | `intl.t(...)` | `useTranslation().t(...)` (react-intl / i18next) |
 | `relative` / `relative_at` | `Intl.RelativeTimeFormat` |
+| `intl.number(…, style)` | `Intl.NumberFormat` |
 | `catalog_path` | the i18n resource bundles |
 | `use_time_zone` | `Intl.DateTimeFormat().resolvedOptions().timeZone` |
+| a locale detected from the environment | `navigator.language` |
 
-The one that bites: **plurals are data, not code** — the message file carries the
-plural rules per locale, so a new locale needs no `if` anywhere.
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `intl.relative_at(…)` | `Intl.RelativeTimeFormat` |
-| a locale from the environment | `navigator.language` |
-| `intl.number(…, style)` | `Intl.NumberFormat` |
-| a translation table | an i18n library |
-
-The one that bites: **the locale is the platform's.** It is read from the app's
-environment rather than chosen in code, so a French desktop formats dates in
-French without a setting to thread through.
 </SectionShell>

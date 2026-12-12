@@ -1,4 +1,4 @@
-// 37Fonts.mdx, fence 2 — compiled by `scripts/doc-snippets.py`.
+// 37Fonts.mdx, fence 3 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
 use riode::paint::props::*;
 

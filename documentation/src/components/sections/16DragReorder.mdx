@@ -15,23 +15,46 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="1:1 drags with a hand-off release coast; lists reorder under the pointer with rows following by FLIP."
+  description="Declare a drag on the box that owns the gesture: a value that snaps and coasts on release, and a list that reorders under the pointer."
   code={code}>
 
-## Dragging one value: `drag=`
+## Declare the gesture on the box
 
-The gesture the box owns is declared **where the box is**:
+In React you write `onPointerDown`, keep the start offset in a ref, and clamp the
+result in `onPointerMove`. Here you say what the gesture *is*:
 
 ```rust
 <g drag="x snap=0,110,220 elastic=0.15 momentum" w=220 h=36 />
 ```
 
-That literal is parsed while compiling by the same parser `drag!(…)` calls, so a
-misspelling is a build error naming the vocabulary, not a surprise the first time
-someone grabs the box. `drag=` binds the spec to the node, which is what
-`attach={…}` did by hand — in one word instead of two statements.
+The literal is parsed while compiling, by the same parser `drag!(…)` calls, so a
+misspelling is a build error naming the vocabulary. `drag=` binds the spec to the
+node: what `attach={…}` did by hand, in one word instead of two statements.
 
-Two cases the attribute cannot reach, and what to write instead:
+## What the words mean
+
+| word | means |
+| :--- | :--- |
+| `x` / `y` (or `axis=x`) | which axis is read. Defaults to `x` |
+| `snap=0,110,220` | the points a release glides to, in value coordinates |
+| `bounds=0..120` | the range the value is held inside (`0,120` also works) |
+| `elastic=0.15` | how much give past a bound, as a fraction of the range — `0` clamps hard, which is the default |
+| `momentum` | a release coasts with the gesture's velocity |
+| `transition=spring:smooth` | the transition the release coasts through; the snappy spring by default |
+
+While the pointer moves, `value` tracks it exactly. Past `bounds` it holds the
+line, unless `elastic` gives it a rubber band: the value follows one-for-one at the
+bound, then falls off, approaching `elastic × the range` of visible overshoot and
+never reaching it. A release always lands inside the bounds — the give is a pointer
+affordance, not a place to stop.
+
+On release the gesture hands its velocity to the transition in one write, so the
+spring coasts from wherever the pointer left off: to the nearest snap point when
+`snap` is non-empty, otherwise along the velocity projection, clamped to `bounds`.
+
+## When the spec is not a literal
+
+Two cases the attribute cannot reach:
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -50,11 +73,9 @@ view! {
 }
 ```
 
-`drag!("…")` and `DragSpec::from_str("…")` read the same grammar too, so a spec
-kept in a config file behaves exactly like one written in the code.
-
-The spec as a plain builder chain is what `drag=` lowers to, and is the spelling
-for a spec that is computed rather than written:
+`drag!` and `DragSpec::from_str("…")` read the same grammar, so a spec kept in a
+config file behaves exactly like one written in the code. The builder chain is what
+`drag=` lowers to:
 
 ```rust
 let spec = DragSpec::default()
@@ -65,9 +86,8 @@ let spec = DragSpec::default()
 <g drag=spec w=80 h=36 />
 ```
 
-When you do need the value the drag is following — a label, a bound re-check —
-either take the signal yourself (`let value = use_signal(0.0)`) or bind the
-behaviour explicitly, which is the one case where the hook is still the answer:
+To read the number back, take the signal yourself (`let value = use_signal(0.0)`),
+or bind the behaviour — the one case where the hook is still the answer:
 
 ```rust
 let drag = drag!("x snap=0,110,220").bind();
@@ -75,39 +95,18 @@ let shown = drag.value;                 // a Signal is a value: take it before t
 <g attach=drag w=80 h=36>{format!("{:.1}", shown.get())}</g>
 ```
 
-| word | means |
-| :--- | :--- |
-| `x` / `y` (or `axis=x`) | which axis is read. Defaults to `x` |
-| `snap=0,110,220` | the points a release glides to, in value coordinates |
-| `bounds=0..120` | the range the value is held inside (`0,120` also works) |
-| `elastic=0.15` | how much give past a bound, as a fraction of the range — `0` clamps hard, which is the default |
-| `momentum` | a release coasts with the gesture's velocity |
-| `transition=spring:smooth` | the transition the release coasts through; the snappy spring by default |
+## Reordering a list
 
-During the drag, `value` tracks the pointer exactly. Past `bounds` it holds the
-line, unless `elastic` gives it a rubber band: the value keeps following
-one-for-one at the bound and then falls off, approaching `elastic × the range`
-of visible overshoot and never reaching it. The release always lands inside the
-bounds — the give is a pointer affordance, not a place to stop.
-
-On release the gesture hands its velocity to the transition in one write, so the
-spring **coasts from wherever the pointer left off**: to the nearest snap point
-when `snap` is non-empty, otherwise along the velocity projection, clamped to
-`bounds`.
-
-## Reordering lists
-
-`riode::dsl::reorder::ReorderState` owns the slot geometry: `grab`, `drag`, `release` move a row
-through the slots, `state.on_reorder(…)` hands you the move so your handler
-updates the array, and the tree reconciles. Rows follow by FLIP — the layout
-pass seeds the motion — so there is no separate animation state to keep in sync.
+`riode::dsl::reorder::ReorderState` owns the slot geometry: `grab`, `drag` and
+`release` move a row through the slots, `state.on_reorder(…)` hands you the move so
+your handler updates the array. Rows follow by FLIP — the layout pass seeds the
+motion — so there is no second animation state to keep in sync.
 
 ## A list longer than its viewport: edge autoscroll
 
-The demo that fits on screen hides the bug that shows up first in a real list: the
-container has to crawl while the pointer sits still near an edge, and the held row
-has to keep being re-asked, or the list scrolls out from under the row and the row
-stays in the slot it grabbed.
+In a real list the container must crawl while the pointer sits still near an edge,
+and the held row must keep being re-asked. Otherwise the list scrolls out from under
+the row, and the row stays in the slot it grabbed.
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -119,20 +118,17 @@ let autoscroll = riode_primitives::input::ReorderAutoscroll::new(vec![viewport_h
 autoscroll.frame(&state, pointer_position, dt);
 ```
 
-`frame` is two halves, and the second is why it is not just a `crawl`: it crawls
-the innermost viewport that can still move, **then re-asks the reorder with the
-same window position**. While the container moves under a stationary pointer no
-pointer sample ever asks again — the rows moved, the pointer did not — so asking
-with the same position is what lets the measurement see the content that moved.
-It returns whether the container is still crawling, which is how a caller knows to
-keep ticking.
+`frame` is two halves, and the second is why it is not just a `crawl`: it crawls the
+innermost viewport that can still move, **then re-asks the reorder with the same
+window position**. Under a stationary pointer no sample asks again — the rows moved,
+the pointer did not — so the same position is what lets the measurement see the
+content that moved. It returns whether the container is still crawling.
 
 ### A press belongs to what it landed on
 
-A checkbox, a slider or a link inside a row must still work. The rule is the one
-from [Hit testing](/docs/hit-test): the innermost handler hears the press first,
-and returning `Propagation::Stop` keeps it from reaching the row that would
-otherwise start a grab.
+A checkbox or a link inside a row must still work. The innermost handler hears the
+press first ([Hit testing](/docs/hit-test)), and returning `Propagation::Stop` keeps
+it from reaching the row that would start a grab.
 
 ```rust
 // norun: continues the `state` above
@@ -143,14 +139,14 @@ otherwise start a grab.
 </row>
 ```
 
-Without the stop, grabbing the checkbox drags the row instead — the failure reads
-as "the checkbox is broken", and it is the row's handler that took the press.
+Without the stop, grabbing the checkbox drags the row, and the report reads as "the
+checkbox is broken".
 
 ## When a resize must not glide
 
-The builtin FLIP gives every moved box a glide, and a gesture-driven resize is the
-one case where that is wrong: the intermediate sizes the pointer passed through
-are not positions the box ever held on screen.
+FLIP glides every moved box. That is wrong for a gesture-driven resize: the
+intermediate sizes the pointer passed through are not positions the box ever held on
+screen.
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -164,25 +160,27 @@ layout::transaction(|| {
 layout::forget(&r);
 ```
 
-`transaction` is one engine-wide window, so it is a function taking a closure, not
-a hook with `begin`/`end`: a closure cannot be left open by an early return or a
-`?`, and a panic closes it. Its scope is the frame it opened in — a frame lays out
-once, so everything written before the next layout is already one layout; what the
-window decides is that *that* layout is an arrival rather than an arrangement
-change. `forget` is queued, not applied: the frame drains it at the head of the
-layout pass, before a single delta is computed.
+`transaction` is one engine-wide window, so it takes a closure rather than
+`begin`/`end` — a closure cannot be left open by an early return or a `?`, and a
+panic closes it. Its scope is the frame it opened in. `forget` is queued, not
+applied: the frame drains it at the head of the layout pass.
+
+## The one that bites
+
+**`drag.raw` is not the value to show.** `raw` is the gesture's live target; `drag.value`
+is the transitioned signal your props should show. A label bound to `raw` tracks the
+pointer and then snaps back when the spring settles, so the number jumps at release.
+
+And **reordering mutates your data through one callback.** The engine computes the
+follow animation; your handler updates the array. A handler that also animates the
+rows fights the reconciler, and the row lands twice.
 
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
-| `drag!("x snap=0,110,220")` | a `snap` config object on a drag library |
+| `drag="x snap=0,110,220"` | a `snap` config object on a drag library |
 | `drag!("…").bind()` | dnd-kit's `useDraggable`, without the library |
 | `ReorderState` and its `on_reorder` | `framer-motion`'s `Reorder` component |
 | the FLIP follow | `layout` animations, built in |
-
-Two that bite: **read `drag.value`, not `drag.raw`** — `raw` is the gesture's
-live target; `value` is the transitioned signal your props should show. And
-**reordering mutates your data through one callback** — the engine computes the
-follow animation; your handler updates the array and the tree reconciles.
 </SectionShell>

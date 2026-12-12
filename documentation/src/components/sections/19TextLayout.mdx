@@ -13,27 +13,27 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Wrapping, line height and alignment are run properties — the run measures, then wraps at its box."
+  description="What makes a run wrap, how line height and alignment land, and how to clamp a paragraph or cut it into pieces."
   code={code}
 >
+A run measures itself and then wraps at its box's width. That is the whole model, and most
+surprises on this page come from forgetting the second half. Line height, tracking, alignment,
+clamping and splitting are props on the run, never on the box.
 
 ## What measures
 
-The run is laid out at its box's width: it wraps there, breaks lines there, and
-aligns there. `align` moves lines inside the box; it does not move the box.
+The run is laid out at its box's width: it wraps there, breaks lines there, aligns there.
+`align` moves lines inside the box; it does not move the box.
 
 | Prop | CSS | Notes |
 | :--- | :--- | :--- |
 | `lh` | `line-height` | `"1.4"` / `"140%"` multiple, `"24px"` absolute |
 | `ls` | `letter-spacing` | px — a bare `0` states no tracking |
-| `align` | `text-align` | `start` `center` `end` `justify` |
+| `align` | `text-align` | `start` `center` `end` `justify` (`left`/`right` are aliases) |
 | `max-lines` | `-webkit-line-clamp` | clamps the run; pair with `overflow` |
 | `overflow` | `text-overflow` | `clip` (default) or `ellipsis` |
 
-## Two ways to write it
-
-The length props take a string literal or a typed value — same result, different
-authoring moment:
+The length props take a literal or a typed value. The typed form is for a value you compute:
 
 ```rust
 <text lh="1.4" ls="0.05em" align="center">"spelled as literals"</text>
@@ -43,24 +43,17 @@ authoring moment:
 </text>
 ```
 
-- **Strings are for statics**: `lh="24px"`, `ls="0.05em"` read directly and are
-  checked at compile time.
-- **Rust values are for computed layout**: `lh={riode::text::LineHeight::Absolute(24.0)}`
-  when the value comes from a token table or a signal. The `text` module is re-exported
-  by the prelude but its *members* are not, so the type is written with its path.
-
-`align` takes `start` `center` `end` `justify` (the `left`/`right` spellings are
-accepted aliases); `overflow` takes `clip` or `ellipsis`.
+The prelude re-exports the `text` module but not its members, so a typed `lh` or `ls` is
+written with its path.
 
 ## Shrink and clamp
 
-A wrapped run's min-content floor is its **longest word**: under layout
-pressure the box squeezes the text down to that word and no further. A
-`nowrap` run has no floor — its whole line is its minimum, so it never shrinks,
-and the row around it overflows instead.
+A wrapped run's min-content floor is its **longest word**: under layout pressure the box
+squeezes the text down to that word and no further. A `nowrap` run has no floor — its whole
+line is its minimum, so it never shrinks and the row around it overflows instead.
 
-`max-lines` + `overflow="ellipsis"` is the clamp. `max-chars` also exists: it
-caps the content itself rather than the line count.
+`max-lines` with `overflow="ellipsis"` is the clamp; `max-chars` caps the content itself
+rather than the line count.
 
 ## Splitting a run into pieces
 
@@ -71,17 +64,22 @@ Two props turn one run into staged pieces, and they take the same granularity:
 <text mask="lines">"revealed line by line"</text>
 ```
 
-`split` cuts the run into pieces the scene draws independently — the machinery behind a per-word
-entrance — and `mask` does the same cut but carries the reveal, so a piece can be drawn or withheld
-without re-shaping the line. Three granularities, each accepting its singular: `chars` (also `char`,
-`characters` — one piece per shaped cluster, so a ligature stays whole), `words` (also `word`), and
-`lines` (also `line`). The words are checked while compiling, on the run and through a container's
-`text:` prefix alike, so `<col text:split="words">` compiles where it used to be an unspellable
-namespace. The pieces are contiguous by construction (each piece's rect starts where the previous
-one ends), which is what keeps a staged reveal from leaving a seam between two neighbours. The unit
-tests assert exactly that: `riode-primitives/src/text/split_tests.rs` builds a three-word run and
-checks the three ranges and their adjoining rects, then does the same for lines and for a clustered
-(shaped) run.
+`split` cuts the run into pieces the scene draws independently — the machinery behind a
+per-word entrance. `mask` makes the same cut but carries the reveal, so a piece can be drawn
+or withheld without re-shaping the line.
+
+There are three granularities, each accepting its singular: `chars` (also `char`,
+`characters` — one piece per shaped cluster, so a ligature stays whole), `words` (also
+`word`) and `lines` (also `line`). The words are checked while compiling, on the run and
+through a container's `text:` prefix alike, so `<col text:split="words">` compiles. Pieces
+are contiguous by construction — each one's rect starts where the previous one ends — which
+is what keeps a staged reveal from leaving a seam between two neighbours.
+
+## The one that bites
+
+A run wraps at its box, and boxes are `fit` by default, so a `<text>` with no `w` never
+wraps: the box grows to the length of its longest line and the wrapping you designed never
+happens. Put `w` or `w="fill"` on the run, or on the box you want it to wrap in.
 
 ## In React terms
 
@@ -93,6 +91,7 @@ checks the three ranges and their adjoining rects, then does the same for lines 
 | `split="words"` | a SplitText library |
 | `rect()` on the ref | `getBoundingClientRect` after paint |
 
-The one that bites: **the run measures, then wraps at its box.** There is no inline
-flow, so a run never reflows around a sibling the way an HTML inline element does.
+The one that bites: **the run measures, then wraps at its box.** There is no inline flow, so
+a run never reflows around a sibling the way an HTML inline element does.
+
 </SectionShell>

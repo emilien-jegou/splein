@@ -16,25 +16,33 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="A gallery that reflows by itself: as many columns as fit, wrapping the rest."
+  description="A row of equal cells that decides its own column count: give it a number, or a column width and let the extra cells wrap."
   code={code}
 >
 
-## One prop, no measurement code
+## One prop on a row
 
-`cols` on a `<row>` switches it into a grid of equal-width cells:
+`cols` on a `<row>` turns it into a grid of equal-width cells. You do not
+measure anything, and you do not write a breakpoint.
 
 | Written | Meaning |
 | :--- | :--- |
 | `cols=3` | a fixed three-column row |
-| `cols="repeat(auto-fit, 180)"` | as many 180px columns as fit, wrapping the rest |
+| `cols="repeat(auto-fit, 180)"` | as many 180px columns as fit; the rest wrap |
 
-The count recomputes **from the content width on every layout pass**, so a
-`fill` parent of unknown width works with no `ResizeObserver` wiring — resize
-the window and the grid reflows live.
+The engine recomputes the count **from the content width on every layout pass**.
+A `fill` parent of unknown width therefore works with no `ResizeObserver`
+wiring, and the grid reflows live as the window resizes.
 
-Both spellings of `cols` read one grammar, and that grammar has a door at run
-time — a column count coming out of a settings file is not a rebuild:
+This is the CSS grid idea the web knows as
+`grid-template-columns: repeat(auto-fit, 180px)`, with the media queries and the
+container-query setup left out.
+
+## Two spellings, one grammar
+
+A count and a `repeat(…)` are two readings of the same value, so both parse into
+one type — and a value can arrive from a settings file instead of from the
+markup:
 
 ```rust
 // norun: a fragment: the two `cols` spellings
@@ -68,7 +76,13 @@ view! {
 }
 ```
 
-A cell that needs to span is a nested group, not a new prop:
+For the keyed-list pattern over a grid, see [Keyed lists](/docs/keyed-for).
+
+## No span, no placement
+
+Every cell is equal width by construction, and cells wrap in order. There is no
+per-cell span and no two-dimensional placement. A cell that needs to look wider
+is a group nested inside it, not a new prop:
 
 ```rust
 <row cols="repeat(auto-fit, 180)" gap=12>
@@ -76,20 +90,20 @@ A cell that needs to span is a nested group, not a new prop:
 </row>
 ```
 
-## The limits
+## The one that bites
 
-There is no per-cell span and no 2D placement: every cell is equal width by
-construction, and cells wrap in order. For a cell that needs to span, nest a
-group inside it. For the keyed-list pattern over a grid, see
-[Keyed lists](/docs/keyed-for).
+**The reflow is already automatic, so the plumbing people add for it does
+nothing.** A `ResizeObserver`, a window-size signal, a breakpoint — each one is a
+second copy of a count the layout pass already made, and it will be one frame
+behind the grid it is trying to steer. Declare `cols` and let the row count.
+
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
 | `cols="repeat(auto-fit, 180)"` | `grid-template-columns: repeat(auto-fit, 180px)` |
 | the wrap behaviour | CSS grid's implicit rows |
-| the gallery pattern | the same, minus the media queries |
+| the gallery pattern | the same, minus the media queries and the container queries |
+| `cols=3` | `grid-template-columns: repeat(3, 1fr)` |
 
-The one that bites: **the reflow is automatic and per-frame** — resizing the window
-reflows the grid live, no `ResizeObserver` wiring.
 </SectionShell>

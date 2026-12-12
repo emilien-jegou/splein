@@ -21,11 +21,18 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="The vocabulary in one table: what each prop takes, what it costs, and where its page is."
+  description="The whole vocabulary in one place: what each prop is for, what you write for it, and which page explains it."
   code={code}
 >
 
-One box with every slot stated, as the reference in one example:
+A prop is a typed builder call, not a CSS declaration, so a typo is a compile error naming
+the prop and a value the type refuses never reaches a frame. The tables below are the
+inventory. They are grouped by what you are trying to do, not by where the value ends up in
+the engine.
+
+## Start from one box
+
+Every slot at once, on one group:
 
 ```rust
 view! {
@@ -44,157 +51,123 @@ view! {
 }
 ```
 
-## Layout props (every container: `<g>`, `<col>`, `<row>`)
+## Size and spacing
 
-| Prop | Takes | Default | Page |
-| :--- | :--- | :--- | :--- |
-| `w` / `h` | number, `"fill"`, `"fit"`, `"fold"`, `"50%"`, a viewport ratio (`"50vw"`, `"60vh"`, `"80vmin"`, `"50vmax"`), `clamp(min, size, max)`; a signal of `f32` or of `Sizing` | `fit` | Sizing |
-| `p` | a number, or a whole `Padding` (`"10 20"`, `Padding::symmetric(…)`) | `0` | Spacing |
-| `px`, `py`, `pt/pr/pb/pl` | a number — a *part* of the same `Padding`, live if you pass a producer | — | Spacing |
-| `m` | a number, or a whole `Margin` (`"8 16 24 32"`) | `0` | Spacing |
-| `mx`, `my`, `mt/mr/mb/ml` | a number — a *part* of the same `Margin` | — | Spacing |
-| `absolute`, `position` | flag / `flow` `absolute` `fixed` | flow | Positioning |
-| `anchor` | `"center"`, `"top-left"`, … | `top-left` | Positioning |
-| `x`, `y` | px | `0` | Positioning |
-| `z` | integer | `0` | Stacking |
-| `clip`, `clip-x`, `clip-y` | bool | `false` | Stacking |
-| `visible` | bool | `true` | Visible |
-| `aspect-ratio` | number | — | Sizing |
-| `hit-test` | `"auto"`, `"opaque"`, `"passthrough"` (`"none"`) | `auto` | Pointer |
-| `cursor` | `"pointer"`, `"text"`, `"grab"`, `"grabbing"`, `"move"`, `"crosshair"`, `"not_allowed"`, `"wait"`, `"progress"`, `"help"`, `"zoom_in"`, `"zoom_out"`, `"all_scroll"`, `"resize_ew"`, `"resize_ns"`, `"resize_nwse"`, `"resize_nesw"`, `"copy"`, `"default"` | `default` | Pointer |
-| `display` | `"flow"`, `"none"` | `flow` | Visible |
-| `role`, `label`, `tab-index`, `selected`, `disabled` | a11y attributes; `selected` and `disabled` are latched state | — | Accessibility |
-| `blend` | a blend mode (`"multiply"`, `"screen"`, `"overlay"`, …) — how this box composites with what is under it | `normal` | Stacking |
-| `layer` / `is-overlay` | `"overlay"` raises the box above its siblings; `is-overlay` is the older boolean spelling of the same fact. `layer` accepts any word and only `"overlay"` means anything — every other string is the base layer, which is why `is-overlay` exists | base | Stacking |
-| `isolate-children` | every child paints into its own stacking context, so a child's blend or mask cannot reach a sibling | `false` | Stacking |
-| `layout-id` | a shared-element name: the rect is recorded while mounted and the next holder springs from it (`FlipHandle::shared_from`) | — | Motion |
-| `layout-presence` | `"present"`, `"absent"` (or its alias `"hidden"`); `display="flow"/"none"` writes the same field | `present` | Motion |
+| Prop | What it does | Page |
+| :--- | :--- | :--- |
+| `w` / `h` | the size: a number of px, `"fill"`, `"fit"`, `"fold"`, `"50%"`, a viewport ratio (`"50vw"`, `"60vh"`, `"80vmin"`, `"50vmax"`), or `clamp(min, size, max)`. Default `fit`; takes a signal of `f32` or of `Sizing` | Sizing |
+| `aspect-ratio` | a number: width over height | Sizing |
+| `p` | padding: a number, or a whole `Padding` (`"10 20"`, `Padding::symmetric(…)`). Default `0` | Spacing |
+| `px`, `py`, `pt`/`pr`/`pb`/`pl` | one part of the same `Padding`, live if you pass a producer | Spacing |
+| `m` | margin: a number, or a whole `Margin` (`"8 16 24 32"`). Default `0` | Spacing |
+| `mx`, `my`, `mt`/`mr`/`mb`/`ml` | one part of the same `Margin`, live if you pass a producer | Spacing |
 
-Those five are what the screen reader sees. The engine publishes them over the AT-SPI bridge: a
-labelled box answers `GetItems` with its role and label, and an app whose session has no accessibility
-bus degrades to serving nothing rather than failing. That wire protocol is verified headless
-(`a11y/src/socket.rs`: the serving path and the no-bus degrade); what has not been checked on this
-machine is a real desktop reader announcing a box — that needs a session with Orca or a browser-
-attached reader, so treat the published tree as the contract and the announcement as unverified.
+The four bounds and the flex weights are **builder methods, not props**: `.grow(1.0)`,
+`.shrink(0.0)`, `.min_w(320.0)`, `.max_w(600.0)`, `.min_h(…)`, `.max_h(…)` on `CoreElement`.
+In `view!` the same effect has a prop spelling — `w=clamp(280, "fill", 600)` — and that is
+the one to reach for, because it keeps a single size story per axis.
 
-### Arms: a value composes, an arm restores
+## Where a box sits
 
-Every prop in the two tables above is one rule: **a value composes, and an arm that is off states
-nothing.** So `w=100 if @hovered { w=320 }` is "320 while hovered, else 100", `p=4 if @pressed { p=16 }` is 4
-at rest, and `clip=true if @narrow { clip-x=false }` withdraws one axis while the arm holds.
+| Prop | What it does | Page |
+| :--- | :--- | :--- |
+| `position`, `absolute` | `flow`, `absolute` or `fixed`; `absolute` is the flag spelling of the same field. Default `flow` | Positioning |
+| `anchor` | `"center"`, `"top-left"`, … — places the box and takes it out of the flow. Default `top-left` | Positioning |
+| `x` / `y` | a px offset. Default `0` | Positioning |
+| `z` | an integer paint order. Default `0` | Stacking |
+| `clip`, `clip-x`, `clip-y` | clip children to this box, per axis or both. Default `false` | Stacking |
+| `blend` | how this box composites with what is under it: `"multiply"`, `"screen"`, `"overlay"`, … Default `normal` | Stacking |
+| `layer` / `is-overlay` | `"overlay"` raises the box above its siblings. `layer` accepts any word and only `"overlay"` means anything — every other string is the base layer, which is why `is-overlay` exists | Stacking |
+| `isolate-children` | every child paints into its own stacking context, so a child's blend or mask cannot reach a sibling. Default `false` | Stacking |
+| `visible` / `display` | `visible` is the boolean; `display` is `"flow"` / `"none"`. Default `true` / `flow` | Visible |
+| `hit-test` | `"auto"`, `"opaque"`, `"passthrough"` (alias `"none"`). Default `auto` | Pointer |
+| `cursor` | a cursor word: `"pointer"`, `"text"`, `"grab"`, `"grabbing"`, `"move"`, `"crosshair"`, `"not_allowed"`, `"wait"`, `"progress"`, `"help"`, `"zoom_in"`, `"zoom_out"`, `"all_scroll"`, `"resize_ew"`, `"resize_ns"`, `"resize_nwse"`, `"resize_nesw"`, `"copy"`, `"default"`. Default `default` | Pointer |
+| `layout-id` | a shared-element name: the rect is recorded while mounted, and the next holder springs from it (`FlipHandle::shared_from`) | Motion |
+| `layout-presence` | `"present"` or `"absent"` (alias `"hidden"`); `display` writes the same field. Default `present` | Motion |
 
-The one surprise is write order, and it is worth stating plainly: a composed arm reads the base written
-**before** it.
+## Alignment and flow (`<col>` and `<row>` only)
 
-```rust
-<g w=100 if @hovered { w=320 } />  // 320 while hovered, 100 otherwise
-<g if @hovered { w=320 } w=100 />  // always 100 — the plain write after the arm replaces the whole prop
-```
+The axis belongs to the tag, so this vocabulary is refused on a `<g>`: `<g gap=8>` is a
+compile error naming `<col>`/`<row>`. The one exception is an axis picked at runtime —
+`if @vertical == "vertical" { col }` is accepted on a `<g>`, because a viewport genuinely
+chooses its own.
 
-So the base goes first. Which props take an arm is not a list to memorise — it is every value on these
-tables: `w`/`h`/`z`, `visible`, `transform`, the scroll offsets, the spacing parts, `clip`/`clip-x`/
-`clip-y` (write order decides which axis wins), the flow fields, placement (`position`, `absolute`,
-`anchor`, `aspect-ratio`), `is-overlay`, `isolate-children`, and `scrollable` — and on a viewport,
-`overscroll`.
+| Prop | What it does | Page |
+| :--- | :--- | :--- |
+| `col` / `row` | the axis flags, and the tags that replace them. Default `row` | Group |
+| `justify` | main-axis distribution: `"start"` `"center"` `"end"` `"between"` `"around"` `"evenly"`. Default `start` | Alignment |
+| `items` | cross-axis alignment: `"start"` `"center"` `"end"` `"stretch"`. Default `start` | Alignment |
+| `place` | either vocabulary, on both axes | Alignment |
+| `gap` | px, or a pair `"8 16"` — rows first, then columns, in every container. Default `0` | Spacing |
+| `gap-x`, `gap-y` | px on the physical axis. Default `0` | Spacing |
+| `cols` | a count (`cols=3`) or `"repeat(auto-fit, 180)"` | Auto grid |
+| `content` | the `justify` vocabulary, for the line bands within the box (`align-content`) | Auto grid |
+| `flow-wrap` | `"wrap"` or `"nowrap"`. Default `nowrap` | Flow |
 
 A live flow field is **typed**, not a string that happens to be there: `justify` takes a
-`Distribution`, `gap` a `Gap`, so `justify={move || space.get()}` follows a signal while
-`justify="between"` is the word's own grammar.
+`Distribution`, `gap` takes a `Gap`. So `justify={move || space.get()}` follows a signal
+while `justify="between"` reads the word's own grammar. There is no `AutoGrid` element:
+auto-grid is the `cols` prop.
 
-Three implications are folded once rather than written by hand, which is why an arm can be shorter than
-the reader expects:
+## Text (`<text>`, and any container behind `text:`)
 
-- **`anchor` implies `absolute`.** `if @pinned { anchor="center" }` places the box and takes it out of
-  the flow; there is no second `absolute` to add.
-- **`axis=` makes a box a viewport, and a viewport implies its own three facts** — it clips, it scrolls,
-  and it has a rubber band to spend. An arm on `scrollable` can withdraw the hint, not the clip.
-- **`scroll` itself is a node kind, not a value.** An arm there is refused: a viewport is registered
-  when the node is built, so a conditional one would be a lie about the tree.
-
-The pinned halves, by name: `gated_value_probe` (one-value props compose rather than replace),
-`padding_part_probe` (a live part and an arm reading its base), `clip_arm_probe`/`clip_axes_probe`,
-`flow_arm_probe`, `placement_arm_probe` (the anchor fold), `scrollable_arm_probe` (the three
-implications) and `component_box_gate_probe` (`w`/`h` on a component tag).
-
-## Flow props (`<col>` and `<row>` only)
-
-The axis belongs to the tag, so this vocabulary is refused on a `<g>` — `<g gap=8>` is
-a compile error that names `<col>`/`<row>`. The one exception is an axis picked at
-runtime: `if @vertical == "vertical" { col }` is accepted on a `<g>`, because a viewport
-genuinely chooses its own.
-
-| Prop | Takes | Default | Page |
-| :--- | :--- | :--- | :--- |
-| `col` / `row` | flags — and the tags that replace them | `row` | Group |
-| `gap` | px, or a pair `"8 16"` — rows first, then columns, in every container | `0` | Spacing |
-| `gap-x`, `gap-y` | px, on the physical axis | `0` | Spacing |
-| `justify` | `"start" "center" "end" "between" "around" "evenly"` (main axis) | `start` | Alignment |
-| `items` | `"start" "center" "end" "stretch"` (cross axis) | `start` | Alignment |
-| `place` | either vocabulary, both axes | — | Alignment |
-| `cols` | a count (`cols=3`) or `"repeat(auto-fit, 180)"` | — | Auto grid |
-| `content` | the `justify` vocabulary — the *line bands* within the box (`align-content`) | — | Auto grid |
-| `flow-wrap` | `"wrap"`, `"nowrap"` | `nowrap` | Flow |
-
-The four bounds and the flex weights are **builder methods, not props**: a
-hand-built element spells them `.grow(1.0)`, `.shrink(0.0)`, `.min_w(320.0)`,
-`.max_w(600.0)`, `.min_h(…)`, `.max_h(…)` on the `CoreElement` trait. In
-`view!` the same effect has a prop spelling — `w=clamp(280, "fill", 600)` — and
-that is the one to reach for, because it keeps a single size story per axis.
-There is no `AutoGrid` element; auto-grid is the `cols` prop above.
-
-## Viewport props (`<scroll>` only)
-
-A viewport is a mode with machinery behind it — a clip, a preload band, the scroll damage
-rule, an offset, a rubber band — so it is a tag, and the words that only mean something
-there are refused everywhere else.
-
-| Prop | Takes | Default | Page |
-| :--- | :--- | :--- | :--- |
-| `axis` | `"vertical"`, `"horizontal"`, `"both"`, `"none"` (aliases `"y"`, `"x"`, `"xy"`, `"hidden"`) — **required**, and it is the content's main axis too | — | Scroll |
-| `overscroll` | px of preload band kept encoded beyond each edge | the scroll default | Scroll |
-
-`scroll` is no longer a property: the axis is the tag's. `scroll-offset-x`/`scroll-offset-y`
-stay general — they are the paint translation (`-x`, `-y`) a viewport's content wrapper
-uses, and `transform` is the same thing in its general form.
-
-## Text props (on `<text>`, and on any container behind `text:`)
-
-| Prop | Takes | Default |
-| :--- | :--- | :--- |
-| `fs` | px size | `14` |
-| `fw` | a weight word (`thin`, `extralight`, `light`, `regular`, `medium`, `semibold`, `bold`, `extrabold`, `black`) or a `wght` number `1`–`1000` | `400` |
-| `color` | hex string, integer, `Color::` | white |
-| `font-family` | loaded family name | the embedded face |
-| `italic` | flag | off |
-| `ls` | px, or `"em"` | `0` |
-| `lh` | a multiplier (`1.5`), `%`, or px | `1.2` |
-| `wrap` | `"wrap"`, `"nowrap"`, `"balance"` | `wrap` |
-| `align` | `"start" "center" "end"` | `start` |
-| `selectable`, `editable` | flags | off |
-| `variations` | a variable-font axis list — the literal `"opsz 32, wght 320"`, or `riode::text::Variations::parse(…)` | — |
-| `features` | `"smcp, tabular-nums"` | — |
-| `decoration` | `"underline"`, `"line-through"`, `"overline"`, joined with `\|` | none |
-| `split` | `"chars"` / `"words"` / `"lines"` — one piece per unit, for staging | whole run |
-| `mask` | the same words — the same cut, carrying the reveal | — |
-| `glyph-shadow` | `"ox oy blur color"`, layered on commas | — |
-| `blend` | the run's own blend mode — a text layer, not the box's | `normal` |
-| `single-line` | flag: never wrap; the run stays one line however narrow the box | off |
-| `max-lines` | a line budget; what falls outside is decided by `overflow` | — |
-| `max-chars` | a character budget, spent before the line budget | — |
-| `overflow` | `"clip"` (draw all, the parent clips) or `"ellipsis"` | `clip` |
-| `selection-fill` | a colour string (`"#RRGGBBAA"`), a `Fill` chain (`={[Fill::solid(…)]}`), or a producer closure | the theme's |
-| `caret-fill` | the same three spellings, for the caret | the theme's |
-| `caret-theme` | a `CaretTheme` value — `{ on, off, width }` in seconds and px, no string form | `0.53`/`0.53`, 1 px |
-| `inline` | flag: the run joins the line around it instead of opening a block | off |
+| Prop | What it does |
+| :--- | :--- |
+| `fs` | px size. Default `14` |
+| `fw` | a weight word (`thin`, `extralight`, `light`, `regular`, `medium`, `semibold`, `bold`, `extrabold`, `black`) or a `wght` number `1`–`1000`. Default `400` |
+| `color` | hex string, integer or `Color::`. Default white |
+| `font-family` | a loaded family name; the embedded face by default |
+| `italic` | a flag, off by default |
+| `ls` | letter spacing in px, or `"em"`. Default `0` |
+| `lh` | a multiplier (`1.5`), `%`, or px. Default `1.2` |
+| `wrap` | `"wrap"`, `"nowrap"` or `"balance"`. Default `wrap` |
+| `align` | `"start"`, `"center"`, `"end"`. Default `start` |
+| `selectable`, `editable` | flags, off by default |
+| `variations` | a variable-font axis list: `"opsz 32, wght 320"`, or `riode::text::Variations::parse(…)` |
+| `features` | an OpenType feature list: `"smcp, tabular-nums"` |
+| `decoration` | `"underline"`, `"line-through"`, `"overline"`, joined with `\|` |
+| `split` | `"chars"` / `"words"` / `"lines"` — one piece per unit, for staging |
+| `mask` | the same words: the same cut, carrying the reveal |
+| `glyph-shadow` | `"ox oy blur color"`, layered on commas |
+| `blend` | the run's own blend mode — a text layer, not the box's. Default `normal` |
+| `single-line` | never wrap; the run stays one line however narrow the box |
+| `max-lines` | a line budget; what falls outside is decided by `overflow` |
+| `max-chars` | a character budget, spent before the line budget |
+| `overflow` | `"clip"` (draw all, the parent clips) or `"ellipsis"`. Default `clip` |
+| `selection-fill` | the selection colour: `"#RRGGBBAA"`, a `Fill` chain (`={[Fill::solid(…)]}`), or a producer. The theme's by default |
+| `caret-fill` | the same three spellings, for the caret; the theme's by default |
+| `caret-theme` | a `CaretTheme` value — `{ on, off, width }` in seconds and px, with no string form. Default `0.53`/`0.53`, 1 px |
+| `inline` | the run joins the line around it instead of opening a block |
 
 A container spells the same vocabulary namespaced — `text:fs`, `text:fw`, `text:color` — and
-those props style the *runs it owns directly*, never the containers nested inside it. The
-namespace exists because `color` and `fill` on a box already mean paint. See [Group](/docs/group).
+those props style the runs it owns *directly*, never the containers nested inside it. The
+namespace exists because `color` and `fill` on a box already mean paint. See
+[Group](/docs/group).
 
-## Paint props (imported from `riode::paint::props`)
+## Paint and surface
 
-Every name in this table is an **imported marker**, not a built-in attribute — a page's snippet may
-omit the line because the snippet harness injects it, but a file you write needs it:
+| Prop | What it does | Page |
+| :--- | :--- | :--- |
+| `fill` | the surface: a colour string, `Color`, a gradient, or a producer of a `Paint` (`fill={move \|\| Paint::from(c.get())}`) | Fills & shapes |
+| `rounded` | a px radius — one number; four corners are `shape="rounded a b c d"` | Fills & shapes |
+| `squircle` | a px radius at exponent `4.0`; any other exponent is `superellipse` or `shape="squircle r e"` | Fills & shapes |
+| `superellipse` | a `(radius, exponent)` pair — `2.0` is a circle, larger is flatter | Fills & shapes |
+| `shape` | `"rounded a b c d"`, `"squircle r e"` or `"rect"` | Fills & shapes |
+| `stroke` | a `(width, colour)` pair, painted **inside** the outline, so the border eats into the box — or `stroke!`'s grammar | Fills & shapes |
+| `outline` | a `(width, colour, gap)` triple; the gap is the space between the edge and the ring | Fills & shapes |
+| `shadow` | `"ox oy blur spread color"` | Shadows |
+| `mask` | a `Mask` value — the whole mask, not one stage: `mask={Mask::new(MaskBox::new(24.0)).subtract(…)}` | Paint model |
+| `opacity` | `0.0`–`1.0` | Opacity |
+| `blur` | px of backdrop blur behind the surface | Effects |
+| `filter` | the CSS filter-function grammar; a comma list composes left to right into one matrix, or pass a `ColorMatrix` | Effects |
+| `glass` | a `Glass` value, or `glass={{ frost: 20.0, backend: Verbatim }}` | Paint model |
+| `glass-tint` | a `(colour, alpha)` pair: the tint a glass surface lays over what it blurs | Paint model |
+| `blend` | a blend mode as a word (`blend="multiply"`) or a `BlendMode` | Paint model |
+| `transform` | a `Transform::…` list | Transform |
+
+Every name in this table except `transform` is an **imported marker**, not a built-in
+attribute. A page snippet may omit the import because the snippet harness injects it; a file
+you write needs it:
 
 ```rust
 use riode::paint::props::{
@@ -203,96 +176,105 @@ use riode::paint::props::{
 };
 // now `fill=`, `rounded=`, `blur=` … are attributes of the tag
 ```
+`transform=` is the asymmetry worth knowing: it is a built-in attribute and needs no marker.
 
-`transform=` is the exception on that row: it is a built-in attribute and needs no marker — which is
-exactly the kind of asymmetry a reference exists to state rather than leave to an error message.
+## Motion and presence
 
-
-| Prop | Takes | Page |
+| Prop | What it does | Page |
 | :--- | :--- | :--- |
-| `fill` | colour string/`Color`/gradient, or any producer of a `Paint` (`fill={move \|\| Paint::from(c.get())}`) | Fills & shapes |
-| `rounded` | px — one number; four corners are `shape="rounded a b c d"` | Fills & shapes |
-| `squircle` | px radius at exponent `4.0`; any other exponent is `superellipse` or `shape="squircle r e"` | Fills & shapes |
-| `superellipse` | a `(radius, exponent)` pair — `2.0` is a circle, larger is flatter | Fills & shapes |
-| `shape` | `"rounded a b c d"`, `"squircle r e"`, `"rect"` | Fills & shapes |
-| `stroke` | a `(width, colour)` pair, painted **inside** the outline (the border eats into the box) — or `stroke!`'s grammar | Fills & shapes |
-| `outline` | a `(width, colour, gap)` triple — the gap is the space between the edge and the ring | Fills & shapes |
-| `shadow` | `"ox oy blur spread color"` | Shadows |
-| `mask` | a `Mask` value — the mask itself, not one stage: `mask={Mask::new(MaskBox::new(24.0)).subtract(…)}` | Paint model |
-| `opacity` | 0.0–1.0 | Opacity |
-| `blur` | px — the backdrop blur behind the surface | Effects |
-| `filter` | the CSS filter-function grammar — a comma list composes left to right into one matrix — or a `ColorMatrix` value | Effects |
-| `blend` | a blend mode, as a word (`blend="multiply"`) or a `BlendMode` | Paint model |
-| `glass` | a `Glass` value, or `glass={{ frost: 20.0, backend: Verbatim }}` | Paint model |
-| `glass-tint` | a `(colour, alpha)` pair — the tint a glass surface lays over what it blurs | Paint model |
-| `transform` | `Transform::…` list | Transform |
-
-## Animation & presence props (every element)
-
-| Prop | Takes | Page |
-| :--- | :--- | :--- |
-| `transition` | `Transition::…`, or the string grammar `"spring:snappy"`, `"ease-out 250ms"` — parsed while compiling | Transitions |
+| `transition` | the curve a change rides: a `Transition::…` value, or the string grammar `"spring:snappy"`, `"ease-out 250ms"`, parsed while compiling | Transitions |
 | `x` / `y` under an arm | the two placement props that ride `transition=`: `if @hovered { x=40 }` glides, a plain `x=40` snaps | Transitions |
-| `enter` | a phase — `"opacity 0 y 20"`, `"scale 0.94"` | Transitions |
-| `exit` | a phase, same vocabulary, plus `ease <secs> [curve]` and `stagger <secs>` | Transitions |
+| `enter` | an arrival phase: `"opacity 0 y 20"`, `"scale 0.94"` | Transitions |
+| `exit` | a departure phase, same vocabulary, plus `ease <secs> [curve]` and `stagger <secs>` | Transitions |
 | `from` + `timeline` | a scroll-driven pair: a phase pose (`from="opacity 0 y 24"`) and the band that drives it (`timeline="view entry 0% cover 40%"`). One without the other is a compile error | Scroll |
-| `layout-motion` | `"animate"` declares that a container's subtree glides when layout moves it; `"none"` breaks one box out | Transitions |
+| `layout-motion` | `"animate"` glides a container's subtree when layout moves it; `"none"` breaks one box out | Transitions |
 
-There is no `_when` twin to learn, and no `x_when=` to write: the arm **is** the
-conditional form. Every gated name lowers through one door — `prop_when` on the
-element, `text_prop_when` on a text run — so `if @vertical { col }` and
-`if @pressed { transform="scale 0.96" }` are the same shape as `if @hovered { x=40 }`.
-The resolution rule is *the last active arm wins, else the base*. Only a gated `x`
-or `y` is routed through the box's `transition` today; every other arm swaps
-immediately.
+## Events and identity
 
-## Handlers & identity (every element)
+The `on:` namespace is the event vocabulary. One prop per event, each taking a closure with
+one argument. The closure's **return type** decides whether the event continues: return
+nothing and it bubbles, return `Propagation::Stop` and the walk ends there. There is no
+`_handled` twin — the difference is one word in the closure.
 
-The `on:` namespace is the event vocabulary. One prop per event, and every one of them
-takes **a closure** — `|event| …` — with one argument. The closure's **return type** is
-what decides whether the event continues: return nothing and it bubbles, return
-`Propagation::Stop` and the walk ends there. There is no `_handled` twin — the
-difference is one word in the closure, not a second attribute.
-
-A stored handler **is** one: `Handler<T>` and `Callback<T>` implement `Fn(&T) -> Propagation`, so
-`on:click={state.on_close}` and `on:click={on.click}` are values, and an empty `Callback` forwards a
-closure that bubbles. The impl is nightly-only inside `riode-core`; using it is not.
-
-| Prop | Takes |
+| Prop | What it takes |
 | :--- | :--- |
 | `on:click` | `impl Fn(&ClickInfo)` — `click_count` and `contacts` in the payload |
 | `on:pointer-down`, `on:pointer-up`, `on:pointer-move` | `impl Fn(&PointerEvent)` |
 | `on:pointer-enter`, `on:pointer-leave` | `impl Fn(&HoverInfo)` — `kind` (`Mouse`/`Pen`/`Touch`), `force` |
 | `on:pointer-cancel` | `impl Fn(&CancelInfo)` — the gesture was taken away |
 | `on:drag-start`, `on:drag-step`, `on:drag-end` | `impl Fn(&DragInfo)` |
-| `on:wheel` | `impl Fn(&WheelInfo)` — `phase` is `GesturePhase` |
+| `on:wheel` | `impl Fn(&WheelInfo)` — `phase` is a `GesturePhase` |
 | `on:pinch`, `on:swipe`, `on:long-press` | `impl Fn(&PinchInfo)` / `(&SwipeInfo)` / `(&LongPressInfo)` — see [Gestures](/docs/gestures) |
 | `on:context-menu` | `impl Fn(&ContextInfo)` — the secondary *press* |
 | `on:key`, `on:key-up` | `impl Fn(&KeyEvent)` — the press, and the release |
 | `on:focus`, `on:blur` | `impl Fn(&FocusInfo)` |
 | `key` | a stable identity for the reconciler |
 | `bind-ref` | an `ElementRef` handle |
+| `role`, `label`, `tab-index` | what a screen reader is told: a role, a label, a focus-order position |
+| `selected`, `disabled` | latched accessibility state |
 
-A reorder list's move is not an event: it is `riode::dsl::reorder::ReorderState::on_reorder(…)`, a call on
-the state the list owns — see [Drag & reorder](/docs/drag-reorder).
+The engine publishes `role`, `label` and `tab-index` over the AT-SPI bridge: a labelled box
+answers `GetItems` with its role and label, and an app whose session has no accessibility bus
+serves nothing rather than failing. What has not been checked is a real desktop reader
+announcing a box — that needs Orca or a browser-attached reader, so treat the published tree
+as the contract and the announcement as unverified.
 
-The member is written **kebab** (`on:pointer-down`) and nothing else: `on_click` is
-refused by name, and so is `on-click` — the second with a message saying an event is a
-member of the `on` namespace. The namespace is not the engine's private vocabulary: a
-component declares its own record
-with `#[props(default_ns = "on")]` and takes it with `#[prop(expand)] on: Listener`,
+A stored handler **is** a handler: `Handler<T>` and `Callback<T>` implement
+`Fn(&T) -> Propagation`, so `on:click={state.on_close}` and `on:click={on.click}` are values,
+and an empty `Callback` forwards a closure that bubbles.
+
+The member is written **kebab** (`on:pointer-down`) and nothing else: `on_click` is refused
+by name, and `on-click` is refused with a message saying an event is a member of the `on`
+namespace. That namespace is not the engine's private vocabulary — a component declares its
+own record with `#[props(default_ns = "on")]` and takes it with `#[prop(expand)] on: Listener`,
 so `<Chip on:click={…}>` resolves against *its* member list. See
 [Components](/docs/components).
 
-## Two ways to write it
+A reorder list's move is not an event: it is
+`riode::dsl::reorder::ReorderState::on_reorder(…)`, a call on the state the list owns — see
+[Drag & reorder](/docs/drag-reorder).
 
-Every prop in the tables above takes a value in two spellings: a **string
-literal** (parsed at compile time, checked against the grammar) or a **Rust
-expression** (a signal, a computed, or a constructor such as
-`Shadow::drop((0, 8), 24, "#00000066")`). The literal is the spelling for
-statics a designer pastes; the expression is the spelling for anything
-computed. When in doubt, write the literal — the compiler catches a wrong one
-immediately, and the diff stays readable.
+## Viewport (`<scroll>` only)
+
+A viewport is a mode with machinery behind it — a clip, a preload band, the scroll damage
+rule, an offset, a rubber band — so it is a tag, and the words that only mean something
+there are refused everywhere else.
+
+| Prop | What it does | Page |
+| :--- | :--- | :--- |
+| `axis` | **required**: `"vertical"`, `"horizontal"`, `"both"` or `"none"` (aliases `"y"`, `"x"`, `"xy"`, `"hidden"`). It is the content's main axis too | Scroll |
+| `overscroll` | px of preload band kept encoded beyond each edge, over the scroll default | Scroll |
+
+`scroll` is not a property: the axis is the tag's. `scroll-offset-x`/`scroll-offset-y` stay
+general — they are the paint translation (`-x`, `-y`) a viewport's content wrapper uses, and
+`transform` is the same thing in its general form.
+
+## An arm: a value while a condition holds
+
+Every prop on these tables takes an arm, and the rule is one sentence: **a value composes,
+and an arm that is off states nothing.** So `w=100 if @hovered { w=320 }` is 320 while
+hovered and 100 otherwise, `p=4 if @pressed { p=16 }` is 4 at rest, and
+`clip=true if @narrow { clip-x=false }` withdraws one axis while the arm holds.
+
+The one surprise is write order: a composed arm reads the base written **before** it.
+
+```rust
+<g w=100 if @hovered { w=320 } />  // 320 while hovered, 100 otherwise
+<g if @hovered { w=320 } w=100 />  // always 100 — the plain write after the arm replaces the whole prop
+```
+
+So the base goes first. There is no `_when` twin to learn and no `x_when=` to write: the arm
+*is* the conditional form, and every gated name lowers through one door — `prop_when` on the
+element, `text_prop_when` on a text run. Resolution is *the last active arm wins, else the
+base*. Only a gated `x` or `y` is routed through the box's `transition` today; every other
+arm swaps immediately.
+
+Two folds are worth knowing because they make an arm shorter than you expect. `anchor`
+implies `absolute`, so there is no second `absolute` to add. And `axis=` makes a box a
+viewport, which implies its own three facts — it clips, it scrolls, it has a rubber band to
+spend — so an arm on `scrollable` can withdraw the hint but not the clip. `scroll` itself is
+a node kind rather than a value: a viewport is registered when the node is built, so a
+conditional one is refused.
 
 ## The cost table
 
@@ -304,15 +286,14 @@ immediately, and the diff stays readable.
 
 ## The types behind the props
 
-Sooner or later a prop takes a value rather than a literal, and the value has a
-type you have to name. These are the ones that come up; all are in
-`riode::prelude` unless noted.
+Sooner or later a prop takes a value rather than a literal, and the value has a type you have
+to name. All of these are in `riode::prelude` unless noted.
 
 | Type | What it is |
 | :--- | :--- |
 | `Color` | `Color::hex(0x336699)` (alpha forced to 1), `Color::hex_alpha(0x18181B, 0.8)`, `Color::WHITE` |
-| `Gradient` / `Paint` / `Fill` | `Gradient::linear(angle, stops)` / `Gradient::radial(radius, center, stops)`; `Paint` is the enum a `fill` prop takes; `Fill::solid(…)` / `Fill::paint(…)` when you want to store one |
-| `Stroke` / `Shadow` / `Shape` / `Mask` | `Stroke::new(width, color)`, `Shadow::drop((0, 8), 24, …)`, `Shape::rounded(r)` / `Shape::squircle(r)` / `Shape::corners(tl, tr, br, bl)` — as *arguments*: `stroke={(2.0, Color::WHITE)}` is how the attribute spells `Stroke::new`, because the marker takes the constructor's arguments rather than a value |
+| `Gradient` / `Paint` / `Fill` | `Gradient::linear(angle, stops)` / `Gradient::radial(radius, center, stops)`; `Paint` is the enum a `fill` takes; `Fill::solid(…)` / `Fill::paint(…)` when you want to store one |
+| `Stroke` / `Shadow` / `Shape` / `Mask` | `Stroke::new(width, color)`, `Shadow::drop((0, 8), 24, …)`, `Shape::rounded(r)` / `Shape::squircle(r)` / `Shape::corners(tl, tr, br, bl)`. These go in as *arguments*: `stroke={(2.0, Color::WHITE)}`, the way the attribute spells `Stroke::new` |
 | `ColorMatrix` | a composite stage: `ColorMatrix::saturate(0.5)`, from `riode::paint` |
 | `Transform` | `from_translation(x, y)`, `from_scale(sx, sy)`, `from_rotation_degrees(deg)`, composed with `.multiply(&other)` |
 | `ImageFit` | `Cover` (default), `CenterCrop`, `Contain`, `Fill`, `None` |
@@ -326,6 +307,25 @@ type you have to name. These are the ones that come up; all are in
 | `TabIndex` / `Roving` / `Chord` / `SelectionTheme` | focus-order position; the one-stop list grouping; a parsed key sequence (`riode-input`) |
 | `AppConfig` / `Primitive` / `PropsWhen` | the app builder; the trait every leaf implements; the conditional-prop table |
 
+## Two spellings for one value
+
+Every prop on these tables takes its value as a **string literal** — parsed at compile time
+and checked against the grammar — or as a **Rust expression**: a signal, a computed, or a
+constructor such as `Shadow::drop((0, 8), 24, "#00000066")`. The literal is for statics a
+designer pastes; the expression is for anything computed. When in doubt, write the literal:
+the compiler catches a wrong one immediately.
+
+## The one that bites
+
+**The prop name is the whole story.** There is no `style={{…}}` escape hatch and no
+stylesheet: a prop is a typed builder call, so a typo is a compile error naming the prop and a
+value the type refuses never reaches the frame. The corollary catches people coming from CSS
+naming: attributes are kebab-case (`font-family`, `tab-index`, `on:click`), and a snake_case
+attribute is a compile error.
+
+The second is write order under an arm: a base written *after* the arm replaces it, so
+`<g if @hovered { w=320 } w=100 />` is always 100 and never looks animated.
+
 ## In React terms
 
 | riode | web |
@@ -335,9 +335,4 @@ type you have to name. These are the ones that come up; all are in
 | a `Transition` value | `transition: …` |
 | `on:click` | `onClick` |
 | a prop value written bare | an attribute written bare |
-
-The one that bites: **the prop name is the whole story.** There is no
-`style={{…}}` escape hatch and no stylesheet: a prop is a typed builder call, so a
-typo is a compile error naming the prop, and a value the type refuses never
-reaches the frame.
 </SectionShell>

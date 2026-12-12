@@ -20,31 +20,35 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description={'absolute anchors to the parent; fixed anchors to the window. Margins bias the slot; anchor="center" centers without arithmetic.'}
+  description={'Two ways to take a box out of the flow: `absolute` anchors it inside its parent, `fixed` anchors it to the window. Margins are the only offsets.'}
   code={code}
 >
 
-## Two positions, two rectangles
+## Two ways to leave the flow
 
-`absolute` takes a box out of the flow and anchors it against **its direct
-parent's content box** — there is no nearest-positioned-ancestor hunt, and the
-parent needs no `relative` flag. `fixed` anchors against the **window surface**
-instead, and is exempt from ancestor clips, which is what makes a toast work
-from anywhere in the tree.
+In CSS, an absolutely positioned child only lands where you expect if some
+ancestor opts in with `position: relative`. riode has no opt-in. `absolute`
+anchors the box against **the content box of its direct parent** — the engine
+does not hunt for the nearest positioned ancestor, and the parent needs no flag.
+`fixed` anchors against the **window surface** instead, and ignores clipping
+ancestors, which is what lets a toast work from anywhere in the tree.
 
-`anchor` picks the edge pair — `top-left`, `top`, `center`, `bottom-right` and
-the rest — and implies `absolute`.
+The analogy stops at two points: the containing block is always the direct
+parent, and there are no `top`/`left` props.
+
+## Where the box lands
+
+`anchor` names a slot by its edge pair — `top-left`, `top`, `center`,
+`bottom-right` and the rest. Writing `anchor` also implies `absolute`, so you
+never declare both.
 
 ## Margins are the offsets
 
-There are no `top`/`left` props: the offsets come from **margins**, which bias
-the anchored slot inward. With `anchor="center"` a one-sided margin shifts the
-box by **half** its value, because the centring maths uses `(m_start − m_end) / 2`
-— so `<g absolute anchor="center" mr=20 />` sits 10px right of centre.
+Offsets come from **margins**, which push the anchored slot inward. Centring is
+the case to understand: with `anchor="center"` the engine computes
+`(m_start − m_end) / 2`, so a one-sided margin moves a centred box by **half**
+its value. `<g absolute anchor="center" mr=20 />` sits 10px right of centre.
 
-Two consequences worth knowing: an absolute child is excluded from its parent's
-intrinsic size (a corner badge cannot make its card taller — use a spacer
-sibling), and it still needs a `w`/`h` or it will `fit` onto its content.
 ```rust
 <g w=320 h=200 fill="#1C1C22" rounded=16>
     // in the flow: a child that needs a corner
@@ -58,17 +62,29 @@ sibling), and it still needs a `w`/`h` or it will `fit` onto its content.
 </g>
 ```
 
+## What an absolute box does not do
+
+An absolute child is **excluded from its parent's intrinsic size**. A corner
+badge cannot make its card taller; if the card has to grow to make room, put a
+spacer sibling in the flow. And the box still needs its own `w` and `h` —
+without them it fits onto its content, and a slot has nothing to centre.
+
+## The one that bites
+
+**There is no document flow to escape.** An absolute box anchors inside its
+parent's box and nowhere else; `fixed` anchors to the window. Stacking contexts
+do not decide what paints on top either: whether a box paints over its siblings
+is a prop you declare, not a side effect of a z-index number. If you are looking
+for a high enough number to fix the paint order, that is the wrong prop.
+
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
 | `absolute` | `position: absolute` |
-| `anchor="center"` | `inset-0 m-auto` (the centering trick) — declared, not computed |
+| `anchor="center"` | the `inset-0 m-auto` centring trick — declared, not computed |
 | `fixed` | `position: fixed` |
-| margins on an absolute box | the `top/left/...` offsets' bias |
-| no `relative` | every parent is the containing block candidate — the nearest *painted* ancestor is implicit |
+| margins on an absolute box | the `top`/`left`/… offsets, as a bias |
+| no `relative` anywhere | the direct parent is always the containing block |
 
-The one that bites: **there is no document flow to escape.** An absolute box anchors
-inside its parent's box, full stop; `fixed` anchors to the window. The z-order rules
-of stacking contexts do not apply — overlay is a declared prop, not a side effect.
 </SectionShell>

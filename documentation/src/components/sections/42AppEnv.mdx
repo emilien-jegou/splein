@@ -20,9 +20,15 @@ fn main() {
 }`
 
 <SectionShell
-  description="One config call configures the app; the shell drives it; the environment tunes it."
+  description="The app builder that sets title, size and font, the CLI flags that override them, and the environment variables that tune the renderer."
   code={code}
 >
+
+A riode app has no `index.html` and no build config. The window's title, size, backdrop and
+debug overlay are set in one builder chain that ends in `.run()`, called from `fn main`. That
+is the closest thing to `index.html`, except it is Rust: the compiler checks it, and there is
+only one copy. Three layers sit on top of each other: the builder you write, the four CLI
+flags the shell accepts, and the environment variables the renderer reads once at boot.
 
 ## The config
 
@@ -43,20 +49,28 @@ App::config()
     .run(|| Page());
 ```
 
-## The shell
+`.run(|| Page())` takes the function to draw, so a binary can start on a different page
+without touching the chain. `.extension(…)` is where per-frame work goes: an effect that runs
+on every frame rather than on a value change.
 
-`.parse_cli()` reads `--width`, `--height`, `--fps`, `--uncapped` — how the examples
-are driven from a terminal:
+## The flags the shell accepts
+
+`.parse_cli()` adds four flags, which is how the repository's examples are driven from a
+terminal:
 
 ```bash
 cargo run -p my_app -- --width 800 --fps 30
 ```
 
-## The environment
+Those are `--width`, `--height`, `--fps` and `--uncapped`. `.parse_cli()` is the call that
+gives them a reader, so without it in the chain they do nothing.
 
-The renderer's dials are a value — `RenderOptions` — not ambient state. A shell takes them
-from the environment once, at boot, through `create_backend`; the render path reads fields,
-so two renderers in one process can carry different arms and a probe says what it wants:
+## The environment: the renderer's dials
+
+The renderer's dials are a value, `RenderOptions`, not ambient state. A shell reads them
+from the environment once, at boot, through `create_backend`. The render path then reads
+fields, which buys two things: two renderers in one process can run different arms, and a
+probe can state the arm it wants without touching the environment.
 
 ```rust
 // norun: a shape of the trait's signature, not a program
@@ -75,9 +89,9 @@ let backend = create_backend_with(window, Extent::new(800, 600), RenderOptions {
 });
 ```
 
-The surface's size travels as one `Extent` through the doors that also state the dials: a width
-without a height is not a surface, and spelling it as two arguments would put the dials in fourth
-position, where a reader can no longer name them.
+The surface's size travels as one `Extent` through the same doors that take the dials. A
+width without a height is not a surface. Spelling it as two arguments would push the dials
+into fourth position, where a reader can no longer name them.
 
 | Variable | What it sets |
 | :--- | :--- |
@@ -95,8 +109,17 @@ position, where a reader can no longer name them.
 
 ## Hot reload
 
-Debug builds watch and rebuild on save: the view swaps in place, state and window
-survive. `--no-hot` (or `.hot_reload(false)`) turns it off.
+Debug builds watch your files and rebuild on save. The view swaps in place, and both the
+state and the window survive the swap. `--no-hot` on the command line, or
+`.hot_reload(false)` in the chain, turns it off.
+
+## The one that bites
+
+**Config is code, not markup.** There is no HTML file to keep in step with the bundle and no
+env var read at build time. The builder is the only place a window's title, size and
+extensions are declared, so a window that comes up the wrong size is a bug in `fn main`, not
+in a template. And a flag that had no effect means `.parse_cli()` is missing from the chain.
+
 ## In React terms
 
 | riode | web |
@@ -106,7 +129,4 @@ survive. `--no-hot` (or `.hot_reload(false)`) turns it off.
 | `size(900, 600)` | a window the OS owns |
 | per-app config in one builder | `import.meta.env` |
 
-The one that bites: **config is code, not markup.** There is no HTML file to keep
-in step with the bundle — the builder is the only place a window's title, size and
-extensions are declared.
 </SectionShell>

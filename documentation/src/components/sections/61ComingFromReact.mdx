@@ -15,24 +15,25 @@ pub fn Counter() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="A mapping table: JSX tags, useState, useEffect, refs and context, and why the word 'rerender' does not appear in these docs."
+  description="A mapping table from React's ideas to riode's: JSX tags, useState, useEffect, refs, context and className, plus the one habit that breaks."
   code={code}
 >
 
-## The mental model, in one line
+Each row is something you already do, and the thing that replaces it. The prose under each
+table carries only what a row cannot.
 
-Riode is a **retained tree** solved by a flex layout engine, not a DOM rebuilt
-by a reconciler. A component body runs **once per mount**; there is no
-re-render to wait for and none to avoid.
+The premise in one line: riode is a **retained tree** solved by a flex layout engine, not a DOM
+rebuilt by a reconciler. A component body runs **once per mount**. There is no re-render to
+wait for, and none to avoid.
 
-## Tags
+## Tags and control flow
 
 | React | riode |
 | :--- | :--- |
-| `<div>` | `<g>` (a box) — `<col>`/`<row>` when it flows its children |
+| `<div>` | `<g>`, a box — `<col>`/`<row>` when it flows its children |
 | `<span>` / text | a raw string child of a container, or `<text>` when the run is an element |
 | `{cond && <X/>}` | `if cond { … }` between children |
-| `.map(x => <Row/>)` | `for x in xs key={…} { … }` — a keyed list |
+| `.map(x => <Row/>)` | `for x in xs key={…} { … }`, a keyed list |
 | `<img>` / svg icon | `<img>` / `<svg>` |
 
 ```rust
@@ -52,14 +53,13 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-An `if` condition is one Rust expression; a `for` loop keys by a stable identity so
-reorders keep row state.
+An `if` condition is one Rust expression. A `for` loop keys by a stable identity, so a
+reorder keeps each row's state.
 
 ## State
 
-`useState` becomes `use_signal`. The handle is `Copy`, so you hand it to any
-closure without cloning, and `.get()` / `.set()` / `.map()` read, write and
-derive.
+`useState` becomes `use_signal`. The handle is `Copy`, so you pass it to any closure without
+cloning, and `.get()` / `.set()` / `.map()` read, write and derive.
 
 ```rust
 let count = use_signal(0);
@@ -67,16 +67,22 @@ count.set(count.get() + 1);
 let label = count.map(|n| format!("{n}"));   // derived, memoised
 ```
 
-**There is no stale-closure problem** — the handle is copied by value — and no
-setter identity to capture. `useMemo` and `useCallback` do not exist because
-they solve problems riode does not have: `.map()` gives you memoised
-derivations, and the engine re-runs exactly the subscribers that read a
-changed signal.
+There is no stale-closure problem, because the handle is copied by value and there is no
+setter identity to capture. `useMemo` and `useCallback` do not exist: `.map()` gives you the
+memoised derivation, and the engine re-runs exactly the subscribers that read a changed
+signal.
 
-## Effects and refs
+## Effects, timers and refs
 
-`useEffect` is a signal subscription: the effect runs on mount and re-runs when
-its reads change; the teardown closure runs when the subscriber drops.
+| React | riode |
+| :--- | :--- |
+| `useEffect` | a signal subscription: runs on mount, re-runs when its reads change |
+| the effect's return | a teardown closure, run before the next body and on unmount |
+| `setInterval` in an effect | `use_interval(seconds, action)` runs `action` every period |
+| `setTimeout` in an effect | `use_timeout(seconds, action)` fires once |
+| a frame loop | `AppExtension` hooks, e.g. `use_effect_post_layout` |
+| `useRef` | `use_ref()` bound with `ref=handle` — a pull read, not reactive |
+| `React.forwardRef` | nothing needed: a ref is a `Copy` handle you pass down |
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -86,33 +92,40 @@ use_effect(move || {
 });
 ```
 
-Timers are hooks of their own rather than an effect that arms one:
-`use_interval(seconds, action)` runs `action` every period,
-`use_interval_toggle(seconds)` gives a `Signal<bool>` that flips on that period,
-and `use_timeout(seconds, action)` fires once.
-
-Per-frame work goes through `AppExtension` hooks (e.g.
-`use_effect_post_layout`) instead of an effect with no dependency array.
-Refs are `use_ref()` bound with `ref=handle` — a pull read, not reactive;
-`React.forwardRef` has no equivalent because a ref is just a `Copy` handle you
-pass down.
+`use_interval_toggle(seconds)` is the third timer: it hands back a `Signal<bool>` that flips on
+that period. Per-frame work goes through an `AppExtension` hook, not an effect with no
+dependency array.
 
 ## Context and styling
 
-Context is a static `Context<T>` created with `initContext!()`, provided by a
-`<Provider grant={...}>`, and read as a prop value via `CONTEXT.get()` — a
-marker resolved against the nearest provider at view time, not a hook call.
+A context is a static `Ctx<T>`, created with `Ctx::new()`. The payload type is the key, so
+there is nothing to register. A `<Provider data={Data::live(signal)}>` establishes it for a
+subtree, and there are two ways to read it: as a prop value, `THEME.clone().map(|t| t.surface)`,
+which is a marker resolved against the nearest provider when the node is evaluated; or as a
+service argument, `#[context] theme: Theme`, which arrives as the value itself. Neither is a
+hook call, so there is no subscription to forget.
 
-CSS has no cascade here: the Tailwind-shaped props are parsed at compile time
-onto the element (`p=16`, `gap=8`, `fill="#1C1C22"`, `text:font-family="..."` on a container — `font-family`
-bare is a `<text>` attribute).
-The engine embeds the Inter variable font only; load a second face with
-`load_font_file` at startup and pick it with `font_family`.
+There is no cascade either. The Tailwind-shaped props are parsed at compile time onto the
+element: `p=16`, `gap=8`, `fill="#1C1C22"`, and `text:font-family="…"` on a container to style
+the runs it owns. The engine embeds the Inter variable font only; to add a second face, load
+it with `load_font_file` at startup and select it by name.
+
+## The one that bites
+
+`{count.get()}`. In React, reading a value inside the render function is how you subscribe.
+Here it is a one-off read: the text is written once at mount and never changes. The live
+form is `{count.map(|n| …)}`, or the handle itself, `{count}`.
+
+The same habit produces the second surprise — storing changing data in a local variable
+instead of a signal. The body runs once, so the variable keeps its first value forever.
+
+## In React terms
 
 | React | riode |
 | :--- | :--- |
-| `createContext` + `useContext` | `initContext!()` + `<Provider grant={...}>` / `CONTEXT.get()` |
+| `createContext` + `useContext` | `Ctx::new()` + `<Provider data={...}>`, read as `THEME.map(…)` or as a `#[context]` argument |
 | `className="..."` | prop literals, compile-time parsed |
-| rerender | **does not exist as a concept** — invalidation is signal-scoped |
+| a rerender | **does not exist as a concept** — invalidation is signal-scoped |
+| a component re-running | gone: the body runs once per mount |
 
 </SectionShell>

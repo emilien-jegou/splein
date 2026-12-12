@@ -18,100 +18,80 @@ pub fn Card(hover: Signal<bool>) -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Five years of web frameworks, one conviction: Rust GUI lost the plot on library UX. riode is the correction."
+  description="The case for riode over web engines and other Rust frameworks, the four criteria it is judged by, and the two things it deliberately will not do."
   code={code}
 >
 
+You already know this shape: a component is a function, props are values, tags nest like
+JSX. What changes is what sits underneath them. This page is the argument for riode, written
+to be checked rather than believed: what it is for, why it is not another Rust GUI
+framework, and the two things it will not do.
+
 ## What makes a framework good
 
-There are four things that make a good framework:
+Four things decide adoption:
 
-- **Flexibility** — verbosity, composability, freedom, being "unopinionated",
-  expressiveness. The framework must get out of the way when you know what you
-  want, and compose when you do not.
-- **Familiarity** — can a developer adopt it easily? Documentation, cognitive
-  load, how much of what they already know survives the jump.
-- **Its ecosystem** — what can the framework actually do? The integrations, the
-  things outside the framework itself. This is the one most Rust GUI projects
-  skip.
-- **Capability** — portability, performance, capacity. The floor, not the
-  selling point.
+- **Flexibility** — verbosity, composability, freedom, being unopinionated. The framework
+  must get out of the way when you know what you want, and compose when you do not.
+- **Familiarity** — how hard is it to adopt? Documentation, cognitive load, how much of
+  what you already know survives the jump.
+- **Its ecosystem** — what the framework can actually do, through the integrations around
+  it. This is the one most Rust GUI projects skip.
+- **Capability** — portability, performance, capacity. The floor, not the selling point.
 
-Most frameworks compete on the fourth and lose on the second and third. riode is
-built in that order: flexible first, familiar second (the tags look like JSX, the
-props look like Tailwind), capable as a baseline.
+Most Rust GUI frameworks compete on the fourth and lose on the second and third. riode is
+built in the other order: flexibility first, familiarity second — the tags look like JSX,
+the props look like Tailwind — with capability as a baseline rather than an argument.
 
 ## The ecosystem is the framework
 
-A UI framework is not only the framework — it is the ecosystem around it, and
-that is the strength of riode. The toolkit family is the proof: one crate per
-concern, from [`query`](/docs/libs-query) to [`router`](/docs/libs-router) to
-[`dbus`](/docs/libs-dbus) — twenty-four of them, each exposing hooks that
-degrade gracefully when the backing service is absent instead of taking your app
-down. They are guidelines, not laws: nothing is enforced, everything is
-swappable, and every crate is built with the same one rule — nothing blocking
-the render.
+The toolkit family is one crate per concern, from [`query`](/docs/libs-query) to
+[`router`](/docs/libs-router) to [`dbus`](/docs/libs-dbus): twenty-four of them. Each
+exposes hooks that degrade gracefully when the backing service is absent, instead of taking
+the app down. They are guidelines, not laws — nothing is enforced, everything is swappable —
+and every crate obeys one rule: nothing blocks the render. Your own code follows the same
+contract. A custom prop is not a curiosity here, it is the design: blocks that fit a
+guideline, room to grow your own, strong typing the whole way.
 
-The same contract extends to *your* code. The section below on custom props is
-not a curiosity; it is the ecosystem design: riode provides guideline-shaped
-building blocks and the freedom to grow your own, with strong typing kept the
-whole way.
+The UI library makes the point concretely. In most frameworks the UI library is the main
+entry point, and it is opinionated whether it admits it or not: you get its buttons, its
+dialogs, its look, and removing the parts you dislike is surgery. In riode it sits **on top**
+of the primitives as an ordinary layer. You can build an app without it — and note what that
+means: it is not something you have to remove, it is something you may not need.
 
-The UI library makes the point concretely. In most frameworks the UI library is
-the framework's main entry — and it is opinionated, whether it admits it or not.
-You get its buttons, its dialogs, its look, and getting rid of the parts you
-dislike is surgery. riode inverts that: the UI library sits **on top** of the
-primitives, as an ordinary layer you can take or leave. Because the framework
-itself is unopinionated, you can build your app entirely without it — but notice
-how it sits there: it is not something you have to remove, it is something you
-may not need. That is what "unopinionated" should mean in practice.
-
-This is also, quietly, an issue with html. HTML looks neutral but is in fact
-**very** opinionated: its tags carry two decades of baked-in decisions about what
-a button, a select or a dialog is, its default styles are a committee artifact,
-and you spend real effort fighting them every time you want something the
-committee did not anticipate. riode's primitives carry no such history — a
-`<g>` is a box, and aside from positional attributes, every other prop is one
-*you choose*. For a taste of what the
-"neutral" baseline actually costs, read the
+HTML gets a reputation for neutrality it does not deserve. Its tags carry twenty years of
+decisions about what a button, a select or a dialog is; its default styles are a committee
+artifact; you spend real effort fighting them. riode's primitives carry no such history: a
+`<g>` is a box, and apart from the positional attributes, every other prop is one *you
+choose*. For what the "neutral" baseline really costs, read the
 [Base UI Button source](https://github.com/mui/base-ui/blob/master/packages/react/src/button/Button.tsx):
-it is a button, and the shenanigan-ry is remarkable.
+it is a button, and the shenanigans are remarkable.
 
-I have been coding in web frameworks for over five years. I know their behavior
-in depth — what is good, what is bad, where React's model falls short and where
-signal-based rendering wins. But more importantly, I know **library UX**, and how
-much it decides adoption.
+## Why not gpui or Dioxus?
 
-The most popular Rust GUI frameworks all went down a rabbit hole of optimization
-without properly considering the experience of using them. riode takes the other
-path: a framework that is enjoyable to use and to modify, built on loosely
-coupled macro composition — a technique I am, luckily, very proficient in from my
-previous projects. I believe I have an unusual view of what a UI framework could
-be in Rust. riode is the accomplishment of that vision.
+Both are good frameworks.
 
-## A framework that can be parsed
+gpui, in the current version that does not use rsx, is verbose: riode is on average 40% less
+verbose for the same simple HTML/CSS page, and the gap widens once animation is included.
+riode is also signal-based, so fewer repaints trickle down the render chain.
 
-riode was designed to integrate cleanly into a full Figma-like editor currently
-in development. I want more than a UI framework: I want to edit an application
-live, visually, while an agent works on it with me. A tree that a machine can
-read, transform and write back is a precondition for that — which is why the DSL
-is a strict, parseable surface over the engine and not a pile of builder calls.
+Dioxus was the biggest single source of inspiration for the DSL, and it may reach
+native-class performance through its web engine, Blitz, which is still in development. But
+riode's `view!` is a different implementation of rsx entirely, built on a GPU renderer
+rather than a web engine.
 
-## Why not gpui or dioxus?
+## Why a parseable tree
 
-Both are good frameworks. gpui, in the current version that does not use rsx, is
-quite verbose: riode is on average 40% less verbose converting simple html/css
-pages, and if you include animation the gap widens further. And riode is
-signal-based, so less repaint trickles down the render chain.
+riode is designed to slot into a full Figma-like editor under development: the goal is not
+only a UI framework but an application you can edit live, visually, while an agent works on
+it beside you. A tree that a machine can read, transform and write back is a precondition
+for that. It is why the DSL is a strict, parseable surface over the engine rather than a
+pile of builder calls.
 
-Dioxus is a great framework — it was the biggest source of inspiration for our
-DSL — and it may even reach native-class performance through its web engine,
-Blitz, currently in development. But riode's `view!` is a different
-implementation of rsx entirely, and it is built on a GPU renderer rather than a
-web engine.
+## Where control flow lives
 
-Where the DSL shows it, control flow is axes and custom tags on the element
-itself — no re-mount, no state loss:
+Control flow is Rust's, written as axes and custom tags on the element itself — no
+re-mount, no state loss:
 
 ```rust
 // norun: a shape: the tags read state the paragraph around them names
@@ -144,22 +124,19 @@ view! {
 }
 ```
 
-## Building the path for web developers
+## Why leave the browser behind
 
-A web engine adds around 20 ms to every user input — a delay you cannot get past,
-and one that is sometimes even enforced at the lowest API level for
-de-anonymization reasons. You can have the fastest WebGPU renderer in the world;
-your window will still feel slow, because the limitation is intrinsic to running
-things in a browser.
+A web engine adds around 20 ms to every user input. You cannot get past it, and it is
+sometimes enforced at the lowest API level for de-anonymisation reasons. You can have the
+fastest WebGPU renderer in the world and the window will still feel slow, because the
+limitation is intrinsic to running in a browser.
 
-Many web developers have started rebuilding their Electron/Tauri apps with gpui.
-But their apps are coded in React or Vue, and switching over is hard. Think about
-the library dependencies those projects carry — motion.dev is the prime example,
-GSAP another. How is an AI supposed to reason about those complex animation
-APIs? These are questions riode tries to answer.
-
-riode's animation library was written from the best-in-class principles of the
-web, so converting from a Motion component is mechanical. Side by side:
+Plenty of web developers have started rebuilding their Electron and Tauri apps with gpui.
+Their apps are written in React or Vue, and the switch is hard. Consider the library
+dependencies those projects carry — motion.dev is the prime example, GSAP another — and ask
+how an AI is supposed to reason about those animation APIs. That question is part of what
+riode is trying to answer. Its animation library was written from the web's best-in-class
+principles, so converting a Motion component is mechanical:
 
 ```tsx
 // motion for React
@@ -181,33 +158,27 @@ view! {
 }
 ```
 
-One hook, one spring value, retargeted rather than restarted — the same
-interruptible-motion model, expressed in the tree.
+One hook, one spring value, retargeted rather than restarted — the same interruptible-motion
+model, expressed in the tree.
 
-## Even further and beyond
+## What the web cannot give you
 
-Web engines are slow-moving by design. When Apple released Liquid Glass it also
-shipped the WebKit features to enable it on the web — but those only landed in
-Safari. Liquid Glass may never see the light of day in Chrome and Firefox; there
-is a long string of bureaucracy preventing that. Features take years to be
-added, and when they land they may already be obsolete. The two most popular
-ECMAScript proposals —
+Web engines move slowly by design. Apple shipped the WebKit features for Liquid Glass when
+it released Liquid Glass, and they landed only in Safari; Liquid Glass may never reach
+Chrome and Firefox. Features take years to arrive, and by then they may be obsolete. The two
+most popular ECMAScript proposals have sat for over seven years and are still debated:
 [pattern matching](https://github.com/tc39/proposal-pattern-matching) and the
-[pipeline operator](https://github.com/tc39/proposal-pipeline-operator) — have
-been sitting for over seven years and are still being debated.
+[pipeline operator](https://github.com/tc39/proposal-pipeline-operator).
 
-Most new native frameworks try to escape those limits by shipping features the
-web does not have: a built-in glass implementation, a bespoke theming system,
-and so on. Without realizing it, they are recreating the same standardization
-process the web went through — except now it is decided by a small team whose
-biases and vision leak through into their framework. There is an xkcd for this
-(number 927): every new standard immediately competes with fourteen others.
+Most new native frameworks escape that by shipping what the web lacks themselves: a built-in
+glass implementation, a bespoke theming system, and so on. Without meaning to, they rebuild
+the same standardisation process, now decided by a small team whose biases leak into the
+framework.
 
-riode was created to avoid that pitfall. It is unopinionated by design: you can
-take the framework today and add your own props to primitive elements while
-preserving strong type safety. Want your app to look like parchment paper, and
-reuse that everywhere? A named prop is a marker type in scope, sorted into the
-same chain as the built-ins:
+riode avoids that by staying unopinionated: you take the framework today and add your own
+props to primitive elements, type safety intact. Want an app that looks like parchment
+paper, reused everywhere? A named prop is a marker type in scope, sorted into the same chain
+as the built-ins:
 
 ```rust
 // norun: a shape of the marker: the `new` it names is written elsewhere
@@ -220,11 +191,22 @@ pub struct PaperProp(Fill);
 <g paper=(0xEFE7D6, 0.9)>...</g>
 ```
 
-`paper` is your value, ordered `105` — right after the built-in `fill` at `100`
-— and every later stage (`shadow`, `outline`, `opacity`) still applies over it.
-Two things do not extend: the *literal* grammars on the right of an `=` sign
-(`fill="linear-gradient(…)"`) are compiled into the core macros, and a name the
-group already owns is refused, by name, at compile time.
+`paper` is your value at order `105`, right after the built-in `fill` at `100`, and every
+later stage — `shadow`, `outline`, `opacity` — still applies over it.
+
+## Where the unopinionated design stops
+
+Two things do not extend, and both are limits rather than gaps. The *literal* grammars on
+the right of an `=` sign (`fill="linear-gradient(…)"`) are compiled into the core macros, so
+you cannot add your own. And a name the group already owns is refused, by name, at compile
+time.
+
+## The one that bites
+
+**The comparison is not speed, it is who owns the frame.** React hands the frame to the
+browser and asks you to fit; riode owns the frame, so the app decides what a frame costs and
+what it spends it on. If you read every claim above as "faster", you will pick riode for a
+reason it does not promise — and miss the one it does.
 
 ## In React terms
 
@@ -235,7 +217,4 @@ group already owns is refused, by name, at compile time.
 | layout in the engine | layout in the browser |
 | a frame budget the app owns | a frame budget the browser owns |
 
-The one that bites: **the comparison is not speed, it is who owns the frame.**
-React hands the frame to the browser and asks you to fit; riode owns the frame, so
-the app decides what a frame costs and what it spends it on.
 </SectionShell>

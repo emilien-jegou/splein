@@ -19,28 +19,29 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="Three tags, one element. <col> and <row> flow their children; <g> is a content box. Every container owns the text written inside it."
+  description="Three tags build one box: how big it is, how its children are spaced, and which typography the text written inside it gets."
   code={code}
 >
+Every riode screen is a tree of boxes, and these three tags are the boxes — a `<div>` with the
+direction, the spacing and the sizes written as props instead of CSS. Two things differ: the
+axis is the tag rather than a property, and nothing cascades from a stylesheet.
 
-## One element, four tags
+## One box, three tags
 
-`<col>`, `<row>`, `<scroll>` and `<g>` build the same box, and two of them have a long
-spelling that means exactly the same thing (`<group>` for `<g>`, `<image>` for `<img>`).
-What separates them is what they say about the children:
+`<g>`, `<col>`, `<row>` and `<scroll>` build the same element: a rectangle with
+children. The tag decides how those children are laid out, so there is no `display` prop
+and no `col` attribute. (`<group>` is a long spelling of `<g>`, nothing more.)
 
-| Tag | Main axis | For |
+| Tag | Main axis | Reach for it for |
 | :--- | :--- | :--- |
-| `<col>` | vertical | a stack: forms, lists, page sections |
-| `<row>` | horizontal | a line: toolbars, icon + label |
+| `<col>` | vertical | a stack: a form, a list, a page section |
+| `<row>` | horizontal | a line: a toolbar, an icon beside its label |
 | `<scroll>` | from `axis=` | a viewport: clips, keeps a preload band, scrolls one or both ways |
-| `<g>` | — | a content box: a shape, a surface, a child of any container |
+| `<g>` | none declared — children sit adjacent | a content box: a surface, or a child of any container |
 
-`<g>` is not a flex container you configure — it is a box that holds things. That is
-why the flow vocabulary (spacing, distribution, wrapping) is refused on it: the axis
-belongs to the tag, not to an attribute. The same logic gives `<scroll> axis="vertical"`
-its axis: a viewport that cannot say which way it scrolls is a box that only looks like
-one.
+`<g>` holds things but does not flow them, which is why the flow vocabulary is refused on
+it. `<scroll>` states its own axis for the same reason: a viewport that cannot say which
+way it scrolls only looks like a viewport.
 
 ```rust
 // norun: a shape of the markup, not a program
@@ -51,16 +52,15 @@ one.
                                        //        `<col>` or `<row>`
 ```
 
-The one exception is an axis chosen by a *condition*: a box whose flow follows an axis the tag
-declares can state it under `if`, because the condition names the axis.
+An axis chosen by a *condition* is the exception, because the condition names the axis.
 
 ```rust
 // norun: a shape of the markup, not a program
 <g if @hovered { col }>…</g>           // ok: `<g>` declares `hovered`
 ```
 
-A container that already states an axis can switch it the same way, and the arm carries the spacing
-with it — the tag's own axis is the base:
+A container that already states an axis switches it the same way, and the arm carries its
+own spacing:
 
 ```rust
 #[component]
@@ -75,34 +75,49 @@ pub fn Pair() -> impl IntoElement {
 }
 ```
 
-Two rules keep that unambiguous. **An axis is stated once**: `<col row>` is refused — "already states
-its main axis; drop `row`" — and `gap` belongs to the tag that states the axis, so `<g gap=8>` is
-still an error. **Write order is precedence**: the base is whatever the tag said before the arm, so an
-arm replaces the axis and its spacing, and a plain `gap=` written after the arm replaces the arm's.
-
-A direction that follows an app's own state is not an axis (`@` reads what a tag declares, and a `<g>`
-declares the engine's five), so it is chosen where the body is written:
+Two rules keep that unambiguous. **An axis is stated once** — `<col row>` is refused,
+"already states its main axis; drop `row`". **Write order is precedence** — the tag's axis is
+the base, an arm replaces it with its spacing, a `gap=` after the arm replaces the arm's. A
+direction that follows *your* state is not an axis, since `@hovered` is a name the tag
+declares; choose it where the body is written:
 
 ```rust
 // norun: a shape: `…` stands for the children, and which axis holds them is the point
 if vertical.get() { view! { <col>…</col> } } else { view! { <row>…</row> } }
 ```
 
-## The props that shape a box
+## Sizing: fit until you say otherwise
 
-These are on all three tags:
+A box is exactly as big as its content until you say otherwise, so a page root says
+`w="fill" h="fill"` to take the window. `"fill"` claims a share of the parent's free space; the
+weights behind it (`.grow(2.0)`, `.shrink(0.0)`) are builder methods, not props — `view!` has
+no `grow=`.
 
 | Prop | Meaning |
 | :--- | :--- |
-| `w`, `h` | a number (`400`), a string (`"fill"`, `"fit"`, `"fold"`), a percentage (`"50%"`) or a viewport unit (`"100vw"`) |
-| `p`, `px`, `py`, `pt`… | padding, same shorthand family as margins |
-| `m`, `mx`, `my`, `mt`… | margin, outside the box |
+| `w`, `h` | a number (`400`), a word (`"fill"`, `"fit"`, `"fold"`), a percentage (`"50%"`) or a viewport unit (`"100vw"`) |
+| `p`, `px`, `py`, `pt`… | padding, inside the box |
+| `m`, `mx`, `my`, `mt`… | margin, outside it |
 | `fill`, `rounded`, `stroke`, `shadow` | paint and shape |
-| `text:fs`, `text:color`, … | the typography of the runs this box owns |
-| `isolate-children` | every child paints into its own stacking context — the escape hatch when a child's blend or mask must not reach its siblings |
+| `text:fs`, `text:color`, … | the typography of the runs this box owns (below) |
+| `isolate-children` | every child paints into its own stacking context |
 | `layout-id` | names this box a shared element: its rect is recorded while mounted, and the next holder of the same id springs from where it sat (`FlipHandle::shared_from`, `10Transitions`) |
 
-And these are on `<col>` / `<row>` only:
+Every length takes a string literal or a Rust value, and the value is the live path:
+
+```rust
+// norun: continues the `h` signal above
+<g w="fill" h=h.get() />            // string literal vs live value
+```
+
+Paint has the same twin: `fill="#101014"` is `fill={Color::hex(0x101014)}` at rest, and a
+signal of colours is the expression form. Strings are for statics; expressions for values
+that read a signal. Paint props are imported, not built in, which is why the hero snippet
+can say `fill="#101014"`.
+
+## Spacing and distribution
+
+These are on `<col>` and `<row>` only:
 
 | Prop | Meaning |
 | :--- | :--- |
@@ -112,50 +127,16 @@ And these are on `<col>` / `<row>` only:
 | `place` | the `place-content` shorthand over both axes |
 | `cols`, `content`, `flow-wrap` | the wrapping grid: cell count, band distribution, wrap mode |
 
-`isolate-children` is not a performance dial and not a default: a box whose children blend,
-mask or carry a filter already isolates the ones that need it. Reach for it when a child's
-paint must not composite with a sibling's — a blurred card beside a sharp one, a wash that
-would otherwise pick up the neighbour's colour.
+`gap` is physical, so `gap-y` is the space between rows whichever axis you are on. Padding
+and margin keep the same shorthand family everywhere.
 
-**Boxes are `fit` by default** — a container is exactly as big as its content, so a
-page root states `w="fill" h="fill"` to take the window. `"fill"` claims a share of the
-parent's free space; the flex weights behind it (`.grow(2.0)`, `.shrink(0.0)`) are
-builder methods, not props — `view!` has no `grow=`.
+`isolate-children` (in the table above) is the one prop here about paint rather than layout: a
+child that blends, masks or carries a filter already isolates itself, so reach for it only when
+one child's paint must not composite with a sibling's — a blurred card beside a sharp one.
 
-Paint props are imported, not built in: `use riode::paint::props::{fill, rounded};`
-is why the snippet above can say `fill="#101014"`.
+## Children
 
-## A container owns its text
-
-A raw run written inside a container is that container's content, laid out as an
-anonymous text leaf beside its other children. Style it with the `text:` namespace —
-the same prop names `<text>` uses, so the two can never drift:
-
-```rust
-// norun: continues the `count` signal above
-<row gap=8 on:click={move |_| count.increment()} text:fs=14 text:fw=700 text:color="#ffffff">
-    "+1"                                 // this run, at this row's type
-    {icon}                               // element children keep their own order
-    "again"                              // … and the raw runs stay where you wrote them
-</row>
-```
-
-A `{…}` child is decided by its type, not by its spelling: text becomes the same run a
-literal would, and an element tree is spliced in where it stands. So `{message}` with an
-owned `String`, a signal, or a holed literal all mean "this box's own run" — the container
-supplies the typography, because only it knows what it declared:
-
-```rust
-// norun: continues the `message` signal above
-<col gap=6 p=10 text:fs=12 text:color="#FFD9D6">{message}</col>   // one run
-<col gap=6 p=10 text:fs=12>"Your message: {message}"</col>        // also one run
-<col gap=6>{rows}</col>                                            // a Vec<Element>, as-is
-```
-
-### The three shapes a `{…}` child takes
-
-A hole is not a string slot. What lands in the tree is decided by the value's
-type, and there are three answers:
+A child is an element or a hole. What a `{…}` hole becomes is decided by the value's type:
 
 | You write | The child becomes | Stays reactive |
 | :--- | :--- | :--- |
@@ -163,6 +144,17 @@ type, and there are three answers:
 | `{rows}` — a `Vec<T>`, `T: IntoElement` | every element, in order, spliced where the hole is | as each element is |
 | `{maybe}` — an `Option<T>` | `Some` splices what it holds, `None` splices nothing | — |
 | `{el}` — one element | that element | — |
+
+`{message}` with an owned `String`, a signal or a holed literal means one thing: this box's
+own run, in the typography the box declared. `None` splicing nothing is the point — an
+empty state and a missing state are one element, so a `<col>` needs no `if` per row.
+
+```rust
+// norun: continues the `message` signal above
+<col gap=6 p=10 text:fs=12 text:color="#FFD9D6">{message}</col>   // one run
+<col gap=6 p=10 text:fs=12>"Your message: {message}"</col>        // also one run
+<col gap=6>{rows}</col>                                            // a Vec<Element>, as-is
+```
 
 ```rust
 // norun: continues the `count` signal above
@@ -173,16 +165,27 @@ type, and there are three answers:
 </col>
 ```
 
-`None` splicing nothing is the point: an empty state and a missing state are the
-same element, so a `<col>` does not need an `if` around each optional row. And a
-signal through the seam rebinds the run's text rather than rebuilding the leaf,
-so the typography the container supplies survives every change.
+A signal arriving through a hole rebinds the run's text instead of rebuilding the leaf, so
+the typography the container supplied survives every change.
 
-**"Directly inside" excludes control flow.** An `if` branch or a `for` body is written
-inside the control node, and it is built there — a closure re-evaluated in the authoring
-scope — so the runs it makes start from the text element's defaults. A loop in a 40 px
-column still paints at 14 px, for the same reason a `<g>` inside it would. Style the run
-where you wrote it:
+## A container owns its text
+
+A raw run inside a container is that container's content: it is laid out as an anonymous
+text leaf beside the other children, where you wrote it. Style it with the `text:`
+namespace — the same prop names `<text>` uses, so the two cannot drift.
+
+```rust
+// norun: continues the `count` signal above
+<row gap=8 on:click={move |_| count.increment()} text:fs=14 text:fw=700 text:color="#ffffff">
+    "+1"                                 // this run, at this row's type
+    {icon}                               // element children keep their own order
+    "again"                              // … and the raw runs stay where you wrote them
+</row>
+```
+
+**"Directly inside" excludes control flow.** An `if` branch or a `for` body is built inside
+the control node, in the scope where you wrote it, so the runs it makes start from the text
+element's defaults:
 
 ```rust
 <col text:fs=40>
@@ -192,27 +195,30 @@ where you wrote it:
 </col>
 ```
 
-**Nothing is inherited.** The `text:` props style the runs written *directly* inside
-that container, and stop there — a nested container resolves its own typography:
+**Nothing is inherited.** `text:` props style the runs written *directly* inside that
+container and stop there; a nested container resolves its own typography.
 
 ```rust
 <g text:fs=9><g>"Hello"</g></g>        // "Hello" is 14px: the outer box has no run of its own
 ```
 
-That is why the namespace exists: a bare `color=` on a container is a paint prop, so
-the typography has to say `text:` to be unambiguous.
+That is why the namespace exists: a bare `color=` on a container is a paint prop, so typography
+has to say `text:` to be unambiguous. Tokens are plain Rust values, never a stylesheet — see
+[Context](/docs/context).
 
-## Nothing is inherited, anywhere
+## The one that bites
 
-Every `<text>` and every run restates its `fs`, `fw` and `color`; there is no cascade
-and no stylesheet. Tokens are plain Rust values (see [Context](/docs/context)).
+`text:` reads like a cascade and is not one. `text:fs=40` on a `<col>` leaves the `<g>`
+inside it, and every `for` row inside it, painting at 14 px — the styled box has no run of
+its own at that depth. Put the size on the element that holds the run, or keep the run
+directly inside the styled box.
 
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
 | `<col>` / `<row>` | `<div style="display:flex; flex-direction:column/row">` |
-| `<g>` | `<div>` — a box, and its children are already laid out for you |
+| `<g>` | a `<div>` whose children are already laid out for you |
 | `text:fs=13` on a container | setting the font on that element for its own text |
 | `gap=8` | `gap: 8px` |
 | `p=24`, `m=16` | `padding`, `margin` |
@@ -220,24 +226,8 @@ and no stylesheet. Tokens are plain Rust values (see [Context](/docs/context)).
 | `w="fill"` | `flex: 1` (the space is *claimed*, not measured) |
 | `fit` (default) | `width: fit-content` |
 
-The two that bite: **there is no inline/block flow** — every container is a flex
-container, and a text run never reflows around a sibling the way HTML inline elements
-do; and **typography never descends** — a `text:` prop on a `<col>` is invisible to the
-`<g>` inside it.
-
-## Two ways to write it
-
-`w` and `h` take a string grammar (`"fill"`, `"fit"`, `"fold"`, a px value, a
-percentage) or a Rust expression — the expression is the dynamic path:
-
-```rust
-// norun: continues the `h` signal above
-<g w="fill" h=h.get() />            // string literal vs live value
-```
-
-Paint on the same box has the same twin: `fill="#101014"` is
-`fill={Color::hex(0x101014)}` at rest, and a signal of colours is
-just the expression form. Strings are for statics; expressions for anything
-that reads a signal.
+The two that bite: **there is no inline or block flow** — every container is a flex
+container, and a run never reflows around a sibling the way an HTML inline element does;
+and **typography never descends**, which is why the `<g>` above stays at 14 px.
 
 </SectionShell>

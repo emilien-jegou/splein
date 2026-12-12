@@ -15,14 +15,13 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="SVG path data as a first-class element: fills follow the engine's non-zero rule, strokes mitre, dashes animate."
+  description="<vec> paints an SVG path as a first-class element: filled with the non-zero rule, stroked and dashed, recoloured from a signal."
   code={code}
 >
 
-## A path, at runtime
+`<vec>` is an SVG `d` string parsed into a path the engine fills and strokes directly — no bitmap, no bake step. In React you write `<svg viewBox="…"><path d="…" /></svg>` and style it from CSS; here the path *is* the element, and the colour arrives as props like any other painted surface.
 
-`<vec>` is an SVG `d` string parsed into a path the engine fills and strokes
-directly — no bitmap, no bake step.
+## The props
 
 | Prop | Notes |
 | :--- | :--- |
@@ -30,7 +29,7 @@ directly — no bitmap, no bake step.
 | `fill` | one colour for the whole path |
 | `stroke` | one value: the width then the colour — `stroke="2 #ff0000"` in a view, `(2.0, color)` or `PathStroke::new(…)` in code. A dash pattern has no attribute: `.dash(&[4.0, 2.0])` on the builder |
 
-## Two ways to write it
+## A string or a value
 
 Every value on this leaf takes a string literal *or* the Rust value it parses to, the stroke included:
 
@@ -42,14 +41,12 @@ Every value on this leaf takes a string literal *or* the Rust value it parses to
 ```
 
 - **The string literal** is for a static look pasted from a design: `stroke="2 #ff0000"`.
-- **The Rust value** is when either half is computed — a width read from a signal, a theme colour:
-  `stroke={(width, accent)}`.
-- **A dash pattern is builder-only**, because it is not one value: `vec::build().d(…).stroke((2.0,
-  colour)).dash(&[4.0, 2.0])` — the builder's `stroke` takes the pair as one value, the same tuple
-  the attribute takes.
+- **The Rust value** is for when either half is computed — a width from a signal, a theme colour: `stroke={(width, accent)}`.
+- **A dash pattern is builder-only**, because it is not one value: `vec::build().d(…).stroke((2.0, colour)).dash(&[4.0, 2.0])`.
 
-`fill` and `stroke` take a value **or a producer**: a signal, a `Prop`, or a provider read re-colours
-the path on the paint drain, without a rebuild — the same rule `fill=` on a `<g>` follows.
+## The colour can move; the shape cannot
+
+`fill` and `stroke` take a value **or a producer**. A signal, a `Prop` or a provider read re-colours the path on the paint drain, without a rebuild — the rule `fill=` on a `<g>` already follows:
 
 ```rust
 #[component]
@@ -67,17 +64,13 @@ pub fn Icon() -> impl IntoElement {
 }
 ```
 
-What is still taken at build is `d`: a path that changes *shape* is a geometry change, not a paint
-refresh, and morphing is `vector_anim`'s job.
+`d` is still taken at build. A path that changes *shape* is a geometry change, not a paint refresh; morphing is `vector_anim`'s job.
 
-A malformed `d` is refused **by name** in debug and degrades to an empty path in release — a typo must
-not kill a build, but it must be seen. The path's own bounds are the leaf's intrinsic size, so with
-neither `w` nor `h` the element is exactly the path; give it a box and it scales like any leaf.
+A malformed `d` is refused **by name** in debug and degrades to an empty path in release: a typo must not kill a build, but it must be seen. The path's own bounds are the leaf's intrinsic size, so with neither `w` nor `h` the element is exactly the path; give it a box and it scales like any leaf.
 
 ## One path, three sizes
 
-A path is data, so the same `d` serves an inline glyph, a icon-button, and a hero mark: the
-leaf has no intrinsic size beyond the path's own bounds, and a box scales it.
+A path is data, so the same `d` serves an inline glyph, an icon button and a hero mark:
 
 ```rust
 #[component]
@@ -96,28 +89,24 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-One limit to know while writing it: `d` is taken at build time. The colour and the stroke are not —
-they follow a signal like every other painted surface, and a `stroke={…}` is the same value the builder
-takes.
+## `<vec>` or `<svg>`?
 
-## vec versus svg
+`<svg>` bakes its markup to pixels at build time and cannot be recoloured per path. `<vec>` stays a path, so `fill` and `stroke` follow a signal, and its stroke dashes and morphs. For an icon that ships once, `<svg>` is cheaper; for anything the theme or a signal touches, `<vec>`.
 
-`<svg>` bakes its markup to pixels at build time and cannot be recoloured per
-path; `<vec>` stays a path, so `fill` and `stroke` follow a signal, and its stroke
-dashes and morphs. For an icon that ships once, `<svg>` is cheaper; for
-anything the theme or a signal touches, `<vec>`.
+## The one that bites
+
+**There is one fill rule, and it is non-zero.** The engine triangulates every `<vec>` with `riode::foundation::path::FillRule::NonZero`, so a copied `.svg` keeps its holes only where the inner contour winds the other way.
+
+The symptom: a `d` that renders with a hole in the browser paints as a filled blob here — an icon with a cut-out centre, a letter with a counter. There is no prop that switches the rule, so the fix is in the path data: reverse the winding of the inner contour.
 
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
-| `<svg>` markup baked to a bitmap + `<vec d=…>` for a live path | `<svg viewBox=…><path d=…></path></svg>` |
-| the fill rule | `fill-rule`, which riode does not expose — see below |
+| `<vec d=…>` | `<svg viewBox=…><path d=…></path></svg>` |
+| `<svg>` (baked to a bitmap) | an inline `<svg>` imported as an asset |
+| the fill rule | `fill-rule`, which riode does not expose — always non-zero |
 | dashes with an animated offset | `stroke-dasharray` + `stroke-dashoffset` |
-| a path built at runtime | JSX with a template string `d` |
+| a path built at runtime | JSX with a template-string `d` |
 
-The one that bites: **there is one fill rule, and it is non-zero.** The engines
-triangulate every `<vec>` with `riode::foundation::path::FillRule::NonZero`, so a copied `.svg` keeps its
-holes only where the inner contour winds the other way — an even-odd path filled
-on paper can come out solid here, and there is no prop that switches the rule.
 </SectionShell>

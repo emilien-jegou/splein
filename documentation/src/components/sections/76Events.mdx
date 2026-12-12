@@ -1,0 +1,160 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let clicks = use_signal(0);
+
+    view! {
+        <col gap=10 p=16 fill="#101014">
+            <g p=10 rounded=10 fill="#2563EB" cursor="pointer"
+               text:fs=13 text:color="#FFFFFF"
+               if @hovered { fill="#3B82F6" }
+               if @pressed { fill="#1D4ED8" }
+               on:click={move |_| clicks.increment()}>
+                "{clicks} clicks"
+            </g>
+            <text fs=12 color="#6B7280">"hover, press, release"</text>
+        </col>
+    }
+}`
+
+<SectionShell
+  description="Every interaction is an on: attribute taking a closure. Which box receives it, how it travels upward, and the three states a box can switch values on."
+  code={code}
+>
+
+## The rule
+
+An interaction is an attribute in the `on` namespace, and its value is **a closure**:
+
+```rust
+// norun: fragments
+on:click={move |_| count.increment()}          // the event is ignored
+on:click={move |e: &ClickInfo| log(e)}         // the event is read
+on:click={state.on_close}                      // a stored Handler: it *is* a closure
+on:click={close}                               // a plain function item works too
+```
+
+Three consequences, and there is no second spelling for any of them:
+
+- **The return type decides whether the event keeps travelling.** Return nothing and it
+  bubbles to the parent; return `Propagation::Stop` and it stops here. That is why an
+  event is one attribute and not two: there is no `_handled` twin to reach for.
+- **A method path is not a value.** `on:click={count.increment}` names a method without
+  calling it, and Rust has no value for that. Write `move |_| count.increment()`.
+- **Names are kebab-case.** `on:pointer-down`, not `on:pointer_down`; the snake form is
+  refused by name, with the correct spelling in the message.
+
+## The members
+
+| Attribute | Fires | Argument |
+| :--- | :--- | :--- |
+| `on:click` | a completed press and release on this box | `ClickInfo` — where, and how many fingers |
+| `on:pointer-down`, `-up`, `-move` | the pointer's own phases | `PointerEvent` |
+| `on:pointer-enter`, `-leave` | the pointer crossing this box's edge | `PointerEvent` |
+| `on:pointer-cancel` | the press was taken away (window lost, gesture claimed) | `CancelInfo` |
+| `on:wheel` | a scroll wheel or a two-finger pan over this box | `WheelInfo` |
+| `on:key`, `on:key-up` | a key, while this box or a focused child has focus | `KeyEvent` |
+| `on:focus`, `on:blur` | focus arriving and leaving | `FocusInfo` |
+| `on:input` | text typed into an editable run | `InputInfo` |
+| `on:long-press` | a press held still | `LongPressInfo` |
+| `on:swipe` | a decided flick, one per gesture | `SwipeInfo` |
+| `on:pinch` | two fingers moving apart or together | `PinchInfo` |
+| `on:context-menu` | the press that opens a menu, not the release | `ContextInfo` |
+| `on:drag-start`, `-step`, `-end` | a drag's three moments | `DragInfo` |
+
+[Deeper: gestures](/docs/gestures)
+
+## Which box receives it
+
+The innermost box under the pointer gets the event first. If nothing there handles it —
+or if the handler returns nothing — it bubbles to the parent, then the grandparent, and
+so on. This is the DOM's rule, and it is worth internalising because it decides where a
+handler belongs:
+
+```rust
+// norun: a fragment
+<col on:click={move |_| close()}>          // one handler for the whole panel
+    <g on:click={move |_| copy()}>"copy"</g>   // this one wins first, then bubbles
+</col>
+```
+
+A box is only hit if it can be hit: it must have a size and paint something. A bare `<g>`
+with no fill still counts if it has a background or a child, but an empty zero-sized box
+is invisible to the pointer — which is the usual reason a handler "doesn't fire".
+
+## The three states, and `@`
+
+Hover, press and focus are not selectors. They are values supplied by the engine, and a
+box switches props while they hold:
+
+```rust
+// norun: fragments
+<g fill="#2563EB"
+   if @hovered { fill="#3B82F6" }
+   if @pressed { fill="#1D4ED8" }
+   if @focused { stroke="1 #FFFFFF66" } />
+```
+
+Nothing re-mounts, and an arm that is off writes nothing, so the resting look is whatever
+the box declared. [Press feedback](/docs/press-feedback) has the full list of states and
+the cost of each one — the short version: a switch costs exactly what the prop it writes
+costs, so `if @hovered { w=132 }` re-measures while `if @hovered { fill=… }` only repaints.
+
+## Cursor, keys and focus
+
+```rust
+// norun: fragments
+<g cursor="pointer" />                     // the pointer changes shape over this box
+<g tab-index=0 />                          // this box can be reached by Tab
+```
+
+Keyboard events follow focus, not the pointer: `on:key` fires on the focused box and then
+bubbles up. A box is focusable when it says `tab-index`, or when a focusable primitive is
+inside it. Dialogs, menus and roving lists group that with a focus *scope*, so Tab cycles
+inside them instead of escaping to the window behind:
+
+[Deeper: keyboard and focus](/docs/focus) · [accessibility](/docs/accessibility)
+
+## The one that bites
+
+**A scroll viewport owns its gestures.** `<scroll>` answers the wheel, the drag, the keys
+and the click itself, so those five attributes are refused on the tag:
+
+```rust
+// norun: the refusal this page is about
+<scroll axis="y" on:wheel={move |_| {}}>…</scroll>
+// error: `on:wheel` is the viewport's own gesture — `<scroll>` answers it.
+//        State it on a box inside the viewport, or observe where the viewport
+//        landed with `on:scroll`.
+```
+
+That message is the whole design: the viewport's gesture is how it scrolls, and if a
+parent could swallow the wheel the box would stop working. Put the handler on a child
+box, or watch the position with `on:scroll`.
+
+The second bite: **`on:click` is a completed gesture, not a press.** A handler that fires
+on `on:pointer-down` and a handler on `on:click` are not the same event, and a drag that
+started on the box will not produce a click.
+
+## In React terms
+
+| riode | React / DOM |
+| :--- | :--- |
+| `on:click={move \|_\| …}` | `onClick={() => …}` |
+| `on:pointer-down` | `onPointerDown` |
+| returning `Propagation::Stop` | `e.stopPropagation()` |
+| bubbling to the parent | the same bubbling |
+| `if @hovered { fill=… }` | `:hover { … }` |
+| `if @focused { … }` | `:focus-visible { … }` |
+| `cursor="pointer"` | `cursor: pointer` |
+| `tab-index=0` | `tabIndex={0}` |
+| `on:swipe`, `on:pinch`, `on:long-press` | nothing built in — a gesture library |
+
+The one that bites: **`e.stopPropagation()` is not a method call you remember to make.**
+It is the return type of the closure, so the compiler tells you when a handler was
+supposed to stop an event and returned `()` instead.
+
+</SectionShell>

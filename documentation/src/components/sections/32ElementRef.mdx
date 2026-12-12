@@ -12,11 +12,15 @@ pub fn Measured() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="A ref reads a mounted box's resolved rect, and it is the event surface: subscribe to, intercept and emit events of any type you declare."
+  description="Measure a mounted box: a handle that reads its resolved rect after layout, and doubles as the typed event surface for the subtree around it."
   code={code}
 >
 
 ## Create, bind, read
+
+In React, `useRef` gives you an empty box, you fill it with a DOM node, and every
+`getBoundingClientRect()` forces a reflow. Here the handle is created empty, an
+element claims it, and its reads return geometry the frame has already computed.
 
 ```rust
 #[component]
@@ -34,9 +38,9 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-`use_ref()` hands you an `ElementRef` — a handle created before the element
-exists. `bind-ref` attaches it during reconciliation, once the node id is known;
-the read methods return the frame's published geometry.
+`use_ref()` hands you an `ElementRef` — a handle created before the element exists.
+`bind-ref` attaches it during reconciliation, once the node id is known. Sample it from a
+ticker, a gesture or `use_effect_post_layout`, never at build time.
 
 | Read | Returns |
 | :--- | :--- |
@@ -45,23 +49,54 @@ the read methods return the frame's published geometry.
 | `child_rects()` | the children's boxes, in child order |
 | `is_bound()` | whether reconciliation has run |
 
-## It is a pull, not a subscription
+## A ref is a pull, not a subscription
 
 Reading geometry **cannot schedule a frame**: nothing here is reactive, so a
 question cannot dirty a node or feed back into the layout pass that produced the
-answer. The explicit trade is that **nothing re-runs when the geometry changes**
-— if something must react to a size, do not use a ref; write the size into a
-signal from layout instead.
+answer. The trade is explicit — **nothing re-runs when the geometry changes**. If
+something must react to a size, do not use a ref; write the size into a signal from
+layout instead.
 
-The other consequence: `rect()` is `None` before the first layout and `None`
-again after the element unmounts — never a zero rect, so a delta computed
-against "nothing" cannot animate out of the origin. Sample a ref from a ticker,
-a gesture, or `use_effect_post_layout`, not from build time.
+`rect()` is `None` before the first layout, and `None` again after the element
+unmounts. It is never a zero rect, so a delta computed against "nothing" cannot
+animate out of the origin.
 
-## An address has state, and that is live
+## Where the handle goes
 
-Geometry is a pull — the section above — but the *state* of the instance a handle names is not. A ref
-also addresses the element's axes:
+The ref is a Rust handle, with no string spelling. A tag takes it as the `bind-ref`
+prop or at the attribute position, and both lower to the same setter:
+
+```rust
+// norun: a fragment: it continues the code above
+view! {
+    <g>
+        <g bind-ref=r.clone()>/* the box the handle reads */</g>
+        <g ref=r.clone()>/* identical, spelled at the attribute */</g>
+    </g>
+}
+```
+
+Both spellings work on every element that has a node, leaves included — a ref on a
+`<text>`, `<img>`, `<svg>` or `<vec>` reads that leaf's rect and takes its events:
+
+```rust
+// norun: a fragment: it continues the code above
+view! {
+    <g>
+        <text ref=label fs=14>"click me"</text>
+        <img ref=avatar src=avatar_source.clone() />
+    </g>
+}
+```
+
+On a **component** tag the handle rides the position-props bundle:
+`<Panel props={GroupPositionProps { .. }} bind-ref={r}>`. The bundle forwards it to
+the box the component wraps.
+
+## The handle also addresses the element's state
+
+Geometry is a pull. The *state* of the instance a handle names is not: a ref names
+the element's axes too.
 
 ```rust
 #[axes]
@@ -84,8 +119,12 @@ pub fn Field(#[axe(group)] axes: FieldAxes) -> impl IntoElement {
 }
 ```
 
-A sibling can then derive from two instances with no signal at the caller — the handle *is* the
-address, and a read of it registers the consumer:
+`expose!` publishes a value onto the declared interface; `row.axis::<bool>("hovered")`
+reads the engine's own `hovered` bit for the element the handle names. One interface,
+two kinds of source.
+
+A sibling then derives from two instances with no signal at the call site — the
+handle *is* the address, and a read of it registers the consumer:
 
 ```rust
 // norun: continues the `Field` component above
@@ -112,68 +151,26 @@ pub fn Form() -> impl IntoElement {
 }
 ```
 
-`ref=` on a **component** tag is the same handle: it names the instance, so `axis::<T>` reads that
-component's declared interface — which is how a parent asks a child a question the child never had to
-prop-drill. `handle.axes()` is the untyped form (`declares(name)`, `kind(name)`, `report()`), and
-`report()` is what the devtools panel draws.
+`ref=` on a component tag names the instance, so `axis::<T>` reads that component's
+declared interface: how a parent asks a child a question the child never had to
+prop-drill. `handle.axes()` is the untyped form (`declares(name)`, `kind(name)`,
+`report()`), and `report()` is what the devtools panel draws.
 
-Three things worth knowing before writing one:
+Three things to know before writing one:
 
-- **A read before the bind answers "nothing publishes this"**, which is the truth at that instant: the
-  element does not exist yet. That is why `get_or(fallback)` and `is_set()` exist — `get()` panics, with
-  a message naming the axis and the `expose!` line to add.
-- **The engine's own axes carry a default of `false`**, so reading `hovered` off a fresh handle is a
-  considered value rather than an incident. A *component's* declared axis has no default unless the
-  declaration states one (`#[axe(default = false)]`), so an unpublished one is [`Unbound`].
-- **`disabled=` takes a `bool`, not a producer** — so a derived condition rides a prop that does take
-  one (`fill`, or a `Prop<T>` argument), the same rule as any value prop.
+- **A read before the bind answers "nothing publishes this"**, which is true at that
+  instant. That is why `get_or(fallback)` and `is_set()` exist — `get()` panics, naming
+  the axis and the `expose!` line to add.
+- **The engine's own axes default to `false`**, so `hovered` on a fresh handle is a
+  value, not an incident. A *component's* axis has no default unless the declaration
+  states one (`#[axe(default = false)]`), so an unpublished one is `Unbound`.
+- **`disabled=` takes a `bool`, not a producer**, so a derived condition rides a prop
+  that does take one (`fill`, or a `Prop<T>` argument).
 
-## In React terms
+## The handle is the event surface
 
-| riode | web |
-| :--- | :--- |
-| `use_ref()` + `bind-ref` | `useRef` + `ref` on the element |
-| `rect()` after layout | `getBoundingClientRect()` — but no forced reflow, the frame's geometry is already published |
-
-## Two ways to write it
-
-The ref is a Rust handle; there is no string spelling. What the tag takes is
-either the `bind-ref` prop or the attribute-position `ref={…}`, which lowers
-to the same setter:
-
-```rust
-// norun: a fragment: it continues the code above
-view! {
-    <g>
-        <g bind-ref=r.clone()>/* the box the handle reads */</g>
-        <g ref=r.clone()>/* identical, spelled at the attribute */</g>
-    </g>
-}
-```
-
-Both spellings work on every element that has a node, leaves included — a ref on
-a `<text>`, `<img>`, `<svg>` or `<vec>` reads that leaf's rect, and subscribes to
-the events routed to it, exactly as one on a `<g>` does:
-
-```rust
-// norun: a fragment: it continues the code above
-view! {
-    <g>
-        <text ref=label fs=14>"click me"</text>
-        <img ref=avatar src=avatar_source.clone() />
-    </g>
-}
-```
-
-For components, the handle rides the position-props bundle: `<Panel
-props={GroupPositionProps { .. }} bind-ref={r}>` — the bundle forwards it to
-the box it wraps.
-
-## Events, typed
-
-The same handle is the event surface: a ref can listen for, intercept and emit
-events of **any type you declare**. There is no string name and no registry to
-register in — the type is the channel.
+A ref listens for, intercepts and emits events of **any type you declare**. No string
+name, no registry: the type is the channel.
 
 ```rust
 // norun: continues the `TaskCard` component above
@@ -208,24 +205,19 @@ pub fn Board() -> impl IntoElement {
 
 Three rules, all of them consequences of the tree:
 
-1. **Up means the parent chain.** An event emitted on this element, or on any
-   descendant, reaches this listener; a sibling's never does. A subscription is a
-   statement about a subtree, not a global hook.
-2. **`subscribe` observes, `on` intercepts.** A stream always answers `Bubble`,
-   so it cannot swallow an event another part of the page needs. `Stop` from an
-   `on` listener ends the walk — and, for the built-in events, the element's own
-   handler does not run either.
-3. **`emit` is queued.** It is delivered by the frame, after the dispatch that
-   queued it, so an emit from inside a handler or a listener is an "after this",
-   never a re-entrant walk.
+1. **Up means the parent chain.** An event emitted here, or on any descendant,
+   reaches this listener; a sibling's never does. A subscription is a statement about
+   a subtree, not a global hook.
+2. **`subscribe` observes, `on` intercepts.** A stream always answers `Bubble`, so it
+   cannot swallow an event another part of the page needs. `Stop` from an `on`
+   listener ends the walk, and the element's own handler then does not run either.
+3. **`emit` is queued.** The frame delivers it after the dispatch that queued it, so
+   an emit from inside a handler is an "after this", never a re-entrant walk.
 
-Keyboard events travel the same channel, with no special case: `KeyEvent` is
-`'static`, so `subscribe::<KeyEvent>()` on an ancestor is exactly the call above
-— and `emit(key)` works too, when a widget has to re-state a key it consumed.
+## Every event rides it, not just yours
 
-**In fact every event rides it, not just keys and customs.** The typed walk runs
-first on each dispatch; whatever it leaves unconsumed then reaches the handler
-slots written next to it:
+The typed walk runs first on each dispatch; whatever it leaves unconsumed reaches the
+handler slots written next to it:
 
 | Dispatch | Typed event offered | Slot `Stop` pre-empts |
 | :--- | :--- | :--- |
@@ -237,19 +229,31 @@ slots written next to it:
 | hover | `HoverInfo` on the node entered | `on:pointer-enter` / `on:pointer-leave` |
 | key | `KeyEvent` | `on:key` |
 
-There is no separate `MouseDown`/`MouseUp` event: mousedown is a `PointerEvent`
-whose phase is `Down`. One type covers the whole press-drag-release run, so
+There is no separate `MouseDown`/`MouseUp` event: mousedown is a `PointerEvent` whose
+phase is `Down`. One type covers the whole press-drag-release run, so
 `subscribe::<PointerEvent>()` gets all of it and the listener filters on `phase`.
 
-A subscription also makes the node a **target**. A box that has typed listeners
-absorbs the pointer even with no handler slot filled, so
-`ref.subscribe::<ClickInfo>()` fires on any box — a `<g>`, and equally a leaf.
-`ref=` is accepted everywhere `bind-ref` is: `<text ref=r>`, `<img ref=r>`,
-`<svg ref=r>` and `<vec ref=r>` bind exactly like `<g ref=r>`, installing
-both the node id and the listener table.
+A subscription also makes the node a **target**: a box with typed listeners absorbs the
+pointer even with no handler slot filled.
 
-The stream is signals, not a callback you must cancel: it lives as long as the
-scope that made it, like every other signal here. Depend on `epoch()` from an
-effect or a `Computed`; use `on(f)` when only a new payload matters — `count()`
-and `latest()` are plain reads, so nothing re-runs on them.
+The stream is a signal, not a callback you must cancel: it lives as long as the scope
+that made it. Depend on `epoch()` from an effect or a `Computed`; use `on(f)` when only
+a new payload matters — `count()` and `latest()` are plain reads.
+
+## The one that bites
+
+**A handle read before it is bound, or after it is gone.** `rect()` on an element that
+does not exist yet is `None`, and so is a handle whose element has unmounted. The
+symptom is a measurement silently absent rather than wrong: everything reports "not
+laid out". The reverse mistake is expecting a ref to re-render — nothing re-runs when
+a box resizes.
+
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `use_ref()` + `bind-ref` | `useRef` + `ref` on the element |
+| `rect()` after layout | `getBoundingClientRect()` — no forced reflow, the frame's geometry is already published |
+| `ref.subscribe::<ClickInfo>()` | `addEventListener` on the node, typed, with no string name |
+| `handle.axis::<T>(name)` | a prop drilled down and a callback drilled back up |
 </SectionShell>

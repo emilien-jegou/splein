@@ -22,16 +22,16 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="Beyond the pointer: the named gestures, and the events that announce what the pointer cannot. Pinch, swipe, hold, menu, cancel, the two ends of a key, and focus."
+  description="The events the pointer cannot report: pinch, swipe, long press, context menu, cancel, the two ends of a key, and focus — each recognised by the engine, each with one payload."
   code={code}
 >
 
 ## The vocabulary
 
-Every event lives under one namespace, `on:`, and every one takes a reference to
-one payload type. The pointer and the drag family are on [Hit testing](/docs/hit-test)
-and [Drag & reorder](/docs/drag-reorder); this page is the rest — the events that
-are *recognised* rather than reported, and the ones that are announcements.
+Every event lives under one namespace, `on:`, and takes a reference to one payload
+type. The pointer and drag family are on [Hit testing](/docs/hit-test) and
+[Drag & reorder](/docs/drag-reorder). This page is the rest: the events that are
+*recognised* rather than reported, and the ones that are announcements.
 
 | Word | Payload | Fires |
 | :--- | :--- | :--- |
@@ -43,15 +43,15 @@ are *recognised* rather than reported, and the ones that are announcements.
 | `on:key` / `on:key-up` | `KeyEvent` | on the press (and its repeats) / on the release |
 | `on:focus` / `on:blur` | `FocusInfo` | when focus moves, in and out |
 
-The one rule that applies to all of them is on the hit-test page: the innermost box
-with a handler hears it first, and the closure's **return type** decides whether it
-bubbles. A `Propagation::Stop` stops the walk; a gesture word is not a second
+One rule applies to all of them, and it is the hit-test rule: the innermost box with
+a handler hears the event first, and the closure's **return type** decides whether
+it bubbles. `Propagation::Stop` ends the walk. A gesture word is not a second
 mechanism for that.
 
 ## `on:pinch` is three behaviours
 
-A pinch, a two-finger pan and a twist are the **same event** — three readings of
-the two points a gesture is made of — so there is one word, not three:
+A pinch, a two-finger pan and a twist are the **same event** — three readings of the
+two points a gesture is made of — so there is one word, not three:
 
 ```rust
 let zoom = use_signal(1.0f32);
@@ -65,24 +65,24 @@ let pan = use_signal(Point::ZERO);
 
 - `scale` is **cumulative**: `1.0` at the start, `1.4` when the contacts are 40 %
   further apart than they began. Writing `zoom.set(zoom.get() * p.scale)` is the
-  classic drift — the payload already did the accumulating, so `zoom.set(p.scale)`
+  classic drift; the payload already did the accumulating, so `zoom.set(p.scale)`
   is the whole handler.
-- `rotation` is cumulative the same way, in radians, folded into `(-π, π]`.
-- `delta` is the **centroid's** movement since the previous sample, so a pan is
-  simply `scale == 1.0` with a moving `delta`, and `velocity` is what a released
-  gesture hands to a spring.
-- `position` is the centroid — where a pinch is aimed, and where a zoom about a
-  point starts from.
+- `rotation` accumulates the same way, in radians, folded into `(-π, π]`.
+- `delta` is the **centroid's** movement since the previous sample. A pan is
+  `scale == 1.0` with a moving `delta`, and `velocity` is what a released gesture
+  hands to a spring.
+- `position` is the centroid — where a pinch is aimed, and the point a zoom starts
+  from.
 
 Two facts a handler has to know:
 
 - **The gesture belongs to the common ancestor of the two contacts.** Two fingers
   landing on two different rows pinch the *list*, not either row. A row that
-  declares `on:pinch` hears it only when both fingers land inside that row, which
-  is almost never what a list wants.
+  declares `on:pinch` hears it only when both fingers land inside that row, which is
+  almost never what a list wants.
 - **`GesturePhase::Ended` is where you commit.** `scale` is cumulative, so the end
-  is the last reading — the place to write a value that has to survive the
-  gesture, or to hand the velocity to a spring.
+  is the last reading: the place to write a value that has to survive the gesture,
+  or to hand the velocity to a spring.
 
 ## `on:swipe` is a decision, not a stream
 
@@ -100,16 +100,15 @@ flick and `Left | Right` on a diagonal is a guess a view should not have to make
 }} />
 ```
 
-- **It is a decision, not a stream.** `on:drag-step` and `on:pinch` are the streams;
-  a swipe answers "which way did that go", once, after the release.
-- **A box that declares `on:swipe` becomes a drag target**, because a swipe *is* a
-  drag that ended fast. That is the cost of the word and the reason it is not free.
+- **It answers a question once** — "which way did that go" — after the release.
+  `on:drag-step` and `on:pinch` are the streams.
+- **A box that declares `on:swipe` becomes a drag target**, because a swipe is a
+  drag that ended fast. That is the cost of the word.
 - **One handler serves one finger and two.** `contacts` says which, so a two-finger
-  flick does not need a second word.
+  flick needs no second word.
 
-The threshold living in the engine is the whole point: a page that teaches
-`on:drag-end` plus a hand-rolled velocity test re-derives it per app, differently
-each time.
+The thresholds living in the engine is the point: a page that teaches `on:drag-end`
+plus a hand-rolled velocity test re-derives them per app, differently each time.
 
 ## `on:long-press`: the disarm is the engine's
 
@@ -121,15 +120,13 @@ each time.
 <g on:long-press={move |p: &LongPressInfo| peek.set(true)} />
 ```
 
-The claim worth making is the *disarm*. A still press produces no pointer events,
-so only the frame clock can notice a hold — and only the engine knows whether the
-press was released, moved past the drag threshold, or was taken away. A
-`use_timeout` armed in `on:pointer-down` learns none of that: it fires 500 ms later
-regardless, so the row "long-presses" after the user has already dragged it across
-the screen. Owning the arm *and* the disarm is what makes a hold a gesture rather
-than a timer.
+The part worth knowing is the **disarm**. A still press produces no pointer events,
+so only the frame clock can notice a hold, and only the engine knows whether the
+press was released, dragged past the threshold, or taken away. A `use_timeout` armed
+in `on:pointer-down` learns none of that: it fires 500 ms later regardless, so the
+row "long-presses" after the user has already dragged it across the screen.
 
-## `on:context-menu` is the press, not the release
+## `on:context-menu` fires on the press
 
 The menu convention is an event, and it fires on the **secondary press**:
 
@@ -144,14 +141,14 @@ The menu convention is an event, and it fires on the **secondary press**:
   button is held.
 
 `on:pointer-down` plus `if e.button == PointerButton::Secondary` is the version
-people write, and it has the press/release ordering wrong often enough to be worth
-naming once.
+people write, and it gets the press/release ordering wrong often enough to name
+once.
 
 ## `on:pointer-cancel`: recovery is a handler
 
-The engine always cleared a gesture it could not finish. What it did not do was
-*tell anyone*, so the recovery — a row springing home, a drag ghost vanishing, a
-pressed axis clearing — was a guess:
+The engine always cleared a gesture it could not finish, but it did not *tell
+anyone*. The recovery — a row springing home, a drag ghost vanishing, a pressed axis
+clearing — was a guess:
 
 ```rust
 // norun: a ladder rung: the handler is the subject, the values it writes belong to the page above
@@ -161,14 +158,14 @@ pressed axis clearing — was a guess:
 
 It fires when the gesture was taken away: the window lost focus, the pointer left
 the surface, a compositor grabbed the pointer. The state is cleared either way —
-this is the half that lets a view learn it. **A drag release is not guaranteed**;
+this is the half that lets a view learn it. **A drag release is not guaranteed**, and
 this is the event that says so.
 
 ## `on:click` carries a finger count
 
 A click fires once per tap, and its payload says how many landed and how many
 fingers made them: `click_count` is the burst, `contacts` is the fingers. The three
-spellings that fall out are the reason the second field exists:
+spellings that fall out are why the second field exists:
 
 ```rust
 // norun: a ladder rung: the handler is the subject, the values it writes belong to the page above
@@ -181,16 +178,16 @@ spellings that fall out are the reason the second field exists:
 ```
 
 `contacts` is the engine's answer, not the platform's: a platform reports how many
-contacts were down, and which of those made a *tap* is a recognition decision (they
-all landed close together, stayed put, and lifted). Past three fingers the count
-stops being a name a view uses, so it saturates.
+contacts were down, and which of those made a *tap* is a recognition decision — they
+all landed close together, stayed put, and lifted. Past three fingers the count stops
+being a name a view uses, so it saturates.
 
 ## A pen is not a mouse
 
-`PointerEvent` and `HoverInfo` carry `kind: PointerKind` (`Mouse`, `Pen`, `Touch`)
-and `force: Option<f32>`. Nothing new was needed for a stylus in proximity, because
-hover *is* enter/leave fired from position alone — a pen 5 mm above the glass takes
-the same life as a cursor, and the kind is what a view reads to tell them apart:
+`PointerEvent` and `HoverInfo` carry `kind: PointerKind` (`Mouse`, `Pen`, `Touch`) and
+`force: Option<f32>`. Nothing new was needed for a stylus in proximity, because hover
+*is* enter/leave fired from position alone — a pen 5 mm above the glass gets the same
+life as a cursor, and `kind` is what a view reads to tell them apart:
 
 ```rust
 // norun: a ladder rung: the handler is the subject, the values it writes belong to the page above
@@ -201,7 +198,7 @@ the same life as a cursor, and the kind is what a view reads to tell them apart:
 }} />
 ```
 
-`force: None` is **not** zero: it is "the device does not report pressure", which is
+`force: None` is **not** zero: it is "this device does not report pressure", which is
 why it is an `Option` rather than a default. And the honest half: no current bridge
 can report a pen — they all say `Mouse` — so an app can write the preview today and
 see it the day a platform layer (X11 tablet protocols, Windows pointer types, macOS
@@ -222,13 +219,13 @@ They are two words because "while the key is held" cannot be written from a hand
 that only fires on the way down — a peek overlay, a walk that stops on lift. Before
 the second word existed, a hold had to end on whatever key arrived *next*.
 
-A release never types: `on:key-up` announces the lift, and text input is the focused
-run's, not the handler's.
+A release never types: `on:key-up` announces the lift, and text input belongs to the
+focused run, not to the handler.
 
 ## Focus has an event now
 
-`on:focus` / `on:blur` take `FocusInfo { focused: bool }`. Focus is styled by the
-`focused` axis (`if @focused { … }`), which cannot *react*; this is the
+`on:focus` and `on:blur` take `FocusInfo { focused: bool }`. Focus is *styled* by the
+`@focused` axis (`if @focused { … }`), which cannot react; these two are the
 announcement:
 
 ```rust
@@ -237,16 +234,23 @@ announcement:
    on:blur={move |_f: &FocusInfo| commit.call()} />
 ```
 
-Three claims worth stating:
+Four things worth stating:
 
 - The handler fires **after** the `focused` axis bit is written, so it already sees
   the new styling.
 - When focus moves between two boxes, **blur runs before focus** — a form commits the
   field it leaves before the next one opens.
-- A slot does not bubble (the axis is one box's), while a `FocusInfo` subscription
-  does — the `focusin` shape, without a second spelling.
+- A slot does not bubble, because the axis is one box's, while a `FocusInfo`
+  subscription does — the `focusin` shape, without a second spelling.
 - A node removed from the tree while it holds focus reports nothing: its handlers
   went with it.
+
+## The one that bites
+
+**A gesture is recognised by the engine, not by the platform.** So the thresholds,
+the disarms and the payload accumulation are one answer for the whole app instead of
+one per handler — which also means the payload is worth reading before you write any
+maths of your own. `zoom.set(zoom.get() * p.scale)` is that mistake in one line.
 
 ## In React terms
 
@@ -254,15 +258,10 @@ Three claims worth stating:
 | :--- | :--- |
 | `on:pinch` | two `pointerdown`s plus hand-written distance maths |
 | `on:swipe` | a library's `useSwipeable` |
-| `on:long-press` | `setTimeout` in `onPointerDown` and hoping nobody moves |
+| `on:long-press` | `setTimeout` in `onPointerDown`, and hoping nobody moves |
 | `on:context-menu` | `onContextMenu` |
 | `on:pointer-cancel` | `pointercancel` |
 | `on:key` / `on:key-up` | `onKeyDown` / `onKeyUp` |
 | `on:focus` / `on:blur` | `onFocus` / `onBlur`, with `focusin`'s bubbling for free |
-
-The one that bites: **a gesture is recognised by the engine, not by the platform.**
-So the thresholds, the disarms and the payload accumulation are one answer for the
-whole app instead of one per handler — which is also why the payload is worth reading
-before writing any maths of your own.
 
 </SectionShell>

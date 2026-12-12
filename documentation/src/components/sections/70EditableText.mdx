@@ -23,32 +23,31 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="One word on the run that owns the edit: the caret, what a keystroke may refuse, and the two things that do not exist."
+  description="A run that takes typing: how the caret behaves, what a keystroke may refuse, and which parts of a form input are simply not here."
   code={code}
 >
+An editable run is a text run that takes keys. It is the plainest input here: it owns a caret
+and reports what was typed; the placeholder, the label and the binding are yours to build.
 
 ## One word on the run
 
-`editable=true` on a `<text>` is the whole opt-in. The run takes focus, owns a caret and routes keys into
-itself; `selectable` is implied, because a caret needs a span to sit in.
+`editable=true` on a `<text>` is the whole opt-in. The run takes focus, owns a caret and
+routes keys into itself; `selectable` is implied, because a caret needs a span to sit in.
+Everything else is a prop on the same run — `single-line`, `max-chars`, `caret-fill`,
+`caret-theme`, `on:input` — and a container writes them through the `text:` namespace
+(`<g text:editable=true text:caret-fill={…}>`) like the styling ones.
 
-Everything else about the field is a prop on the same run: `single-line`, `max-chars`, `caret-fill`,
-`caret-theme`, and the `on:input` handler. A container writes them through the `text:` namespace
-(`<g text:editable=true text:caret-fill={…}>`) exactly as it does the styling ones.
+Two spellings do **not** exist, and each is a wall rather than an omission:
 
-Two spellings that do **not** exist, and the reason each is a wall rather than an omission:
-
-- **There is no `text:on-input`.** The `text:` namespace carries *values*, and a handler is not one, so
-  the event is written `on:input` on the run that owns the edit. A container that wants the event is a
-  component with a prop — `riode-widgets`' `Input` and `TextArea` are exactly that.
-- **There is no `placeholder`.** An empty run is empty; a hint is a second run you draw yourself, or a
-  colour you switch when the value is empty.
+- **There is no `text:on-input`.** The `text:` namespace carries *values*, and a handler is not
+  one, so the event is written `on:input` on the run that owns the edit.
+- **There is no `placeholder`.** An empty run is empty; a hint is a second run you draw, or a
+  colour you switch when it is empty.
 
 ## The caret
 
 `caret-fill` takes a stage list, not a hex string — the same rule `selection-fill` has on
-[selectable text](/docs/selectable-text). `caret-theme` takes a `CaretTheme`, which lives at
-`riode::text`:
+[selectable text](/docs/selectable-text). `caret-theme` takes a `CaretTheme` from `riode::text`:
 
 ```rust
 use riode::text::CaretTheme;
@@ -56,31 +55,40 @@ use riode::text::CaretTheme;
 const SLOW: CaretTheme = CaretTheme { on: 0.8, off: 0.2, width: 2.0 };
 ```
 
-The defaults are 530 ms on and 530 ms off, and the width is the selection caret's. The four rules behind
-them are worth knowing because each is a visible bug when broken, and none is something you configure
-away:
+The defaults are 530 ms on and 530 ms off, and the width is the selection caret's. Four rules sit
+behind them:
 
-- **The phase resets on every input.** A caret in its off phase exactly when the user types reads as a
-  dropped keystroke, so a keystroke, a caret move and a pointer press all restart it visible.
-- **A range never blinks, and neither does a paused caret.** While a selection exists, or while a drag
-  owns the caret, it is drawn steady — a blink under a live gesture is noise.
-- **The phase advances by the observed clock**, not by a nominal period: a stalled frame must not add two
-  blinks at once, and must not add none.
-- **Two fields blink independently.** The clock is shared and the phase origin is not, per run.
+- **The phase resets on every input.** A caret mid-off when the user types reads as a dropped
+  keystroke, so a keystroke, a caret move and a pointer press all restart it visible.
+- **A range never blinks, nor does a paused caret:** while a selection or a drag owns the
+  caret, it is drawn steady.
+- **The phase advances by the observed clock**, not a nominal period: a stalled frame must not
+  add two blinks at once, and must not add none.
+- **Two fields blink independently** — the clock is shared, the phase origin is per run.
 
 ## What a keystroke may refuse
 
-`on:input` is a **notification, not a veto**: it runs after the run has written. Refusing an edit is the
-job of the props — `max-chars` stops the write at the limit, `single-line` refuses a newline — or of an
-`on:key` handler, which runs *before* the write and can consume the key.
+`on:input` is a **notification, not a veto**: it runs after the run has written. Refusing an edit
+is the props' job — `max-chars` stops the write at the limit, `single-line` refuses a newline —
+or an `on:key` handler's, which runs *before* the write and can consume the key.
 
 ```rust
 // norun: continues the `count` signal above
 <text editable=true max-chars=8 on:input={move |info: &InputInfo| count.set(info.text.chars().count())}>""</text>
 ```
 
-`InputInfo` carries the run's `text` after the edit; the run's own state is the run's, so what a caller
-keeps is a copy it asked for.
+`InputInfo` carries the run's `text` after the edit. The run's state is the run's, so a caller
+keeps a copy it asked for.
+
+## The one that bites
+
+An editable run is not a form control, and it is not a finished field. The run is the source of
+truth for what is in it, `on:input` tells you about a change, and the placeholder, the label and
+the validation are yours to build.
+
+So a controlled field is a component that owns the run and writes it back — `riode-widgets`'
+`Input`. Expecting `value=` / `onChange=` semantics from `editable=true` is the mistake here:
+setting the signal does not replace the run's buffer.
 
 ## In React terms
 
@@ -93,8 +101,6 @@ keeps is a copy it asked for.
 | no `placeholder` | `placeholder` |
 | `riode-widgets`' `Input` | a controlled component wrapping the above |
 
-The one that bites: **an editable run is not a form control.** There is no value binding in both
-directions — the run is the source of truth for what is in it, and `on:input` is how you hear about a
-change. A controlled field, where the app's signal decides the text, is a component that owns the run and
-writes it back (which is what `Input` does).
+The one that bites: **an editable run is not a form control.**
+
 </SectionShell>

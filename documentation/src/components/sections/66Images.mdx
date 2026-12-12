@@ -21,14 +21,17 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="<img> — a picture baked while compiling or fetched at runtime, scaled by fit, modulated by tint, and bounded by the loader's own caps."
+  description="<img> paints a picture baked while compiling or handed to it at run time, scaled by fit, modulated by tint, and bounded by caps you state."
   code={code}
 >
 
+## A leaf that paints a picture
+
+`<img>` is a leaf like `<text>`: it has an intrinsic size, it scales inside the box you give it, and it holds an `ImageSource`. In React you write `<img src={url}>` and the browser fetches, decodes and caches. Here the element never fetches — it paints a picture that something else produced.
+
 ## Where the bytes come from
 
-`<img>` is a leaf like `<text>`: it has an intrinsic size, it scales inside a box, and it holds an
-`ImageSource`. Two spellings get one:
+Two spellings get you an `ImageSource`:
 
 ```rust
 // norun: a fragment: a `let` between two tags
@@ -40,12 +43,7 @@ let avatar = load_asset("0123456789abcdef0123456789abcdef", 96, 96, std::path::P
 <img src=avatar w=96 h=96 fit="cover" />
 ```
 
-A **literal** `src="…"` is read at expansion: the file's size is measured (fitted within a literal `w`
-and `h` when both are written), an image task is registered with maio under a content id, and the
-element becomes `load_asset(…id, …)` for that id. So the picture is **not embedded in the binary** — the
-artifact is produced by the asset pipeline and read at runtime, which is why a missing file is a
-**warning plus a transparent placeholder** rather than a build error. What the literal buys is the
-registration: the id, the dependency tracking, and a rebuild when the file changes.
+A **literal** `src="…"` is read at expansion: the file's size is measured (fitted within a literal `w` and `h` when both are written), an image task is registered with maio under a content id, and the element becomes `load_asset(…id, …)` for that id. So the picture is **not embedded in the binary** — the artifact is produced by the asset pipeline and read at runtime, which is why a missing file is a **warning plus a transparent placeholder** rather than a build error. What the literal buys is the registration: the id, the dependency tracking, and a rebuild when the file changes.
 
 A **value** is what a bake or a fetch hands you, and the element does not care which:
 
@@ -56,20 +54,18 @@ A **value** is what a bake or a fetch hands you, and the element does not care w
 | `riode::image::fetch_image(url)` | a downloaded picture | `ImageLimits` (below) |
 | `riode::image::decode_image(bytes, limits)` | in-memory bytes, same caps | `ImageLimits` |
 
-All four land on the same `ImageSource` (premultiplied RGBA8), so a remote picture and a baked asset
-paint alike.
+All four land on the same `ImageSource` (premultiplied RGBA8), so a remote picture and a baked asset paint alike.
 
 ## `src` is a value, not a binding
 
-`src` takes an `ImageSource`. It does **not** take a producer, so this does not compile:
+`src` takes an `ImageSource`, not a producer, so this does not compile:
 
 ```rust
 // norun: continues the `picture` above
 <img src={move || picture.get()} />      // error: expected `ImageSource`, found closure
 ```
 
-A picture that changes is a branch that changes — the leaf is rebuilt with a new source, which is
-exactly what a `match` arm does when the async value moves:
+A picture that changes is a branch that changes. The leaf is rebuilt with a new source, which is what a `match` arm does when an async value moves:
 
 ```rust,feature=image-remote
 use riode::image::fetch_image;
@@ -96,13 +92,11 @@ pub fn Remote() -> impl IntoElement {
 }
 ```
 
-`use_async` runs the fetch on a worker thread and reports `Loading`/`Ready`/`Failed`, so the UI thread
-never waits on a socket. The blocking call belongs inside it.
+`use_async` runs the fetch on a worker thread and reports `Loading`/`Ready`/`Failed`, so the UI thread never waits on a socket. The blocking call belongs inside it.
 
 ## `fit` and `tint`
 
-`fit` decides how the source fills the box, and `tint` modulates it — which is how one monochrome icon
-serves every state a control has.
+`fit` decides how the source fills the box; `tint` modulates it, which is how one monochrome icon serves every state a control has.
 
 | `fit` | CSS `object-fit` |
 | :--- | :--- |
@@ -112,19 +106,15 @@ serves every state a control has.
 | `fill` (also `stretch`) | `fill` — distorts to the box |
 | `none` (also `native`) | `none` — paints at its own size |
 
-`tint` is a multiply: white is the identity, and anything else modulates every pixel. A white-on-
-transparent icon takes the theme's ink; a photograph takes the arithmetic, which is what you asked for
-and not always what you wanted.
+`tint` is a multiply: white is the identity, and anything else modulates every pixel. A white-on-transparent icon takes the theme's ink; a photograph takes the arithmetic, which is what you asked for and not always what you wanted.
 
 ```rust
 <img src="icon.svg" w=16 h=16 fit="contain" tint=Color::hex(0x9CA3AF) />
 ```
 
-## A picture is a leaf, and a leaf paints
+## A picture takes the box's paint props
 
-An `<img>` has no surface of its own, but it does have a layer once it asks for one — and a layer
-carries the same paint bundle a box does. So the props that used to need a wrapping `<g>` are written
-on the picture itself:
+An `<img>` has no surface of its own, but it has a layer once it asks for one, and a layer carries the same paint bundle a box does. So the props that used to need a wrapping `<g>` are written on the picture:
 
 ```rust
 <img src="./avatar.png" w=48 h=48 rounded=12 />                             // cropped corners
@@ -134,10 +124,7 @@ on the picture itself:
 <img src="./avatar.png" shadow="0 4 8 #00000055" clip=true />
 ```
 
-A shape on a picture **cuts the picture**, which is the one place a layer's shape stops being paint
-and starts being a crop. An image is replaced content — it has no surface of its own to fill round —
-so the quad the engine draws is clipped by the node's shape instead. `rounded`, `squircle`,
-`superellipse` and `shape="rounded tl tr br bl"` all resolve to one silhouette, so all four crop:
+A shape on a picture **cuts the picture**, which is the one place a layer's shape stops being paint and starts being a crop. An image is replaced content — it has no surface of its own to fill round — so the engine clips the quad it draws by the node's shape instead. `rounded`, `squircle`, `superellipse` and `shape="rounded tl tr br bl"` all resolve to one silhouette, so all four crop:
 
 ```rust
 <g w=48 h=48 rounded=12>                    // the box paints round, the picture overflows it
@@ -147,10 +134,7 @@ so the quad the engine draws is clipped by the node's shape instead. `rounded`, 
 <img src="./avatar.png" w=48 h=48 rounded=12 />   // the picture is the thing that is round
 ```
 
-`rounded`, `mask`, `shadow`, `stroke`, `outline`, `shape`, `glass` — every named paint prop the box
-takes — reaches the leaf's layer, and asking for one asks for the layer it runs on. They are live the
-way the box's are: a value lands on the layer, a signal or a producer is re-read on the paint drain, so
-`<img rounded={theme.radius}>` follows a theme without rebuilding the leaf.
+`rounded`, `mask`, `shadow`, `stroke`, `outline`, `shape`, `glass` — every named paint prop the box takes — reaches the leaf's layer, and asking for one asks for the layer it runs on. They are live the way the box's are: a signal or a producer is re-read on the paint drain, so `<img rounded={theme.radius}>` follows a theme without rebuilding the leaf.
 
 ```rust
 #[component]
@@ -159,13 +143,11 @@ pub fn Avatar(radius: Signal<f32>) -> impl IntoElement {
 }
 ```
 
-The leaf's own words keep their own meaning: `fit`, `tint` and `src` are the picture's, not paint
-vocabulary, and on a `<vec>` a `stroke=` is the *path's* stroke rather than a ring around the box.
+The leaf's own words keep their own meaning: `fit`, `tint` and `src` are the picture's, not paint vocabulary, and on a `<vec>` a `stroke=` is the *path's* stroke rather than a ring around the box.
 
 ## A remote picture is bounded
 
-A URL is peer input and a picture is compressed data, so the sizes are decided by the caller rather than
-by whatever the response claims:
+A URL is peer input and a picture is compressed data, so the caller decides the sizes:
 
 ```rust
 // norun: a fragment: the two `src` spellings
@@ -187,22 +169,17 @@ let picture = use_async(move || {
 });
 ```
 
-`fetch_image(url)` is the short door: the default `ImageLimits` — 8 MiB, 32 megapixels, 8192 px per
-side. The caps exist because a few kilobytes of PNG can claim 40000², which is 6.4 GB of RGBA if a
-decoder believed the header before allocating; the loader reads the header first and refuses instead.
-`decode_image(bytes, limits)` carries the same caps for bytes you already have.
+`fetch_image(url)` is the short door, with the default `ImageLimits`: 8 MiB, 32 megapixels, 8192 px per side. The caps exist because a few kilobytes of PNG can claim 40000², which is 6.4 GB of RGBA if a decoder believes the header before allocating. The loader reads the header first and refuses. `decode_image(bytes, limits)` carries the same caps for bytes you already have.
 
-Two dependencies travel with the capped form, and they are the reason `Fetch` is one value rather than
-three arguments: `ImageLimits` (the cap) and `Cancel` (from `riode-toolkit-common`, the token a
-transport interrupts its own reads with) are meaningless apart — a cap with no way to abandon a
-slow-drip server is not a bound. `fetch_image_with` also takes the transport, so a caller with its own
-pooling or TLS backend supplies it.
+`Fetch` is one value rather than three arguments because its parts are meaningless apart: `ImageLimits` (the cap) and `Cancel` (the token a transport interrupts its own reads with) — a cap with no way to abandon a slow-drip server is not a bound. `fetch_image_with` also takes the transport, so a caller with its own pooling or TLS supplies it.
 
-**The socket is the app crate's, not the vocabulary's.** `riode-primitives` decodes the bytes it is
-handed — `decode_image` and the caps above — and links no transport at all, so a peer crate that takes
-the vocabulary to ship its own tags cannot inherit a network by accident. The fetch sits in `riode`
-behind `features = ["image-remote"]`, and everything is spelled the same either way: the feature
-decides whether `riode::image::fetch_image` exists, not where it is written.
+**The socket belongs to the app crate, not the vocabulary.** `riode-primitives` decodes bytes and links no transport, so a peer crate that takes the vocabulary to ship its own tags cannot inherit a network by accident. The fetch sits in `riode` behind `features = ["image-remote"]`: the feature decides whether `riode::image::fetch_image` exists, not how the bytes are decoded.
+
+## The one that bites
+
+**A shape on a `<img>` crops the picture; a shape on a wrapping `<g>` does not.** You move `rounded=12` from the wrapper onto the picture expecting the same result, and the picture is cut along the silhouette instead — right for an avatar, wrong if you were painting a frame.
+
+The other direction is the one you will actually see: a `<g rounded=12>` around a picture, and square corners poking out of the rounded box, because the box painted round and the picture overflowed it. If the corners must be cut, the shape goes on the picture.
 
 ## In React terms
 
@@ -210,9 +187,10 @@ decides whether `riode::image::fetch_image` exists, not where it is written.
 | :--- | :--- |
 | `<img src="a.png">` (baked) | `import a from "./a.png"` — resolved at build |
 | `src={load_asset(…)}` | a URL string produced at runtime |
-| `src` cannot be a producer | `src={url}` where the browser re-fetches on change |
+| `src` cannot be a producer | `src={url}`, where the browser re-fetches on change |
 | `fit` | `object-fit` |
 | `tint` | `filter: brightness(...)` on a monochrome asset |
-| `ImageLimits` | nothing — a browser decides, and an `<img>` decode is unbounded |
+| `rounded` / `mask` on the picture | `border-radius` + `overflow: hidden` on a wrapper, or `clip-path` |
+| `ImageLimits` | nothing — the browser decides, and an `<img>` decode is unbounded |
 
 </SectionShell>

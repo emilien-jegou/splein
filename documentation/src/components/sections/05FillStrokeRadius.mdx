@@ -15,14 +15,17 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="Paint props ride the shape: solid fills, per-corner radii, squircles, strokes."
+  description="Fills, strokes, outlines and corner radii: what a box is painted with, and the shape everything is cut to."
   code={code}
 >
 
-## Shape first
+A box in CSS is painted by three properties you never see written together: `background`, `border-radius`, and a `border` (or an inset `box-shadow`) faking an edge. Here they are four attributes on the element — `shape`, `fill`, `stroke`, `outline` — and they are values, not rules. A parent cannot pass a fill down, and no stylesheet can override one: the fill is on the box.
 
-`shape` is the outline everything else is cut to — fills, strokes and shadows
-all ride it. The string grammar has three words:
+That is where the comparison stops. There is no `:hover`, no descendant selector and no specificity, so a fill that changes with state is the same prop, written again under a condition.
+
+## The shape everything is cut to
+
+`shape` is the outline that fills, strokes and shadows are all cut to. The string grammar has three words:
 
 | Written | Meaning |
 | :--- | :--- |
@@ -32,12 +35,9 @@ all ride it. The string grammar has three words:
 | `shape="squircle 24"` | superellipse, exponent 4 |
 | `shape="squircle 24 3.2"` | superellipse with your exponent |
 
-The `rounded=n` and `squircle=n` shorthands are the one-radius cases, and the
-exponent has a shorthand of its own — `superellipse=(24.0, 3.2)`, the same pair
-`shape="squircle 24 3.2"` spells. All of them state the one shape, so they are
-mutually exclusive on a box: using two is a compile error.
+`rounded=n` and `squircle=n` are the one-radius shorthands, and the exponent has one of its own — `superellipse=(24.0, 3.2)`, the pair `shape="squircle 24 3.2"` spells. All of them state the one shape, so they are mutually exclusive on a box: using two is a compile error.
 
-## Fill and stroke
+## Fill, stroke, outline
 
 `fill` takes a solid colour, or a gradient:
 
@@ -46,16 +46,13 @@ fill="linear-gradient(90deg, #f00, #00f 60%)"
 fill="radial-gradient(circle 120 at 30% 40%, #fff, #000)"
 ```
 
-A stop is a colour, or a colour with a position. `stroke` is a width and an
-optional colour — `stroke="1 #ffffff14"` — and paints **inside** the outline,
-so the border eats into the box rather than growing it. `outline` is the outer
-ring: `outline="2 #6366F1 2"` (width, colour, gap) paints outside the box.
+A stop is a colour, or a colour with a position.
+
+`stroke` is a width and an optional colour — `stroke="1 #ffffff14"` — and it paints **inside** the outline, so the edge eats into the box instead of growing it. `outline` is the ring outside: `outline="2 #6366F1 2"` is width, colour and gap, and it paints outside the box.
 
 ### One colour vocabulary, in every paint prop
 
-A colour is written the same way wherever one is accepted — `fill`, `stroke`,
-`outline`, `shadow`, `tint`, and `Color::from("…")` in Rust. There is exactly one
-list, so a spelling that works in one prop works in all of them:
+A colour is written the same way wherever one is accepted — `fill`, `stroke`, `outline`, `shadow`, `tint`, and `Color::from("…")` in Rust. There is one list, so a spelling that works in one prop works in all of them:
 
 | Written | Meaning |
 | :--- | :--- |
@@ -69,12 +66,11 @@ list, so a spelling that works in one prop works in all of them:
 <g fill="transparent" />                // the absence of paint
 ```
 
-This used to be per-prop copies of the same list, which is how `stroke="1 white"`
-came to fail while `fill="white"` worked. A bare integer still forces alpha to 1
-(`Color::hex(0x336699)`), because an integer carries no alpha channel to read.
+This list used to be copied per prop, which is how `stroke="1 white"` came to fail while `fill="white"` worked. A bare integer still forces alpha to 1 (`Color::hex(0x336699)`), because an integer carries no alpha channel to read.
 
+## The string, the value, or a live paint
 
-## Two ways to write it
+The attribute spelling and the Rust value are the same `Paint`:
 
 ```rust
 use riode::paint::props::{fill, stroke};   // the markers a primitive-owned attribute names
@@ -95,18 +91,9 @@ fn painted() -> impl IntoElement {
 }
 ```
 
-The string grammars parse at compile time; the Rust forms are the same values
-built by hand. `fill="#336699"` and `Paint::solid(0x336699)` are one `Paint`, and
-`fill="linear-gradient(…)"` and `Paint::gradient(…)` are the other — a theme can hold the value and a
-view can hold the string, and they meet. `stroke=` takes the `(width, colour)` pair its grammar lowers
-to rather than a `Stroke`, and `shape=` takes a `ShapeContainer` — `Shape` lives at `riode::paint`,
-not in the prelude, so it is one import away.
+The string grammars parse while compiling; the Rust forms build the same values by hand. So `fill="#336699"` and `Paint::solid(0x336699)` are one `Paint`, and a theme can hold the value while a view holds the string, and they meet. `stroke=` takes the `(width, colour)` pair its grammar lowers to, not a `Stroke`, and `shape=` takes a `ShapeContainer` — `Shape` lives at `riode::paint`, not in the prelude, so it is one import away.
 
-Corners: `rounded 4 8 16 8` is `tl tr br bl`, and
-`Shape::corners` takes the same order. A squircle's exponent is the
-string's optional second number.
-
-A paint can also be **live** — the reason `riode::paint` is nameable from an app at all:
+A paint can also be **live**, which is why `riode::paint` is nameable from an app at all:
 
 ```rust
 #[component]
@@ -119,15 +106,11 @@ pub fn Swatch() -> impl IntoElement {
 }
 ```
 
-The closure is the producer: it is read where the box is painted, so a write to `tint` repaints the
-surface and nothing else. A literal keeps the compile-time grammar path and pays for no binding — that
-is the trade, and why both spellings exist.
+The closure is the producer: it is read where the box is painted, so a write to `tint` repaints that surface and nothing else. A literal keeps the compile-time path and pays for no binding. That is the trade, and why both spellings exist.
 
-## The grammar as a value, not an attribute
+## The grammar as a value, and at run time
 
-The attribute spelling is one of two entry points to the same grammar. When the
-literal is written in Rust — a theme, a default on a component, a test fixture —
-the macro is:
+When the literal is written in Rust — a theme, a default on a component, a test fixture — the macro is the attribute's own name:
 
 ```rust
 let surface: Color = fill!("#1C1C22");
@@ -142,22 +125,9 @@ let tilted = transform!("scale 1.2 rotate 3");
 let cut_out = mask!("box(8)");
 ```
 
-One grammar per attribute, one name each: `fill!`, `stroke!`, `outline!`, `shadow!`, `shape!`,
-`filter!`, `mask!`, `transform!`, `sizing!`, `glyph_shadow!` — and `drag!`/`transition!` for the two
-that are not paint at all. Each string above is parsed **while compiling**, so a typo is an error at the literal
-— the same vocabulary the attribute reads at startup, checked one step earlier.
-A shape string that only exists at run time goes through `Shape::parse`, the
-crate-level twin: `Shape::parse("rounded 8")` is the `ShapeContainer` the
-attribute would have built.
-`fill!` is the macro's name because `fill` is the attribute's; inside
-`riode::grammar` the same macro is `paint`, the grammar's own name. The colour
-list does not fork either: `fill!("#f808")` is `#FF880088`, and
-`Color::from("#f80")` is the same `Color` the attribute would have built.
+One grammar per attribute, one name each: `fill!`, `stroke!`, `outline!`, `shadow!`, `shape!`, `filter!`, `mask!`, `transform!`, `sizing!`, `glyph_shadow!` — and `drag!`/`transition!` for the two that are not paint. Each string is parsed **while compiling**, so a typo is an error at the literal. `fill!` carries the attribute's name; inside `riode::grammar` the same macro is `paint`. The colour list does not fork: `fill!("#f808")` is `#FF880088`, the same `Color` the attribute would have built.
 
-### The same grammar at run time
-
-A string that only exists once the process is running — out of a theme file, a
-settings row, a user-typed field — goes through one of these:
+A string that only exists once the process is running — a theme file, a settings row, a user-typed field — goes through the same parsers:
 
 ```rust
 // norun: a fragment: the imports a call site needs
@@ -173,18 +143,13 @@ let cut = Shape::parse("rounded 8");
 let hole = parse_mask("box(24) minus band(45, 40)");
 ```
 
-Every one of those reads the *same* parser the attribute and the macro read, so a
-spelling cannot mean one thing in a view and another in a theme. The shapes of
-the door differ on purpose: a `FromStr` where the value is the crate's own type
-(`Paint`, `Stroke`, `OutsetStroke`, `Shadow`, `ColorMatrix`), an inherent
-`Shape::parse` where the passes live in another crate and a foreign trait could
-not be implemented, and free functions for a mask — `parse_mask` asserting in
-debug (a literal was checked while compiling, so a bad one is a dev bug) and
-`try_parse_mask` answering with the error, which is what a live hole needs.
+A spelling cannot mean one thing in a view and another in a theme. The doors differ on purpose: a `FromStr` where the value is the crate's own type (`Paint`, `Stroke`, `OutsetStroke`, `Shadow`, `ColorMatrix`); an inherent `Shape::parse` where the shape passes live in another crate; free functions for a mask, with `parse_mask` asserting in debug and `try_parse_mask` returning the error, which is what a live hole needs.
 
-A gradient stop takes **either order**: `0.2 red` reads like a hand-written stop
-list, and CSS's `red 20%` is accepted too — a fraction parses as a number and a
-colour does not, so the two cannot be confused.
+A gradient stop takes **either order**: `0.2 red` reads like a hand-written stop list, and CSS's `red 20%` is accepted too. A fraction parses as a number and a colour does not, so the two cannot be confused.
+
+## The one that bites
+
+**There is no cascade and no `:hover`.** A fill that changes on hover is the same prop under a condition — `<g fill="#1C1C22" if @hovered { fill="#2A2A31" } />`. Nothing is overridden, because the box has one fill at a time. The symptom of forgetting this is a state style that never applies: you wrote it where a stylesheet rule would go, waiting for a cascade that does not exist. Write the second fill on the box, beside the first.
 
 ## In React terms
 
@@ -193,10 +158,8 @@ colour does not, so the two cannot be confused.
 | `fill` | `background` / `background-color` |
 | `shape="rounded 12"`, `rounded=12` | `border-radius` |
 | `stroke="1 #ffffff14"` | an inset `box-shadow`, or a `border` that does not grow the box |
-| `outline="2 #6366F1 2"` | `outline-offset` + `outline` |
+| `outline="2 #6366F1 2"` | `outline` + `outline-offset` |
 | `fill="linear-gradient(…)"` | `linear-gradient(…)` |
+| a `fill` under `@hovered` | a `:hover` rule, with no cascade around it |
 
-The one that bites: **there is no cascade and no `:hover`.** A state-driven fill is
-`@hovered` (or a signal) plus the same prop, and the engine repaints; there is no
-stylesheet rule to override.
 </SectionShell>

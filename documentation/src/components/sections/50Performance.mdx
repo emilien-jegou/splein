@@ -24,16 +24,19 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="What a signal write costs, what a retarget costs, and where the real frame budget goes."
+  description="What a signal write costs, what a prop change costs, and where the frame budget actually goes."
   code={code}
 >
 
 ## One rule: invalidate small, read once
 
-A signal write invalidates exactly the reads registered against it — nothing
-re-runs "nearby" unless it also reads the signal. So the model to keep in your
-head is **who reads what**, and the cheap lever is scoping: a state value that
-only one widget needs should not be read by a whole subtree.
+In React the cost model starts with a re-render: state changes, a component runs again, the
+result is diffed. Nothing here works that way — a signal write invalidates exactly the reads
+registered against it, so nothing re-runs "nearby" unless it reads the signal too.
+
+So the model to hold is **who reads what**, and the lever is scoping: a value only one
+widget needs should not be read by a whole subtree — the instinct that keeps a `useState`
+out of a top-level provider.
 
 ```rust
 // norun: continues the `grow` signal above
@@ -47,18 +50,39 @@ only one widget needs should not be read by a whole subtree.
 
 ## The costs, in order of how much they bite
 
-**Layout beats paint.** Changing a size re-measures and re-lays-out; changing
-paint (`fill`, `transform`, `z`, `opacity`) only re-encodes. Prefer animating
-`opacity` or a transform over animating a size — same visual, none of the
-re-solve.
+**Layout beats paint.** Changing a size re-measures and re-lays-out; changing paint
+(`fill`, `transform`, `z`, `opacity`) only re-encodes. So animate `opacity` or a transform
+where you would have animated a size: same visual, none of the re-solve.
 
-**Fit and fill chains.** Each solved link couples two boxes' measurements, so a
-long chain of nested fit/fill groups re-solves together. Bound chains with
-explicit sizes at the edges.
+**Fit and fill chains.** Each solved link couples two boxes' measurements, so a long
+chain of nested fit/fill groups re-solves together. Bound chains with explicit sizes at
+the edges.
 
-**Composite effects.** `blur`, `filter` and the other composite stages isolate
-the element into its own layer. One frosted panel is free; one per list row is
-a layer per row — frost the container instead.
+**Composite effects.** `blur`, `filter` and the other composite stages put the element in
+a layer of its own. One frosted panel is free; one per list row is a layer per row — frost
+the container instead.
+
+## The worst case you can compare against
+
+The renderer has one deliberately slow arm, and it is a value, not a build flag:
+`RenderOptions { reference: true, .. }`, which `RIODE_REFERENCE=1` fills in at boot. There
+nothing is reused and nothing is fused: every pass draws on its own, no layer is retained,
+no chunk is replayed from the compile cache, every frame repaints in full. That is the number
+to beat — and why the fusion partition is a value (`Fusion`) rather than a switch;
+`fused_equals_split` and `reference_optimized_equivalence` are the probes built on it.
+
+The arm belongs to the context, so two arms in one process are two contexts, with no global
+switch; `WgpuRenderer::set_reference_mode` flips a single renderer mid-run. The compile
+pass keeps the draw pass's rule: the half of its work that depends on the tree's *shape* is
+retained until that shape changes, so moving one element does not re-derive the tree.
+
+## The one that bites
+
+**The re-layout is per frame, not per write.** A signal that changes every frame under a
+layout prop re-measures every frame, however cheap the write looked: an animation that holds
+60 fps starts dropping evenly the moment it resizes something. The fix is not caching — move
+that frequency onto paint-side props (`opacity`, `transform`, `x`/`y`), or take it out of the
+animated path.
 
 ## In React terms
 
@@ -66,31 +90,5 @@ a layer per row — frost the container instead.
 | :--- | :--- |
 | signal-scoped invalidation | fine-grained reactivity (solid-js), not VDOM diffing |
 | paint-only animation | `transform`/`opacity` compositing — the same reasoning |
-| `fit` re-solve | layout thrashing from interleaved reads/writes |
-
-## Measuring the shape of a frame
-
-The renderer has one conservative arm you can compare against, and it is a value:
-`RenderOptions { reference: true, .. }`, which `RIODE_REFERENCE=1` fills in at boot. On
-that arm nothing is reused and nothing is fused: every pass is a draw of its own, no
-layer is retained, no chunk is replayed from the compile cache, and every frame repaints
-in full. Because the arm belongs to the context, two arms in one process are two
-contexts — no global switch — and `WgpuRenderer::set_reference_mode` still flips a single
-renderer for a probe that wants to change its mind mid-run.
-
-That is the arm probes compare against, and the reason the fusion partition is a
-value (`Fusion`) rather than a switch: the composer and the draw loop must read
-the same one, or a chain draws a module it did not build. `fused_equals_split`
-and `reference_optimized_equivalence` in the engine's test suite are the two
-probes built on it.
-
-The compile pass keeps the same rule as the draw pass: the half of its work that depends
-on the tree's *shape* — which nodes open a chunk of their own, and in what order — is
-retained until that shape changes, and only the half that depends on this frame's rects and
-transforms runs per frame. A frame that moves one element does not re-derive the structure
-of the tree around it.
-
-The one that bites: **the re-layout is per frame, not per write.** A signal that
-changes every frame under a layout prop re-measures every frame; move that
-frequency into paint-side props or out of the animated path entirely.
+| `fit` re-solve | layout thrashing from interleaved reads and writes |
 </SectionShell>

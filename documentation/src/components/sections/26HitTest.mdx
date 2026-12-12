@@ -19,15 +19,19 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Pointer events hit the innermost box and bubble outward. Handlers are closures; hits respect the clip."
+  description="Which box receives a pointer, in what order the handlers run, and how a handler stops the event before it reaches its parents."
   code={code}
 >
 
-## Innermost wins, then it bubbles
+## The innermost box hears it first
 
-Hit testing walks the tree and hands the event to the **innermost** box with a
-handler; from there it bubbles outward through the ancestors. Handlers are
-closures stored on the box, not listeners added at runtime:
+A pointer event goes to the **innermost** box that has a handler for it. From
+there the walk climbs: each ancestor with a handler runs in turn, outermost last.
+If you have used DOM bubbling, this is the same order — closest box first.
+
+The difference is where the handler lives. In React you pass `onClick` and the
+runtime attaches a listener; here the closure is **stored on the box**, so there is
+one handler per box and nothing to add or remove at runtime.
 
 ```rust
 // norun: continues the `log` helper above
@@ -38,10 +42,11 @@ closures stored on the box, not listeners added at runtime:
 </g>
 ```
 
+## Stopping is a return value
+
 One prop per event, and the handler's **return type** decides whether the event
-continues: return nothing and it bubbles, return `Propagation::Stop` and the walk
-ends there. There is no `_handled` twin — the difference is one word in the closure,
-not a second attribute:
+continues. Return nothing and it bubbles. Return `Propagation::Stop` and the walk
+ends at that box.
 
 ```rust
 // norun: continues the `chip` above
@@ -52,19 +57,24 @@ not a second attribute:
 <g on:pointer-down={move |_e: &PointerEvent| { chip.set(true); Propagation::Stop }} />
 ```
 
-## What can be hit
+There is no `_handled` variant of the attribute. The difference between the two
+boxes above is one word in the closure.
 
-A hit respects the geometry: a child larger than its unclipping parent is
-clickable outside it, and a `clip` box cuts its own hit area. `hit-test` decides
-whether the box participates at all:
+## What a hit respects
+
+A hit follows the geometry you can see. A child larger than its parent is
+clickable outside the parent, as long as the parent does not clip — a `clip` box
+cuts its own hit area, and with it the hit area of everything inside.
+
+## `hit-test`: who participates
+
+`hit-test` decides whether a box takes part in a hit at all:
 
 | Value | Behaviour |
 | :--- | :--- |
 | `"auto"` (default) | hittable only where it has a handler |
 | `"opaque"` | swallows every click — the modal backdrop |
 | `"passthrough"` | invisible to the pointer |
-
-## Two ways to write it
 
 The string literal and the typed value lower to the same `HitTest`:
 
@@ -74,23 +84,25 @@ The string literal and the typed value lower to the same `HitTest`:
 <g hit-test=HitTest::Opaque>"the same, as a value"</g>
 ```
 
-- **The literal** is for a fixed participation mode — `hit-test="passthrough"` on
-  a decorative overlay.
-- **The value** is when participation is computed — enabled versus disabled state:
-  `hit-test={if enabled { HitTest::Auto } else { HitTest::Passthrough }}`.
+Use the literal for a fixed mode — `hit-test="passthrough"` on a decorative
+overlay. Use the value when participation is computed, as in
+`hit-test={if enabled { HitTest::Auto } else { HitTest::Passthrough }}`.
 
-The one that bites: **stopping is a decision the closure makes**, so a handler that
-returns `Stop` cannot be written by accident — a body that ends in a statement
-returns `()`, and `()` bubbles.
+## The one that bites
+
+**Stopping is a decision the closure makes, so a handler can stop an event by
+accident.** A body that ends in a statement returns `()`, and `()` bubbles — but
+a body that ends in an expression returning `Propagation::Stop` swallows the event
+for every ancestor. When a parent stops hearing clicks, read the child's last line.
+
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
 | `on:click` on any box | `onClick` |
-| bubbling | DOM event bubbling, innermost first |
-| hit testing | pointer-events geometry, automatic |
+| bubbling | DOM bubbling, innermost first |
+| `Propagation::Stop` | `stopPropagation()` |
+| hit testing | pointer-events geometry, computed for you |
 | no event delegation needed | the engine routes per box |
 
-The one that bites: **handlers are closures, not `addEventListener`** — one handler
-per box, and the innermost wins. Stop-propagation is a return value, not an API.
 </SectionShell>

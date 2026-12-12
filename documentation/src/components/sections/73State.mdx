@@ -1,0 +1,174 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let count = use_signal(0);
+
+    view! {
+        <col gap=10 p=16 fill="#101014">
+            <text fs=14 color="#FFFFFF">"{count} in the cart"</text>
+            <row gap=8>
+                <g p=8 rounded=8 fill="#2563EB" text:fs=13 text:color="#FFFFFF"
+                   on:click={move |_| count.increment()}>"add"</g>
+                <g p=8 rounded=8 fill="#2A2A32" text:fs=13 text:color="#FFFFFF"
+                   on:click={move |_| count.set(0)}>"clear"</g>
+            </row>
+        </col>
+    }
+}`
+
+<SectionShell
+  description="A signal is a value that lives outside the component body: the view reads it, handlers write it, and the frame rewrites only the spots that read it."
+  code={code}
+>
+
+## Why not just a `let mut`
+
+A component body runs **once**, when the component mounts. So this cannot work:
+
+```rust
+// norun: this is the mistake, not the code
+let mut count = 0;                          // created once, never seen again
+count += 1;                                 // changes a local that the view already copied
+```
+
+The view does not re-run, so nothing would ever notice. State has to live somewhere that
+outlives the body — that is a signal.
+
+```rust
+// norun: the first line of the page's component
+let count = use_signal(0);
+```
+
+`use_signal(value)` allocates a cell for this mount and hands you a handle to it. The
+value moves out of the body into that cell; the handle is what you keep.
+
+To change the screen, you change the cell, and the engine rewrites the places that read it.
+Nothing else in the component runs again.
+
+## Reading: three places, three spellings
+
+Where you read decides how you write it.
+
+**In a string, as a hole.** Anything `Display` goes in:
+
+```rust
+// norun: fragments
+"{count} in the cart"
+"{width} by {height} is {area}"              // several holes, one string
+```
+
+**As a value, with `.map()`.** A prop or a child that is not a string takes a derived
+value. `.map` runs your closure whenever the signal moves, and produces something the
+element can hold:
+
+```rust
+// norun: fragments
+<g w={count.map(|n| n * 10)} />              // a width that follows the count
+{count.map(|n| n.to_string())}               // a child computed from the count
+<Card count=count.map(|n| n * 2) />          // an argument, live at the call site
+```
+
+**Outside the view, with `.get()`.** In a handler, in an effect, in ordinary Rust:
+
+```rust
+// norun: fragments
+let now = count.get();                       // a plain i32, read once
+if count.get() > 9 { count.set(0); }
+```
+
+`.get()` is a snapshot. That is what you want in a handler and almost never what you
+want in the body — the third section of this page is about exactly that.
+
+## Writing
+
+| call | does |
+| :--- | :--- |
+| `count.set(v)` | replaces the value |
+| `count.update(|n| *n += 1)` | edits in place |
+| `count.increment()` / `count.decrement()` | the two that come up constantly |
+| `count.toggle()` / `set_true()` / `set_false()` | a `Signal<bool>` |
+| `count.set_if_changed(v)` | skips the frame if the value is already equal |
+
+A write is not synchronous painting: it marks the readers dirty and schedules a frame. In
+a test, drive the frame; in an app, the next frame lands within 16 ms.
+
+## Deriving
+
+`.map` is the everyday tool. When a value comes from two sources, `combine` takes both,
+and re-derives when either moves:
+
+```rust
+// norun: two counters, one derived total
+let width = use_signal(3);
+let height = use_signal(4);
+let area = width.combine(height, |w, h| w * h);
+```
+
+Each link is one derivation, recomputed only when a value it actually read changed. There
+is no dependency array to maintain, and no `useMemo` to forget — the dependency is the
+read.
+
+## Sharing
+
+`Signal<T>` is `Copy`. You do not clone it, wrap it in `Rc`, or pass a closure that
+re-reads it: you hand the handle to a child, to a component, to a handler, to three of
+them at once.
+
+```rust
+// norun: a child and a handler share one handle
+let count = use_signal(0);
+view! {
+    <Counter count />                                   // a component that takes Signal<i32>
+    <g on:click={move |_| count.increment()}>"add"</g>  // the same handle, in a closure
+}
+```
+
+The cell lives until the component that created it unmounts. A signal handed to a child
+that outlives its parent is still valid — that is why the handle is a handle and not a
+reference.
+
+## The one that bites
+
+**`count.get()` in the body is a snapshot.** It reads the value at mount time and the
+component never runs again, so the screen freezes at that number while the handler keeps
+updating it:
+
+```rust
+// norun: the mistake
+let label = count.get().to_string();        // read once, at mount
+view! { <text>"{label}"</text> }            // never changes again
+```
+
+The fix is to move the read into the view: `{count.map(|n| n.to_string())}`, or write the
+hole directly: `"{count}"`.
+
+The subtler version of the same mistake is a `let` that calls a helper which reads a
+signal. If the value should follow changes, it belongs in the `view!`, not above it.
+
+## In React terms
+
+| riode | React |
+| :--- | :--- |
+| `use_signal(0)` | `useState(0)` |
+| `count.get()` | the variable you destructured |
+| `count.set(v)` | `setCount(v)` |
+| `{count}` in the view | `{count}` in JSX — but only that spot re-evaluates |
+| `count.map(\|n\| …)` | a derived value you would put in `useMemo` |
+| `width.combine(height, f)` | `useMemo(() => f(width, height), [width, height])` |
+| `Signal<T>` is `Copy` — pass it anywhere | setters are stable, values are not |
+
+Two differences worth holding onto:
+
+- **No dependency arrays.** The dependency is the read, tracked at the moment it happens.
+- **No stale-closure hazard in the view.** The view is not a function that captured
+  values; it is a tree element whose holes re-read their signals every frame. The
+  equivalent hazard only exists in *handlers*, and there you control it, because a
+  closure that was built with `.map` is a value like any other.
+
+The one that bites: **reading in the body instead of in the view.** In React, reading
+state in the body is normal — the body re-runs. Here it is a freeze.
+
+</SectionShell>

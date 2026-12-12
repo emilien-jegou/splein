@@ -1,0 +1,260 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        <g w="fill" h="fill" p=24
+            fill="linear-gradient(90deg, #ff0000, #0000ff 60%)"
+            shape="rounded 4 8 16 8"
+            shadow="0 8 24 #00000066"
+            stroke="2 #ffffff"
+            mask="box(24, 8) minus band(45, 40)"
+            transform="rotate 12 scale 1.2"
+            glass={{ frost: 20.0 }}
+            blend="multiply"
+            opacity=0.9
+            text:fs=14 text:color="#FFFFFF">
+            "Painted"
+        </g>
+    }
+}
+`
+
+<SectionShell
+  description="The paint vocabulary in string literals with their own grammars, parsed at compile time, and the fixed order the stages apply in."
+  code={code}
+>
+
+Styling in riode is props, and the paint props are string literals with their own grammars. In React you write CSS; here you write `fill="linear-gradient(90deg, #f00, #00f 60%)"` and the compiler parses it.
+
+## Strings, not Rust
+
+The paint vocabulary on `<g>` is string-typed on purpose: `fill`, `shape`, `shadow`, `stroke`, `mask` and `transform` all take a CSS-shaped literal. A gradient you can only spell `fill={Gradient::linear(90.0, [(0.0, A), (1.0, B)])}` never shows up in a diff or a search. The literal does.
+
+Each prop has one grammar, one production per keyword:
+
+| Prop | Literal | Behind it |
+| :--- | :--- | :--- |
+| `fill` | `fill="linear-gradient(90deg, #f00, #00f 60%)"` | `Fill` (`linear-gradient`, `radial-gradient`, a colour) |
+| `shape` | `shape="rounded 4 8 16 8"` | `RoundedRect` / `Squircle` |
+| `shadow` | `shadow="0 8 24 #00000066"`, or `shadow="inset 0 1 1 #ffffff1a"` | `Shadow` (x y blur, then a colour; `inset` leads any layer, and `Shadow::inset()` is the value form) |
+| `stroke` | `stroke="2 #ffffff"` | `Stroke` (width, color) |
+| `mask` | `mask="box(24, 8) minus band(45, 40)"` | `Mask` (`box`, `ellipse`, `band`; `plus`/`and`/`minus`) |
+| `transform` | `transform="rotate 12 scale 1.2"` | `Transform` (`translate` `scale` `rotate`) |
+
+These are the `Fill`, `Shadow`, `Stroke`, `Mask`, `Transform` and `Glass` types in `riode-primitives`, reached through `parse_prop!` macros. **Nothing is parsed at runtime.** A typo is a compile error that quotes the prop and the forms it accepts, which CSS has never been able to do.
+
+## What a backend actually links
+
+`riode-primitives` holds the stages, which is what an *application* depends on. Turning a chain into modules, uniform blocks, draw counts and the capture levels a backdrop read samples is the rasterizer's job — `riode_engine_wgpu::compose` — and it names no stage:
+
+```rust
+// norun: runs in an embedder, which owns the engine
+use riode::foundation::{Geo, LayerPaint};
+use riode_engine_wgpu::compose::{compose_group, group_count, write_group_uniforms, ComposedGroup, Fusion, GroupPhase};
+
+fn draw(paint: &LayerPaint, geo: &Geo) {
+    let groups = group_count(paint, GroupPhase::Surface, Fusion::Fused);
+    for group in 0..groups {
+        let compiled: ComposedGroup = compose_group(paint, GroupPhase::Surface, group, Fusion::Fused);
+        // compiled.wgsl                     — one module, every pass's body spliced under its own name
+        // compiled.total_uniform_size / 4   — the lanes write_group_uniforms fills
+        // compiled.reads_backdrop, .needs_capture, .input, .landing, .space
+        let mut lanes = vec![0.0f32; compiled.total_uniform_size / 4];
+        write_group_uniforms(paint, GroupPhase::Surface, group, geo, &mut lanes, Fusion::Fused);
+    }
+}
+```
+
+Two things follow, and each one is a mistake a reader makes without them:
+
+- **The crate you add for a stage is not the crate a backend links.** `riode-engine-wgpu`'s ordinary dependencies carry no `riode-primitives`; only its tests pull the stage library in, because a test composes a chain that has to be real.
+- **Replacing the stage library is a dependency change**, not a fork. A pass owns its source (`Pass::body()`, below), so the composer asks each pass for WGSL instead of looking a stage up in a table.
+
+## The order the stages run in
+
+Named props apply in a fixed order, not in source order. Write them in any sequence and the result is the same:
+
+| Prop | ORDER | Paints |
+| :--- | --: | :--- |
+| `shape`, `rounded`, `squircle`, `superellipse` | 0 | the box geometry — one of them, they are exclusive |
+| `fill` | 100 | the surface chain |
+| `glass-tint` | 200 | tint under the glass |
+| `glass` | 600 | backdrop material |
+| `blend` | 700 | subtree composite mode |
+| `mask` | 750 | the alpha cut |
+| `opacity` | 800 | the whole subtree |
+| `blur` | 850 | the backdrop pass, reading the parent's pixels |
+| `filter` | 860 | the colour matrix over the box's own content |
+| `shadow` | 880 | the emission layer, under the border |
+| `stroke` | 900 | the border, above children |
+| `outline` | 900 | the ring outside the box, over its contents |
+
+So a fill sits under a mask, `blur` runs after the box's own content exists, and a stroke hugs the box edge *above* the children.
+
+The honest way to see it is one box gaining a stage at a time. Each line is the whole node, and the difference from the one above is the stage being added:
+
+```rust
+#[component]
+pub fn StageOrder() -> impl IntoElement {
+    view! {
+        <row gap=16 w="fill" h=160 place="center">
+            // 1. shape: the geometry every later stage is clipped to
+            <g w=120 h=88 shape="rounded 12 12 12 12" fill="#1C1C22" />
+
+            // 2. + stroke: the outline lands on that geometry's edge
+            <g w=120 h=88 shape="rounded 12 12 12 12" fill="#1C1C22" stroke="2 #3F3F46" />
+
+            // 3. + shadow: under the surface, above the shape
+            <g w=120 h=88 shape="rounded 12 12 12 12" fill="#1C1C22" stroke="2 #3F3F46"
+               shadow="0 8 24 #00000066" />
+
+            // 4. + mask: the surface is cut, the stroke and shadow above it are not
+            <g w=120 h=88 shape="rounded 12 12 12 12" fill="#1C1C22" stroke="2 #3F3F46"
+               shadow="0 8 24 #00000066" mask="box(120, 60)" />
+        </row>
+    }
+}
+```
+
+Read the four boxes left to right and the order stops being a claim: the stroke follows the rounded corner, the shadow sits *behind* the fill, and the mask clips the fill without touching what was painted after it. `mask` is an imported paint marker like `fill` (`use riode::paint::props::{fill, mask};`), and its argument is a mask tree — `box(w, h)`, `ellipse(…)`, `band(…)`, composed with `plus`, `and` and `minus`.
+
+## Strings for statics, values for computed
+
+Every grammar above has a Rust twin, and the two spellings divide the way every prop family does:
+
+```rust
+use riode::paint::props::{fill, shadow, stroke};   // the markers these attributes name
+use riode::paint::Shape;
+
+fn painted() -> impl IntoElement {
+    view! {
+        <g w=200 h=80>
+            <g fill="#336699" />                                        // the string form
+            <g fill=Gradient::linear(90.0, [(0.0, 0xFF0000), (0.6, 0x0000FF)]) />
+            <g fill=Color::hex_alpha(0x18181B, 0.8) />                  // the Rust forms
+            <g shadow=Shadow::drop((0, 8), 24, "#00000066") />
+            <g stroke=(2.0, Color::WHITE) />
+            <g shape=Shape::rounded(12.0) />
+        </g>
+    }
+}
+```
+
+- **Strings are for statics** a designer pastes — one line, checked at compile time.
+- **Rust values are for computed props** — a colour that follows a signal, a shadow built from state, a pass-through value from a caller.
+- The **integer colour literal is a trap**: `fill=0x18181BCC` reads the low three bytes and forces alpha to 1, so the `CC` silently drops. For translucency write `"#18181bcc"` or `Color::hex_alpha(0x18181B, 0.8)`.
+- A **string that only exists at run time** re-enters the same parser instead of being reduced to a constructor: `Paint::from_str`, `Shadow::from_str`, `Stroke::from_str`, `OutsetStroke::from_str`, `ColorMatrix::from_str`, `Shape::parse`, `riode::paint::parse_mask` (`try_parse_mask` for a hole whose text a user typed). A theme file and a view cannot drift apart, because there is one parser behind both.
+
+## Handing a caller the whole paint
+
+A component that lets its caller paint the box takes a bundle argument — `paint: GroupMarkerProps` — and forwards it with `{..paint}`:
+
+```rust
+use riode::GroupMarkerProps;   // the paint-marker bundle: what a box can be handed whole
+
+#[component]
+pub fn Card(paint: GroupMarkerProps) -> impl IntoElement {
+    view! { <g {..paint} rounded=12 p=16 /> }
+}
+```
+
+Inside a view the same rule one level down: a stage prop **appends** to the slot it names rather than replacing the box's look. `shape=… stroke=… shadow=…` is one box wearing all three ([the paint model](/docs/paint-model) names the five slots and when each runs), and `fill="…"` on a box that already carries a `shadow` adds a surface over it, not a replacement.
+
+## Writing a stage of your own
+
+A stage is a `Pass`: a WGSL body plus a lane count. Nothing registers it anywhere — the pass carries its own source, which makes a third-party stage a `&'static str` rather than an entry in a table you cannot edit.
+
+```rust
+use riode::foundation::{Geo, Needs, Pass};
+
+const VIGNETTE_WGSL: &str = r#"
+// pass-uniforms: VignetteUniforms
+struct VignetteUniforms {
+    params: vec4<f32>,
+}
+
+fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: VignetteUniforms) {
+    let amount = uniforms.params.x;
+    (*payload).color = (*payload).color + (*payload).backdrop * amount * (1.0 - (*payload).color.a);
+}
+"#;
+
+#[derive(Clone)]
+pub struct Vignette {
+    pub amount: f32,
+}
+
+impl Pass for Vignette {
+    fn body(&self) -> &'static str {
+        VIGNETTE_WGSL
+    }
+
+    fn param_lanes(&self) -> usize {
+        4
+    }
+
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+        lanes[0] = self.amount;
+    }
+
+    fn needs(&self) -> Needs {
+        Needs::backdrop(true)
+    }
+}
+```
+
+- The body's first line is the contract. `// pass-uniforms: VignetteUniforms` names the struct the composer hands the pass, one `vec4<f32>` argument per 16 bytes of lanes, in declaration order. This pass declares four lanes and fills one; the rest arrive as zero, because that is what alignment costs.
+- **The composer writes the uniform block, not the pass.** `params` fills a slice exactly `param_lanes()` long and pre-zeroed, so a pass never sees a byte buffer and writing by lane index cannot overrun one.
+- `needs` is how a pass asks for the backdrop. A pass that reads only the box's own colour leaves it `Needs::NONE` and is cheaper.
+- `body()` returning `""` is a blend mode: a pass contributing nothing to colour and everything to how the chain lands.
+
+The shader is half of it. The other half is the *name* the call site writes: a `ViewProps` marker plus the chain it appends to.
+
+```rust
+// norun: continues the `Vignette` pass above
+#[derive(Clone, ViewProps)]
+#[prop(name = vignette, order = 400, ctor = new, args = f32)]
+pub struct VignetteProp(Vignette);
+
+impl VignetteProp {
+    pub fn new(amount: f32) -> Self {
+        Self(Vignette { amount })
+    }
+}
+
+riode::impl_chain_group_prop!(VignetteProp, surface);   // appends to the surface chain
+```
+
+```rust
+// norun: continues the stage declaration above
+<g vignette=0.4 w=200 h=120>"frosted"</g>
+```
+
+A node has four chains — `underlay`, `surface`, `after_children`, `composite` — plus the `shape` slot, which a shape owns outright because a node has one clip. A stage prop **appends** to its chain, so `vignette=` composes with `fill=` and `shadow=`, and the stage's `ORDER` decides where in the chain it lands.
+
+## When a component is not enough
+
+Use a `#[component]` to compose existing elements. Implement a leaf `Primitive` only when the element needs its own intrinsic measurement or paint behaviour. A minimal leaf supplies `measure`, `paint` and `as_any`; the other trait methods have defaults. The `examples/primitive` crate shows the public route: define the leaf and its builder, use `LeafElement` to generate the builder plumbing and the tag's zero-argument `build()` entry point, then use that tag in `view!`.
+
+The leaf owns only its content behaviour. Layout, reconciliation, input routing and paint order still belong to the engine, and custom selection or input behaviour is not supplied merely by implementing `measure` and `paint`.
+
+## The one that bites
+
+**A paint prop is a value, not a CSS string.** It is parsed at compile time from the same grammar the attribute uses, so a copy pasted from a stylesheet either compiles to the same shape or fails the build saying so.
+
+The symptom is the good one: you paste `fill="linear-gradient(to right, #f00, #00f)"` from a stylesheet, and the build stops with an error that quotes the prop and the forms it accepts. Fix the literal; there is nothing to debug at run time.
+
+The trap that does not warn is next door: `fill=0x18181BCC` compiles, and paints opaque `#18181B`, because the integer form drops the alpha byte.
+
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `Fill` / `Gradient` / `Paint` | `background` values |
+| `Shadow` | `box-shadow` |
+| `Blur` / `ColorMatrix` | `filter` functions |
+| `Mask` | `clip-path` / `mask-image` |
+| `Shape` / `RoundedRect` | `border-radius`, plus a squircle CSS cannot express |
+
+</SectionShell>

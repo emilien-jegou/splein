@@ -22,11 +22,15 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="A prop can be a value, a signal, or a closure over signals — the binding updates when the reads change, and nothing else re-runs."
+  description="A prop can be a value, a signal, or a closure over signals: the binding updates when its reads change, and nothing else re-runs."
   code={code}
 >
 
 ## Three ways to say a value
+
+In React a prop is a snapshot: state changes, the component re-runs, a new prop goes
+down. Here the body runs once, on mount, so a prop cannot be re-passed. A prop is a
+**binding** instead — a value, or a reader of values:
 
 ```rust
 // norun: continues the `width` signal above
@@ -35,12 +39,29 @@ pub fn Page() -> impl IntoElement {
 <g opacity=Prop::dynamic(move || if dark.get() { 1.0 } else { 0.5 }) />
 ```
 
-A prop bound to a signal or a `computed` closure is a **live binding**: when a
-value it reads changes, exactly that prop is re-applied — no component
-re-render, no sibling touched. `Signal::combine` merges several handles into one
-read when a prop depends on more than one signal.
+A prop bound to a signal or to a `computed` closure is a live binding: when a value it
+reads changes, exactly that prop is re-applied. No component re-render, no sibling
+touched. `Signal::combine` merges several handles into one read when a prop depends on
+more than one signal.
 
-A paint is a value like any other, so a fill can be live — it has to compute a `Paint`:
+## What stays live, and what freezes
+
+| Written as | Live? |
+| :--- | :--- |
+| any prop = signal / computed | yes, per prop |
+| a child that is a signal, a computed, or a holed literal | yes — the run's content is a prop |
+| `{count.get()}` as a child | **no — a plain value, frozen at build** |
+| a local variable in the body | no — bodies run once per mount |
+
+The impostor is `.get()`. `{count.get()}` produces a `String`, and a `String` child is
+a constant run — it renders what it was handed at build. Drop the `.get()` and the same
+child is a binding: `{count}`, `{label}` and `"{count} of {limit}"` all re-fill. Keep
+the value on a prop, or branch with an `if` chain or a `for` loop.
+
+## A paint is a value too
+
+`fill` takes a `Paint` — a solid `Color`, a `Fill`, a `Gradient` — so a live fill has to
+compute one:
 
 ```rust
 #[component]
@@ -57,41 +78,14 @@ pub fn Tint() -> impl IntoElement {
 }
 ```
 
-`fill` takes a `Paint` — a solid `Color`, a `Fill`, a `Gradient` — so the producer's job is to hand one
-over: `Paint::from(color)` for a solid, `Paint::from(fill)` for anything the grammar would have parsed,
-and a `Computed<Paint>` goes in bare the way any other signal of the prop's own type does.
+`Paint::from(color)` for a solid, `Paint::from(fill)` for anything the grammar would have
+parsed, and a `Computed<Paint>` goes in bare like any other signal of the prop's type.
 
-## What stays live and what freezes
+## A string or an expression, never a style
 
-| Written as | Live? |
-| :--- | :--- |
-| any prop = signal / computed | yes, per prop |
-| a child that is a signal, a computed, or a holed literal | yes — the run's content is a prop |
-| `{count.get()}` as a child | **no — a plain value, frozen at build** |
-| a local variable in the body | no — bodies run once per mount |
-
-The impostor is `.get()`. `{count.get()}` produces a `String`, and a `String`
-child is a constant run — the run renders what it was handed at build. Drop the
-`.get()` and the same child is a binding: `{count}`, `{label}` and
-`"{count} of {limit}"` all re-fill. Keep the value on a prop, or branch with an
-`if` chain or a `for` loop.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `Prop::dynamic(move || …)` | a `useMemo` that cannot go stale |
-| the prop updating | re-running the component — here only the binding |
-| `Signal::combine` | deriving from several states |
-
-The one that bites: **you passed a value where a signal was wanted.** That is
-the only way a prop goes stale here, and it is always visible at the call site.
-
-## Two ways to write it
-
-A prop family has two spellings, and the choice between them is static versus
-dynamic — never style. The string literal is parsed at compile time; the Rust
-expression is evaluated per binding and can read signals.
+A prop family has two spellings, and the choice is static versus dynamic, never taste.
+The string literal is parsed at compile time; the Rust expression is evaluated per
+binding and can read signals:
 
 ```rust
 // norun: continues the `dark` signal above
@@ -101,29 +95,32 @@ expression is evaluated per binding and can read signals.
 "radius: {radius}"                   // interpolation: a live run
 ```
 
-- **Strings are for statics** pasted from a design or spec — the compiler checks
-  the spelling and nothing re-runs.
-- **Rust values are for computed or dynamic props** — `fill={Prop::dynamic(…)}`,
-  `shadow={Shadow::drop(…)}` — anything whose value depends on state. A live
-  `fill` is a `Computed<Paint>`, so the closure has to return a `Paint`: the
-  prelude does not carry the type, `use riode::paint::Paint;`
-  names it.
+- **Strings are for statics** pasted from a design. The compiler checks the spelling, and
+  nothing re-runs.
+- **Rust values are for anything computed** — `fill=Prop::dynamic(…)`,
+  `shadow=Shadow::drop(…)`. A live `fill` is a `Computed<Paint>`, so the closure must
+  return a `Paint`; `use riode::paint::Paint;` names it.
 
-Interpolation holes (`{ident}`) belong to **text children only**:
-`"count: {count}"` binds the rendered string to the signal. String *prop
-literals* never interpolate — `"radius: {radius}"` as a prop value would be a
-literal string, not a binding; use the Rust expression form for that.
+Interpolation holes (`{ident}`) belong to **text children only**: `"count: {count}"`
+binds the rendered string to the signal. String *prop literals* never interpolate — as a
+prop value, `"radius: {radius}"` is a literal string, not a binding.
+
+## The one that bites
+
+**You passed a value where a signal was wanted.** It is the only way a prop goes stale
+here, and it is always visible at the call site: `<g w=width.get() />` sets the size
+once, at mount, and never again.
+
+Its React twin is "why is my style stale" — a value captured somewhere that no longer
+runs. The answer here is always the same: read the signal, not its value.
+
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
-| a prop from `Prop::dynamic(...)` | a `useMemo` value |
+| `Prop::dynamic(move \|\| …)` | a `useMemo` that cannot go stale |
+| the prop updating | React re-running the component — here only the binding |
 | `Signal::combine` | deriving from several states |
-| the prop updating | React re-running the component — here only the binding updates |
-| `style={{ ... }}` objects | the same idea: props are values, the binding is live |
-
-The one that bites: **props are bindings, not snapshots.** A plain value passed once
-never updates; a signal or computed stays live for the prop's whole life. The React
-equivalent of the bug is "why is my style stale" — here the answer is always "you
-passed a value where a signal was wanted".
+| `style={{ … }}` objects | the same idea: props are values, the binding is live |
+| a prop written bare | an attribute written bare |
 </SectionShell>

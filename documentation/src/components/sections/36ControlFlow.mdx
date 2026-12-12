@@ -22,43 +22,38 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="if/else, match and for are Rust's own, read between children; each branch mounts and unmounts its children."
+  description="Two ways to change what is on screen: add and remove a subtree, or flip a value on a box that stays. if, match and for are the first; props are the second."
   code={code}
 >
 
-Three constructs decide what exists, and you write them as the Rust you already
-write: between children, `if`, `match` and `for` are parsed with the rules Rust
-uses in those positions. The choice between them is the choice between mounting
-and prop-switching:
+## Two ways, and when each one applies
 
-| Form | Mounts/unmounts | Use when |
-| :--- | :--- | :--- |
-| `if` | yes — the branch's children (and their `use_signal`s) come and go | the subtree exists or does not |
-| `for` | per item | a list whose length or order changes |
-| `match` | per arm | several mutually-exclusive subtrees on one Rust value |
+There are only two ways a screen changes:
 
-The other tool is the **prop switch** (`if @hovered { fill=… }`,
-[Press feedback](/docs/press-feedback)): no mount, no
-unmount — the node stays and a value flips. Reach for that when the subtree is the
-same shape in both states; reach for the chain when it is not.
+1. **A subtree appears or disappears.** A dialog opens, a row is deleted, a route is
+   entered. The children mount, and their signals, effects and animations mount with
+   them. When it goes, they go.
+2. **A value on a box that stays flips.** A button darkens because the pointer is over
+   it, a width grows, a colour changes. Nothing mounts.
 
-**A switch costs what the prop it writes costs.** The axis write names the node's interaction state;
-each binding then decides its own domain, so the same line is cheap or expensive depending on the prop
-on the other side of it:
+This page is the first. The second is a *prop switch*, and it looks like this:
 
 ```rust
-<g fill="#2563EB"               // paint: the arm repaints the box
-   if @hovered { fill="#3B82F6" }
-   w=120                        // measure: the arm re-measures it
-   if @hovered { w=132 } />
+// norun: a fragment: one box, two looks
+<g fill="#2563EB" if @hovered { fill="#3B82F6" } />
 ```
 
-The common assumption — "a hover is always cheap" — is the one that makes a per-row `if @hovered`
-around a `w=` look free. `axes_condition_probe` pins both halves.
+`if @hovered` inside an opening tag sets a prop. `if open.get()` between children builds
+and removes a branch. The `@` is the only thing telling them apart.
 
-## The chain
+Reach for a branch when the subtree is genuinely different — different children, different
+state to keep. Reach for a switch when the box is the same box in both states; a switch
+never unmounts anything, so it never restarts a signal or an animation, and it is
+cheaper.
 
-A condition, a brace body, then any number of `else if` and a final `else`:
+## `if` — a branch of the tree
+
+You write Rust's chain, and you write it between children:
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -74,10 +69,8 @@ view! {
 }
 ```
 
-The condition is whatever Rust accepts in a `while` or a `match` scrutinee: a call,
-a block, or a `let` binding that must succeed before the branch runs. Braces always
-delimit the body, so an unbraced struct literal is not a condition — its braces
-would be the body's:
+The condition is an ordinary Rust condition: a call, a block, or a `let` that must match
+before the branch runs.
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -86,13 +79,19 @@ if let Some(row) = selected.get() {
 }
 ```
 
-A body is an ordinary child list, and chains nest: a branch may hold elements, text
-beside elements, another chain, or nothing at all.
+A body is a child list like any other: several elements, text beside elements, another
+branch, or nothing.
 
-## The match
+In React terms the whole thing is `cond ? <A /> : <B />` with the braces of a file
+format instead of a template. One consequence is worth stating early: **each branch has
+its own state.** A component inside the `if` that mounts again gets fresh signals — that
+is React's behaviour too when the element type or key changes, and here it is the rule
+rather than something you have to trigger.
 
-Arms are Rust's patterns, so bindings, guards, `|` alternatives and exhaustiveness
-all come from the compiler rather than from this grammar:
+## `match` — several subtrees, one value
+
+Arms are Rust's patterns. Bindings, guards, `|` alternatives and exhaustiveness are all
+the compiler's:
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -107,13 +106,13 @@ match status.get() {
 }
 ```
 
-Each arm's body is a child list; an empty arm is `{ }` and builds nothing.
+An arm's body is a child list, an empty arm is `{ }`, and there is no `default` to
+forget: the compiler tells you when you have not covered a case.
 
-## The loop
+## `for` — a list that keeps identity
 
-`for` is the **keyed list**, not a Rust iterator: the body is one row's children and
-`key` is the row's identity. A reorder keeps each row's state; a removed row drops
-its subscriptions.
+`for` is not a Rust loop over an iterator. It is the **keyed list**: the body is one
+row, and `key` is how the framework recognises a row again after the list changes.
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -122,23 +121,43 @@ for (index, row) in rows.get() key={|row: &Row| row.id} {
 }
 ```
 
-`key` takes the three shapes a projection can have: `key={.id}` for a field,
-`key={|item| item.id}` for an expression, `key=_` for position. One wart, and it is
-rustc's rather than the macro's: a closure key needs its parameter type written
-(`key={|row: &Row| row.id}`), because the closure is checked before the item type is
-known.
+`key` takes three shapes: a field projection `key={.id}`, an expression
+`key={|row: &Row| row.id}`, or `key=_` for position. The closure form needs its
+parameter type written, because rustc checks the closure before it knows the item type —
+that is rustc's rule, not riode's.
 
-Without `key`, the diff falls back to position — state follows the slot instead of
-the item, which is almost never what a list means.
+What the key buys: a row that moves keeps its component state, its scroll offset and its
+animations, because the framework moves it instead of rebuilding it. Without a key the
+diff falls back to position, so state follows the *slot* rather than the *item* — the
+classic symptom is a text input that jumps to the wrong row after a delete.
 
-A `.map()` over a Vec in the component body is **not** reactive: it builds its
-children once at mount. Splicing that Vec later adds nothing. If the list can change,
-`for` is the spelling.
+[Deeper: keyed lists](/docs/keyed-for)
+
+## The one that bites
+
+**A `.map()` over a `Vec` in the component body is not reactive.** It builds its children
+once, at mount, and splicing the `Vec` later adds nothing to the screen:
+
+```rust
+// norun: the mistake
+let items = use_signal(vec!["a", "b"]);
+view! {
+    <col>
+        {items.get().iter().map(|s| view! { <text fs=13>{s}</text> }).collect::<Vec<_>>()}
+    </col>
+}
+```
+
+It compiles, it renders at mount, and then it sits there. If the list can change, `for`
+is the spelling — and it is shorter.
+
+The second bite is the missing `key`: the list renders correctly, and then reorders
+under the user's hands in a way that feels like a bug in the framework.
 
 ## There is no tag
 
-`<if>`, `<match>`, `<for>` and `<case>` are not tags and never come back: they are
-refused by name, with the Rust form that replaced each.
+`<if>`, `<match>`, `<for>` and `<case>` are not tags, and the compiler refuses them by
+name, quoting the Rust form that replaced each:
 
 ```rust
 // norun: the refusal this page is about — the compiler says
@@ -146,23 +165,21 @@ refused by name, with the Rust form that replaced each.
 <if {open.get()}> "x" </if>
 ```
 
-One spelling, no second door, no sunset to carry.
-
-Inside an *opening tag*, the same word means the prop switch, and the `@` is what
-tells the two apart: `if @selected { fill="red" }` sets a prop, `if selected.get() { … }`
-between children builds a branch. Both can appear in one element.
+One spelling for one idea, and no second door to keep in your head.
 
 ## In React terms
 
-| riode | web |
+| riode | React |
 | :--- | :--- |
-| `if cond { … } else { … }` | `cond && <…>` / a ternary in JSX |
-| `match value { … }` | a switch expression returning JSX |
-| `for x in xs key={…} { … }` | `items.map(...)` + the `key` prop |
-| the keyed diff | React's reconciler, same rules |
-| no `useEffect` dependencies | the signal reads are the dependency array, automatically |
+| `if cond { … } else { … }` | `cond ? <A /> : <B />` |
+| `match value { … }` | a `switch` in a render, or a map of components |
+| `for item in items.get() key={.id} { … }` | `items.map(item => <Row key={item.id} />)` |
+| `key={…}` | the `key` prop |
+| `if @hovered { fill=… }` in a tag | a CSS `:hover` rule |
+| the branch's own `use_signal` | state that resets when the element remounts |
 
-The one that bites: **a branch is a child list, not an expression.** It renders
-subtrees; it does not interpolate into an attribute — that is the prop switch's job
-(`if @name { … }`), and the two spellings are deliberately distinct.
+The one that bites in both worlds, for opposite reasons: in React a missing `key` costs
+you a warning and a wrong animation; here it costs you state landing on the wrong row,
+silently.
+
 </SectionShell>
