@@ -8,8 +8,7 @@ use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Chain, Size};
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
-use riode_primitives::scroll::{open_extent, scroll_area, ExtentAxis, ScrollTrack, ScrollViewProps};
-use riode_primitives::ScrollView_attr;
+use riode_primitives::scroll::{open_extent, scroll_area, ExtentAxis, ScrollTrack};
 use probe::FeedProps;
 use riode_primitives_macros::view;
 use riode_macros::component;
@@ -46,14 +45,15 @@ mod probe {
         );
         view! {
             <col w="fill" h="fill">
-                <ScrollView
+                <scroll
+                    axis="y"
                     w="fill"
                     h={Size::Fixed(VIEW_H)}
                     offset=offset
                     thumb-fill={Chain::empty()}
                 >
                     <col key="feed" w="fill" h=height />
-                </ScrollView>
+                </scroll>
             </col>
         }
     }

@@ -33,7 +33,7 @@ Neither instrument ever decides whether something *looks* right. Visual verifica
   Hyprland. A nested Weston is for development, not for accepting a run.
 
 Current workloads: `scroll_demo` (virtual list frames, fixed-step scrolling, non-virtual
-`ScrollView` scaling, viewport resize ramp), `startup` (steady-state RSS scenarios plus the
+viewport scaling, viewport resize ramp), `startup` (steady-state RSS scenarios plus the
 startup stage breakdown), and `glass` (the heavy-glass frame cost; one repetition by design —
 a before/after question is `compare --ref <rev>` with repetitions raised). `riode-bench audit`
 resolves all three packages to runnable targets.

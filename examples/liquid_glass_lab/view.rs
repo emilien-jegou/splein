@@ -53,7 +53,7 @@ pub fn Page() -> impl IntoElement {
                 cursor_move.set(e.position);
             }}
         >
-            <ScrollView w="fill" h="fill" handle=sc thumb-fill={thumb_ink()}>
+            <scroll axis="y" w="fill" h="fill" handle=sc thumb-fill={thumb_ink()}>
                 <g w="fill" h=CONTENT_HEIGHT>
                     // Painted first, so it sits behind every card and in front of the page:
                     // exactly what a card's backdrop snapshot holds, and a word gives a lens
@@ -140,7 +140,7 @@ pub fn Page() -> impl IntoElement {
                         </row>
                     </col>
                 </g>
-            </ScrollView>
+            </scroll>
         </g>
     }
 }

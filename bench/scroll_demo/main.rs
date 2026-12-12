@@ -52,7 +52,7 @@ fn main() {
     extension.set_process_started_at(process_started_at);
     handle
         .set_metadata("scrollview_logical_rows", rows::scrollview_row_count())
-        .expect("record ScrollView row count");
+        .expect("record viewport row count");
     handle
         .set_metadata("virtual_logical_rows", rows::virtual_row_count())
         .expect("record virtualized list row count");

@@ -170,6 +170,41 @@ fn reject_viewport(
     ))
 }
 
+/// Refuses an event a viewport owns, because the box's own gesture already answers it.
+///
+/// A viewport is the one tag whose input *is* its behaviour: the wheel moves it, a drag grips it,
+/// a key pages it, a click in the track jumps it. Those slots are written by the assembly, so a
+/// call-site handler with the same name would be overwritten in silence — the caller's closure would
+/// never run and nothing would say so. Stating it on a box *inside* the viewport is the door that
+/// works (a child's handler runs before the viewport's, and its propagation decides whether the
+/// viewport still sees the event), and `on:scroll` is the one that observes the result.
+fn reject_viewport_gesture(
+    target: &str,
+    name: &str,
+    span: impl quote::ToTokens,
+) -> syn::Result<()> {
+    if !tags::viewport_tag(target) {
+        return Ok(());
+    }
+    let Some((namespace, member)) = riode_grammar::namespace::split(name) else {
+        return Ok(());
+    };
+    if namespace != "on" {
+        return Ok(());
+    }
+    let owned = ["click", "drag-end", "drag-start", "drag-step", "key", "wheel"];
+    if !owned.contains(&member) {
+        return Ok(());
+    }
+    Err(syn::Error::new_spanned(
+        span,
+        format!(
+            "view!: `{name}` is the viewport's own gesture — `<{target}>` answers it. State it on a \
+             box inside the viewport, or observe where the viewport landed with `on:scroll`"
+        ),
+    ))
+}
+
 /// The name an `@` exposes or tests.
 ///
 /// Kebab and snake are the same name, as they are for every other attribute (`attribute_key`,
@@ -681,6 +716,7 @@ fn apply_attributes(
         if key == "when" && scan.when_binding.is_some() {
             continue;
         }
+        reject_viewport_gesture(tag, &key, &attr.key)?;
         if exposed_name(&key).is_some() {
             // An override is a write into the tag's own handle, emitted with the mint below —
             // the order attributes are written in says nothing about the state they seed.
@@ -739,7 +775,7 @@ fn apply_attributes(
         let method = format_ident!("{}", method_name);
         let val = attribute_value(tag, tag_ident, attr, scan.src_lit.as_ref())?;
         if matches!(attr.possible_value, KeyedAttributeValue::None)
-            && tags::axis_preset_tag(&key)
+            && riode_macro_support::schema::mode_property(&method_name)
         {
             out = quote! { #out.#method() };
         } else {

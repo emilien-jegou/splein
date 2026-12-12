@@ -8,8 +8,8 @@ use super::thumb::{scroll_thumb, ThumbArgs};
 use super::imports::*;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
-use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Chain, Size};
+use riode_core::dsl::{ChildSegment, IntoElement};
+use riode_core::foundation::{Chain, Direction, LayoutConfig, Size};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -18,7 +18,11 @@ pub(super) struct ViewportArgs<'a> {
     pub(super) x: &'a ScrollAxisChannel,
     pub(super) y: &'a ScrollAxisChannel,
     pub(super) content_ref: &'a ElementRef,
-    pub(super) children: Vec<Element>,
+    /// The viewport box's own children, moved one level in so the chrome beside them stays put.
+    pub(super) segments: Vec<ChildSegment>,
+    /// The flow vocabulary the author stated on the viewport: it is how the *content* flows.
+    pub(super) layout: LayoutConfig,
+    pub(super) flow: FlowOverrides,
     pub(super) sticky: Option<Element>,
     pub(super) thumbs: Vec<ThumbArgs<'a>>,
 }
@@ -29,35 +33,42 @@ pub(super) struct ViewportArgs<'a> {
 /// offsets) and a strip (horizontal flow, one). Only a vertical viewport forces its content to the
 /// viewport's width; a two-axis one leaves both extents intrinsic, because a page that must pan
 /// sideways is exactly a page whose content is wider than its viewport.
+///
+/// The author's flow vocabulary rides in with the children: `gap` written on a viewport states how
+/// the viewport's content flows, and the content group is where that is true.
 pub(super) fn build_viewport(args: ViewportArgs<'_>) -> Vec<Element> {
     let ViewportArgs {
         axes,
         x,
         y,
         content_ref,
-        children,
+        segments,
+        layout,
+        flow,
         sticky,
         thumbs,
     } = args;
     let (ox, oy) = (x.offset, y.offset);
-    let content_group = match (axes.x, axes.y) {
-        (false, true) => view! {
-            <col absolute=true isolate-children=true scroll-offset-y=oy
-                w={Size::Percent(1.0)} bind-ref={content_ref.clone()}>{children}</col>
-        },
-        (true, false) => view! {
-            <row absolute=true isolate-children=true scroll-offset-x=ox
-                h={Size::Percent(1.0)} bind-ref={content_ref.clone()}>{children}</row>
-        },
-        (true, true) => view! {
-            <col absolute=true isolate-children=true scroll-offset-x=ox scroll-offset-y=oy
-                bind-ref={content_ref.clone()}>{children}</col>
-        },
-        (false, false) => view! {
-            <col absolute=true isolate-children=true bind-ref={content_ref.clone()}>{children}</col>
-        },
+    let horizontal = axes.x && !axes.y;
+    let mut content: GroupElement = group()
+        .absolute(true)
+        .isolate_children(true)
+        .bind_ref(content_ref.clone())
+        .child_segments(segments);
+    content.layout = layout;
+    content.layout.direction = if horizontal {
+        Direction::Horizontal
+    } else {
+        Direction::Vertical
     };
-    viewport_frame(content_group.into_element(), sticky, thumbs)
+    content.flow = flow;
+    content = match (axes.x, axes.y) {
+        (false, true) => content.w(Size::Percent(1.0)).scroll_offset_y(oy),
+        (true, false) => content.h(Size::Percent(1.0)).scroll_offset_x(ox),
+        (true, true) => content.scroll_offset_x(ox).scroll_offset_y(oy),
+        (false, false) => content,
+    };
+    viewport_frame(content.into_element(), sticky, thumbs)
 }
 
 /// The frame every viewport ends in: the scrolled content, the pinned row above it, and a thumb

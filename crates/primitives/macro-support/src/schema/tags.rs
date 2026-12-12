@@ -9,7 +9,7 @@
 //! new element was three edits, and a crate that ships a different vocabulary had nowhere to say so.
 //!
 //! Nothing in the lowering names a tag. A row that is not a component lowers as an element — the row
-//! names the item, so `<img>` and `<image>` are one element and `<scroll>` is the viewport preset
+//! names the item, so `<img>` and `<image>` are one element and `<scroll>` is the viewport box
 //! without a single literal in three crates.
 //!
 //! A tag the table does not name is the caller's, and there the spelling is all a proc macro has to
@@ -18,7 +18,7 @@
 //! is a convention, and it is the one place a tag's case means anything — what a tag *is* is a row.
 //!
 //! One table, two kinds of row. An element row names the module or item inside the elements crate
-//! (`group`, `img`, `scroll::ScrollView`), because an element's lowering is its own `build()`. A
+//! (`group`, `img`, `group::col`), because an element's lowering is its own `build()`. A
 //! component row is the same shape: `{item}` is the carrier, `{item}`'s last segment plus `Props` is
 //! the record beside it, and `{Item}_attr` is the dispatch at the crate root. The naming convention
 //! is the `#[component]` macro's, so a row only says where to start.
@@ -52,7 +52,7 @@ pub struct Tag {
     /// The category flags: `GROUP`, `LEAF`, `TEXT`, `RAW_TEXT`, `BAKES_MARKUP`, `RUNTIME`,
     /// `COMPONENT`, `IMAGE`, `AXIS_PRESET`, `VIEWPORT`.
     flags: u16,
-    /// The item, relative to its crate's root — `group`, `img`, `scroll::ScrollView`, `dsl::portal`.
+    /// The item, relative to its crate's root — `group`, `img`, `dsl::portal`.
     ///
     /// The lowering appends `::build()`, so a component's carrier and an element's module are the
     /// same kind of path here; what differs is only which crate the path starts in.
@@ -84,9 +84,10 @@ pub static TAGS: &[Tag] = &[
     tag!("svg", LEAF | IMAGE | RAW_TEXT | BAKES_MARKUP, "svg"),
     tag!("vec", LEAF, "vec"),
     tag!("portal", RUNTIME, "dsl::portal"),
-    // `<scroll>` is the viewport *preset* of the group element: the same item, with the axis that
-    // makes it one. It stays an element row until the machinery that answers a wheel, a key and a
-    // thumb drag can ride a tag without giving up the container surface it wears today.
+    // `<scroll>` is the group, and the one thing it adds is the axis: a box that states one *is* a
+    // viewport, so the machinery that answers a wheel, a key and a thumb drag assembles from that
+    // same box (`scroll::view`). It is a row here rather than a component because a viewport is a
+    // container — `gap`, `p`, `text:color` and `if @hovered` are the box's and must stay the box's.
     tag!("scroll", GROUP | VIEWPORT, "group"),
 ];
 

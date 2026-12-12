@@ -27,7 +27,7 @@ use riode_core::scene::{
     chunk_base, lower_chunk, PlacedClip, PlacedGlyphs, PlacedMaterial, SceneSink,
 };
 use riode_primitives::group::group;
-use riode_primitives::scroll::ScrollViewProps;
+use riode_primitives::scroll::ScrollAxis;
 use riode_primitives::text::text;
 
 const ROWS: usize = 24;
@@ -62,13 +62,14 @@ fn build_page(offset: &Signal<f32>) -> Element {
         .w(Size::Fixed(1200.0))
         .h(Size::Fixed(ROWS as f32 * ROW_H))
         .child(rows);
-    let scroller = ScrollViewProps::builder()
+    let scroller = group()
+        .scroll(ScrollAxis::Vertical)
         .w(Size::Fill)
         .h(Size::Fill)
         .offset(*offset)
         .thumb_fill(Chain::empty())
-        .children(vec![content.into_element()])
-        .build();
+        .child(content.into_element())
+        .into_element();
     group()
         .col()
         .w(Size::Fill)

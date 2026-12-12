@@ -13,22 +13,22 @@ back as a design, with a user.
 
 ## Parked because the engine half does not exist
 
-- [!] 🧭 **Per-element `sticky`** (`position="sticky" top=0`) — `ScrollView` already pins one
+- [!] 🧭 **Per-element `sticky`** (`position="sticky" top=0`) — the viewport already pins one
   element; per-child sticky is the general case and needs the clamp to own child geometry.
   `foundation/positioning.rs:85` records that it lands with the containing-block work.
 
   ```rust
   // before — one pinned Element for the whole viewport, so only that one thing can stick
-  <ScrollView width="fill" height={400} sticky={view! { <row>"Header"</row> }}>
+  <scroll axis="y" w="fill" h={400} sticky={view! { <row>"Header"</row> }}>
       <for row in rows key={|r| r.id}>{row.title}</for>
-  </ScrollView>
+  </scroll>
 
   // after — per child: each header pins as it reaches the edge, no viewport-wide choice
-  <ScrollView width="fill" height={400}>
+  <scroll axis="y" w="fill" h={400}>
       <for row in rows key={|r| r.id}>
           <g position="sticky">{row.title}</g>
       </for>
-  </ScrollView>
+  </scroll>
   ```
 
 - [!] 🧭 **Baseline alignment** (`items="baseline"`) — needs text ascent exposed to the solver,

@@ -15,7 +15,7 @@ use std::rc::Rc;
 /// the same channel and a consumer reads the nearest enclosing one.
 pub const SCROLL_AREA: Ctx<ScrollArea> = Ctx::new();
 
-/// What a [`super::ScrollView`] publishes to everything inside it.
+/// What a viewport publishes to everything inside it.
 ///
 /// A viewport is the only thing that knows where it is looking; a virtualiser is the only thing that
 /// knows what the indices mean. Publishing the first lets the second be a plain child instead of a

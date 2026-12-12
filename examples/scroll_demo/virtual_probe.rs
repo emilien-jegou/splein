@@ -10,7 +10,7 @@
 //   the user's HiDPI path).
 //
 // The wheel driver this probe used (`RIODE_VIRTUAL_WHEEL_PX`) went with
-// `VirtualScrollView`: the window is now app code in `windowed.rs`, so drive it by
+// `VirtualViewport`: the window is now app code in `windowed.rs`, so drive it by
 // calling `ScrollWindow` — the probe only measures the parked page.
 //
 // This isolates offscreen rendering from compositor and window pacing; it

@@ -50,22 +50,22 @@ pub(crate) fn virtual_row_count() -> usize {
 #[component]
 pub fn LinearScrollWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoElement {
     view! {
-        <ScrollView w="fill" h="fill" handle=handle>
+        <scroll axis="y" w="fill" h="fill" handle=handle>
             <col w=1200.0 h={row_count as f32 * SCROLL_VIEW_ROW_HEIGHT}>
                 for index in 0..row_count {
                     <LinearScrollRow index=index />
                 }
             </col>
-        </ScrollView>
+        </scroll>
     }
 }
 
 #[component]
 pub fn VirtualListWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoElement {
     view! {
-        <ScrollView w="fill" h="fill" handle=handle>
+        <scroll axis="y" w="fill" h="fill" handle=handle>
             <WindowedRows row-count=row_count />
-        </ScrollView>
+        </scroll>
     }
 }
 

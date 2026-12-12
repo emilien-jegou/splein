@@ -202,7 +202,7 @@ element and a component resolve a namespaced name the same way:
 | `<for>` | nothing | list with keys, adds no box, re-evaluates |
 | `<match>` / `<case>` | nothing | Rust `match`, adds no box, re-evaluates |
 | `<Focusable>` | `<button tabindex>` | a tab stop (see §7) |
-| `<scroll>` / `<ScrollView>` | `overflow-y-auto` (+ JS) | a scroll viewport (see §8) |
+| `<scroll>` | `overflow-y-auto` (+ JS) | a scroll viewport (see §8) |
 | `<AutoGrid>` | `grid-template-columns:repeat(auto-fit,…)` | columns from a width (see §4) |
 
 `"text"` or `{expr}` inside a box adds a child. `<if>`, `<for>` and `<match>`
@@ -452,7 +452,7 @@ and delivering neither; it is gone, and the two props above are what replaced it
 | `flex-grow` weights | `grow={n}`; `fill` is a weight of 1 |
 | `flex-shrink` | `shrink={0}` refuses to give way; the default is 1. There is no `flex-basis`, no `order`, no `align-self` |
 | `display: grid` | none. `<AutoGrid width={sig} min_child={180.0} gap={12.0}>` computes `columns_for(width, min_child, gap)` and builds one row box per chunk, each cell wrapped in `<g w={cell_w} h="fit">`. Note the types: `width` is a **`Signal<f32>`** (pass a signal, not `{900.0}`), while `min_child` and `gap` are plain floats. There is no per-cell span, no 2D placement, and the cells are equal width by construction |
-| `position: sticky` | only through `<ScrollView sticky={element}>`, which pins one row above the content |
+| `position: sticky` | only through `<scroll sticky={element}>`, which pins one row above the content |
 | `position: fixed` | none; use `is_overlay` inside a root-sized box |
 | `display: contents` | not needed: `<if>`/`<for>`/`<match>` already add no box |
 | `vw` / `vh` / container queries | `use_window_size()` gives the viewport as a live size; there is no `vw` unit and no container query |
@@ -1004,8 +1004,10 @@ every change through `on_input`. §9.1 is the whole story.
 
 The viewport is a tag. `<scroll axis="vertical">` states the axis, and `into_def`
 finalizes everything that follows from it: `clip` on both axes, the scrollable flag,
-the default preload band, and the content's main direction. `<ScrollView>` is that same
-element plus the clamping, the fling, the rubber band and the thumb.
+the default preload band, and the content's main direction. `into_element` then assembles
+the machine that axis implies — the two channels, the clamps, the fling, the rubber band,
+the thumbs, the keys and the snap. One tag, one node, one surface: there is no second name
+for a viewport.
 
 ```rust
 <scroll axis="vertical" w="fill" h={400}>
@@ -1027,34 +1029,44 @@ is gone (`use axis= on <scroll>`). That is T0.9 closed by construction: the old
 ran `finalize_scroll` at all — it was inert, which is why the viewport builder had to
 spell `col`/`row` conditionally.
 
-So the hand-rolled form is a `<scroll>` plus a content child whose `scroll_offset_y`
-binding is a signal you move. Reach for `<ScrollView>` when you want the clamp, the
-fling and the thumb as well.
+`scroll_offset_x`/`scroll_offset_y` are the *hand-rolled* door: a signal you move, put on the
+content child of a viewport. The tag's own machinery is the one below.
 
 ```rust
 let sc = use_scroll(0.0);
 view! {
-    <ScrollView width="fill" height={320} handle={sc.clone()} sticky={header}>
+    <scroll axis="y" w="fill" h={320} handle={sc.clone()} sticky={header}>
         {rows}
-    </ScrollView>
+    </scroll>
 }
 ```
 
-| `ScrollView` prop | Meaning |
+| viewport-only attribute | Meaning |
 | :--- | :--- |
-| `width`, `height` | viewport size (explicit, not `fit`) |
-| `direction` | `{Direction::Vertical}` (default) or `{Direction::Horizontal}` |
+| `axis` | **required** to be a viewport — `"y"`/`"vertical"`, `"x"`/`"horizontal"`, `"both"`, `"none"`. One settling clamp and one thumb per enabled channel |
 | `handle` | your `ScrollHandle`; omit and it makes its own |
-| `axis` | `ScrollAxes::Y` (default), `X`, `BOTH`, `NONE` — one settling clamp and one thumb per enabled channel |
-| `offset` | drive the leading channel's offset yourself |
-| `on_scroll` | callback with `ScrollOffsets { x, y }` — one call carries both channels |
+| `offset` / `offsets` | drive the moving channel (`offsets=(x, y)` for both) yourself |
+| `on:scroll` | callback with `ScrollOffsets { x, y }` — one call carries both channels |
 | `sticky` | one element pinned above the content |
-| `scrollbar` | `Auto` / `Visible` / `Hidden` |
-| `thumb_fill` | the thumb's paint chain |
-| `bounce` | rubber band on/off (default on) |
+| `scrollbar` | `"auto"` (the default) / `"overlay"` / `"always"` / `"hidden"` |
+| `thumb-fill` | the thumb's paint chain |
+| `no-bounce` | takes the rubber band away — a bare flag |
+| `no-keybinds` | registers no key table, so every key bubbles — a bare flag |
+| `snap` / `snap-offset` | `"none"` / `"start"` / `"end"` / `"center"`, and the padding it is measured from |
 | `overscroll` | preload band in px (default 512) |
 
-`ScrollView` **publishes where it is looking** to its whole subtree as a `ScrollArea`
+The box vocabulary is still the box's: `w`, `h`, `p`, `gap`, `fill`, `text:color`, `role` and
+`if @hovered { … }` mean on a viewport what they mean anywhere else. The flow words (`gap`,
+`justify`, `items`, `place`) describe how the *content* flows — the content is one group inside the
+box — while paint, run style and the accessibility record are the viewport's own.
+
+The viewport's own gestures are the viewport's: `on:wheel`, `on:drag-*`, `on:key` and `on:click`
+are refused on `<scroll>`, because the assembly writes those slots and a call-site handler would be
+overwritten in silence. State one on a box *inside* the viewport (a child's handler runs first and
+its propagation decides whether the viewport still sees the event), and observe the result with
+`on:scroll`.
+
+The viewport **publishes where it is looking** to its whole subtree as a `ScrollArea`
 (`visible`, `viewport`, `offset`, `max`, `reveal`, `scroll_to`). A descendant reads it with
 `scroll_area()`, which is a prop marker resolved against the nearest enclosing viewport — no handle is
 threaded through components any more. Windowed lists and sheets are *app code* on top of it:
@@ -1442,7 +1454,7 @@ through `NodeQuery` and plain Rust tests over view-builder output.
 | hover styling did nothing | there are no pseudo-classes; drive a signal | §7 |
 | `on:key` never fired | the key handler belongs on the root with `use_input` | §7 |
 | no pointer hand on a clickable card | `cursor` is not implied by a handler; declare it | §7 |
-| scroll area has no offset | you own the offset signal or the `ScrollView` handle | §8 |
+| scroll area has no offset | you own the offset signal or the viewport's `handle` | §8 |
 | text is white on white | text colour is not inherited | §9 |
 | rounded image corners ignored | a leaf has no `rounded=`; hand it a shape stage with `paint=` | §10 |
 | `fill=0x18181BCC` came out opaque | a bare integer hex drops alpha | §5.2.1 |

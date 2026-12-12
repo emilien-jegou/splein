@@ -2,7 +2,7 @@
 
 > `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · there is no `[~]` — see `.agents/roadmap-process.md`
 
-The publication itself is in: `ScrollArea` (`riode-elements/src/scroll/area.rs`), `ScrollTrack`
+The publication itself is in: `ScrollArea` (`riode-primitives/src/scroll/area.rs`), `ScrollTrack`
 (`scroll/tracks/`), `ScrollWindow` (`scroll/window/`), and two of the three example components
 (`examples/scroll_demo/windowed.rs`). Everything below is what they do not finish.
 
@@ -14,97 +14,44 @@ from inside a `Computed` would report *evaluations*, not landings, because a com
 re-evaluated several times in one frame. The window's states are already readable through
 `area.visible` and the segment it builds; a line nobody consumes is not a diagnostic.
 
+## The viewport is one tag, and it stays an element (settled 2026-12-19)
+
+`<scroll axis=…>` is the whole viewport. `ScrollView` is deleted: the tag's element row was the
+right shape all along and the component was the second name. The machinery assembles from the box
+itself — `GroupElement::into_element` hands a box that states an axis to `scroll::view`, which runs
+inside a scope of its own and comes back with the two channels, the clamps, the thumbs, the keys and
+the snap. `scroll/view.rs` is still the body; `group/viewport.rs` is where the words a viewport says
+about its machine are stated, and `ViewportOptions` is what carries them.
+
+The rejected alternative is load-bearing, so it is written down: **flipping the row to `COMPONENT`.**
+A component tag has no container surface. `w`, `h`, `m`, `x`, `y`, `z`, `position`, `anchor`,
+`presence` and the painted slots are *delivered* to a component's root node (`SurfaceProps`), and
+`text:` and `role` are the two halves still missing — but `gap`, `justify`, `items`, `place`, `p`,
+`px`, `py` and the rest of the box vocabulary are not delivered and have no lane to be. Each one
+would have to be re-declared as a prop of the viewport, which is the same surface written twice and
+a container that stops being one. The tag is a box; the box vocabulary is the box's.
+
+Two consequences the split forced, both deliberate:
+
+- **The content is one group inside the box.** The pinned row and the thumbs must not travel with the
+  scrolled content, so the author's children move one level in. The author's *flow* vocabulary
+  (`gap`, `justify`, `items`, `place`) moves with them, because "how the content flows" is what those
+  words mean on a viewport; sizing, padding, paint, run style and the accessibility record stay on
+  the box, because those are the box's.
+- **The viewport's own gestures are refused on the tag** (`on:wheel`, `on:drag-*`, `on:key`,
+  `on:click`), because the assembly writes those slots and a call-site handler with the same name
+  would be overwritten in silence. A box *inside* the viewport is the door that works — a child's
+  handler runs first and its propagation decides whether the viewport still sees the event — and
+  `on:scroll` observes the result.
+
 ## p1 — macOS scrollbar parity
 
 Gaps between what a native scroll view does and what ours does, met by an app author on the day
-they put a viewport in a page. The key table and its opt-out landed 2026-12-10 — the opt-out is spelled
-`no-keybinds` since the flags pass of 2026-12-17 (`keys=false` is gone), `ScrollBindings::key` is still
-where the table lives — and so did the bar's opacity and thickness (`bar_hovered`, `thumb_w`). Behaviour and appearance are argued from the
-platform's own settings panes and AppKit's scroll views; the numbers are the owner's to confirm on
-screen, which is why each gate names what the test asserts and what nobody has looked at.
-
-- [ ] 🧱 **Two public spellings for one box: `<scroll>` the element and `<ScrollView>` the component.**
-  `<scroll>` lowers from a row in the tag table (`GROUP | VIEWPORT`, item `group`), so it takes only
-  the viewport vocabulary — `axis`, `overscroll`, `scrollable`. Everything that makes it usable (the
-  handle, the two channel signal sets, the clamp install, the thumbs, the provider grant,
-  `on:wheel`/`on:key`) lives one layer up in the `#[component] ScrollView`, and a tag cannot reach a
-  hook. So the author has two names for one box, one of which cannot do the job.
-  - Why: the tag is the one that reads like a box (`<g>`, `<col>`, `<row>` all do), and it is the
-    one that can never answer a wheel. Two names that differ in what they can say is the shape the
-    DSL exists to avoid.
-  - **Blocker, and the reason this is still open: a component tag has no container surface.** Measured
-    on `<ScrollView w="fill" h=120.0 shadow="0 8 24 #00000066" text:color="#FFFFFF" role="button"
-    if @hovered { fill=0xFF0000 }>` (a throwaway probe, 2026-12-18), four refusals. One landed — a painted
-    slot now arrives on the component's root node (the painted half, below) — and three remain:
-    - `` `text:` is not a namespace `ScrollView` serves `` — the `text:` namespace reaches a node's
-      inherited run style through the element's own table, and a component tag serves only the
-      namespaces its `#[prop(expand)]` records declare.
-    - `` `role` is not an attribute of ScrollView `` — accessibility is a node fact, not a declared
-      prop, and nothing routes a call site's `role` to the component's root node.
-    - `if @hovered { … }` fails on `ScrollViewPropsBuilder` (`no method named `axes``):
-      `SurfaceProps` carries the painted arms already, but the builder has no axes store because the
-      component declares no `#[axe(…)]` group.
-  - **Rejected: `#[prop(expand)] paint: GroupProps`.** The record it needs does not exist and cannot
-    be written where the component lives. `GroupProps` is an op vector (`Vec<Rc<dyn Fn(GroupElement)
-    -> GroupElement>>`) rather than a `#[derive(Props)]` record, so it publishes no `{Type}_attrs!`
-    and no `gather_into`; and the paint vocabulary (`fill`, `rounded`, `shadow`, `blend`, the
-    `LayerPaint` stages) lives in `riode-primitives`, *above* `riode-elements` — `ScrollView`'s crate
-    cannot name a `Chain`, so it cannot declare a field of that type, and a field list written one
-    layer down would state the shader vocabulary the neutral core is required not to name (A12).
-  - **The direction instead: the painted slot is delivered, not declared.** `SurfaceProps` already
-    carries `paint_when` — the arms a call site wrote under a condition — onto the component's *root
-    node*, composed over whatever the body stated; the wrapper is the one box every component tag
-    already has. An unconditional `fill=`/`shadow=` is the same arm with `active = || true`, and the
-    slot's identity is still the caller's marker type (`PaintArm::of::<P: GroupViewProp>`), so core
-    names no vocabulary: `attr_dispatch` gains one arm routing an unmatched `key = value` on a
-    component tag to that delivery, and the terminal refusal stays for a name that is not a marker.
-    `text:color` and `role` are the same question with a different target (the root node's run style
-    and its accessibility record) and are the two remaining halves.
-  - **Landed 2026-12-18 — the painted half** (`38bdb80e`). The table gained
-    `riode_macro_support::schema::painted` (a `LITERAL` row without `BUILTIN`, which is exactly the set
-    — one table, now `riode-elements/macro-support/src/schema/props.rs`)
-    `riode-primitives` owns), `view!` sends an unconditional slot as `painted = <marker>`, and the
-    component's dispatch turns it into `PaintArm … (|| true, value)` on the wrapper's root node.
-    `<Card shadow="…" />` and `<Card fill=…>` compile and paint; an unknown attribute still reaches
-    the record's refusal. Gate: `riode-facade/tests/component_paint_probe.rs`. What that leaves is
-    `text:` (a run style on the root node, so `SurfaceProps` needs the delivery) and `role` (a node
-    fact with no delivery), then `#[axe(group)]` on `ScrollView` for the conditional form, then the
-    row flip and the 54-site migration.
-  - **`on:scroll` is no longer blocked on the DSL** (2026-12-18). The namespace-claim mechanism landed
-    with the props pass (`props.md`): `#[prop(ns = "on", name = "scroll")] on_scroll` declares one member
-    of a namespace that a record may also expand, and `props_claim_probe.rs` exercises both routes in one
-    tag — `on:click` from the record, `on:scroll` from the claim. What is missing is the annotation:
-    `scroll/view.rs:45` declares a plain `on_scroll: Option<OnScroll>`, so today the spelling is the flat
-    `on-scroll=` and `on:scroll=` is refused. Keep the flat spelling (the descriptor's name is the one
-    thing that survives without a record) and add the claim, so one callback has one attribute and a
-    second spelling that says where it belongs. Land it with the row flip.
-  - Where: `scroll/view.rs` (the `#[prop(ns = "on", name = "scroll")]` annotation, one line),
-    then `props.rs` (`attr_dispatch`: the delivered-slot arm beside the existing `when` arm),
-    `dsl/painted_arms.rs` (`PaintArm::of` already takes the condition; an unconditional arm states
-    `|| true`), `dsl/surface.rs` (`paint_when` becomes the arms list the wrapper composes, gated or
-    not), `scroll/view.rs` (`#[axe(group)]` so the instance publishes `group::AXES`), and then the
-    table row — `COMPONENT` with item `scroll::ScrollView`. Nothing else in the lowering changes: the
-    macro already resolves a component row's carrier, its props record and its dispatch from the row
-    (`component_items` in `macros/src/engine/ast.rs`), and `scroll/view.rs` keeps the body and hands
-    every piece to the module that owns it.
-  - Gate: `<scroll axis="y" scrollbar=… no-keybinds=… snap=… sticky=… fill=… shadow=…>` compiles and
-    answers a wheel, a key and a thumb drag in an example; `group_tag_parity_probe` passes with
-    `scroll` in the list; `grep -rn '<ScrollView' crates/ examples/ documentation/` finds nothing;
-    `cargo lint` exit 0 with the body still inside the 250-code-line budget.
-  - What stays: every internal module keeps its name and its responsibility — `use_scroll`,
-    `ChannelSignals::use_signals`, `install_channel_clamps`, `build_thumbs`,
-    `scroll_viewport_group`, `build_viewport`, `thumb`, `clamp`, `bindings`, `release`. The merge is
-    a row plus one builder call, not a rewrite.
-  - Risk: once `scroll` is a component, the viewport vocabulary stops being tag-checked on it and
-    becomes declared props, so `<g overscroll=…>` must still be refused — by the `VIEWPORT` flag no
-    longer naming `g`, which is what the flag is for.
-  ```rust
-  // before — the tag that reads like a box cannot scroll, and the component that can is not a box
-  <ScrollView axis="y" h="fill" scrollbar=ScrollerStyle::Automatic>…</ScrollView>
-
-  // after — one spelling, and it is the box spelling the rest of the DSL already uses
-  <scroll axis="y" h="fill" scrollbar=ScrollerStyle::Automatic>…</scroll>
-  ```
+they put a viewport in a page. The key table and its opt-out are in — the opt-out is spelled
+`no-keybinds`, `ScrollBindings::key` is where the table lives — and so is the bar's opacity and
+thickness (`bar_hovered`, `thumb_w`). Behaviour and appearance are argued from the platform's own
+settings panes and AppKit's scroll views; the numbers are the owner's to confirm on screen, which is
+why each gate names what the test asserts and what nobody has looked at.
 
 - [ ] 🌀 **A click in the track always pages toward the pointer; macOS has two answers, a modifier,
   and a repeat.** System Settings → Appearance → *Click in the scroll bar to* is either "Jump to the
@@ -122,11 +69,11 @@ screen, which is why each gate names what the test asserts and what nobody has l
     clicked decides the channel of a two-axis viewport.
   - Needs: a modifier on `ClickInfo` (public input surface — the same shape as `WheelInfo.precise`:
     the platform knows it and the viewport cannot) and a repeat clock, which `ScrollPump` already
-    owns.
+    owns. The preference itself is a `track-click=` word on the viewport, beside `scrollbar=`.
   ```rust
   // before — page-toward-the-pointer, always, on the leading channel
-  <ScrollView axis="both" h="fill">…</ScrollView>
+  <scroll axis="both" h="fill">…</scroll>
 
   // after — the platform's two settings, and the modifier that inverts either
-  <ScrollView axis="both" h="fill" track_click=TrackClick::Spot>…</ScrollView>
+  <scroll axis="both" h="fill" track-click="spot">…</scroll>
   ```

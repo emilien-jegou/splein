@@ -207,15 +207,22 @@ let handle = timeline()
   what a chapter list draws.
 
 The one consumer this exists for is `GesturePhase::Ended` — the moment the reader
-stops scrolling and no more intent is coming:
+stops scrolling and no more intent is coming. `on:wheel` on the viewport itself is refused:
+that wheel is the one that moves it. The box *inside* the viewport watches it and lets it
+through, which is the shape that keeps the scroll and gains the observation:
 
 ```rust
 // norun: continues the `handle` above
-<scroll axis="vertical" on:wheel={move |w: &WheelInfo| {
-    if w.phase == GesturePhase::Ended {
-        handle.snap_to_nearest_label(0.25);
-    }
-}} />
+<scroll axis="y" handle={handle.clone()}>
+    <col on:wheel={move |w: &WheelInfo| {
+        if w.phase == GesturePhase::Ended {
+            timeline_handle.snap_to_nearest_label(0.25);
+        }
+        Propagation::Continue
+    }}>
+        …
+    </col>
+</scroll>
 ```
 
 Both doors are a *fraction* of the total, like `seek`, so a timeline whose steps

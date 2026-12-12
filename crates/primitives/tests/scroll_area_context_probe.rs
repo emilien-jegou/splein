@@ -12,7 +12,7 @@ use riode_core::foundation::{Chain, Size};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_primitives::group::group;
-use riode_primitives::scroll::{scroll_area, ScrollArea, ScrollAxes, ScrollViewProps};
+use riode_primitives::scroll::{scroll_area, ScrollArea, ScrollAxis, ScrollAxes};
 
 /// A viewport 400 × 300, publishing to a child that reads the marker where its cells are built.
 fn page(seen: Rc<RefCell<Option<ScrollArea>>>) -> riode_core::dsl::element::Element {
@@ -26,13 +26,13 @@ fn page(seen: Rc<RefCell<Option<ScrollArea>>>) -> riode_core::dsl::element::Elem
             Vec::new()
         }))])
         .into_element();
-    let scroller = ScrollViewProps::builder()
+    let scroller = group()
+        .scroll(ScrollAxis::Both)
         .w(Size::Fill)
         .h(Size::Fill)
-        .axis(ScrollAxes::BOTH)
         .thumb_fill(Chain::empty())
-        .children(vec![consumer])
-        .build();
+        .child(consumer)
+        .into_element();
     // The viewport is a child of a sized root: `Fill` resolves against a parent, and a root has none.
     group()
         .col()

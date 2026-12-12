@@ -9,9 +9,9 @@ pub mod namespace;
 pub mod tags;
 
 pub use props::{
-    axis, builtin, conditional, declares, flow, gated_names, leaf_owned, literal, names_with_prefix,
-    painted, text_literal, viewport, Conditional, GroupProperty, GROUP_PROPERTIES, AXIS, BUILTIN,
-    FLOW, GATED, LITERAL, VIEWPORT,
+    axis, builtin, conditional, declares, flow, gated_names, leaf_owned, literal, mode_property,
+    names_with_prefix, painted, text_literal, viewport, Conditional, GroupProperty, GROUP_PROPERTIES,
+    AXIS, BUILTIN, FLOW, GATED, LITERAL, VIEWPORT,
 };
 /// The aliases the lowering reads: `axis_property`, `flow_property` and `viewport_property` are the
 /// questions "does this name select the main axis / state the flow / say the box is a viewport".

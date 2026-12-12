@@ -25,8 +25,6 @@ pub use crate::paint::{
 // The component attribute dispatches (T6.2): one `*_attr` macro per
 // component, invoked by every `view!` that instantiates the component.
 pub use riode_core::Provider_attr;
-#[cfg(feature = "scroll")]
-pub use riode_primitives::ScrollView_attr;
 #[cfg(feature = "input")]
 pub use riode_primitives::{Focusable_attr, FocusScope_attr};
 // The grammar macros ride the prelude so a demo spells `drag!("…")` without a

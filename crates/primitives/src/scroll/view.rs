@@ -1,85 +1,78 @@
-// Responsibility: High-level ScrollView component assembly — props in, one viewport out.
+// Responsibility: The `<scroll>` assembly — the box an author wrote, the machinery its axis implies, one viewport out.
+
+//! A viewport is a box that states an axis, and the tag is the only door that states one. Everything
+//! the axis *implies* — a clip, a band, a damage rule, two channels, thumbs, clamps, keys, snap —
+//! is assembled here, at `GroupElement::into_element`, from the box the author wrote.
+//!
+//! The assembly runs inside a scope of its own, and that is the only reason this file is a
+//! `#[component]`: a viewport's gesture cells, clamp tickers and published signals live as long as
+//! *its node*, and a hook needs a scope to file them under. Nothing else about it is a component —
+//! it is not a call site's tag, it declares no props an author writes, and no spelling reaches it.
+//! The tag stays an element, so `gap`, `p`, `text:color`, `role` and `if @hovered` keep meaning
+//! exactly what they mean on any other box.
 
 use super::area::install_scroll_area;
 use super::axes::ScrollAxes;
+use super::axis::ScrollAxis;
 use super::clamp::ScrollGesture;
 use super::clamp_install::{install_channel_clamps, ChannelClamps, ChannelSignals};
 use super::frame::{build_viewport, thumb_args, ThumbSpec, ViewportArgs};
 use super::gesture::scroll_viewport_group;
-use super::handle::{use_scroll, ScrollHandle, ScrollerStyle};
-use super::report::OnScroll;
+use super::handle::{use_scroll, ScrollHandle};
+use super::imports::*;
 use super::thumb::ThumbArgs;
 use super::*;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Chain, Size};
+use riode_core::foundation::Chain;
 use riode_core::reactive::hooks::{
     current_scope, next_slot, no_scope, recall_value, remember_value,
 };
-use riode_core::reactive::Signal;
 use riode_macros::component;
 use std::cell::Cell;
 use std::rc::Rc;
 
-/// A scrolling viewport over any content.
+/// Assembles the viewport a `<scroll>` box describes.
 ///
-/// Write it as a tag — `<ScrollView axis="both" handle={scroll}>…</ScrollView>` — or, when the
-/// view is built by hand, as a builder: `ScrollViewProps::builder().w(…).children(…).build()`.
-/// The positional `ScrollView(…)` call this macro also generates takes one argument per attribute
-/// and is the interface the two above lower to, not the spelling to reach for.
+/// The one entry point: a group that states an axis is a viewport, so `into_element` hands it here
+/// and never reaches `into_def` directly. The interior boxes this builds call `into_def` themselves
+/// — a viewport that assembled its own chrome would be the machine eating its own tail.
+pub(crate) fn assemble(box_: GroupElement) -> Element {
+    Viewport(box_)
+}
+
+/// A scrolling viewport over any content: the machine behind `<scroll axis=…>`.
+///
+/// Private on purpose. The tag an author writes is the box; this is what the box becomes.
 #[component]
-#[allow(clippy::too_many_arguments)] // Generated prop constructor: one parameter per attribute, named by the DSL.
-pub fn ScrollView(
-    // `w`/`h`, like every element: a viewport is a box that scrolls, and a box states its extent in
-    // the same two letters whether or not it scrolls.
-    w: Size,
-    h: Size,
-    axis: Option<ScrollAxes>,
-    overscroll: Option<f32>,
-    offset: Option<Signal<f32>>,
-    // Both channels' offsets, for `axis="both"`: `offset=` binds the single moving channel and is
-    // refused when it is ambiguous, rather than silently binding y.
-    offsets: Option<(Signal<f32>, Signal<f32>)>,
-    handle: Option<ScrollHandle>,
-    on_scroll: Option<OnScroll>,
-    sticky: Option<Element>,
-    scrollbar: Option<ScrollerStyle>,
-    // Opt-outs, spelled as bare flags: `<scroll no-keybinds no-bounce>`. A flag is present or absent,
-    // so the *presence* is the statement and there is no `false` to read wrongly.
-    no_keybinds: Option<bool>,
-    no_bounce: Option<bool>,
-    thumb_fill: Option<Chain>,
-    snap: Option<ScrollSnap>,
-    snap_offset: Option<f32>,
-    children: Vec<Element>,
-) -> impl IntoElement {
-    let axes = axis.unwrap_or(ScrollAxes::Y);
-    let overscroll = overscroll.unwrap_or(DEFAULT_OVERSCROLL);
-    // A viewport that states nothing inherits the app's answer, which is `Automatic` unless the app
-    // said otherwise — so the desktop's own setting has somewhere to land.
-    let scrollbar = scrollbar.unwrap_or_else(default_scroller_style);
-    let keybinds = !no_keybinds.unwrap_or(false);
-    let bounce = !no_bounce.unwrap_or(false);
-    let snap = snap.unwrap_or(ScrollSnap::None);
-    let snap_offset = snap_offset.unwrap_or(0.0);
+fn Viewport(box_: GroupElement) -> impl IntoElement {
+    let mut group = box_;
+    // Everything the box said about the machine, and nothing about itself: the width, the padding,
+    // the run style and the paint stay on the box and are not read here.
+    let options = group.viewport.clone().unwrap_or_default();
+    let axes = ScrollAxes::from(group.scroll.unwrap_or(ScrollAxis::None));
+    let scrollbar = options.scroller_style();
+    let keybinds = options.keybinds;
+    let bounce = options.bounce;
+    let snap = options.snap_mode();
+    let snap_offset = options.snap_padding();
     // Always taken, so the hook order never depends on whether the app supplied a handle.
     let owned = use_scroll(0.0);
-    let mut handle = handle.unwrap_or(owned);
-    if let Some((x, y)) = offsets {
-        // Both channels are the app's; the slots above were still taken.
+    let mut handle = options.handle.clone().unwrap_or(owned);
+    if let Some((x, y)) = options.offsets {
         handle.x.offset = x;
         handle.y.offset = y;
-    } else if let Some(supplied) = offset {
-        // `offset=` names one signal, so it needs one moving channel. With both or
-        // neither, binding one of them was a silent half-wiring: the app's signal read
-        // as the other axis's and the third channel was unreachable.
+    } else if let Some(supplied) = options.offset {
+        // `offset=` names one signal, so it needs one moving channel. With both or neither,
+        // binding one of them was a silent half-wiring: the app's signal read as the other axis's
+        // and the third channel was unreachable.
         match (axes.x, axes.y) {
             (false, true) => handle.y.offset = supplied,
             (true, false) => handle.x.offset = supplied,
             _ => tracing::warn!(
-                "riode: `offset=` binds one axis; `axis=\"{:?}\"` needs `offsets=(x, y)` instead",
-                axes
+                "riode: `offset=` binds one axis; `axis={:?}` needs `offsets=(x, y)` instead",
+                group.scroll
             ),
         }
     }
@@ -109,7 +102,7 @@ pub fn ScrollView(
             viewport: &viewport_ref,
             content: &content_ref,
             scrollbar,
-            on_scroll,
+            on_scroll: options.on_scroll.clone(),
             hovered: &hovered,
         },
     );
@@ -120,27 +113,34 @@ pub fn ScrollView(
         &handle,
         (&x_signals, &y_signals),
         (&gesture, &hovered),
-        (thumb_fill, bounce, scrollbar),
+        (options.thumb_fill.clone(), bounce, scrollbar),
     );
     let (thumb_pos, thumb_size) = if axes.y {
         (y_signals.thumb_pos, y_signals.thumb_size)
     } else {
         (x_signals.thumb_pos, x_signals.thumb_size)
     };
+    // The content is the box's own children, moved one level in so the chrome beside them — the
+    // pinned row and the thumbs — does not travel with them. The box's *flow* vocabulary travels
+    // with them too: `gap` on a viewport states how the viewport's content flows, which is what the
+    // content group is.
+    let segments = std::mem::take(&mut group.child_segments);
+    let flow = std::mem::take(&mut group.flow);
+    let layout = std::mem::take(&mut group.layout);
     let viewport_children = build_viewport(ViewportArgs {
         axes,
         x: &handle.x,
         y: &handle.y,
         content_ref: &content_ref,
-        children,
-        sticky,
+        segments,
+        layout,
+        flow,
+        sticky: options.sticky.clone(),
         thumbs,
     });
     let viewport = scroll_viewport_group(
-        w,
-        h,
+        group,
         axes,
-        overscroll,
         viewport_ref.clone(),
         &handle.x,
         &handle.y,
@@ -157,8 +157,9 @@ pub fn ScrollView(
         keybinds,
     );
     // The area rides the viewport box itself: everything it contains resolves it, nothing outside
-    // does, and no wrapper node re-parents the absolutely positioned content group.
-    viewport.provider(grant).into_element()
+    // does, and no wrapper node re-parents the absolutely positioned content group. The box leaves
+    // through `into_def` because `into_element` is what would assemble this viewport again.
+    viewport.provider(grant).into_def().into_element()
 }
 
 /// One thumb per enabled channel: a page gets the right-hand bar and the bottom one, a strip gets

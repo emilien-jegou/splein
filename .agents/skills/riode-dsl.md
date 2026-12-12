@@ -329,7 +329,7 @@ A viewport also **publishes where it is looking**, so windowed content can be an
 instead of a sibling holding the viewport's handle:
 
 ```rust
-// Inside <ScrollView>, any descendant:
+// Inside a viewport, any descendant:
 let area = scroll_area().evaluate();          // ScrollArea: visible, viewport, offset, max, reveal, scroll_to
 let window = ScrollWindow::rows(area, ScrollTrack::uniform(36.0)).span(0..len);
 view! { <g w="fill" h={window.height()} /> }

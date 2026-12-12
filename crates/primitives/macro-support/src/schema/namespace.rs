@@ -49,6 +49,7 @@ pub const ON_MEMBERS: &[&str] = &[
     "pointer-leave",
     "pointer-move",
     "pointer-up",
+    "scroll",
     "swipe",
     "wheel",
 ];

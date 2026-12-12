@@ -74,7 +74,7 @@ mod probe {
         HANDLE.with(|slot| *slot.borrow_mut() = Some(handle.clone()));
         view! {
             <g w=VIEW.0 h=VIEW.1>
-                <ScrollView w="fill" h="fill" axis=ScrollAxes::BOTH handle=handle>
+                <scroll w="fill" h="fill" axis="both" handle=handle>
                     <TileCanvas
                         rows=TILE_ROWS
                         cols=TILE_COLS
@@ -82,7 +82,7 @@ mod probe {
                         pad=TILE_PAD_PX
                         cell={|row, col| view! { <TileCell row=row col=col /> }}
                     />
-                </ScrollView>
+                </scroll>
             </g>
         }
     }

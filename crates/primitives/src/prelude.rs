@@ -61,16 +61,14 @@ pub use crate::drag_spec::DragSpec;
 pub use crate::drag_value::{DragAxis, DragValue};
 pub use crate::gesture::{use_gesture, Drag};
 
-// The viewport. Its axis model is unconditional — a scrolling box is a box — so the two names a
-// component's *props* mention are here whatever the features say, and the component itself is with
-// its feature.
+// The viewport. Its axis model is unconditional — a scrolling box is a box — so the two words the
+// tag states are here whatever the features say, and the machinery they imply is with its feature.
 pub use crate::scroll::{ScrollAxes, ScrollAxis};
 #[cfg(feature = "scroll")]
 pub use crate::scroll::{
     default_scroller_style, open_extent, scroll_area, set_default_scroller_style, use_scroll, Coord,
     CoordRange, Edge, ExtentAxis, Grow, OnScroll, Reach, ScrollArea, ScrollDevice, ScrollHandle,
-    ScrollTrack, ScrollView, ScrollViewProps, ScrollViewPropsBuilder, ScrollWindow, ScrollerStyle,
-    Span, TrackEdit, DEFAULT_OVERSCROLL,
+    ScrollTrack, ScrollWindow, ScrollerStyle, Span, TrackEdit, ViewportOptions, DEFAULT_OVERSCROLL,
 };
 
 // The controller a scoped component reads: `use_input()` is the router, not the event vocabulary

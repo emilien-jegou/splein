@@ -68,7 +68,7 @@ pub struct GroupElement {
     /// the two are folded together wherever the layout is read, so there is one value and not two.
     pub layout: LayoutConfig,
     /// The flow fields a caller can state live — one `Prop` per field, folded over `layout`.
-    pub(crate) flow: flow_overrides::FlowOverrides,
+    pub(crate) flow: FlowOverrides,
     /// The placement fields a caller can state live, folded over `position`/`anchor`/`aspect_ratio`.
     pub(crate) placement: placement_overrides::PlacementOverrides,
     /// The box's margin, as the parts the author wrote, in `Margin`'s own precedence — the twin of
@@ -143,6 +143,14 @@ pub struct GroupElement {
     /// moved glides), `Some(false)` makes the box jump.
     layout_motion: Option<bool>,
     pub scroll: Option<crate::scroll::ScrollAxis>,
+    /// The words this box stated about the machinery its axis implies — the bar, the snap, the
+    /// offsets the app holds, the opt-outs.
+    ///
+    /// A viewport is one tag and one node: the axis is a fact about the box and lives beside it,
+    /// while these are facts about the machine, read once when the viewport assembles
+    /// (`crate::scroll::view`). `None` is a box that stated no viewport word at all.
+    #[cfg(feature = "scroll")]
+    pub viewport: Option<crate::scroll::ViewportOptions>,
     /// The author's statement that this box does (or does not) scroll, when they made one.
     ///
     /// `None` is "nothing stated", which is not the same as `false`: a box with a scroll axis is
@@ -173,8 +181,11 @@ pub mod col;
 pub mod flow_props;
 pub mod row;
 pub mod text_props;
+#[cfg(feature = "scroll")]
+mod viewport;
 
 pub use flow_props::GroupFlowProps;
+pub(crate) use flow_overrides::FlowOverrides;
 
 pub mod props;
 pub use props::GroupProps;
@@ -203,6 +214,11 @@ mod position_props_tests;
 mod imports {
     pub use crate::__riode_flow_props as flow_props;
     pub use crate::__riode_g_props as props;
+    #[cfg(feature = "scroll")]
+    pub(super) use crate::scroll::{
+        OnScroll, ScrollAxes, ScrollAxis, ScrollHandle, ScrollSnap, ScrollerStyle, ViewportOptions,
+    };
+    #[cfg(not(feature = "scroll"))]
     pub(super) use crate::scroll::ScrollAxis;
     pub(super) use crate::text;
     pub(super) use crate::text::{
@@ -1373,6 +1389,13 @@ fn settled_scroll(
 
 impl IntoElement for GroupElement {
     fn into_element(self) -> Element {
+        // A box that states an axis *is* a viewport, and a viewport is not a box with a clip: it is
+        // the box plus the machine the axis implies — two channels, clamps, thumbs, keys, snap.
+        // `into_def` is the plain box, which is what the machine's own interior boxes take.
+        #[cfg(feature = "scroll")]
+        if self.scroll.is_some() {
+            return crate::scroll::assemble(self);
+        }
         self.into_def().into_element()
     }
 }

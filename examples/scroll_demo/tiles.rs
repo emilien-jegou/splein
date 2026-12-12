@@ -25,10 +25,10 @@ pub fn TileCanvasRow(label: &'static str, handle: ScrollHandle) -> GroupElement 
                 <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip cursor="grab">
-                <ScrollView
+                <scroll
                     w="fill"
                     h="fill"
-                    axis=ScrollAxes::BOTH
+                    axis="both"
                     handle=handle
                     thumb-fill={thumb_ink()}
                 >
@@ -39,7 +39,7 @@ pub fn TileCanvasRow(label: &'static str, handle: ScrollHandle) -> GroupElement 
                         pad=TILE_PAD_PX
                         cell={|row, col| view! { <TileCell row=row col=col /> }}
                     />
-                </ScrollView>
+                </scroll>
             </g>
         </row>
     }

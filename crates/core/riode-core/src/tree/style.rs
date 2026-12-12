@@ -39,7 +39,7 @@ pub struct NodeStyle {
     /// Paint order is unchanged (same z, stable order), but clean children
     /// replay instead of re-encoding when a sibling changes — so a scroll
     /// tick replays every row and re-encodes only what moved. Set by
-    /// `ScrollView` on its content wrapper; userland lists can opt in for
+    /// the viewport on its content wrapper; userland lists can opt in for
     /// the same row-granular replay.
     pub isolate_children: bool,
     pub anchor: Option<Anchor>,

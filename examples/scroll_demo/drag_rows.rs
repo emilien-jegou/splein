@@ -39,7 +39,8 @@ pub fn DragScrollRow(label: &'static str) -> GroupElement {
                 <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip>
-                <ScrollView
+                <scroll
+                    axis="y"
                     w="fill"
                     h="fill"
                     handle={handle.clone()}
@@ -50,7 +51,7 @@ pub fn DragScrollRow(label: &'static str) -> GroupElement {
                             <DragLine index=i />
                         }
                     </col>
-                </ScrollView>
+                </scroll>
             </g>
         </row>
     }

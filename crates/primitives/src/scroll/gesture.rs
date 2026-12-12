@@ -3,15 +3,13 @@
 #![allow(clippy::too_many_arguments)] // Scroll helper receives the complete interaction configuration.
 
 use super::axes::ScrollAxes;
-use super::axis::ScrollAxis;
 use super::bindings::ScrollBindings;
 use super::channel::ScrollAxisChannel;
 use super::clamp::ScrollGesture;
 use super::*;
-use crate::group::{group, GroupElement};
+use crate::group::GroupElement;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
-use riode_core::foundation::Size;
 use riode_core::input::{
     ClickInfo, DragInfo, KeyEvent, WheelInfo,
 };
@@ -19,10 +17,8 @@ use riode_core::reactive::Signal;
 use std::rc::Rc;
 
 pub(crate) fn scroll_viewport_group(
-    width: Size,
-    height: Size,
+    viewport: GroupElement,
     axes: ScrollAxes,
-    overscroll: f32,
     viewport_ref: ElementRef,
     x: &ScrollAxisChannel,
     y: &ScrollAxisChannel,
@@ -38,7 +34,6 @@ pub(crate) fn scroll_viewport_group(
     scrollbar: ScrollerStyle,
     keybinds: bool,
 ) -> GroupElement {
-    let axis = ScrollAxis::from(axes);
     let bindings = Rc::new(ScrollBindings {
         axes,
         x: x.clone(),
@@ -59,13 +54,9 @@ pub(crate) fn scroll_viewport_group(
     let wheel = Rc::clone(&bindings);
     let key = Rc::clone(&bindings);
     let click = Rc::clone(&bindings);
-    // Built with the builder rather than written as `view! { <scroll …> }`: the tag *is* this
-    // component now, so a tag here would be the body calling itself.
-    let mut viewport = group()
-        .scroll(axis)
-        .w(width)
-        .h(height)
-        .overscroll(overscroll)
+    // The author's box, not a fresh one: the axis, the size, the padding and the paint are already
+    // on it, and the machinery only adds what the axis implies — a bind, five handlers, the chrome.
+    let mut viewport = viewport
         .bind_ref(viewport_ref)
         .on_drag_start(move |info: &DragInfo| drag_start.drag_start(info))
         .on_drag_step(move |info: &DragInfo| drag_step.drag_step(info))

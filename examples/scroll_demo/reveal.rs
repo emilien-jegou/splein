@@ -1,4 +1,4 @@
-// Responsibility: Scroll-demo tab-reveal row — focusable stops spread through one ScrollView, so Tab has to scroll each into view.
+// Responsibility: Scroll-demo tab-reveal row — focusable stops spread through one viewport, so Tab has to scroll each into view.
 
 use super::chrome::*;
 use super::rows::{SCROLL_VIEW_ROW_COUNT, SCROLL_VIEW_ROW_HEIGHT};
@@ -54,7 +54,7 @@ fn RevealContent(handle: ScrollHandle, input: Rc<InputController>) -> impl IntoE
     }
 }
 
-/// A `ScrollView` whose content holds tab stops. Tabbing past the fold is what exercises the
+/// A viewport whose content holds tab stops. Tabbing past the fold is what exercises the
 /// reveal: the stop is measured after layout, then the scroller glides to it.
 #[component]
 pub fn RevealRow(
@@ -68,14 +68,15 @@ pub fn RevealRow(
                 <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip>
-                <ScrollView
+                <scroll
+                    axis="y"
                     w="fill"
                     h="fill"
                     handle={handle.clone()}
                     thumb-fill={thumb_ink()}
                 >
                     <RevealContent handle=handle input=input />
-                </ScrollView>
+                </scroll>
             </g>
         </row>
     }

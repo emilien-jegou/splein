@@ -1,6 +1,6 @@
 // Diagnostic probe for the "elements stop showing after row 11" scroll bug.
 //
-// Structure = scroll_demo's ScrollViewRow: 24 static 48px rows (1200×1152
+// Structure = scroll_demo's ScrollRow: 24 static 48px rows (1200×1152
 // content) inside a 110px clipped viewport at the top of a 960×540 window,
 // stepped through the whole scroll range while the COMPILED SCENE is
 // inspected per frame. This judges scene content (which rows' commands
@@ -23,7 +23,7 @@ use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
 use riode_core::scene::chunk_base;
 use riode_primitives::group::group;
-use riode_primitives::scroll::ScrollViewProps;
+use riode_primitives::scroll::ScrollAxis;
 use riode_primitives::text::text;
 
 const ROWS: usize = 24;
@@ -56,13 +56,14 @@ fn build_page(offset: &Signal<f32>) -> Element {
         .w(Size::Fixed(1200.0))
         .h(Size::Fixed(ROWS as f32 * ROW_H))
         .child(rows);
-    let scroller = ScrollViewProps::builder()
+    let scroller = group()
+        .scroll(ScrollAxis::Vertical)
         .w(Size::Fill)
         .h(Size::Fill)
         .offset(*offset)
         .thumb_fill(Chain::empty())
-        .children(vec![content.into_element()])
-        .build();
+        .child(content.into_element())
+        .into_element();
     group()
         .col()
         .w(Size::Fill)

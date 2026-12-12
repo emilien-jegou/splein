@@ -1,6 +1,7 @@
 // Responsibility: Proof that declining the keyboard is structural — the handler is not registered,
 // so there is no arm of the table running for an enclosing view or the app's own binding to outrun.
 
+use super::imports::*;
 use super::*;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::Direction;
@@ -18,10 +19,8 @@ fn viewport(keybinds: bool) -> riode_core::dsl::container_def::ContainerDef {
         motion: Rc::new(RefCell::new(ScrollMotion::new(100.0))),
     };
     scroll_viewport_group(
-        Size::Fixed(100.0),
-        Size::Fixed(100.0),
+        group().scroll(ScrollAxis::Vertical),
         ScrollAxes::Y,
-        0.0,
         ElementRef::new(Rc::clone(&runtime)),
         &channel(Direction::Horizontal),
         &channel(Direction::Vertical),

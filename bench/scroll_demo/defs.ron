@@ -151,7 +151,7 @@
         (
             id: "scrollview_scale",
             target: "scroll-demo-bench",
-            description: "Measure non-virtual ScrollView costs across logical row counts",
+            description: "Measure non-virtual viewport costs across logical row counts",
             tags: ["scroll", "retained", "scale"],
             capture: "retained_scroll",
             primary_metric: (metric: "frame.total_ns", statistic: P50),

@@ -35,7 +35,7 @@ hl.window_rule({ match = { title = "^Forcefloat.*" }, float = true, rounding = 0
 Current workload in `scroll_demo/`:
 
 - deterministic virtual-list frame and scrolling scenarios;
-- non-virtual `ScrollView` size scaling;
+- non-virtual viewport size scaling;
 - a viewport resize ramp from 640×480 to 1280×960.
 
 `startup/` also provides steady-state process-memory scenarios: an empty page,

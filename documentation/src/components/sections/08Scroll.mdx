@@ -72,38 +72,45 @@ form of the same thing.
 
 ## The viewport, and what it publishes
 
-`ScrollView` (a component in `riode::prelude`) is `<scroll axis=…>` plus the clamping,
-fling, thumb and snap machinery. It owns one thing nobody else can know: **where it is
-looking**. It publishes that to its whole subtree as a `ScrollArea`.
+`<scroll axis=…>` is the whole viewport — there is no second name for it. Stating the axis is
+what makes the box one, and everything that implies (the clamping, the fling, the thumbs, the
+snap, the keys) assembles from that same box. It owns one thing nobody else can know: **where it
+is looking**. It publishes that to its whole subtree as a `ScrollArea`.
 
 ```rust
 // norun: a fragment: it continues the code above
 view! {
-    <ScrollView w="fill" h="fill" handle=handle>
+    <scroll axis="y" w="fill" h="fill" handle=handle>
         <col gap=8 p=12>
             for i in 0..40 {
                 <text fs=13>{format!("row {i}")}</text>
             }
         </col>
-    </ScrollView>
+    </scroll>
 }
 ```
 
-A list of a hundred thousand rows is **not** a prop of this component — see
+Because the tag is a box, the box vocabulary is still the box vocabulary: `gap="8"`, `p=12`,
+`fill=…`, `text:color=…` and `if @hovered { … }` mean on a viewport exactly what they mean
+anywhere else. The flow words describe how the *content* flows — the content is one group inside
+the box — and the paint, the run style and the accessibility record are the viewport's own.
+
+A list of a hundred thousand rows is **not** a prop of the tag — see
 [the window is app code](#the-window-is-app-code) below, where the same list is
 built from a `ScrollWindow` and a `ScrollTrack` in a few lines.
 
 | Prop | Meaning |
 | :--- | :--- |
 | `w`, `h` | the viewport's size — a `Size`, so `"fill"` works, the same two letters every box uses |
-| `axis` | `ScrollAxes::Y` (the default), `X`, `BOTH` or `NONE`: one settling clamp and one thumb per enabled channel |
+| `axis` | `"y"`/`"vertical"`, `"x"`/`"horizontal"`, `"both"` or `"none"`: the word that makes the box a viewport, with one settling clamp and one thumb per enabled channel |
 | `offset` | a `Signal<f32>` to bind instead of letting the view own its scroll position |
 | `offsets` | both channels at once, `(x, y)`; `offset` binds the one moving channel and warns — binding neither — when the view has two or none |
 | `handle` | a `ScrollHandle` from `use_scroll(initial)` to drive it imperatively |
-| `on-scroll` | an `OnScroll` over `ScrollOffsets { x, y }` — one callback carries the pair, so a two-axis viewport does not need two |
-| `scrollbar` | the bar's style: `ScrollerStyle::Automatic` (the default — the last input device decides, so a wheel gets a bar that stays to be grabbed and a trackpad an overlay), or `Overlay`, `Always`, `Hidden`. The words `"auto"`, `"overlay"`, `"always"`, `"hidden"` parse to the same four |
+| `on:scroll` | an `OnScroll` over `ScrollOffsets { x, y }` — one callback carries the pair, so a two-axis viewport does not need two |
+| `scrollbar` | the bar's style: `"auto"` (the default — the last input device decides, so a wheel gets a bar that stays to be grabbed and a trackpad an overlay), `"overlay"`, `"always"` or `"hidden"`. The constants `ScrollerStyle::Automatic` and its three siblings are the same four |
 | `thumb-fill`, `overscroll`, `no-bounce`, `sticky` | the thumb's paint (a `Chain`), the preload band, whether the release coasts past the end, and an `Element` pinned over the content |
 | `no-keybinds` | the viewport registers no key bindings, so every key bubbles to the enclosing view — a bare flag, not `no-keybinds=false` |
+| `offset`, `offsets` | the app's own signals for the channels, instead of the ones the viewport mints |
 | `snap`, `snap-offset` | one word for the whole viewport — `"none"`, `"start"`, `"end"`, `"center"` — plus the offset the snap is measured from (`ScrollSnap` is the type behind it, at `riode_primitives::scroll::ScrollSnap`) |
 | `children` | the content. There is no `len`: virtualisation is not the viewport's business |
 
@@ -199,7 +206,7 @@ Drop the wrapper; size the window's own box.
 
 **Fixed sizes are the window's assumption, not the viewport's.** An axis needs a stated
 track size to map a pixel to an index, which is why a virtual axis takes a `ScrollTrack`
-and a plain `ScrollView` takes measured children. `ScrollTrack` is f64, so a million rows
+and a plain viewport takes measured children. `ScrollTrack` is f64, so a million rows
 of 24 px resolves exactly.
 
 ## A canvas is the same two pieces, on two axes
@@ -378,6 +385,7 @@ It is a method on the offset signal: `handle.offset().scroll_info(handle.max())`
 | nested scrollers | the same, but the chain is explicit in the tree |
 
 The one that bites: **the viewport is the box, not the content.** A `<scroll>` clips and
-scrolls whatever is inside it — there is no separate scroll-container element, and
-`ScrollView` is that same tag plus the clamping, fling, thumb and snap machinery.
+scrolls whatever is inside it — there is no separate scroll-container element, and the
+machinery is the tag: `<scroll axis=…>` is the box plus the clamping, fling, thumb and snap
+that follow from being one — and there is nothing else to reach for.
 </SectionShell>

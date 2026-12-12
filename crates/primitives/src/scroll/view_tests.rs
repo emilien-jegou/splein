@@ -20,9 +20,9 @@ fn Banded() -> impl IntoElement {
     let handle = use_scroll(0.0);
     HANDLE.with(|slot| *slot.borrow_mut() = Some(handle.clone()));
     view! {
-        <ScrollView w="fill" h="fill" handle=handle>
+        <scroll axis="y" w="fill" h="fill" handle=handle>
             <g w=100.0 h=400.0 />
-        </ScrollView>
+        </scroll>
     }
 }
 
@@ -32,9 +32,9 @@ fn Bandless() -> impl IntoElement {
     let handle = use_scroll(0.0);
     HANDLE.with(|slot| *slot.borrow_mut() = Some(handle.clone()));
     view! {
-        <ScrollView w="fill" h="fill" no-bounce handle=handle>
+        <scroll axis="y" w="fill" h="fill" no-bounce handle=handle>
             <g w=100.0 h=400.0 />
-        </ScrollView>
+        </scroll>
     }
 }
 

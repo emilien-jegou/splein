@@ -141,11 +141,21 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("scroll_offset_x", BUILTIN | LITERAL | GATED),
     property!("scroll_offset_y", BUILTIN | LITERAL | GATED),
     property!("scrollable", BUILTIN | LITERAL | VIEWPORT | GATED),
-    // The two vocabularies a viewport states about itself: which bar it draws, and where a snap
-    // settles. Both are `LITERAL` so the word is parsed while compiling, and `VIEWPORT` so a box that
-    // does not scroll cannot state them.
+    // The vocabularies a viewport states about itself: which bar it draws, where a snap settles, and
+    // the machine behind both. `scrollbar` and `snap` are `LITERAL` so the word is parsed while
+    // compiling; the rest are typed (`handle={h}`, `sticky={<g/>}`), so there is no word to parse.
+    // All of them are `VIEWPORT`, so a box that does not scroll cannot state them.
     property!("scrollbar", BUILTIN | LITERAL | VIEWPORT),
     property!("snap", BUILTIN | LITERAL | VIEWPORT),
+    property!("snap_offset", BUILTIN | VIEWPORT),
+    property!("handle", BUILTIN | VIEWPORT),
+    property!("offset", BUILTIN | VIEWPORT),
+    property!("offsets", BUILTIN | VIEWPORT),
+    property!("sticky", BUILTIN | VIEWPORT),
+    property!("thumb_fill", BUILTIN | VIEWPORT),
+    // The two opt-outs are flags: the presence is the statement, so the row takes no value.
+    property!("no_keybinds", BUILTIN | VIEWPORT, "no_keybinds", false),
+    property!("no_bounce", BUILTIN | VIEWPORT, "no_bounce", false),
     property!("shape", LITERAL),
     property!("shadow", LITERAL),
     property!("stroke", LITERAL),
@@ -277,6 +287,13 @@ pub fn flow(name: &str) -> bool {
 pub fn viewport(name: &str) -> bool {
     property(name).is_some_and(|property| property.flags & VIEWPORT != 0)
 }
+
+/// Whether the property is a mode: a row that names a state rather than taking a value.
+///
+/// `<scroll no-keybinds>` and `<col>` are the same shape — the attribute is the whole statement, so
+/// the lowering writes the setter with no argument. One question, asked of the table, so a new flag
+/// needs no new arm anywhere.
+pub fn mode_property(name: &str) -> bool { property(name).is_some_and(|row| !row.takes_value) }
 
 /// Whether the property names the main axis (`col`/`row`).
 pub fn axis(name: &str) -> bool {

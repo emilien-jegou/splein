@@ -24,6 +24,7 @@ macro_rules! memo_cell {
 }
 
 mod imports {
+    pub(super) use crate::group::{group, FlowOverrides, GroupElement};
     pub(super) use crate::view;
 }
 
@@ -93,6 +94,8 @@ pub mod tracks;
 #[cfg(feature = "scroll")]
 pub mod view;
 #[cfg(feature = "scroll")]
+pub mod viewport_options;
+#[cfg(feature = "scroll")]
 pub mod window;
 
 #[cfg(feature = "scroll")]
@@ -116,7 +119,8 @@ pub use motion::{Regime, Release, ScrollMotion};
 #[cfg(feature = "scroll")]
 pub use snap::{ScrollSnap, SnapGeometry};
 #[cfg(feature = "scroll")]
-pub use view::{ScrollView, ScrollViewProps, ScrollViewPropsBuilder};
+pub(crate) use view::assemble;
+pub use viewport_options::ViewportOptions;
 
 #[cfg(feature = "scroll")]
 pub(crate) const THUMB_MIN: f32 = 24.0;

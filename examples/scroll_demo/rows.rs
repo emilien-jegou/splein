@@ -1,4 +1,4 @@
-// Responsibility: Scroll-demo row compositions — clock-driven drift, ScrollView, the virtual list/table, and the selection card.
+// Responsibility: Scroll-demo row compositions — clock-driven drift, the viewport, the virtual list/table, and the selection card.
 
 use riode::prelude::*;
 use riode::riode_primitives::input::FocusableProps;
@@ -36,21 +36,22 @@ pub fn ScrollRow(label: &'static str, children: Vec<Element>) -> GroupElement {
 }
 
 #[component]
-pub fn ScrollViewRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
+pub fn ViewportRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
     view! {
         <row w="fill" h=110 place="center" gap=16>
             <row w=96 h="fill" place="center">
                 <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip cursor="grab">
-                <ScrollView
+                <scroll
+                    axis="y"
                     w="fill"
                     h="fill"
                     handle=handle
                     thumb-fill={thumb_ink()}
                 >
                     <ScrollContent kind="view" />
-                </ScrollView>
+                </scroll>
             </g>
         </row>
     }
@@ -68,13 +69,13 @@ pub fn VirtualScrollRow(
                 <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip>
-                <ScrollView w="fill" h="fill" handle=handle thumb-fill={thumb_ink()}>
+                <scroll axis="y" w="fill" h="fill" handle=handle thumb-fill={thumb_ink()}>
                     <VirtualList
                         len=logical_rows
                         track={ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)}
                         cell={|i, _| view! { <VRow index=i /> }}
                     />
-                </ScrollView>
+                </scroll>
             </g>
         </row>
     }
@@ -107,10 +108,10 @@ pub fn VirtualTableRow(label: &'static str, handle: ScrollHandle, logical_rows: 
                 <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip>
-                <ScrollView
+                <scroll
                     w="fill"
                     h="fill"
-                    axis=ScrollAxes::BOTH
+                    axis="both"
                     handle=handle
                     thumb-fill={thumb_ink()}
                 >
@@ -121,7 +122,7 @@ pub fn VirtualTableRow(label: &'static str, handle: ScrollHandle, logical_rows: 
                         cols={ScrollTrack::uniform(WIDE_ROW_W / WIDE_ROW_COLS as f32)}
                         cell={|r, c| view! { <VTableCell row=r col=c /> }}
                     />
-                </ScrollView>
+                </scroll>
             </g>
         </row>
     }
@@ -152,15 +153,15 @@ pub fn TwoAxisRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
                 <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip cursor="grab">
-                <ScrollView
+                <scroll
                     w="fill"
                     h="fill"
-                    axis=ScrollAxes::BOTH
+                    axis="both"
                     handle=handle
                     thumb-fill={thumb_ink()}
                 >
                     <WideContent />
-                </ScrollView>
+                </scroll>
             </g>
         </row>
     }
