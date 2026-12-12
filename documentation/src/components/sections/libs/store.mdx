@@ -44,6 +44,60 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
+## How much disk, and for how long
+
+A cache scope with no ceiling is a disk leak that grows for as long as the bar
+runs. So the cache scope takes a byte budget, and it is the only scope that can:
+
+```rust,no_run
+# use riode_toolkit_store::{use_storage, Scope};
+let cache = use_storage(Scope::Cache);
+cache.set_byte_budget(Some(64 * 1024 * 1024));
+```
+
+Enforced after every write, by removing the **least-recently-written** entry
+until the directory fits. Written, not read: the filesystem's mtime is the only
+ordering available without a second index to keep in step with the files, so the
+rule is "the value nobody has rewritten for longest" — a cold search, a feed from
+last week. Asking for a budget on `Persistent` or `Session` is refused with a
+warning, because deleting a setting to make room for a cache is not a trade.
+
+## When somebody else edits the file
+
+A scope is a directory, and a directory is a thing people open. A value edited
+with `$EDITOR`, or written by a second shell, reaches a running app instead of
+waiting for a restart:
+
+```rust,no_run
+# use riode_toolkit_store::{use_watched, Scope};
+let volume = use_watched::<f32>("audio.volume", 0.8, Scope::Persistent);
+```
+
+The signal is the same one `use_stored` returns, so nothing in the view changes.
+It stats the file once a second — not inotify: `notify` is a dependency, a
+watcher thread and a per-platform story, for a handful of keys where a second of
+staleness is imperceptible. `Watched::poll()` is the mechanism underneath, for a
+caller with its own ticker.
+
+Three cases keep the value you have rather than replacing it: the file did not
+change, the file is gone (a deletion is not an empty value), and the bytes do not
+parse (somebody wrote something that is not this key's shape).
+
+## Two shells, one scope
+
+Two processes writing one scope used to interleave their publishes. A drain now
+takes the scope's writer lock for all of its keys, so the values land in one
+writer's order rather than the interleaving's:
+
+- a lock left by a process that was killed is broken after five seconds, with a
+  warning — the file's own age is what tells a dead holder from a live one;
+- a drain that cannot take the lock within a quarter second puts its keys back
+  and **reports contention** (`DrainReport::retained` and `failures`) rather than
+  failing a frame or losing the write. It goes out on the next drain.
+
+Nothing to configure, and nothing to handle: contention is a report, not an
+error.
+
 ## One key space per crate
 
 Every key in a scope lives in one directory, so a settings pane and a plugin that

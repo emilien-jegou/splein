@@ -10,9 +10,10 @@ readme = "README.md"
 [features]
 default = ["os-clipboard", "desktop", "hot-reload"]
 tracy = ["dep:tracy-client", "dep:tracing-tracy"]
-# Pushes Ctrl+C selections to the OS clipboard in real windows (arboard).
-# Opt out (`--no-default-features`) for display-less builds; the engine keeps
-# its internal clipboard either way and headless use never touches the OS.
+# Exchanges the clipboard with the OS in real windows (arboard): a copy goes
+# out, and a paste of text or of a picture comes in. Opt out
+# (`--no-default-features`) for display-less builds; the engine keeps its
+# internal clipboard either way and headless use never touches the OS.
 os-clipboard = ["dep:arboard"]
 desktop = ["dep:winit", "dep:crossterm"]
 # File watching plus dynamic-library code-swap: the dev loop's loop. On by default because
@@ -37,9 +38,10 @@ bon = "3.10.3"
 rustc-hash = "2.1.3"
 smallvec = "1.16.1"
 libc = "0.2"
-# Optional: OS clipboard push for real windows only (see `os-clipboard`
-# feature). Text-only, no image handling; Wayland via data-control.
-arboard = { version = "3", default-features = false, features = ["wayland-data-control"], optional = true }
+# Optional: OS clipboard exchange for real windows only (see `os-clipboard`
+# feature). Text and pictures; Wayland via data-control, and `image-data` is
+# what brings the straight-alpha picture format the boundary converts from.
+arboard = { version = "3", default-features = false, features = ["wayland-data-control", "image-data"], optional = true }
 
 # Attribute macros (#[component])
 riode-macros = { path = "./macros", version = "0.2.0" }

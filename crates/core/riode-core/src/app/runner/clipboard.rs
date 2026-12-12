@@ -4,10 +4,17 @@
 // headless engines never construct this, and every OS interaction is fail-soft (no display
 // server, compositor denying data-control, …) — a failed push only skips the push, a failed
 // read falls back to the engine's own clipboard instead of pasting nothing.
+//
+// A payload is text or a picture, and both directions handle both. The picture half needs a
+// conversion at the boundary and nothing else: core speaks premultiplied RGBA8, the platform speaks
+// straight alpha, and `clipboard_pixels` is the one place that knows it.
 
+use crate::input::ClipboardPayload;
 use crate::runtime::Engine;
 #[cfg(feature = "desktop")]
 use winit::keyboard::Key;
+#[cfg(feature = "os-clipboard")]
+use crate::scene::image::ImageSource;
 
 /// A clipboard operation a key chord asked for.
 #[cfg(feature = "desktop")]
@@ -40,9 +47,10 @@ pub fn clipboard_chord(key: &Key, command: bool) -> Option<ClipboardEdit> {
 
 /// Pushes the engine's internal clipboard to the OS clipboard on change.
 pub struct OsClipboardSync {
-    /// Last clipboard payload observed: bounds OS attempts to actual changes, so a
-    /// denied write retries on the next new selection rather than hot-looping.
-    last_seen: Option<String>,
+    /// Revision of the last payload observed: bounds OS attempts to actual changes, so a
+    /// denied write retries on the next new selection rather than hot-looping, and so re-reading
+    /// the OS on a paste cannot bounce straight back out as a write.
+    last_seen: Option<(u8, usize, u64)>,
     #[cfg(feature = "os-clipboard")]
     clipboard: Option<arboard::Clipboard>,
 }
@@ -57,55 +65,104 @@ impl OsClipboardSync {
         }
     }
 
-    /// Pushes `engine.clipboard_content()` to the OS when it changed since the
-    /// last call. Never panics; failures are swallowed by design.
+    /// Pushes the engine's clipboard payload to the OS when it changed since the last call.
+    /// Never panics; failures are swallowed by design.
     pub fn sync(&mut self, engine: &Engine) {
-        let current = engine.clipboard_content();
-        if current == self.last_seen {
+        let current = engine.clipboard_payload();
+        let revision = current.as_ref().map(ClipboardPayload::revision);
+        if revision == self.last_seen {
             return;
         }
-        self.last_seen = current.clone();
+        self.last_seen = revision;
         let Some(payload) = current else { return };
         if payload.is_empty() {
+            // A cut clears the internal clipboard with an empty string on purpose, but pushing that
+            // to the OS would erase text the user may still paste elsewhere.
             return;
         }
         #[cfg(feature = "os-clipboard")]
         {
-            if self.clipboard.is_none() {
-                self.clipboard = arboard::Clipboard::new().ok();
-            }
-            if let Some(clipboard) = self.clipboard.as_mut() {
-                // Errors (denied serial, lost focus, …) are transient far more
-                // often than fatal, so the handle is kept and the next new
-                // selection retries.
-                drop(clipboard.set_text(payload));
+            let Some(clipboard) = self.handle() else { return };
+            // Errors (denied serial, lost focus, …) are transient far more
+            // often than fatal, so the handle is kept and the next new
+            // selection retries.
+            match &payload {
+                ClipboardPayload::Text(text) => drop(clipboard.set_text(text.clone())),
+                ClipboardPayload::Image(image) => {
+                    if let Some(owned) = os_image(image) {
+                        drop(clipboard.set_image(owned));
+                    }
+                }
             }
         }
+    }
+
+    /// Opens the OS clipboard handle the first time one is needed, and keeps it afterwards.
+    #[cfg(feature = "os-clipboard")]
+    fn handle(&mut self) -> Option<&mut arboard::Clipboard> {
+        if self.clipboard.is_none() {
+            self.clipboard = arboard::Clipboard::new().ok();
+        }
+        self.clipboard.as_mut()
     }
 }
 
 impl OsClipboardSync {
     /// Reads the OS clipboard, if the platform will hand it over.
     ///
+    /// Text wins over a picture when the clipboard offers both: an app pasting into a field wants
+    /// the words, and the platform offering a picture beside them is a source application being
+    /// generous with formats rather than the user asking for it.
+    ///
     /// `None` is not an error to report: it sends the caller to the engine's internal clipboard,
     /// which is what a headless app has and what a denied compositor leaves as the only option.
-    pub fn read(&mut self) -> Option<String> {
-        let mut text = None;
-        #[cfg(feature = "os-clipboard")]
-        {
-            if self.clipboard.is_none() {
-                self.clipboard = arboard::Clipboard::new().ok();
-            }
-            if let Some(clipboard) = self.clipboard.as_mut() {
-                if let Ok(payload) = clipboard.get_text() {
-                    if !payload.is_empty() {
-                        text = Some(payload);
-                    }
-                }
+    pub fn read(&mut self) -> Option<ClipboardPayload> {
+        let found = self.read_platform();
+        // A read is not a copy: the caller may hand this payload to the engine, and syncing it
+        // straight back to the OS would be a write of what we just read. Recording the revision
+        // here is what stops that round trip.
+        if let Some(payload) = &found {
+            self.last_seen = Some(payload.revision());
+        }
+        found
+    }
+
+    /// The platform half of [`Self::read`]: text first, then a picture.
+    #[cfg(feature = "os-clipboard")]
+    fn read_platform(&mut self) -> Option<ClipboardPayload> {
+        let clipboard = self.handle()?;
+        if let Ok(text) = clipboard.get_text() {
+            if !text.is_empty() {
+                return Some(ClipboardPayload::Text(text));
             }
         }
-        text
+        let image = clipboard.get_image().ok()?;
+        Some(ClipboardPayload::Image(image_source(image)?))
     }
+
+    /// The platform half of [`Self::read`] with no platform: a display-less build has nothing to
+    /// read, and saying so once is clearer than a `cfg` inside the body above.
+    #[cfg(not(feature = "os-clipboard"))]
+    fn read_platform(&mut self) -> Option<ClipboardPayload> {
+        None
+    }
+}
+
+/// A clipboard picture as an owned layout payload: straight alpha in, premultiplied out.
+#[cfg(feature = "os-clipboard")]
+fn image_source(image: arboard::ImageData<'_>) -> Option<ImageSource> {
+    let (width, height) = (u32::try_from(image.width).ok()?, u32::try_from(image.height).ok()?);
+    ImageSource::try_from_rgba8(width, height, super::clipboard_pixels::to_premultiplied(&image.bytes))
+}
+
+/// A layout picture as an owned clipboard image: premultiplied in, straight alpha out.
+#[cfg(feature = "os-clipboard")]
+fn os_image(image: &ImageSource) -> Option<arboard::ImageData<'static>> {
+    Some(arboard::ImageData {
+        width: usize::try_from(image.width).ok()?,
+        height: usize::try_from(image.height).ok()?,
+        bytes: super::clipboard_pixels::to_straight(&image.data).into(),
+    })
 }
 
 impl Default for OsClipboardSync {

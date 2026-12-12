@@ -3,7 +3,8 @@
 #![allow(clippy::too_many_arguments)] // Scroll helper receives the complete interaction configuration.
 
 use super::axes::ScrollAxes;
-use super::bindings::ScrollBindings;
+use super::bindings::{ScrollBindings, ScrollThumbs};
+use super::track_click::TrackClick;
 use super::channel::ScrollAxisChannel;
 use super::clamp::ScrollGesture;
 use super::*;
@@ -13,7 +14,6 @@ use riode_core::dsl::element_ref::ElementRef;
 use riode_core::input::{
     ClickInfo, DragInfo, KeyEvent, WheelInfo,
 };
-use riode_core::reactive::Signal;
 use std::rc::Rc;
 
 pub(crate) fn scroll_viewport_group(
@@ -24,8 +24,8 @@ pub(crate) fn scroll_viewport_group(
     y: &ScrollAxisChannel,
     gesture: &Rc<ScrollGesture>,
     key_view_ref: &ElementRef,
-    thumb_pos: Signal<f32>,
-    thumb_size: Signal<f32>,
+    thumbs: ScrollThumbs,
+    track_click: TrackClick,
     bounce: bool,
     content_ref: &ElementRef,
     snap: ScrollSnap,
@@ -44,8 +44,8 @@ pub(crate) fn scroll_viewport_group(
         content: content_ref.clone(),
         snap,
         snap_offset,
-        thumb_pos,
-        thumb_size,
+        thumbs,
+        track_click,
         track: scrollbar.shown(),
     });
     let drag_start = Rc::clone(&bindings);

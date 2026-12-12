@@ -144,22 +144,7 @@ Section numbers are kept as they were because they are cited from outside this f
 (`riode-project-lint.ron` cites §2, `Cargo.toml` cites §3.1 for the poison-lock rule now in §2.1).
 §3 and §4 held the audit's work list; they are closed and gone.
 
-## Open
-
-One rule is stated and not held: **§2.1/§5.2, shared mutable state uses `parking_lot` and never
-re-introduces `PoisonError`.** Five sites still take a `std::sync::Mutex` and recover poison with
-exactly the spelling the rule forbids — `app/runner/console_input.rs:8` (the lock at `:64`) and
-`dev/console.rs:11` (locks at `:61`, `:105`, `:184`, `:196`), each
-`.unwrap_or_else(|poisoned| poisoned.into_inner())`. Re-read 2026-12-19, so it is a fact rather than
-a suspicion; either the five convert or the rule gets the dev-console exception it is missing, and
-"every rule is held" becomes true again.
-
-- [ ] 🐛 **The dev console's five locks are the one `std::sync::Mutex` left in the tree** — they
-  poison-recover with the exact spelling §5.2 names. Where: `app/runner/console_input.rs`,
-  `dev/console.rs`. Gate: `grep -rn 'std::sync::Mutex' crates/` returns nothing outside a test, or
-  §2.1 states the exception and why a console may hold a poisoned lock.
-
-Everything else in this file is held by the tree: the boundaries decide the aftermath and print
+Every rule in this file is now held by the tree: the boundaries decide the aftermath and print
 nothing (one caught panic, one incident block), the error box is named above as what it is, and the
 build/test surface — `assert_no_incidents()`, the exit `summary()`, and `Incident::report()` — is in
 `runtime/incident/report.rs`, documented on the *Panic boundaries* page under *Reading it after the

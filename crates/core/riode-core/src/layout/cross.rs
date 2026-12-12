@@ -10,7 +10,8 @@ use smallvec::SmallVec;
 
 use super::bands::Band;
 use super::imports::*;
-use super::tracks::{implicit, resolve, Resolved, TrackInput};
+use super::intrinsics::Measured;
+use super::tracks::{asks, asks_track, implicit, resolve, Resolved, TrackInput};
 
 /// The bands of a container with a stated cross-axis list.
 ///
@@ -28,16 +29,32 @@ pub(crate) fn cross_tracks(
 ) -> Resolved {
     let available = extent.is_finite().then_some(extent);
     let expanded = list.expanded(available, gap);
-    let natural: SmallVec<[f32; 8]> = bands.iter().map(|band| band.natural).collect();
+    let readings = readings(bands, asks(list, Intrinsic::Min), asks(list, Intrinsic::Max));
     resolve(
         &expanded,
         TrackInput {
             window,
             available,
             gap,
-            intrinsic: &natural,
+            intrinsic: readings.as_intrinsics(),
             distribution: distribution.unwrap_or(Distribution::Start),
         },
+    )
+}
+
+/// The three readings of every band, gathered from the bands themselves.
+///
+/// A band measures the two ends of its content only when a cross track names one, so asking here is
+/// the other half of the same decision `bands::band` makes: both read it from the container's track
+/// list, and neither can be asked for a number the other did not take.
+fn readings(bands: &[Band], min: bool, max: bool) -> Measured {
+    let pick = |read: fn(&Band) -> f32, taken: bool| {
+        taken.then(|| bands.iter().map(read).collect::<SmallVec<[f32; 8]>>())
+    };
+    Measured::new(
+        pick(|band| band.min, min),
+        bands.iter().map(|band| band.natural).collect(),
+        pick(|band| band.max, max),
     )
 }
 
@@ -94,14 +111,19 @@ pub(crate) fn implicit_bands(
     if bands.len() <= stated {
         return SmallVec::new();
     }
-    let natural: SmallVec<[f32; 8]> = bands[stated..].iter().map(|band| band.natural).collect();
+    let tail = &bands[stated..];
+    let readings = readings(
+        tail,
+        asks_track(track, Intrinsic::Min),
+        asks_track(track, Intrinsic::Max),
+    );
     // What the stated tracks used: their cells and the gaps between them. `tracks::implicit` adds
     // the one gap before the implicit stack, which is the boundary this sum stops short of.
     let used: f32 = stack.map_or(0.0, |stack| {
         (0..stack.len()).map(|index| stack.size(index)).sum::<f32>()
             + gap.max(0.0) * stack.len().saturating_sub(1) as f32
     });
-    implicit(Some(track), &natural, used, extent, gap, window)
+    implicit(Some(track), readings.as_intrinsics(), used, extent, gap, window)
 }
 
 /// Where a declared `content=` puts the band stack, and the extra gap it opens between bands.

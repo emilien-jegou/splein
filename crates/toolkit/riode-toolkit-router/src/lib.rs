@@ -91,5 +91,5 @@ pub use guard::{decide, Confirm, Decision, Guard, GuardFn};
 pub use history::{History, DEFAULT_CAPACITY};
 pub use layout::{LayoutBuilder, LayoutRoute};
 pub use route::{link_of, path_of, query_param, query_string, LinkError, Route, SCHEME};
-pub use router::{Mode, Pending, Router};
+pub use router::{Mode, Pending, Router, LOCATION_KEY};
 pub use use_router::{use_router, RouterBuilder, RouterWithLayout};

@@ -114,7 +114,7 @@ impl Storage {
                 false
             }
         };
-        let queue = Arc::new(Queue::default());
+        let queue = Arc::new(Queue::new(scope == Scope::Cache));
         let id = next_storage_id();
         let stop = Arc::new(AtomicBool::new(false));
         let carrier = carrier(spawn_flusher(
@@ -133,6 +133,15 @@ impl Storage {
             id,
             stop,
         }
+    }
+
+    /// Sets the scope's byte ceiling; `None` clears it.
+    ///
+    /// The cache scope only — a budget on the data or runtime directory would evict a setting, which is
+    /// deleting the user's choice to make room for something nobody asked to keep. Enforced after a drain,
+    /// by removing the least-recently-*written* entry until the directory fits.
+    pub fn set_byte_budget(&self, budget: Option<u64>) {
+        self.queue.set_budget(budget);
     }
 
     /// Whether this store's writes can reach the disk at all.
@@ -185,6 +194,49 @@ impl Storage {
         }
     }
 
+    /// Reads a key as JSON.
+    ///
+    /// The public typed counterpart of [`Storage::read`], which stays crate-only: a caller outside this
+    /// crate can plant bytes here only in a shape this same function parses back, so the rule "every
+    /// writer writes a shape its reader understands" survives the door existing.
+    ///
+    /// Absent and unparseable are different answers — `Ok(None)` is "no such key", an error is "there is
+    /// something there and it is not this type". A persister that treated a parse failure as absence
+    /// would silently overwrite it.
+    pub fn read_json<T: serde::de::DeserializeOwned>(
+        &self,
+        key: &str,
+    ) -> std::io::Result<Option<T>> {
+        let Some(bytes) = self.read(key)? else {
+            return Ok(None);
+        };
+        serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+    }
+
+    /// Enqueues `value` as JSON at `key`; the flusher or [`Storage::flush`] writes it.
+    ///
+    /// Returns what [`Storage::is_persisted`] says: `false` means the write is queued and no directory
+    /// exists for it, not that it succeeded.
+    pub fn write_json<T: serde::Serialize>(&self, key: &str, value: &T) -> bool {
+        match serde_json::to_vec(value) {
+            Ok(bytes) => {
+                self.write(key, bytes);
+                true
+            }
+            Err(error) => {
+                tracing::warn!(
+                    target: "riode::toolkit",
+                    key,
+                    %error,
+                    "a value could not be encoded; the key keeps what it had"
+                );
+                false
+            }
+        }
+    }
+
     /// Writes everything queued, now. Returns how many keys reached the disk.
     pub fn flush(&self) -> usize {
         self.queue.drain(&self.dir, self.id).published
@@ -214,8 +266,23 @@ impl Storage {
         std::fs::remove_file(self.path_for(key)).is_ok()
     }
 
-    fn path_for(&self, key: &str) -> PathBuf {
+    /// The file one key occupies, for a caller that watches it.
+    ///
+    /// Public because a `Watched` needs it and re-deriving the naming outside this crate is how two spellings
+    /// of one path start to drift; the *writing* door stays typed.
+    pub fn path_for(&self, key: &str) -> PathBuf {
         self.dir.join(file_name(key))
+    }
+}
+
+impl Storage {
+    /// A store rooted at `dir`, outside the XDG lookup.
+    ///
+    /// `scope` still decides the *lifetime* the handle reports ([`Storage::scope`]), but nothing is derived
+    /// from it: this is the door for a test that must not write into the developer's real cache directory,
+    /// and for an app that keeps its data somewhere the platform does not dictate.
+    pub fn at(dir: std::path::PathBuf, scope: Scope) -> Rc<Storage> {
+        Rc::new(Storage::open(dir, scope))
     }
 }
 
@@ -367,7 +434,7 @@ mod tests {
         let storage = Storage {
             dir: dir.clone(),
             scope: Scope::Session,
-            queue: Arc::new(Queue::default()),
+            queue: Arc::new(Queue::new(false)),
             writable: true,
             carrier: Carrier::Inline,
             id: next_storage_id(),
@@ -402,3 +469,7 @@ mod tests {
         assert_ne!(first.id, second.id, "temp files must not collide");
     }
 }
+
+#[cfg(test)]
+#[path = "budget_tests.rs"]
+mod budget_tests;

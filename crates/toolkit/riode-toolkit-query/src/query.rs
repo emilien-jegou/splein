@@ -16,6 +16,8 @@ use riode_toolkit_common::{
 use crate::client::use_query_client;
 use crate::entry::FlightSlot;
 use crate::flight::{Fetch, Flight};
+use crate::persist::PersistPlan;
+use crate::policy::Refetch;
 use crate::retry::Retry;
 use crate::status::QueryStatus;
 
@@ -43,9 +45,12 @@ impl<K: Key + Send> UseQuery<K> {
             key: self.key,
             fetch: Arc::new(fetch),
             stale_after: Duration::ZERO,
+            gc_after: crate::entry::DEFAULT_GC_AFTER,
             retry: Retry::never(),
             keep_previous: false,
             enabled: None,
+            refetch: None,
+            persist: None,
         }
     }
 }
@@ -55,9 +60,30 @@ pub struct UseQueryCall<K: Key + Send, T: Clone + Send + 'static> {
     key: K,
     fetch: Fetch<K, T>,
     stale_after: Duration,
+    gc_after: Duration,
     retry: Retry,
     keep_previous: bool,
     enabled: Option<Rc<dyn Fn() -> bool>>,
+    refetch: Option<Refetch>,
+    persist: Option<PersistPlan<K, T>>,
+}
+
+impl<K: Key + Send + 'static, T: Clone + Send + serde::Serialize + serde::de::DeserializeOwned + 'static>
+    UseQueryCall<K, T>
+{
+    /// Keeps this read across restarts, in the client's attached store scope.
+    ///
+    /// Per call site, not per cache: whether a query should survive a restart is a question only the code
+    /// that wrote it can answer — a search-as-you-type cache surviving a reboot is a privacy problem, not
+    /// a performance win. A restored value keeps its **original age**, so `stale_after` decides whether it
+    /// is served or refreshed behind; `max_age` on the persister decides whether it is loaded at all.
+    ///
+    /// Requires `T: Serialize + DeserializeOwned`, and requires nothing of any other query: the bound is
+    /// spent here rather than on [`UseQueryCall`] itself.
+    pub fn persist(mut self) -> Self {
+        self.persist = Some(PersistPlan::of(&self.key));
+        self
+    }
 }
 
 impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
@@ -65,6 +91,17 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
     /// a mount always revalidates.
     pub fn stale_after(mut self, window: Duration) -> Self {
         self.stale_after = window;
+        self
+    }
+
+    /// How long the cached value is kept after the last call site stops reading this key.
+    ///
+    /// Default five minutes. This is *not* freshness: `stale_after` decides when a value must be
+    /// revalidated, and an entry nobody reads is not revalidated at all — it is dropped, and the next
+    /// mount is a cold fetch. A long window is what makes going back to a screen feel instant; a short
+    /// one is what keeps a bar open for a week from remembering every key it ever showed.
+    pub fn gc_after(mut self, window: Duration) -> Self {
+        self.gc_after = window;
         self
     }
 
@@ -83,6 +120,32 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
         self
     }
 
+    /// Revalidates when the window comes back, on an interval, or on a trigger of the caller's own.
+    ///
+    /// One policy per call site, because two ways of saying "fetch again" on one key is a policy
+    /// disagreement, not a feature. `Refetch::When` is the general door: a connectivity signal lives in
+    /// `riode-toolkit-net` and a config flag lives in the app, and this crate has no business depending
+    /// on either to watch one.
+    pub fn refetch(mut self, policy: Refetch) -> Self {
+        self.refetch = Some(policy);
+        self
+    }
+
+    /// [`refetch`](Self::refetch) with `Refetch::OnFocus`.
+    pub fn refetch_on_focus(self) -> Self {
+        self.refetch(Refetch::OnFocus)
+    }
+
+    /// [`refetch`](Self::refetch) with `Refetch::Every`.
+    pub fn refetch_every(self, window: Duration) -> Self {
+        self.refetch(Refetch::Every(window))
+    }
+
+    /// [`refetch`](Self::refetch) with `Refetch::When`: revalidate when `trigger` turns true.
+    pub fn refetch_when(self, trigger: impl Fn() -> bool + 'static) -> Self {
+        self.refetch(Refetch::When(Rc::new(trigger)))
+    }
+
     /// Keeps the previous key's value on screen while the new key fetches.
     pub fn keep_previous(mut self) -> Self {
         self.keep_previous = true;
@@ -95,7 +158,26 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
         let clock: ClockSlot = ClockSlot::clone(&clock_of(&runtime));
         let client = use_query_client();
 
-        let entry = client.entry::<K, T>(&runtime, self.key.clone(), self.stale_after);
+        let entry = client.entry::<K, T>(
+            &runtime,
+            self.key.clone(),
+            self.stale_after,
+            self.gc_after,
+        );
+        if entry.gc_after.get() != self.gc_after {
+            tracing::warn!(
+                target: "riode::toolkit",
+                key = ?self.key,
+                first = ?entry.gc_after.get(),
+                second = ?self.gc_after,
+                "two call sites asked for different gc_after on one key; the first wins"
+            );
+        }
+        // The claim on the entry, held by the *scope* rather than by this build: the cell is recalled
+        // across rebuilds, so a rebuild does not release and retake it, and the scope's teardown is
+        // what lets go. That is the moment the eviction window starts counting. The value is not read
+        // here — holding it *is* the point — so it lives in the slot and nowhere else.
+        let _observer = use_cell(|| entry.observe());
         if entry.stale_after != self.stale_after {
             tracing::warn!(
                 target: "riode::toolkit",
@@ -174,6 +256,49 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
             updated_at,
         };
         let fire = flight.arm();
+        if let Some(policy) = &self.refetch {
+            policy.arm(Rc::clone(&fire));
+        }
+
+        if let Some(plan) = &self.persist {
+            match client.persister() {
+                // Restore *before* anything arms: a cold start publishes what the last run had, and the
+                // fetch that follows is a revalidation rather than the first frame's spinner.
+                Some(persister) if (plan.allows)(&persister) => {
+                    if entry.data.get().is_none() {
+                        (plan.restore)(&persister, &entry);
+                    }
+                    let persister = Rc::clone(&persister);
+                    let save = Rc::clone(&plan.save);
+                    let saved_entry = Rc::clone(&entry);
+                    // What was last written, so the effect is a write *on change* rather than one per
+                    // build. Seeded with the current stamp for the same reason: a value restored this
+                    // build must not be written straight back, or its age would reset every launch and
+                    // `max_age` would never expire anything.
+                    let written = use_cell(move || updated_at.get());
+                    use_effect(move || {
+                        let at = updated_at.get();
+                        if at.is_some() && at != *written.borrow() {
+                            *written.borrow_mut() = at;
+                            (save)(&persister, &saved_entry);
+                        }
+                        Box::new(|| {}) as Teardown
+                    });
+                }
+                Some(_) => {
+                    tracing::debug!(
+                        target: "riode::toolkit",
+                        key = ?self.key,
+                        "this query opted into persistence but the persister's pattern excludes it"
+                    );
+                }
+                None => tracing::warn!(
+                    target: "riode::toolkit",
+                    key = ?self.key,
+                    "this query opted into persistence but no QueryPersister is attached; it stays in memory"
+                ),
+            }
+        }
 
         match self.enabled {
             // The gate is a subscription, not a condition read once. Its own

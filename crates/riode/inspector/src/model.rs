@@ -3,8 +3,8 @@
 use riode_core::dsl::axis::AxisReport;
 use riode_core::dsl::component_manifest::ComponentArg;
 use riode_core::dsl::AppliedProp;
-use riode_core::foundation::{Chain, Color, Key, ResolvedRect};
-use riode_core::tree::{NodeKind, NodeId, TreeArena};
+use riode_core::foundation::{concrete, Chain, Color, Key, ResolvedRect, Solid};
+use riode_core::tree::{NodeId, NodeKind, PendingPresence, TreeArena};
 
 /// One box the inspector knows about, in absolute window coordinates.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,6 +25,11 @@ pub struct InspectedBox {
     /// where it lands, so naming a component needs no registry and a component's own arguments cost
     /// no per-component code. Empty for a box that is not a component's root.
     pub manifest: &'static [ComponentArg],
+    /// What this box is still animating, when it is on its way out or on its way in.
+    ///
+    /// The one fact a frame cannot show and a trace log makes tedious: a departure that is slow and a
+    /// departure that has hung look identical on screen. `None` is a box at rest.
+    pub presence: Option<PendingPresence>,
     /// The axes this box declares, with where each value comes from and what it reads.
     ///
     /// The half of the surface a `@name` condition depends on and the view cannot show: `Unbound` is
@@ -58,6 +63,7 @@ fn visit(arena: &TreeArena, id: NodeId, viewport: ResolvedRect, out: &mut Vec<In
                 .as_ref()
                 .map_or(&[], |owner| owner.manifest),
             axes: node.state.axes_report(),
+            presence: arena.pending_presence(id),
         });
     }
     for child in arena.children(id) {
@@ -79,11 +85,17 @@ fn role_of(arena: &TreeArena, id: NodeId, key: Option<&Key>) -> String {
     }
 }
 
-/// The first `Solid` pass of the surface chain, read back through the pass
-/// downcast view. Non-solid surfaces (gradients, glass) report no fill.
+/// The first `Solid` pass of the surface chain, named rather than asked about.
+///
+/// The paint ABI carries no value type, so nothing in a pass answers "what colour are you"; the tool
+/// that must know says which paint it is looking for and downcasts. Non-solid surfaces (a gradient,
+/// glass) report no fill because they are not `Solid`, not because they declined to say.
 fn fill_of(surface: Option<&Chain>) -> Option<Color> {
     let chain = surface?;
-    chain.passes().iter().find_map(|pass| pass.solid_color())
+    chain
+        .passes()
+        .iter()
+        .find_map(|pass| concrete::<Solid>(pass.as_ref()).map(|solid| solid.color))
 }
 
 /// Whether `point` is inside `rect` — the one containment test the picker

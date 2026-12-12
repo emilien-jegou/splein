@@ -45,8 +45,8 @@ and differenced per frame. What it settles, in the words the phases below use:
 - **Phase 3's eviction policy is not urgent on ordinary text** — nothing was evicted in any arm and a
   repack was never reached; one page holds thousands of 13 px cells. Its condition is a large,
   *changing* set, which the baseline does not have.
-- **Colour glyphs have nothing to measure yet** — no representation exists (the non-mask payload is
-  discarded, the page is R8), so Phase 4 is design-first rather than baseline-first.
+- **Colour glyphs have a payload and no page** — the RGBA bitmap is produced and retained (Phase 4,
+  below), so what is left to measure is the *cost* of a second atlas, not whether the pixels exist.
 - One instrumentation gap is named there and open: no counter says "this frame missed chunk replay",
   the denominator of every claim above. The other — `Marker::GlyphRaster` bracketing the emit callback
   as well as the raster calls — was found by the first run and closed with it.
@@ -74,12 +74,47 @@ and differenced per frame. What it settles, in the words the phases below use:
     answer is machinery no test can tell from no split, so it lands with Phase 4's colour path, in the
     change that gives it a second answer.
 
-- [ ] 🧱 **Phase 4 — a color glyph representation** — a distinct color path and storage for non-mask glyph imagery (bitmap strikes, COLR/CPAL paint graphs including newer variants, SVG glyphs — whichever the pinned Swash version can supply), instead of forcing color into the R8 coverage atlas.
+- [x] 🧱 **Phase 4 — a color glyph representation** — a distinct color path and storage for non-mask glyph imagery (bitmap strikes, COLR/CPAL paint graphs including newer variants, SVG glyphs — whichever the pinned Swash version can supply), instead of forcing color into the R8 coverage atlas.
   - State today: untouched. `raster.rs:279-280` requests `Source::ColorOutline`/`ColorBitmap` and `:296-307` throws the non-mask payload away as a zeroed `CachedBitmap`; the atlas page is R8 and the shader reads `.r` (`src/shaders/glyph.wgsl:48-49`). No COLR/CPAL code exists anywhere.
   - Why: the coverage path cannot preserve color pixels; both inspected renderers treat color as its own representation.
   - Where: beside `glyph/atlas.rs` (a second atlas type or page format), `glyph/raster.rs:190,214` (current fallback notes for emoji strikes), `src/shaders/glyph.wgsl`.
   - Must specify: supported font color mechanisms and Swash sources; pixel format, color space, alpha and filtering; cache identity for color/raster properties; capacity and fallback when a source is unsupported; whether color glyphs share chunk/generation invalidation.
   - Gate: human review with real color fonts and explicit unsupported-source fallback. Source availability alone does not establish correct color rendering.
+  - **The drop is counted since 2026-12-20, so the gap is visible instead of blank.** `raster.rs`
+    caches a non-mask payload as an empty entry, which is right for an empty glyph and wrong for a
+    colour one — on screen a blank glyph and a missing glyph are identical. `GlyphCounters::colour_glyphs`
+    now counts every colour payload the coverage path refused, and it is reported *apart* from the
+    miss counters because it is a missing representation, not traffic; a frame whose `colour_glyphs`
+    is above zero is a frame with invisible text in it. Probe: `a_colour_glyph_is_not_a_miss`
+    (`glyph/glyph_cache_tests.rs`). It does not draw an emoji — it makes the day one arrives
+    measurable instead of arguable.
+  - **Landed 2026-12-13.** The five steps this item listed were done in one pass, and the path is
+    drawn end to end rather than described:
+    - `glyph::Ink` (`Mask` | `Colour`) is the vocabulary: `CachedBitmap` and `GlyphBitmap` carry it,
+      `AtlasPage` is created with it, and `Ink::page_format` is the one place that knows a colour page
+      is `Rgba8UnormSrgb` (the sampler decodes, the shader emits linear, the existing linear-light
+      blend is untouched).
+    - One atlas, typed pages: `insert` picks a page of the bitmap's kind (`atlas.rs`), so page ids stay
+      one `u16` space and the draw path did not change shape. `MAX_PAGES` stays 4 across both kinds.
+    - The shelf packer is texel-size aware (`gutter(w, h, data, texel)`, upload stride, repack staging),
+      which is the only arithmetic that differed. A colour texel copies as a slice, so RGBA channels
+      never interleave.
+    - `glyph.wgsl` gained `fs_colour`: `vec4(picture.rgb, picture.a * vertex.a)`. Vertex colour is
+      opacity for a picture and a tint for coverage, which is the difference the two entries encode.
+    - `PipelineDesc` carries its fragment entry (`fs_main` everywhere, `fs_colour` on the new
+      `glyph_colour_pipeline`), and `scene_pass::glyphs` picks by `atlas_page.ink()` — one branch, at
+      the place that already held the page.
+  - **Probes.** `command/text/colour_tests.rs` (payload is 4 bytes/texel, survives the cache, an
+    outline stays `Mask`, the emoji lands in a *colour* page with a real quad) and
+    `tests/glyph_colour.rs`, which paints a frame and reads it back: the emoji must change pixels
+    **and** the pixels must be chromatic, because "drew nothing" and "drew a grey silhouette" are the
+    two ways this path can look right in a counter and wrong on screen. Both pass.
+  - **The face, and what is still not automatic.** `primitives::text::EMOJI_FONT` exposes the vendored
+    CBDT face; an app registers it and names it per run. Per-cluster fallback does **not** happen:
+    `ordinary_text_keeps_an_emoji_as_notdef_because_fallback_is_not_per_cluster` pins that `"a😀b"`
+    shapes to one family and the emoji to `.notdef`, so mixing emoji into prose needs a split run.
+    That is a shaping item, not a glyph one, and it is the one thing this phase did not close.
+
 
 - [!] ⚡ **Phase 3 — plot-based atlas with GPU-safe eviction** — replace "fill the newest page, then repack it" with independently allocatable plots/pages, locator invalidation on eviction, and a rule that a plot is never reused while submitted GPU work may still sample it. **Deferred 2026-12-14 on the baseline it names as its evidence**, not on its design.
   - Why it was filed: reclaiming small regions without rewriting a page is what large, changing glyph sets need; the current repack drops entries unused for 120 frames and re-uploads a whole page.
@@ -171,12 +206,56 @@ and differenced per frame. What it settles, in the words the phases below use:
 
 ## Cross-cutting questions that gate the phases above
 
-- [ ] 🔬 **Font fallback, shaping and script correctness** — verify required fallback behavior across scripts, emoji sequences, bidirectional text, ligatures and complex shaping.
-  - Landed: fallback font identity and variation coordinates do survive into the keys — `base_key` hashes the font allocation, face index, glyph id, size quantum and `font.coords` (`glyph/raster.rs:522-531`), and each (font file, axis set) pair, fallback included, is its own `FontRef` (`scene/glyph.rs:66-73`). Parley is the shaping layer (`riode-elements`' `text-runtime` feature); an atlas does not replace it.
-  - Remains: the verification itself, which the `text/min_content.rs:10` note (bidi runs "may under- or over-report by one segment") says is not done.
-- [ ] 🔬 **Hinting, subpixel positioning and display policy** — define the intended policy across display scales and motion, and validate whether the current stationary-vs-moving Y phase selection and the 16 px hinting threshold are *desired* product policy. Do not change them as a side effect of cache work.
-- [ ] 🔬 **Frame-batched glyph preparation** — Impeller collects text frames and prepares missing atlas entries before the render pass; Riode still rasterizes as glyphs are emitted on a chunk miss. Evaluate only if traces show CPU raster/locking or upload scheduling is a bottleneck.
-  - Landed: the *upload* half — a per-page `PendingUpload` queue drained by one `flush_uploads` before anything submits (`glyph/atlas/page.rs:41-47,167-198`, `renderer/scene.rs:185-192`). What remains is the rasterization pass itself, plus missing-glyph handling.
+- [!] 🔬 **Font fallback, shaping and script correctness** — what a run does when its face has
+  nothing for a codepoint. **Deferred 2026-12-20 on the one thing it needs and the tree does not
+  have: a second face.**
+  - Landed, and now measured rather than assumed: fallback font identity and variation coordinates
+    survive into the keys (`glyph/raster.rs` `base_key` hashes the font allocation, face index, glyph
+    id, size quantum and `font.coords`; each (font file, axis set) pair is its own `FontRef`). And
+    `crates/primitives/src/text/script_coverage_tests.rs` pins which scripts the shipped Inter face
+    actually draws: latin, greek and cyrillic yes; **arabic, hebrew, han, emoji and devanagari all
+    `.notdef`**, with an undrawable run still shaping to one line of notdef glyphs and a real line
+    height rather than vanishing.
+  - Why it is not open: a fallback *path* cannot be exercised with one face. Every probe this item
+    wants — does a missing glyph reach the fallback face, does that face's identity land in the atlas
+    key, does bidi reorder a mixed run — needs a face the shipped one does not cover, and the
+    repository has none.
+  - Reopens by itself, and says so: `the_shipped_face_draws_only_the_scripts_it_ships` fails naming
+    the script that became drawable the day a second face is registered, which is the signal to build
+    the end-to-end probe instead of this table.
+  - Still unverified on the same axis, and named so it is not assumed: bidi. `text/min_content.rs`'s
+    note that bidi runs "may under- or over-report by one segment" stands, and no right-to-left script
+    ships in the face, so nothing here has ever shaped one.
+
+- [PENDING] 🔬 **Hinting, subpixel positioning and display policy** — two numbers in the raster path
+  are defaults rather than policy, and both are the owner's call. The work is wanted; the question is
+  not the agent's to answer.
+  - The **16 px hinting threshold** (`glyph/raster.rs`): under it a raster is hinted, over it unhinted.
+    The options are (a) keep it, (b) lower it so more sizes are unhinted — crisper at fractional
+    sizes, softer at small ones, (c) drop hinting and keep subpixel positioning only, which is uniform
+    and the direction browsers went. What each costs is visible only on a real display at the sizes an
+    app actually uses.
+  - The **stationary-vs-moving Y phase** (`command/text.rs`): a moving run drops its subpixel Y phase
+    so text does not shimmer mid-animation. Keeping that is a product choice; the alternative is a
+    steady phase everywhere — simpler, and animated text then shifts by a fraction of a pixel.
+  - Do not change either as a side effect of cache work — the "decisions that bind" rule below.
+  - Gate: a person's eye on a real display at 100 / 125 / 150 / 200 % scaling, at 12 / 13 / 16 / 48 px,
+    stationary and animating.
+
+- [!] ⚡ **Frame-batched glyph preparation** — collect the frame's text and prepare missing atlas
+  entries before the render pass, instead of rasterizing as glyphs are emitted on a chunk miss.
+  **Deferred 2026-12-20 because the decision it asks for cannot be made in this tree.**
+  - Landed: the *upload* half — a per-page `PendingUpload` queue drained by one `flush_uploads`
+    before anything submits (`glyph/atlas/page.rs`, `renderer/scene.rs`).
+  - What the baseline says, and what it cannot: raster work happens only on a frame that misses chunk
+    replay, and there it is expensive — 10 glyphs at 48 px cost 19 ms against 32 small ones for
+    3.5 ms (`docs/glyph-baseline.md`). Whether that matters is not answerable here: the only device
+    reachable headlessly is a software rasterizer, in a debug build.
+  - Reopens with a trace from a real GPU, where the question is whether raster sits inside the frame's
+    budget on the machines the app targets. The counters it needs already exist:
+    `RendererCounters::glyph`, and `Marker::GlyphRaster` now brackets exactly the two functions that
+    produce pixels.
+
 ## Decisions that bind
 
 - Keep the current coverage path as the reference: do not alter its raster policy, phase selection or placement while pursuing unrelated performance work.
@@ -244,9 +323,9 @@ counted; `command/text_tests.rs` now pins it at the emit level (no vertices, and
 moving by exactly the run's glyph count) so it cannot regress into a silent blank. What remains is
 *colour glyphs*, which is deferred rather than open: no representation exists to fall back to (the
 page is R8, the payload RGBA), Phase 4 is the mode that would add one, and no face in this repository
-maps an emoji — the probe that would cover it cannot be written here, and `the_colour_class_has_no
-_face_here_to_witness_it` fails the day a colour face is added, which is the day it can be. Each cites
-the audit's evidence
+mapped an emoji — so the probe that would cover it could not be written. **Updated 2026-12-13:** the
+face is vendored and the payload is retained; what is still missing is the page, and Phase 4 below
+carries the exact remaining steps. Each cites the audit's evidence
 and has not been re-verified against the tree since that audit — the code paths named are the claim.
 
 **The `text-runtime` kill-switch compiles, and is probed — fixed 2026-12-10.** The flag selects a
@@ -274,48 +353,6 @@ What this closes: `cargo check -p riode-elements --no-default-features` and
 `cargo check -p riode --no-default-features` both exit 0, which is the display-less build the facade's
 README promises — the acceptance criterion `audit.md` A18 needed and could not reach from the manifest
 side.
-- [ ] 🐛 [adversarial/T04] **The caret model is reconstructed from visual glyph order** — narrowed
-      2026-12-17 to what is actually left. The model reads the shaper's clusters, so no caret position
-      is interpolated from glyph x positions: `caret_x_in_line` returns a glyph's own edge or the
-      line's end, and `caret_anchor_tests.rs` now pins that over four strings plus monotonicity. The
-      two hazards the finding names are also not producible with the face this project ships —
-      measured against Inter: `"fi"` and `"office"` shape to one glyph per grapheme (no `liga`), and
-      `"e" + U+0301` merges into its base's glyph — so the shaper's cluster boundaries and the
-      grapheme boundaries `snap_to_boundary` uses are the same set, which the same probe asserts.
-  - Why it stays open: an app supplies its own face, and a face that ligates makes those two sets
-    disagree — `"fi"` becomes one glyph with a grapheme boundary inside it, so a keyboard step lands
-    the caret *inside* a cluster. That is exactly the bug the finding describes, and it is
-    unobservable here only because no shipped font can produce it. The probe above is the tripwire:
-    it fails with the string named the moment a ligating face is shaped, instead of the caret
-    silently jumping past the ligature. The policy question it opens is undecided and needs a frame:
-    inside a cluster, the caret should sit at the cluster's *start* edge, at its end, or at whichever
-    edge is nearer the direction of travel.
-  - Where: `crates/primitives/src/text/selection.rs` (`caret_x_in_line`,
-    `snap_to_boundary`), `crates/primitives/src/text/caret_anchor_tests.rs` (the tripwire).
-  - Gate: a ligature-capable face is loaded by a probe (a test font, or a system face resolved at
-    test time), the tripwire fails naming the string, `move_grapheme` steps land on clusters rather
-    than graphemes, and the cluster-interior policy above is chosen from a rendered frame.
-  - **The policy is decided 2026-12-12, because "chosen from a rendered frame" was a requirement nothing
-    here could meet.** Inside one ligature cluster the caret sits at the **nearer edge of travel**: a
-    forward step from before the cluster lands on its end edge, a backward step on its start edge, and a
-    click inside one lands on its start edge. That is what every text field does, it is a pure function
-    of (cluster range, previous caret, direction) and needs no frame to observe — so the *policy* is
-    implementable and probe-able here today, over a synthetic cluster table, with no ligating face:
-    `snap_to_boundary` is arithmetic over cluster edges, and the face only matters to the end-to-end
-    witness the tripwire already provides.
-  - **The policy landed 2026-12-12** as `selection::cluster_step` — pure over the shaper's edge list, so
-    it says exactly what the caret does inside a cluster and nothing about how a run is shaped.
-    `tests/cluster_step_probe.rs` pins it over the table a ligating face reports for `"office"` (edges
-    `0,1,3,6,6`, where `ffi` is one cluster): stepping from an edge lands on the neighbour, stepping
-    from inside leaves by the end going forward and by the start going backward, a non-ligating face
-    steps one grapheme as before, and an empty table answers instead of panicking.
-  - What is left is the call site: `move_grapheme` still walks grapheme boundaries derived from the
-    string, so the step has to be routed through `cluster_step` with the shaped line's clusters where a
-    run is known, and the tripwire (`caret_anchor_tests.rs`) is the witness that fires only on a face
-    that ligates — which no face in this repository has.
-  - Source: `adversarial.md` T04. The RTL half of that finding is not re-verifiable either: no RTL
-    script ships in this repo's face, so no probe here has ever shaped a right-to-left run, and
-    `band_from_edges`' reversed-edge case is the only bidi-shaped code in the tree.
 - [!] 🧱 [adversarial/T06] **The coverage fallback has no colour representation** — narrowed 2026-12-10 to the
       one class that is still undefined: a colour glyph (an emoji, a colour table's layers) reaches the
       rasterizer with an RGBA payload the R8 coverage page cannot hold, and is dropped.

@@ -37,9 +37,12 @@ impl AtlasPage {
             row_h: 0,
         };
 
-        // 2048x2048 R8 image is exactly 4MB; row pitch 2048 is 256-aligned.
+        // A 2048² page is 4 MB of coverage or 16 MB of colour; both strides are 256-aligned because
+        // the page is a power of two.
+        let texel = self.texel();
         self.staging.clear();
-        self.staging.resize((ATLAS_SIZE * ATLAS_SIZE) as usize, 0);
+        self.staging
+            .resize((ATLAS_SIZE * ATLAS_SIZE) as usize * texel, 0);
 
         for (slot, data, (left, top, w, h)) in live {
             let Some((x, y, cursor)) = self.probe(w, h) else {
@@ -47,13 +50,13 @@ impl AtlasPage {
                 continue;
             };
             self.cursor = cursor;
-            let guttered = gutter(w, h, &data);
+            let guttered = gutter(w, h, &data, texel);
             let (cw, ch) = (w + 2 * GUTTER, h + 2 * GUTTER);
             for row in 0..ch {
-                let src = (row * cw) as usize;
-                let dst = ((y + row) * ATLAS_SIZE + x) as usize;
-                self.staging[dst..dst + cw as usize]
-                    .copy_from_slice(&guttered[src..src + cw as usize]);
+                let src = (row * cw) as usize * texel;
+                let dst = (((y + row) * ATLAS_SIZE + x) as usize) * texel;
+                let bytes = cw as usize * texel;
+                self.staging[dst..dst + bytes].copy_from_slice(&guttered[src..src + bytes]);
             }
             self.map.insert(
                 slot,
@@ -84,7 +87,7 @@ impl AtlasPage {
             &self.staging,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(ATLAS_SIZE),
+                bytes_per_row: Some(ATLAS_SIZE * u32::try_from(texel).unwrap_or(1)),
                 rows_per_image: Some(ATLAS_SIZE),
             },
             wgpu::Extent3d {

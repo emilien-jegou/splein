@@ -15,6 +15,7 @@
 
 use smallvec::SmallVec;
 
+use super::baseline;
 use super::allocate_cross::{
     child_alignment, child_justification, justified_offset, own_main_size, resolve_child_cross,
     CrossMargins,
@@ -374,6 +375,12 @@ pub(crate) fn layout_wrapped(
     );
     let mut last_end = 0.0_f32;
     for (index, row) in rows.iter().enumerate() {
+        // A band is sized before anything in it is placed, because a baseline cannot be answered one
+        // cell at a time: the band has to know every child's metric before the first of them moves.
+        // Each entry is the box one cell gets — its cross content size and where it starts — and the
+        // cells a span places in an earlier band are not in it, since they are not this band's line.
+        let mut sized: SmallVec<[(f32, f32); 8]> = SmallVec::with_capacity(row.cells.len());
+        let mut banded: SmallVec<[(usize, NodeId); 8]> = SmallVec::with_capacity(row.cells.len());
         for (k, cell) in row.cells.iter().enumerate() {
             let child = normal[cell.child];
             let place = layout.grid.map(|grid| grid.place(cell.child));
@@ -381,6 +388,7 @@ pub(crate) fn layout_wrapped(
             // extent of all of them. Without a plan every cell is one band deep, so every child is
             // placed where it is read.
             if place.is_some_and(|place| place.cross != index) {
+                sized.push((0.0, 0.0));
                 continue;
             }
             let span = place.map_or(1, |place| place.cross_span.max(1));
@@ -404,6 +412,26 @@ pub(crate) fn layout_wrapped(
                 measured[index].1[k],
                 sense.cross_margins(&margin),
             );
+            sized.push((content_len, offset));
+            banded.push((k, child));
+        }
+        let borders: SmallVec<[f32; 8]> = banded.iter().map(|&(k, _)| sized[k].0).collect();
+        let members: SmallVec<[NodeId; 8]> = banded.iter().map(|&(_, child)| child).collect();
+        if let Some(line) = baseline::group(arena, align, &members, &borders) {
+            for (slot, offset) in baseline::offsets(arena, align, &members, &borders, line) {
+                sized[banded[slot].0].1 = offset;
+            }
+        }
+        for (k, cell) in row.cells.iter().enumerate() {
+            // A cell that was not this band's line has nothing sized for it, and a span places its
+            // child once: both were recorded as zero above.
+            let place = layout.grid.map(|grid| grid.place(cell.child));
+            if place.is_some_and(|place| place.cross != index) {
+                continue;
+            }
+            let child = normal[cell.child];
+            let (content_len, offset) = sized[k];
+            let margin = arena.get(child).style.margin;
             // Where the box sits inside the cell it was given: nothing for a box that fills its
             // cell, the slack for one that states a narrower size or claimed its line's leftover.
             let main_offset = cell.offset

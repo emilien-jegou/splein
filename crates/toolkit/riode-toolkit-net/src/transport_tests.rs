@@ -64,10 +64,38 @@ fn serve_once() -> SocketAddr {
     address
 }
 
+/// Answers with a complete head, then one body byte every `gap` — the slow-drip shape: no single
+/// read ever expires, and the body never ends.
+///
+/// Keeps writing after the client gives up; every write error is dropped, because a test fixture's
+/// job is to be slow, not to notice the socket closing.
+fn drip(gap: Duration, bytes: usize) -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let address = listener.local_addr().expect("local addr");
+    std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut head = [0u8; 2048];
+            let _ = std::io::Read::read(&mut stream, &mut head);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 4096\r\nconnection: close\r\n\r\n");
+            for _ in 0..bytes {
+                if stream.write_all(b"x").is_err() {
+                    return;
+                }
+                let _ = stream.flush();
+                std::thread::sleep(gap);
+            }
+        }
+    });
+    address
+}
+
 fn limits(connect: Duration) -> Limits {
     Limits {
         connect,
         read: Duration::from_secs(2),
+        // Well past every phase below it: the tests that care about the exchange's own ceiling
+        // state their own, so this one must never be what aborts them.
+        total: Duration::from_secs(30),
         max_body: 4096,
     }
 }
@@ -160,5 +188,115 @@ fn https_names_the_transport_that_can_carry_it() {
     assert!(
         !message.contains("net-backend-tls"),
         "and never the one that does not: {message}"
+    );
+}
+
+/// Answers one request with `body` gzipped, announcing the coding and the compressed length.
+#[cfg(feature = "net-compression")]
+fn serve_gzip(body: &'static [u8]) -> SocketAddr {
+    use std::io::Write as _;
+
+    let compressed = {
+        let mut encoder =
+            flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(body).expect("an in-memory write");
+        encoder.finish().expect("an in-memory finish")
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let address = listener.local_addr().expect("local addr");
+    std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut head = [0u8; 2048];
+            let _ = std::io::Read::read(&mut stream, &mut head);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-encoding: gzip\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                compressed.len()
+            );
+            let _ = stream.write_all(response.as_bytes());
+            let _ = stream.write_all(&compressed);
+            let _ = stream.flush();
+        }
+    });
+    address
+}
+
+/// The gate for `content-encoding`, end to end: a real gzip body on a real socket comes back as the
+/// bytes the server meant, so no caller above this ever sees a gzip header in a JSON parse.
+#[cfg(feature = "net-compression")]
+#[test]
+fn a_gzip_body_arrives_decoded_from_a_real_socket() {
+    let address = serve_gzip(b"{\"ok\":true}");
+    let response = TcpTransport::with_resolver(Fixed(vec![address]))
+        .exchange(&request(address.port()), &Cancel::never(), limits(Duration::from_secs(2)))
+        .expect("the response arrives");
+
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body, b"{\"ok\":true}");
+    assert_eq!(
+        response.header("content-encoding"),
+        Some("gzip"),
+        "the header stays: it describes what the wire carried, and the body is what the caller reads"
+    );
+}
+
+/// The gate for `Limits::total`: a peer that is never *quiet*, only slow.
+///
+/// Every read here completes well inside the read deadline, so the per-read budget never fires and
+/// the old transport would have held the socket open for `read × byte-count` — here half a minute,
+/// against a pool slot the whole time. The exchange's own ceiling is what ends it, and it ends it
+/// with a different phase, because the fix is a different number.
+#[test]
+fn a_peer_dripping_inside_the_read_deadline_still_trips_the_exchange_budget() {
+    let address = drip(Duration::from_millis(20), 4_000);
+    let transport = TcpTransport::with_resolver(Fixed(vec![address]));
+    let asked = Limits {
+        connect: Duration::from_secs(2),
+        read: Duration::from_millis(200),
+        total: Duration::from_millis(300),
+        max_body: 1_000_000,
+    };
+
+    let started = Instant::now();
+    let error = transport
+        .exchange(&request(address.port()), &Cancel::never(), asked)
+        .expect_err("the body never ends");
+
+    assert_eq!(
+        error,
+        NetError::Timeout {
+            phase: Phase::Exchange
+        },
+        "the sum expired, not any single read"
+    );
+    let spent = started.elapsed();
+    assert!(
+        spent <= Duration::from_millis(200) + asked.total,
+        "the exchange must end within one read of its budget, took {spent:?}"
+    );
+}
+
+/// The other half of the same distinction: a peer that simply goes quiet is a *read* deadline, and
+/// naming the phase as the exchange would send the reader to the wrong number.
+#[test]
+fn a_peer_that_goes_quiet_names_the_read_deadline_not_the_exchange() {
+    let address = drip(Duration::from_millis(400), 4);
+    let transport = TcpTransport::with_resolver(Fixed(vec![address]));
+    let asked = Limits {
+        connect: Duration::from_secs(2),
+        read: Duration::from_millis(60),
+        total: Duration::from_secs(30),
+        max_body: 1_000_000,
+    };
+
+    let error = transport
+        .exchange(&request(address.port()), &Cancel::never(), asked)
+        .expect_err("the gap is longer than the read deadline");
+
+    assert_eq!(
+        error,
+        NetError::Timeout {
+            phase: Phase::Body
+        },
+        "the head landed, so the quiet read was a body read"
     );
 }

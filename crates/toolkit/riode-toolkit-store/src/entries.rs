@@ -48,6 +48,74 @@ pub(crate) fn keys_in(dir: &Path) -> std::io::Result<Vec<String>> {
         .collect())
 }
 
+/// One key file: its path, its size, and when it was last written.
+struct Present {
+    path: std::path::PathBuf,
+    key: String,
+    bytes: u64,
+    written: std::time::SystemTime,
+}
+
+/// Removes the least-recently-written entries until `dir` fits in `budget`. Returns how many went.
+///
+/// **Written**, not read: the filesystem's mtime is the only ordering available without a second index to
+/// keep in step with the files, and this store has twice refused a second source of truth. So the rule is
+/// "the value nobody has rewritten for longest" — a cold search, a feed from last week — which is the right
+/// answer for a cache of remote reads and an honest one everywhere else.
+///
+/// A directory that cannot be read evicts nothing: a budget is a safety valve, and a valve that empties the
+/// cache because a disk hiccuped on `read_dir` is worse than the overflow.
+pub(crate) fn evict_to_budget(dir: &Path, budget: u64) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut present: Vec<Present> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let stem = name.strip_suffix(".json")?;
+            let key = decode(stem)?;
+            let metadata = entry.metadata().ok()?;
+            Some(Present {
+                bytes: metadata.len(),
+                written: metadata.modified().ok()?,
+                path: entry.path(),
+                key,
+            })
+        })
+        .collect();
+    let mut total: u64 = present.iter().map(|entry| entry.bytes).sum();
+    if total <= budget {
+        return 0;
+    }
+    present.sort_by_key(|entry| entry.written);
+    let mut evicted = 0;
+    for entry in present {
+        if total <= budget {
+            break;
+        }
+        match std::fs::remove_file(&entry.path) {
+            Ok(()) => {
+                total = total.saturating_sub(entry.bytes);
+                evicted += 1;
+                tracing::debug!(
+                    target: "riode::toolkit",
+                    key = entry.key.as_str(),
+                    bytes = entry.bytes,
+                    "store: evicted a cache entry to stay inside its byte budget"
+                );
+            }
+            Err(error) => tracing::warn!(
+                target: "riode::toolkit",
+                key = entry.key.as_str(),
+                %error,
+                "store: could not evict a cache entry"
+            ),
+        }
+    }
+    evicted
+}
+
 #[cfg(test)]
 mod tests {
     use super::{keys_in, read_key};

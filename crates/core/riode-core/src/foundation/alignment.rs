@@ -11,6 +11,16 @@ pub enum Direction {
     Vertical,
 }
 
+/// Where a child sits on the cross axis.
+///
+/// Five positions and two of them are typographic: [`Alignment::Baseline`] and
+/// [`Alignment::BaselineLast`] do not align boxes, they align the *type* inside boxes, which is why
+/// they are the only two that need a measurement the box itself cannot answer. A row of `14` and
+/// `24` runs centred on its boxes has two different descents below the centre line; on one baseline
+/// the smaller run's type sits where a reader expects it.
+///
+/// The fallback is a rule, not an accident: a box that publishes nothing sits on its **trailing**
+/// margin edge, which is what CSS synthesises a baseline from for a replaced or empty box.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
 pub enum Alignment {
     #[default]
@@ -18,6 +28,43 @@ pub enum Alignment {
     Center,
     End,
     Stretch,
+    /// The box's first typographic baseline.
+    Baseline,
+    /// The box's last typographic baseline — for a title that wraps beside a one-line caption.
+    BaselineLast,
+}
+
+impl Alignment {
+    /// Whether this alignment places a baseline rather than an edge.
+    ///
+    /// The question the placement loops ask before they gather a baseline group: two boxes align on a
+    /// baseline only if both of them asked to, and everything else in the line keeps its own rule.
+    pub fn is_baseline(self) -> bool {
+        matches!(self, Self::Baseline | Self::BaselineLast)
+    }
+
+    /// The two baselines a box publishes, before anything measures one.
+    ///
+    /// `true` reads the last one: a container that states `baseline(last)` wants the *trailing* line
+    /// of each child, which for a single-line run is the same baseline and for a wrapped title is the
+    /// one under its final line.
+    pub fn wants_last_baseline(self) -> bool {
+        self == Self::BaselineLast
+    }
+}
+
+/// The two typographic baselines a box can publish, in its own content-box coordinates.
+///
+/// A leaf answers this from its shaped content (`Primitive::baseline`), and both numbers are what a
+/// line of mixed sizes needs: `first` puts a run on a shared line, `last` does the same for a run
+/// that wraps. Two and not one because a paragraph has one baseline per line and the interesting ones
+/// are its ends.
+#[derive(Copy, Clone, Debug, PartialEq, Default)]
+pub struct Baseline {
+    /// The first line's baseline, measured from the content box's top edge.
+    pub first: f32,
+    /// The last line's baseline, on the same origin.
+    pub last: f32,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
@@ -295,6 +342,8 @@ fn alignment_from(alignment: riode_grammar::place::Alignment) -> Alignment {
         riode_grammar::place::Alignment::Center => Alignment::Center,
         riode_grammar::place::Alignment::End => Alignment::End,
         riode_grammar::place::Alignment::Stretch => Alignment::Stretch,
+        riode_grammar::place::Alignment::Baseline => Alignment::Baseline,
+        riode_grammar::place::Alignment::BaselineLast => Alignment::BaselineLast,
     }
 }
 

@@ -8,6 +8,7 @@ use super::super::super::command::RunSegment;
 use super::super::super::context::WgpuContext;
 use super::super::super::glyph::atlas::{Coverage, GlyphAtlas, SlotKey};
 use super::super::super::glyph::raster::GlyphKey;
+use super::super::super::glyph::Ink;
 use super::super::super::pipeline::GlyphVertex;
 use super::super::cache::TextShadowStage;
 use super::super::cache_key;
@@ -99,6 +100,7 @@ fn atlas_with_square(
                 left: 0,
                 top: 0,
                 data: &cell,
+                ink: Ink::Mask,
             },
         )
         .expect("atlas insert");

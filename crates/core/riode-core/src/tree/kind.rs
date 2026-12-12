@@ -3,7 +3,9 @@
 use std::any::Any;
 use std::rc::Rc;
 
-use crate::foundation::{Constraints, Direction, IntrinsicSize, Point, ResolvedRect};
+use crate::foundation::{
+    Baseline, Constraints, Direction, IntrinsicSize, Point, ResolvedRect,
+};
 use crate::input::keyboard::KeyEvent;
 use crate::input::selection::{ContentSpan, SelectionGranularity};
 use crate::scene::context::PaintContext;
@@ -103,6 +105,22 @@ pub trait Primitive {
         } else {
             size.height.get()
         }
+    }
+
+    /// Measure phase: the typographic baselines of this leaf's content.
+    ///
+    /// Both numbers are distances from the content box's top edge, because that is the only origin a
+    /// parent can use: the parent knows where the box starts, not where the type inside it does. A
+    /// leaf that has no type — a box, an image, an empty field — answers `None`, and a container
+    /// aligning baselines then falls back to its trailing margin edge (CSS synthesises a baseline for
+    /// a replaced box the same way, and a rule is better than a zero).
+    ///
+    /// The answer describes the leaf's *current* shaped content, so it is only meaningful after
+    /// `measure`: a paragraph's baseline moves when it is re-wrapped, and the placement pass that
+    /// asks this question has already measured the box at the width it is about to be given.
+    fn baseline(&self, style: &NodeStyle, state: &NodeState) -> Option<Baseline> {
+        let _ = (style, state);
+        None
     }
 
     /// Layout phase: re-shape at the exact inline size the parent assigned.

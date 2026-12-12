@@ -14,6 +14,7 @@
 use super::area::install_scroll_area;
 use super::axes::ScrollAxes;
 use super::axis::ScrollAxis;
+use super::bindings::ScrollThumbs;
 use super::clamp::ScrollGesture;
 use super::clamp_install::{install_channel_clamps, ChannelClamps, ChannelSignals};
 use super::frame::{build_viewport, thumb_args, ThumbSpec, ViewportArgs};
@@ -115,11 +116,11 @@ fn Viewport(box_: GroupElement) -> impl IntoElement {
         (&gesture, &hovered),
         (options.thumb_fill.clone(), bounce, scrollbar),
     );
-    let (thumb_pos, thumb_size) = if axes.y {
-        (y_signals.thumb_pos, y_signals.thumb_size)
-    } else {
-        (x_signals.thumb_pos, x_signals.thumb_size)
-    };
+    // Both lanes, not the leading one: a click is paged by the bar it landed on (bindings.rs).
+    let thumb_pairs = ScrollThumbs::new(
+        (x_signals.thumb_pos, x_signals.thumb_size),
+        (y_signals.thumb_pos, y_signals.thumb_size),
+    );
     // The content is the box's own children, moved one level in so the chrome beside them — the
     // pinned row and the thumbs — does not travel with them. The box's *flow* vocabulary travels
     // with them too: `gap` on a viewport states how the viewport's content flows, which is what the
@@ -146,8 +147,8 @@ fn Viewport(box_: GroupElement) -> impl IntoElement {
         &handle.y,
         &gesture,
         &viewport_ref,
-        thumb_pos,
-        thumb_size,
+        thumb_pairs,
+        options.track_click(),
         bounce,
         &content_ref,
         snap,

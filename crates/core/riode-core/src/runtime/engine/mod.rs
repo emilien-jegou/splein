@@ -17,7 +17,7 @@ mod imports {
     #[cfg(feature = "devtools")]
     pub(super) use crate::input::router::{write_axis_bit, AxisTarget};
     pub(super) use crate::input::{
-        Composition, CursorIcon, KeyEvent, PointerEvent, PointerOutcome, WheelInfo,
+        ClipboardPayload, Composition, CursorIcon, KeyEvent, PointerEvent, PointerOutcome, WheelInfo,
     };
     pub(super) use crate::reactive::{Cx, ReactiveRuntime, Signal};
     pub(super) use crate::runtime::diagnostics::EngineDiagnostics;

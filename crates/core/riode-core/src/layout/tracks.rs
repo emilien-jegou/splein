@@ -29,6 +29,7 @@ use smallvec::SmallVec;
 
 use super::allocate_main::bounded_share;
 use super::imports::*;
+use super::intrinsics::Intrinsics;
 
 /// A resolved track stack: where each track starts, how wide it is, and the gap between them.
 ///
@@ -87,9 +88,13 @@ pub(crate) struct TrackInput<'a> {
     pub(crate) available: Option<f32>,
     /// The gap between tracks, on this axis.
     pub(crate) gap: f32,
-    /// The max-content main size each `fit` track needs, index-aligned with the expanded tracks.
-    /// A track that is not `fit` has nothing to read here.
-    pub(crate) intrinsic: &'a [f32],
+    /// The content each `fit` track reads, index-aligned with the expanded tracks.
+    ///
+    /// Three readings of one child, because content has two ends and a middle: a `fit` track reads
+    /// the middle, `fit(min)` the low end and `fit(max)` the high one. A reading the caller did not
+    /// take falls back to the middle (`intrinsics::Intrinsics`), so a list that names no end costs
+    /// one measurement per child.
+    pub(crate) intrinsic: Intrinsics<'a>,
     /// Where the stack sits when the tracks leave space over.
     pub(crate) distribution: Distribution,
 }
@@ -147,7 +152,7 @@ pub(crate) fn resolve(expanded: &[Track], input: TrackInput<'_>) -> Resolved {
             // whatever bounds it stated — which is the whole of the indefinite-space rule here.
             for index in 0..count {
                 if weights[index] > 0.0 {
-                    let intrinsic = intrinsic_at(&input, index);
+                    let intrinsic = intrinsic_at(&input, index, Intrinsic::Preferred);
                     sizes[index] = intrinsic.clamp(floors[index], ceilings[index]);
                 }
             }
@@ -202,7 +207,7 @@ fn close_remainder(sizes: &mut [f32], weights: &[f32], space: f32) {
 ///
 /// A list sizes what it names; everything after its last entry is implicit, and content-sized unless
 /// the container states `auto-rows=`/`auto-cols=`. That is the whole of the rule, and it is why this
-/// takes the implicit bands' own natural sizes: the default *is* those numbers.
+/// takes the implicit bands' own readings: the default *is* the middle one.
 ///
 /// The stated tracks are taken out first, so a weighted implicit track divides what is left rather
 /// than the whole content box — `auto-rows="fill"` means "an equal share of what the rows above did
@@ -210,18 +215,20 @@ fn close_remainder(sizes: &mut [f32], weights: &[f32], space: f32) {
 /// time would hand each band the whole remainder.
 pub(crate) fn implicit(
     track: Option<&Track>,
-    natural: &[f32],
+    intrinsic: Intrinsics<'_>,
     stated_total: f32,
     extent: f32,
     gap: f32,
     window: (f32, f32),
 ) -> SmallVec<[f32; 8]> {
-    let count = natural.len();
+    let count = intrinsic.len();
     if count == 0 {
         return SmallVec::new();
     }
     let Some(track) = track else {
-        return natural.iter().map(|size| size.max(0.0)).collect();
+        return (0..count)
+            .map(|index| intrinsic.at(index, Intrinsic::Preferred).max(0.0))
+            .collect();
     };
     // The gap before the first implicit track is a gap like any other, and it belongs to the stated
     // stack rather than to the share.
@@ -234,7 +241,7 @@ pub(crate) fn implicit(
             window,
             available,
             gap,
-            intrinsic: natural,
+            intrinsic,
             // Already placed: the implicit stack follows the stated one, so there is nothing left to
             // distribute and distributing again would move it.
             distribution: Distribution::Start,
@@ -243,46 +250,39 @@ pub(crate) fn implicit(
     (0..count).map(|index| resolved.size(index)).collect()
 }
 
-/// The content each track reads, from the cells that landed in it.
+/// Whether a track sizes itself from the content that lands in it, at a given reading of it.
 ///
-/// A `fit` track is the largest share of any item covering it: an item spanning `n` tracks offers
-/// `(its own size − the gaps inside it) / n` to each of the tracks that read their content, and
-/// nothing to the ones that allocate by stating a size or a weight. That is the whole rule — a
-/// spanning item never inflates a track past its own contribution, and an item in one track gives
-/// that track its full size.
-///
-/// `places` is one `(main track, main span)` pair per child, and `own` its outer main size. The two
-/// are separate arguments because the numbers come from different passes: the cell from
-/// [`super::grid::plan`], the size from the child's own measurement.
-pub(crate) fn intrinsic_of(
-    expanded: &[Track],
-    places: &[(usize, usize)],
-    own: &[f32],
-    gap: f32,
-) -> SmallVec<[f32; 8]> {
-    let mut intrinsic: SmallVec<[f32; 8]> = SmallVec::from_elem(0.0, expanded.len().max(1));
-    let gap = gap.max(0.0);
-    for (index, &(main, span)) in places.iter().enumerate() {
-        let own = own.get(index).copied().unwrap_or(0.0);
-        let spread = (own - gap * span.saturating_sub(1) as f32).max(0.0);
-        let readers: SmallVec<[usize; 4]> = (main..main + span)
-            .filter(|track| expanded.get(*track).is_some_and(reads_content))
-            .collect();
-        if readers.is_empty() {
-            continue;
-        }
-        let share = spread / readers.len() as f32;
-        for track in readers {
-            intrinsic[track] = intrinsic[track].max(share);
-        }
-    }
-    intrinsic
+/// A `fit` track reads the preferred size and only that; the two words that name an end read that
+/// end; and a `clamp` with a `fit` floor reads the preferred size, because the floor of a weighted
+/// track is the size its content settled at rather than an end of it.
+pub(crate) fn reads_content(track: &Track, kind: Intrinsic) -> bool {
+    matches!(
+        (track, kind),
+        (Track::Fit, Intrinsic::Preferred)
+            | (Track::FitMin, Intrinsic::Min)
+            | (Track::FitMax, Intrinsic::Max)
+            | (Track::Clamp { min: Floor::Fit, .. }, Intrinsic::Preferred)
+    )
 }
 
-/// Whether a track sizes itself from the content that lands in it — the two kinds whose `describe`
-/// arm reads the intrinsic slice.
-fn reads_content(track: &Track) -> bool {
-    matches!(track, Track::Fit | Track::Clamp { min: Floor::Fit, .. })
+/// Whether any of these tracks reads the reading `kind`.
+pub(crate) fn reads_any(tracks: &[Track], kind: Intrinsic) -> bool {
+    tracks.iter().any(|track| asks_track(track, kind))
+}
+
+/// Whether one track reads the reading `kind`, a `repeat`'s sequence included — the question an
+/// implicit track (`auto-rows=`/`auto-cols=`) asks about itself.
+pub(crate) fn asks_track(track: &Track, kind: Intrinsic) -> bool {
+    match track {
+        Track::Repeat { tracks, .. } => reads_any(tracks, kind),
+        track => reads_content(track, kind),
+    }
+}
+
+/// Whether a stated list reads the reading `kind` — asked *before* any child is measured, so a list
+/// that names no end of the content costs one measurement per child rather than three.
+pub(crate) fn asks(list: &TrackList, kind: Intrinsic) -> bool {
+    reads_any(list.tracks(), kind)
 }
 
 /// One track's four numbers.
@@ -313,12 +313,12 @@ fn weighted(weight: f32, floor: f32, ceiling: f32) -> Described {
     }
 }
 
-fn intrinsic_at(input: &TrackInput<'_>, index: usize) -> f32 {
-    input.intrinsic.get(index).copied().unwrap_or(0.0).max(0.0)
+fn intrinsic_at(input: &TrackInput<'_>, index: usize, kind: Intrinsic) -> f32 {
+    input.intrinsic.at(index, kind)
 }
 
 fn describe(track: &Track, input: &TrackInput<'_>, index: usize) -> Described {
-    let intrinsic = intrinsic_at(input, index);
+    let intrinsic = intrinsic_at(input, index, Intrinsic::Preferred);
     // A viewport unit resolves through the style's own rule, so `20vw` means one thing in the tree
     // whether it is written on a box or in a track list.
     if let Some(size) = size_of(track) {
@@ -330,7 +330,12 @@ fn describe(track: &Track, input: &TrackInput<'_>, index: usize) -> Described {
         Track::Fixed(px) => fixed(*px),
         // A percentage of an axis nobody bounded is the zero the rest of the engine gives it.
         Track::Percent(ratio) => fixed(input.available.unwrap_or(0.0) * ratio),
+        // The three readings of one measurement: `fit` is the middle, and the two words that name an
+        // end read the same content measured against nothing (`fit(max)`) or against its own
+        // unbreakable stretches (`fit(min)`).
         Track::Fit => fixed(intrinsic),
+        Track::FitMin => fixed(intrinsic_at(input, index, Intrinsic::Min)),
+        Track::FitMax => fixed(intrinsic_at(input, index, Intrinsic::Max)),
         Track::Fill { weight } => weighted(f32::from(*weight), 0.0, f32::INFINITY),
         Track::Clamp { min, weight, max } => {
             let floor = match min {

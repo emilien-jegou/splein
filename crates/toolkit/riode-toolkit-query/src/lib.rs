@@ -57,8 +57,16 @@ pub mod client;
 /// The `entry` module.
 pub mod entry;
 mod flight;
+/// The `infinite` module.
+pub mod infinite;
+/// The `persist` module.
+pub mod persist;
+/// The `policy` module.
+pub mod policy;
 /// The `mutation` module.
 pub mod mutation;
+/// The `queries` module.
+pub mod queries;
 /// The `query` module.
 pub mod query;
 /// The `retry` module.
@@ -68,7 +76,11 @@ pub mod status;
 
 pub use client::{query_client_of, use_query_client, QueryClient};
 pub use entry::EntryRead;
+pub use infinite::{use_infinite_query, InfiniteQuery, Page, UseInfiniteCall, UseInfiniteQuery};
 pub use mutation::{use_mutation, Mutation, UseMutation};
+pub use persist::{QueryPersister, QueryPersisterBuilder};
+pub use policy::Refetch;
+pub use queries::{use_queries, Queries, QueryGroup};
 pub use query::{use_query, Query, UseQuery, UseQueryCall};
 pub use retry::{retryable, Backoff, Retry};
 pub use status::{MutationState, QueryStatus};

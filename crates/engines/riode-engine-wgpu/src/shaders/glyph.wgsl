@@ -1,13 +1,19 @@
-// Glyph coverage sampling: pure linear-light source-over.
+// Glyph sampling: pure linear-light source-over, twice over.
 //
-// Stores the exact geometric area coverage from the analytic rasterizer
-// (R8 atlas, unmodified coverage — no contrast curves, no gamma tables).
-// The vertex color arrives already converted to linear RGB at the CPU
-// boundary (command.rs); the fragment computes straight alpha
-// (rgb unchanged, alpha = vertex alpha * coverage) and the sRGB-tagged
-// render target performs the exact linear-to-sRGB transfer on store.
-// Blending factors (SrcAlpha / OneMinusSrcAlpha) match the straight-alpha
-// output; every blend step executes in linear light.
+// Two fragment entries, one per page kind, and the draw picks by the page it binds.
+//
+// `fs_main` — coverage. Stores the exact geometric area coverage from the analytic rasterizer
+// (R8 page, unmodified coverage — no contrast curves, no gamma tables). The vertex color arrives
+// already converted to linear RGB at the CPU boundary (command.rs); the fragment computes straight
+// alpha (rgb unchanged, alpha = vertex alpha * coverage) and the sRGB-tagged render target performs
+// the exact linear-to-sRGB transfer on store.
+//
+// `fs_colour` — a colour glyph (an emoji out of a CBDT strike, a COLR paint graph). The page is
+// `Rgba8UnormSrgb`, so the sampler has already decoded the picture to linear; the vertex colour must
+// contribute *opacity only*, never a tint, or a red run would paint a red emoji.
+//
+// Blending factors (SrcAlpha / OneMinusSrcAlpha) match the straight-alpha output of both entries;
+// every blend step executes in linear light.
 struct Ortho {
     w: f32,
     h: f32,
@@ -47,4 +53,10 @@ fn vs_main(in: Vin) -> Vout {
 fn fs_main(in: Vout) -> @location(0) vec4<f32> {
     let coverage = textureSample(atlas, atlas_sampler, in.uv).r;
     return vec4<f32>(in.color.rgb, in.color.a * coverage);
+}
+
+@fragment
+fn fs_colour(in: Vout) -> @location(0) vec4<f32> {
+    let picture = textureSample(atlas, atlas_sampler, in.uv);
+    return vec4<f32>(picture.rgb, picture.a * in.color.a);
 }

@@ -4,10 +4,15 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::reactive::computed::Computed;
+use riode_core::reactive::hooks::{use_effect, use_signal, Teardown};
 use riode_core::reactive::signal::Signal;
 use riode_toolkit_common::cancel::Canceller;
 use riode_toolkit_common::Shared;
 use riode_toolkit_query::QueryClient;
+use riode_toolkit_store::{persist_with, Scope, Storage};
+
+/// The store key the location lives under, in whatever scope [`Router::reopen_from`] was given.
+pub const LOCATION_KEY: &str = "router.location";
 
 use crate::guard::{decide, Confirm, Decision, GuardFn};
 use crate::history::History;
@@ -243,6 +248,55 @@ impl<R: Route> Router<R> {
     /// Drops a pending confirmation without navigating.
     pub fn cancel(&self) {
         self.state.pending.set(None);
+    }
+
+    /// Reopens where the app was: restores the location kept in `scope`, and keeps it up to date.
+    ///
+    /// The store's session scope is the usual answer — "survives a reload, dies with the process" is exactly
+    /// what a location is, and a shell that reopened yesterday's settings page would be a bug. Call it once,
+    /// after the router is built.
+    ///
+    /// What is persisted is the **URI**, not the route value: it is the same string `push_uri` parses and the
+    /// same one an IPC link carries, so a route whose enum gained a field does not fail to deserialize — a
+    /// URI it no longer understands is simply not restored.
+    ///
+    /// Restoring bypasses guards on purpose: [`restore`](Self::restore) is a landing, and a guard that asks
+    /// "are you sure" before the app has drawn a frame cannot be answered.
+    pub fn reopen_from(&self, scope: Scope) {
+        self.reopen_with(riode_toolkit_store::storage::use_storage(scope));
+    }
+
+    /// [`reopen_from`](Self::reopen_from) against an explicit store — for a test, or an app that keeps its
+    /// data somewhere the platform does not dictate.
+    pub fn reopen_with(&self, storage: Rc<Storage>) {
+        // First-attempt facts, not per-rebuild ones: a rebuild that restored again would undo whatever the
+        // user has navigated to since.
+        let once = riode_toolkit_common::use_cell(|| false);
+        let saved = persist_with(use_signal(String::new()), storage, LOCATION_KEY);
+        if !*once.borrow() {
+            *once.borrow_mut() = true;
+            let stored = saved.get();
+            if !stored.is_empty() {
+                match R::from_uri(&stored) {
+                    Ok(route) => self.restore(route),
+                    // A route this build no longer understands: start where the app says, rather than
+                    // showing an error nobody asked to see at launch.
+                    Err(error) => tracing::debug!(
+                        target: "riode::toolkit",
+                        uri = stored.as_str(),
+                        %error,
+                        "router: the persisted location does not parse; starting at the root"
+                    ),
+                }
+            }
+        }
+        // Write on every navigation, from the location itself rather than from each `push`: a restore, a
+        // `back` and a link all move the same computed value, so there is one place to keep in step.
+        let location = self.location();
+        use_effect(move || {
+            saved.set(location.get().to_uri());
+            Box::new(|| {}) as Teardown
+        });
     }
 
     /// Rebases the stack onto a restored location (§6.8).

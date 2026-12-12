@@ -75,6 +75,15 @@ pub fn run_presence_step(scheduler: &mut FrameScheduler, dt: f32) {
         let Some((run, done)) = scheduler.arena.advance_entering(id, dt) else {
             continue;
         };
+        // A `use_enter` arrival is a clock the component paints itself with, so it is published the
+        // same way a departure's is — and this is the one line that makes the hook symmetric with
+        // `use_exit`: an axes-declared `enter=` has no signal to write and skips it.
+        if let Some(arrival) = &run.arrival {
+            arrival.progress.try_set(run.progress());
+            if done {
+                arrival.done.try_set(true);
+            }
+        }
         apply_run(scheduler, id, &run);
         if done {
             tracing::debug!("riode: presence enter complete on {:?}", id);

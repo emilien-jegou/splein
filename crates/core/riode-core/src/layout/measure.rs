@@ -6,9 +6,15 @@ use super::group_measure::measure_group_intrinsic;
 pub(crate) fn resolve_desired_dimension(size: Size, intrinsic: Px, parent_dim: Option<f32>) -> Px {
     match size {
         Size::Fixed(px) => Px::from(px),
-        Size::Auto | Size::Fit | Size::Fold | Size::Vw(_) | Size::Vh(_) | Size::Vmin(_) | Size::Vmax(_) => {
-            intrinsic
-        }
+        Size::Auto
+        | Size::Fit
+        | Size::FitMin
+        | Size::FitMax
+        | Size::Fold
+        | Size::Vw(_)
+        | Size::Vh(_)
+        | Size::Vmin(_)
+        | Size::Vmax(_) => intrinsic,
         Size::Fill { .. } => Px::from(parent_dim.unwrap_or(0.0)),
         Size::Percent(pct) => Px::from(parent_dim.unwrap_or(0.0) * ratio_or_zero(pct)),
     }
@@ -142,6 +148,44 @@ fn measure_intrinsic_uncached(
         .cache
         .store_intrinsic(constraints, for_height, intrinsic);
     intrinsic
+}
+
+/// The intrinsic `size` asks for, on one axis — the three measurements content has.
+///
+/// `Preferred` is the measure the caller already holds (so this never re-measures the common case);
+/// `Min` is the shrink floor's own number, which is the narrowest a run can be without breaking a
+/// word; `Max` is the same content measured with the axis unbounded, which is the size it would take
+/// if nothing wrapped it. Asking the *size* rather than matching `Fit` at each call site is what
+/// keeps a `fit(min)` box and a `fit(min)` track reading the same measurement.
+pub(crate) fn intrinsic_for(
+    arena: &mut TreeArena,
+    node: NodeId,
+    axis: Direction,
+    kind: Intrinsic,
+    constraints: Constraints,
+    for_height: bool,
+) -> Px {
+    match kind {
+        Intrinsic::Min => Px::from(super::min_size::compute_min_size(arena, node, axis)),
+        Intrinsic::Max => {
+            let unbounded = match axis {
+                Direction::Horizontal => Constraints {
+                    max_width: f32::INFINITY,
+                    ..constraints
+                },
+                Direction::Vertical => Constraints {
+                    max_height: f32::INFINITY,
+                    ..constraints
+                },
+            };
+            let measured = compute_intrinsic(arena, node, unbounded, for_height);
+            match axis {
+                Direction::Horizontal => measured.width,
+                Direction::Vertical => measured.height,
+            }
+        }
+        Intrinsic::Preferred => Px::ZERO,
+    }
 }
 
 pub(crate) fn aspect_fit_height(

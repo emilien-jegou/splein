@@ -17,8 +17,9 @@ const MAX_REDIRECTS: usize = 10;
 /// The ureq-backed [`Transport`].
 ///
 /// Note: ureq's `timeout` is the OVERALL timeout for one exchange — connect,
-/// headers and body share one deadline — so the per-chunk read deadline
-/// distinction the review raised belongs to `client.rs`, not here.
+/// headers and body share one deadline — and its `timeout_read`/`timeout_write`
+/// are per socket operation. The three map onto [`Limits`] one for one, so the
+/// two transports bound an exchange by the same numbers.
 ///
 /// WHATWG fetch §4.2 governs the redirect rules below: a 303 always becomes
 /// GET with the body dropped, a 301/302 becomes GET for any non-GET/HEAD
@@ -44,8 +45,10 @@ impl Transport for UreqBackend {
     ) -> NetResult<WireResponse> {
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(limits.connect)
-            // The overall deadline, per the doc comment above.
-            .timeout(limits.read)
+            // One socket operation, and the sum of them.
+            .timeout_read(limits.read)
+            .timeout_write(limits.read)
+            .timeout(limits.total)
             .redirects(0)
             .build();
         let mut url = request.url.clone();
@@ -110,12 +113,9 @@ fn finish(response: ureq::Response, url: &Url, max_body: u64) -> NetResult<WireR
     let status = response.status();
     let headers = collect_headers(&response);
     let body = read_body(&headers, response.into_reader(), max_body)?;
-    Ok(WireResponse {
-        status,
-        headers,
-        body,
-        url: url.clone(),
-    })
+    // The framing above says where the body ends; the constructor undoes its content coding, which
+    // this backend leaves alone (ureq's `gzip` feature is off, so the bytes arrive as sent).
+    WireResponse::received(status, headers, body, url.clone(), max_body)
 }
 
 /// The body through the one decoder, under the client's cap.

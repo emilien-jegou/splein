@@ -8,7 +8,8 @@
 use super::imports::*;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use parking_lot::Mutex;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 // Crossterm raw mode disables the terminal's automatic LF-to-CRLF mapping.
@@ -58,8 +59,7 @@ fn styled(code: &str, text: &str) -> String {
 
 fn line(mark: &str, heading: &str, detail: Option<String>) {
     let mut spinner = spinner_state()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .lock();
     let mut stderr = io::stderr().lock();
     if spinner.active && spinner.interactive {
         drop(write!(stderr, "\r\x1b[2K"));
@@ -102,8 +102,7 @@ fn erase_build_display(state: &mut SpinnerState, stderr: &mut io::StderrLock<'_>
 
 fn completed_line(mark: &str, heading: &str, detail: Option<String>) {
     let mut state = spinner_state()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .lock();
     let mut stderr = io::stderr().lock();
     erase_build_display(&mut state, &mut stderr);
     let detail = detail.unwrap_or_default();
@@ -181,8 +180,7 @@ fn paint_spinner(stderr: &mut io::StderrLock<'_>, state: &SpinnerState, clear_li
 
 pub(crate) fn finish_spinner() {
     let mut state = spinner_state()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .lock();
     if state.active && state.interactive {
         let mut stderr = io::stderr().lock();
         drop(write!(stderr, "\r\x1b[2K\x1b[?25h"));
@@ -193,8 +191,7 @@ pub(crate) fn finish_spinner() {
 
 pub(crate) fn finish_build() {
     let mut state = spinner_state()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .lock();
     let mut stderr = io::stderr().lock();
     erase_build_display(&mut state, &mut stderr);
 }
@@ -234,8 +231,7 @@ pub(crate) struct StartupInfo<'a> {
 
 fn reset_session(elapsed: Duration) {
     let mut state = spinner_state()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .lock();
     state.session_started = Some(
         Instant::now()
             .checked_sub(elapsed)
@@ -371,8 +367,7 @@ pub(crate) fn input_available() -> bool {
 pub(crate) fn toggle_summary_mode() {
     let (compact_errors, diagnostics, old_rows) = {
         let mut state = spinner_state()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+            .lock();
         state.compact_errors = !state.compact_errors;
         let diagnostics = state.last_failure.clone();
         let old_rows = state.diagnostic_rows;
@@ -385,8 +380,7 @@ pub(crate) fn toggle_summary_mode() {
         return;
     }
     let mut state = spinner_state()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .lock();
     if state.active || old_rows == 0 {
         return;
     }
@@ -409,8 +403,7 @@ pub(crate) fn build_started(
     }
     let interactive = terminal_ui();
     let mut state = spinner_state()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .lock();
     let mut stderr = io::stderr().lock();
     state.active = true;
     state.interactive = interactive;
@@ -450,8 +443,7 @@ pub(crate) fn building(mode: DevConsole) {
         return;
     }
     let mut state = spinner_state()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .lock();
     let mut stderr = io::stderr().lock();
     if state.active && state.interactive && state.last_paint.elapsed() >= Duration::from_millis(90)
     {
@@ -472,11 +464,9 @@ pub(crate) fn build_failed(
     }
     spinner_state()
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
         .failed_builds += 1;
     let compact_errors = spinner_state()
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
         .compact_errors;
     let mut diagnostics: Vec<_> = compact_diagnostics(log)
         .into_iter()
@@ -505,8 +495,7 @@ pub(crate) fn build_failed(
     let mut stderr = io::stderr().lock();
     let diagnostic_rows = render_error_diagnostics(&mut stderr, &diagnostics, compact_errors);
     let mut state = spinner_state()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .lock();
     state.diagnostic_rows = diagnostic_rows;
     state.last_failure = Some(diagnostics);
 }
@@ -584,8 +573,7 @@ pub(crate) fn session_ended() {
     finish_spinner();
     let summary = {
         let mut state = spinner_state()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+            .lock();
         state
             .session_started
             .take()
@@ -694,7 +682,6 @@ pub(crate) fn reload_succeeded(mode: DevConsole, build_time: Duration, reload_ti
     }
     spinner_state()
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
         .reloads += 1;
     completed_line(
         &styled("1;36", "⚙"),

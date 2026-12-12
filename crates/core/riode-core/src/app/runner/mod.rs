@@ -10,6 +10,8 @@ mod imports {
 
 pub mod backend;
 pub mod clipboard;
+#[cfg(feature = "os-clipboard")]
+mod clipboard_pixels;
 #[cfg(feature = "desktop")]
 pub mod cursor;
 #[cfg(feature = "desktop")]

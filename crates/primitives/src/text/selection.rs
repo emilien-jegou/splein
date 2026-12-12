@@ -140,38 +140,6 @@ pub fn move_grapheme(content: &str, offset: usize, dir: i8) -> usize {
     }
 }
 
-/// Steps the caret to the next **shaper cluster** edge left (`dir < 0`) or right.
-///
-/// `move_grapheme` walks grapheme boundaries derived from the string; a face that ligates makes the
-/// shaper's clusters coarser than the string's graphemes — `"fi"` is two graphemes and one glyph — so
-/// a grapheme step can land the caret *inside* a cluster, where there is no position to draw. This
-/// takes the edges the shaper actually reports, and the policy is the one every text field uses:
-///
-/// - stepping from an edge lands on the neighbouring edge;
-/// - stepping from **inside** a cluster lands on the **nearer edge of travel** — its end when moving
-///   forward, its start when moving backward — because that is the direction the caret was already
-///   heading, and it costs the fewest positions;
-/// - `edges` must be sorted, start at 0 and end at `content.len()`.
-///
-/// Pure over the edge list, so it is probe-able over a synthetic cluster table: no face has to
-/// ligate for the policy to be testable, which is why this is separate from the move that reads it.
-pub fn cluster_step(edges: &[usize], offset: usize, dir: i8) -> usize {
-    let Some(&first) = edges.first() else {
-        return 0;
-    };
-    let Some(&last) = edges.last() else {
-        return 0;
-    };
-    let offset = offset.clamp(first, last);
-    if dir < 0 {
-        // Backward: the greatest edge strictly below `offset`; inside a cluster that is its start.
-        edges.iter().rev().find(|&&edge| edge < offset).copied().unwrap_or(first)
-    } else {
-        // Forward: the least edge strictly above `offset`; inside a cluster that is its end.
-        edges.iter().find(|&&edge| edge > offset).copied().unwrap_or(last)
-    }
-}
-
 /// Jumps to the next word edge left (`dir < 0`) or right, for Ctrl+Arrow.
 ///
 /// From inside a word the caret stops at that word's edge; otherwise it skips

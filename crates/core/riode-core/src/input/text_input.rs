@@ -121,7 +121,7 @@ impl PointerRouter {
         if !self.dispatch_paste(arena, "") {
             return false;
         }
-        self.clipboard = Some(cut.text);
+        self.clipboard = Some(crate::input::ClipboardPayload::Text(cut.text));
         true
     }
 

@@ -88,7 +88,7 @@ the hook scope, recalled by call order:
 | `Transition::playback(from, to)` | a `(Signal<f32>, ControllerHandle)` pair to play, pause and scrub; `playback_on` is the runtime-taking half, for a test or a driver outside a component |
 | `ScrollTrack::uniform(24.0).bind()` | a windowing track over a uniformly sized run, as a value |
 | `use_window_size()` | a `Signal<Viewport>` of the window, live through resizes |
-| `use_clipboard()` | a handle whose `.write(text)` queues to the system clipboard |
+| `use_clipboard()` | a handle whose `.write(text)` / `.write_image(image)` queue to the system clipboard, and whose `.read()` is a `Signal<Option<ClipboardPayload>>` — see [The clipboard](/clipboard) |
 | `handle.shared_from("hero")` | the shared-id hand-off — one call after the flip, for the one case the engine cannot diff: an unmount followed by a mount |
 | `use_observer(\|o\| o.on_down(…).on_up(…).tolerance(10.0))` | one wheel/pointer detector for the app; dropping the handle unregisters it |
 | `use_motion_config()` / `use_reduced_motion()` | the app's motion policy, and whether the platform asked for less motion |
@@ -99,16 +99,18 @@ the hook scope, recalled by call order:
 | `computed!(move \| \| …)` / `use_format!("{a} {b:.2}")` | a named `Computed`, and a tracked format string whose holes are signals |
 | `use_exit(Transition::ease(0.24))` | declare how long *this* component's departure lasts, and get the clock to paint it with — see below |
 | `use_exit_block(Duration::from_millis(240))` | the same clock, asking instead that the branch replacing this component wait for it |
+| `use_enter(Transition::ease(0.24))` | how long *this* component's arrival takes, and the clock to paint it with — the mirror of `use_exit` |
 | `use_leaving()` | a `Ctx<bool>` that flips the moment this subtree is removed — read it where the paint is |
 
 Effects re-run on every rebuild of a *stable* scope, which is how a body that started reading a
 different signal re-subscribes. In an anonymous scope there is nothing to recall, so state is not
 filed at all: put hooks in a `#[component]` or in a keyed scope.
 
-## The one hook that runs backwards
+## The two hooks that run backwards
 
-Every other hook answers a question about *this* frame. `use_exit` answers one about the frame this
-component stops existing in, which is why it takes a lifetime rather than a target:
+Every other hook answers a question about *this* frame. `use_exit` and `use_enter` answer ones about
+the frame this component stops existing in and the frame it starts — which is why each takes a
+lifetime rather than a target:
 
 ```rust
 #[component]
@@ -137,6 +139,31 @@ are worth knowing:
   — the swap waits. The clock is the same either way.
 - **`exit.done()` is for whatever has to wait.** It flips on the frame the departure lands, which is
   what a caller needs for a hand-off, a follow-up animation, or a test.
+
+`use_enter` is the same idea for the other end of the life. `enter="opacity 0"` is written on an
+*element*, so a component that wants to paint its own arrival — one whose opacity is computed rather
+than named as a movement on a tag — has nowhere to write it. This is that door:
+
+```rust
+#[component]
+pub fn Toast() -> impl IntoElement {
+    // a third of a second, then it is settled
+    let enter = use_enter(Transition::ease(0.32));
+
+    view! {
+        <g p=12.0 rounded=8.0 opacity={enter.progress()}>
+            "saved"
+        </g>
+    }
+}
+```
+
+Two differences from `use_exit` are worth knowing. An arrival **never holds anything back** — the box
+is in flow from its first frame and the clock only decides what it looks like — so there is no
+`use_enter_block`. And an arrival is not a removal: nothing outside the component is waiting for it,
+so `enter.done()` is for your own follow-up rather than for a swap. Writing both `enter=` on the
+element and `use_enter` in the body is not a sum: the element declaration wins and the hook's clock
+stays at zero.
 
 `use_leaving()` is the read side, for a subtree that reacts to being removed without owning the
 declaration. It is a `Ctx<bool>`, so it goes straight into a paint prop:

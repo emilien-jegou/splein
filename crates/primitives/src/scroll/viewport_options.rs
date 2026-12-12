@@ -4,6 +4,7 @@ use super::handle::ScrollHandle;
 use super::report::OnScroll;
 use super::snap::ScrollSnap;
 use super::style::ScrollerStyle;
+use super::track_click::TrackClick;
 use riode_core::dsl::element::Element;
 use riode_core::foundation::Chain;
 use riode_core::reactive::Signal;
@@ -27,6 +28,8 @@ pub struct ViewportOptions {
     pub style: Option<ScrollerStyle>,
     /// Where a released gesture settles, or `None` for `None` snapping.
     pub snap: Option<ScrollSnap>,
+    /// What a click in the track does, or `None` for the platform's default (`Page`).
+    pub track_click: Option<TrackClick>,
     /// The padding a `start`/`end` snap point is shifted by.
     pub snap_offset: Option<f32>,
     /// The app's own grip on the two channels, instead of the one the viewport mints.
@@ -52,6 +55,7 @@ impl Default for ViewportOptions {
         Self {
             style: None,
             snap: None,
+            track_click: None,
             snap_offset: None,
             handle: None,
             offset: None,
@@ -74,6 +78,11 @@ impl ViewportOptions {
     /// Where a released gesture settles.
     pub fn snap_mode(&self) -> ScrollSnap {
         self.snap.unwrap_or_default()
+    }
+
+    /// What a click in the track does, before any modifier is held over it.
+    pub fn track_click(&self) -> TrackClick {
+        self.track_click.unwrap_or_default()
     }
 
     /// The padding a snap point is shifted by.

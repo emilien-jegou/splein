@@ -52,6 +52,29 @@ A parameter cannot be missing (it is a field), a new required parameter is a
 compile error at every construction site, and there is no `useParams::<T>`
 string lookup to get wrong.
 
+## Reopening where you were
+
+```rust,no_run
+# use riode_toolkit_router::{use_router, Route};
+# use riode_toolkit_store::Scope;
+# fn shell<R: Route + 'static>(root: R) {
+let nav = use_router(root).call();
+// "survives a reload, dies with the process" is what a location is
+nav.reopen_from(Scope::Session);
+# }
+```
+
+One call, after the router is built. On the first build it restores the saved
+location and then keeps the store in step with every navigation — `push`, `back`,
+a link and the restore itself all write through the same place.
+
+What is stored is the **URI**, not the route value. It is the same string
+`push_uri` parses and the same one an IPC link carries, so a route whose enum
+gained a field does not fail to deserialize; a location this build no longer
+understands starts the app at its root, quietly. The restore bypasses guards on
+purpose: a guard asking "are you sure" before the first frame cannot be
+answered.
+
 ## The four rules this crate enforces
 
 - Navigating to the route you are already on is a **no-op**, not a duplicate

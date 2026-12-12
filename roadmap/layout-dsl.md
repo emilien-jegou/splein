@@ -6,7 +6,8 @@ One feature: what an app author writes on `<row>`/`<col>` to say how children ar
 distributed. The design and its review are in `docs/research/dsl-grid-vocabulary.md`; the accepted
 model is one line — **`row`/`col` set traversal, tracks set structure, sizes set allocation, `pack`
 sets placement, `justify`/`content`/`items`/`self-*` distribute what is left.** The allocation
-*contracts* are `roadmap/layout-solver.md`; this file is the surface.
+*contracts* the solver owed this surface are landed and have left the roadmap; what remains here is
+the surface itself.
 
 **Out of scope, deliberately parked:** type-level exclusivity (`Partition` as an enum, `#[union]`,
 the generated registry). Written up in `docs/research/dsl-union-props.md`, not an item here. This
@@ -19,6 +20,8 @@ tracks are mutually exclusive; `fill` has **no** content floor; spans and coordi
 with `at` prohibited; fragments are transparent; `wrap="balanced"` is deferred; `fold` is an item size
 and **not** a track. `auto` is the unstated size and `fit` is the stated one, which is the one
 question the two answer differently (`items="stretch"` fills the first and leaves the second).
+`fit` itself names one of three readings — `fit(min)`, `fit`, `fit(max)` — on an item and in a track
+list alike.
 `min()`/`max()` bound an item's size by one pixel length, and `@available` is the axis a responsive
 condition reads — both landed with probes (`sizing_bound_probe`, `available_probe`).
 
@@ -57,26 +60,6 @@ condition reads — both landed with probes (`sizing_bound_probe`, `available_pr
   </row>
   ```
 
-- [ ] 🧭 **A number is a count, a string is an expression** — the track list applies its count sugar
-  to the *whole* string, so `cols="200"` is two hundred tracks. The literal already carries the
-  distinction the grammar is missing: an integer literal is a count, a string is a track expression
-  in which every bare number is a dimension.
-  - Why: this is a trap an author meets on their first grid, and the error it produces is a layout
-    that looks like a bug in the engine.
-  - Where: `grammar::track::parse` (the `count` branch moves to the macro-side reading of the
-    literal), `macros::value_parser::track`.
-  - Gate: `riode-grammar` unit tests per form, plus `-p riode` compile of the four surface cases.
-
-  ```rust
-  // before — the string form applies the count sugar too
-  <row cols="200 | fill" />   // a 200px track beside a weighted one
-  <row cols="200" />          // two hundred tracks
-
-  // after — the literal is the count, the string is a track expression
-  <row cols=3 />              // three tracks
-  <row cols="200" />          // one 200px track
-  ```
-
 - [PENDING] 🧭 **Named regions on a tracked container** — `regions={ header: (0, 0, 2, 1), … }` on the
   container, `region="header"` on the child, resolved to the `at`/`span` pair it names. Regions
   create no boxes and allocate nothing.
@@ -111,30 +94,19 @@ condition reads — both landed with probes (`sizing_bound_probe`, `available_pr
   </row>
   ```
 
-- [ ] 🧭 **`fit(min)` and `fit(max)`** — the two intrinsic measurements as size words, on an item and
-  in a track list. `fit` keeps meaning the preferred size; `fit(min)` is the minimum intrinsic size
-  (for a run of text, its longest unbreakable stretch) and `fit(max)` the maximum (the whole run,
-  unwrapped).
-  - Why: `fit` is one number, so an author who wants "as wide as the longest word" or "as wide as the
-    whole line" has to write `nowrap` or a magic pixel. The measurement already exists —
-    `layout::min_size` computes exactly `fit(min)` for the shrink floor.
-  - Where: `grammar::sizing`, `grammar::track`, `layout::tracks::describe`, `layout::min_size`.
-  - Gate: `intrinsic_fit_probe` — three tracks over the same run, one per word, giving three widths
-    in the order min ≤ fit ≤ max, and the same three on an item.
-
-  ```rust
-  // before — a stated size that depends on the label's length
-  <row cols="fit | fill">
-      <g text:fs=14 text:wrap="nowrap">"A long label"</g>
-      <Input w="fill" />
-  </row>
-
-  // after — name the measurement
-  <row cols="fit(max) | fill">…</row>   // as wide as the whole line
-  <row cols="fit(min) | fill">…</row>   // as wide as the longest word
-  ```
-
 ## p2 — the shape is wrong; the work is the solver
+
+`fit(min)`/`fit(max)` left the file on 2026-12-20, on both axes and on an item: content has two ends
+and a middle, and the word names which one is read. The engine asks the *size* which reading it wants
+(`Size::intrinsic_kind` → `Intrinsic::{Min, Preferred, Max}`) rather than matching on an enum at each
+call site, `layout/intrinsics.rs` spreads each reading over the tracks that read it, and the two extra
+readings are measured **only when a list or a box names one** — a `fit`/`fill` list costs exactly the
+one measurement per child it always did. `fit_track_probe` pins the three numbers on a row's columns
+(`fit(min)` is the floor, `fit` and `fit(max)` both 120 for a box that states 120) and the same words
+on a `rows` list; `intrinsic_fit_probe` pins the item side. One finding worth carrying forward: the
+minimum reading of a box that *states* a size is the floor `min_size` would respect, so it reads 0 for
+an empty box today — the `[PENDING]` answer on stated sizes below decides whether that becomes 120, and
+both arrive with the same edit.
 
 What p1 held until 2026-12-19 — the surface an author meets today — is built: `fill(n)`, `rows`,
 `wrap`, the

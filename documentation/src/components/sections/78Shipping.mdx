@@ -1,0 +1,125 @@
+# Shipping an app
+
+A release build is three decisions, and a Flatpak is one manifest. Both are shorter than the setup page
+that got you running.
+
+```rust
+// norun: a shell command, not Rust
+cargo build --release
+```
+
+## Turn the dev loop off
+
+`riode`'s default feature set includes the developer half — `hot-reload` above all. A watcher thread,
+a builder and a factory slot in a binary that will never swap its own code is weight and a failure
+surface you do not want, and the door is *absent* rather than inert: name what you keep.
+
+```toml
+# norun: a manifest, not Rust
+[dependencies]
+riode = { version = "0.2", default-features = false, features = [
+    "desktop",   # the window, the event loop, the terminal escapes
+    "text", "image", "svg", "vec", "field", "scroll", "input",   # the tag families you write
+    "clipboard",
+] }
+```
+
+Leave out `tracy`, `image-remote` and **`hot-reload`**. Everything you drop is compiled out, so a
+missing feature is a compile error at the call site rather than a switch that quietly does nothing.
+
+Two things are `cfg!(debug_assertions)` rather than features, so they leave on their own: the error box
+(`riode::dev::install_error_box` installs nothing in a release build) and the dev console's interactive
+half. Do not add features to force them back.
+
+## Keep `panic = "unwind"`
+
+This is the one setting not to copy from a size-oriented profile. The engine's panic boundaries are
+`catch_unwind`: a component that panics becomes a blank node and a logged incident while the frame keeps
+the last good scene. Under `panic = "abort"` there is nothing to catch, so a scrambled string in one
+component ends the process instead — the same bug, a different blast radius.
+
+The workspace's `[profile.embedded]` exists for a target that wants the smallest binary and accepts
+that trade (`panic = "abort"`, `opt-level = "z"`). Take its other three lines, not that one:
+
+```toml
+# norun: a manifest, not Rust
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+```
+
+You do not need `opt-level = "z"`: a UI app is not flash-resident, and `z` trades frame time for bytes
+you are not short of.
+
+## A Flatpak
+
+Flatpak is what this project targets. One manifest, and the four things it has to get right are the
+runtime, the socket, the GPU device and the driver extension.
+
+```yaml
+# norun: a Flatpak manifest, not Rust
+app-id: dev.example.MyApp
+runtime: org.freedesktop.Platform
+runtime-version: "24.08"
+sdk: org.freedesktop.Sdk
+command: my-app
+
+finish-args:
+  # Wayland, and X11 only if you still support a session that has nothing else.
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  # The compositor's buffers arrive through a shared-memory socket, and Vulkan needs the device node.
+  - --device=dri
+  # Only if your app reads or writes outside its own sandbox — a file browser, a screenshot tool.
+  # - --filesystem=home
+
+modules:
+  - name: my-app
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 target/release/my-app /app/bin/my-app
+      - install -Dm644 dev.example.MyApp.desktop /app/share/applications/dev.example.MyApp.desktop
+      - install -Dm644 dev.example.MyApp.metainfo.xml /app/share/metainfo/dev.example.MyApp.metainfo.xml
+      - install -Dm644 icon.png /app/share/icons/hicolor/256x256/apps/dev.example.MyApp.png
+    sources:
+      - type: dir
+        path: .
+```
+
+**Drivers do not come from the runtime.** A Flatpak ships the Mesa build of its runtime, and the
+per-vendor driver arrives through the `org.freedesktop.Platform.GL.default` extension — which the
+`--device=dri` line lets the sandbox reach. A GPU that a user's host supports can still be slower
+inside a sandbox than outside it; if frame times matter, measure inside Flatpak, not on the host.
+
+## What the sandbox changes
+
+- **The filesystem is private.** `$XDG_DATA_HOME`, `$XDG_CONFIG_HOME` and `$XDG_CACHE_HOME` point inside
+  `~/.var/app/<app-id>/`, so everything `riode-toolkit-store` writes lands there — correct, and
+  invisible to a user who goes looking for their settings in `~/.config`. Say so in your metainfo.
+- **Portals, not paths.** `riode-toolkit-xdg` reads settings and trash through the desktop portal; a
+  file chooser or a screenshot is a portal too, and there is no in-tree wrapper for one yet (see
+  `missing-features.md`).
+- **The clipboard is a portal.** Text and pictures work; files do not yet (`missing-features.md`).
+- **No watcher, no reload.** `hot-reload` is not compiled in, which is also why editing files inside the
+  sandbox does nothing.
+
+## What you write yourself
+
+There is no bundler. Nothing generates your `.desktop`, your `.metainfo.xml` or your icon set, and
+`flatpak-builder` will not conjure them:
+
+```ini
+# norun: a .desktop entry, not Rust
+[Desktop Entry]
+Name=My App
+Exec=my-app
+Type=Application
+Categories=Utility;
+StartupWMClass=my-app
+```
+
+Two things nobody has measured here, so treat them as unknown rather than as guidance: the release
+binary's size for a real app, and whether `strip` plus `lto` is enough to keep a Flatpak under a size a
+store will accept. Measure your own build before promising a download.

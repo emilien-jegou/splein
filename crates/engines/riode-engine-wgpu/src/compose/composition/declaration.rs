@@ -87,22 +87,7 @@ mod tests {
     /// every shipped paint, so the next one to reach for `pow(2.2)` has to say so first.
     #[test]
     fn every_body_that_encodes_says_so() {
-        let passes: Vec<(&str, Box<dyn Pass>)> = vec![
-            ("fill", Box::new(Fill::solid(0xFF8C00))),
-            ("stroke", Box::new(Stroke::new(1.5, 0xFFFFFF))),
-            ("shadow", Box::new(Shadow::elevation(8.0).normal())),
-            ("glass.baseline", Box::new(Glass::builder().frost(20.0).build())),
-            (
-                "glass.verbatim",
-                Box::new(
-                    Glass::builder()
-                        .backend(GlassBackend::Verbatim)
-                        .frost(20.0)
-                        .build(),
-                ),
-            ),
-        ];
-        for (name, pass) in &passes {
+        for (name, pass) in riode_primitives::ships() {
             let declared = pass.approximations().contains(&Approximation::EncodedBody);
             assert_eq!(
                 encodes_its_own_body(pass.as_ref().body()),
@@ -111,5 +96,21 @@ mod tests {
                  and a body that does not must not claim it"
             );
         }
+    }
+
+    /// The list is the library's, not this test's: a paint that ships is covered without an edit
+    /// here, which is the whole reason `riode_primitives::ships` exists.
+    #[test]
+    fn the_shipped_paints_are_discovered_not_enumerated() {
+        let named: Vec<&str> = riode_primitives::ships().iter().map(|(name, _)| *name).collect();
+        assert!(
+            named.len() >= 15,
+            "the library ships at least fifteen passes, this list found {}: {named:?}",
+            named.len()
+        );
+        assert!(
+            named.contains(&"glass.baseline") && named.contains(&"glass.verbatim"),
+            "both glass bodies are their own entry, because they are different shapes"
+        );
     }
 }

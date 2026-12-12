@@ -1,4 +1,4 @@
-// 07Alignment.mdx, fence 1 — compiled by `scripts/doc-snippets.py`.
+// 07Alignment.mdx, fence 5 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
 use riode::paint::props::*;
 

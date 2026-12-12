@@ -129,6 +129,8 @@ fn alignment_path(alignment: riode_grammar::place::Alignment) -> syn::Path {
         Alignment::Center => "Center",
         Alignment::End => "End",
         Alignment::Stretch => "Stretch",
+        Alignment::Baseline => "Baseline",
+        Alignment::BaselineLast => "BaselineLast",
     };
     syn::parse_str(&format!("::riode::foundation::Alignment::{variant}"))
         .expect("the alignment path is valid")

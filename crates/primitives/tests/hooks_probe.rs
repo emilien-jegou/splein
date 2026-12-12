@@ -3,8 +3,9 @@
 //! Both hooks are one field on the runtime and one method each, and both can fail silently in the
 //! same way: a signal nobody writes reports its seeded value forever, and a queued clipboard write
 //! nobody drains is a Copy button that copies nothing. So a view here is a real component with a
-//! real engine: the hook's value is read after a resize, and the copied text is read back out of
-//! the engine's own clipboard after a frame.
+//! real engine: the hook's value is read after a resize, and the copied payload is read back both
+//! from the engine's clipboard and from the signal a view holds — the read half is what a picture
+//! paste has to go through, since nothing in core can paste pixels into a run.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -12,6 +13,8 @@ use std::rc::Rc;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Size, Viewport};
+use riode_core::input::ClipboardPayload;
+use riode_core::scene::image::ImageSource;
 use riode_core::reactive::{use_clipboard, use_window_size, Clipboard, Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
 use riode_primitives::group::group;
@@ -64,14 +67,54 @@ fn the_window_hook_reports_the_frame_it_is_drawn_in() {
 fn a_clipboard_write_lands_in_the_engines_clipboard() {
     let (mut engine, captured) = harness();
     let clipboard = captured.borrow().clipboard.clone().expect("the hook ran");
-    assert_eq!(engine.clipboard_content(), None, "nothing copied yet");
+    assert_eq!(engine.clipboard_text(), None, "nothing copied yet");
     clipboard.write("https://riode.dev/invite/abc");
     // The queue is drained at the top of the next frame, which is also what pushes it to the OS.
     engine.advance(1.0 / 60.0);
     engine.frame();
     assert_eq!(
-        engine.clipboard_content().as_deref(),
+        engine.clipboard_text().as_deref(),
         Some("https://riode.dev/invite/abc"),
         "a copy the view asked for has to reach the engine's clipboard"
+    );
+}
+
+#[test]
+fn a_copied_picture_reaches_both_the_engine_and_the_reading_view() {
+    let (mut engine, captured) = harness();
+    let clipboard = captured.borrow().clipboard.clone().expect("the hook ran");
+    let read = clipboard.read();
+    assert!(read.get().is_none(), "nothing copied yet");
+    clipboard.write_image(ImageSource::from_static_rgba8(2, 1, &[1, 2, 3, 255, 4, 5, 6, 128]));
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    let engine_side = engine.clipboard_payload().expect("the picture landed");
+    let view_side = read.get().expect("the view heard about it");
+    assert_eq!(engine_side, view_side, "one payload, two readers");
+    assert_eq!(
+        view_side.image().map(|image| (image.width, image.height)),
+        Some((2, 1)),
+        "a picture keeps its dimensions through the queue"
+    );
+    assert!(
+        view_side.text().is_none(),
+        "a picture is not text, and a paste that treated it as text would paste nothing"
+    );
+}
+
+#[test]
+fn a_text_copy_replaces_a_copied_picture_because_a_clipboard_holds_one_thing() {
+    let (mut engine, captured) = harness();
+    let clipboard = captured.borrow().clipboard.clone().expect("the hook ran");
+    clipboard.write_image(ImageSource::from_static_rgba8(1, 1, &[9, 9, 9, 255]));
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    clipboard.write("now text");
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    assert_eq!(
+        engine.clipboard_payload(),
+        Some(ClipboardPayload::Text("now text".to_string())),
+        "the second copy is the whole clipboard, not a second slot"
     );
 }

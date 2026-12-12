@@ -20,7 +20,7 @@ use super::allocate_cross::{
     child_alignment, child_justification, resolve_child_cross, CrossMargins,
 };
 use super::allocate_main::Stated;
-use super::desired::compute_child_desired;
+use super::desired::{compute_child_desired, compute_child_desired_for_height};
 use super::imports::*;
 use super::measure::compute_intrinsic_with_constraints;
 use super::min_size::compute_min_size;
@@ -63,6 +63,44 @@ fn stated_outer(min: Option<f32>, max: Option<f32>, margins: f32) -> Stated {
         min: min.map_or(0.0, |min| min + margins),
         max: max.map_or(f32::INFINITY, |max| max + margins),
     }
+}
+
+/// The size each child would take with the main axis unbounded, its margins excluded.
+///
+/// The prep pass already holds the other two readings: `desired_main` is the preferred one, taken in
+/// the space the container offered, and `min_mains` the minimum. This is the third — the same box
+/// asked to take as much room as it wants — and it is the only one that costs a measurement of its
+/// own, which is why a container asks for it only when a track names a maximum
+/// (`tracks::reads_any`).
+///
+/// It is the child's *desired* size rather than its content's intrinsic size, because the two answer
+/// different questions: a box that states 120 is 120 wide with nothing bounding it, whatever its
+/// content measures. [`super::measure::intrinsic_for`] owns the other reading, which is what a box
+/// states about *itself* (`w="fit(max)"`).
+pub(crate) fn max_mains(
+    arena: &mut TreeArena,
+    normal: &[NodeId],
+    dir: Direction,
+    content: (f32, f32),
+) -> SmallVec<[f32; 8]> {
+    let (content_w, content_h) = content;
+    normal
+        .iter()
+        .map(|&child| match dir {
+            Direction::Horizontal => {
+                let probe = Constraints::loose(f32::INFINITY, content_h);
+                compute_child_desired(arena, child, probe, None, None)
+                    .width
+                    .get()
+            }
+            Direction::Vertical => {
+                let probe = Constraints::loose(content_w, f32::INFINITY);
+                compute_child_desired_for_height(arena, child, probe, Some(content_w), None)
+                    .height
+                    .get()
+            }
+        })
+        .collect()
 }
 
 pub(crate) fn prepare_axis(input: AxisInput<'_>) -> AxisPrep {

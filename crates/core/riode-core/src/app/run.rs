@@ -200,12 +200,14 @@ impl AppConfig {
         // A finished task has queued a result but written no signal, so `on_dirty` cannot fire for
         // it: applying it needs a frame the completion has to ask for from the worker thread. The
         // proxy is the ask; the mutex is only what makes it `Sync`, since `send_event` needs `&self`.
+        //
+        // `parking_lot`, because the only failure a `std` lock could report here is poison — and a
+        // wake handle that skips its wake because an unrelated panic poisoned the guard is a frame
+        // that is never drawn again (§5.2's "an `if let Ok(guard)` that silently skips work").
         engine.runtime().borrow_mut().set_wake_handle({
-            let proxy = std::sync::Mutex::new(proxy);
+            let proxy = parking_lot::Mutex::new(proxy);
             move || {
-                if let Ok(proxy) = proxy.lock() {
-                    _ = proxy.send_event(());
-                }
+                _ = proxy.lock().send_event(());
             }
         });
 

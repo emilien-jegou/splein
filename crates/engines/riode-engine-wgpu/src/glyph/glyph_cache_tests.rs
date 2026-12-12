@@ -56,3 +56,23 @@ fn an_oversized_entry_is_returned_to_the_caller() {
     assert_eq!((returned.width, returned.height), (64, 64));
     assert_eq!(returned.data.len(), 64 * 64);
 }
+
+/// A colour glyph is counted apart from a miss, because the two are different facts and one of them
+/// is a blank glyph on screen.
+///
+/// The coverage path cannot hold an RGBA payload — the atlas is R8 and the shader reads `.r` — so a
+/// bitmap strike or a COLR paint graph is cached as an empty entry and draws nothing. That is a
+/// missing representation (`roadmap/architecture-text.md` Phase 4), not traffic, and it is reported
+/// in its own field so it can never be read as a miss rate: a frame whose `colour_glyphs` is above
+/// zero is a frame with invisible text in it.
+#[test]
+fn a_colour_glyph_is_not_a_miss() {
+    let cache = GlyphBitmapCache::new();
+    assert_eq!(cache.colour_glyphs(), 0);
+    cache.note_colour_glyph();
+    cache.note_colour_glyph();
+    assert_eq!(cache.colour_glyphs(), 2, "every dropped glyph is counted");
+    let stats = cache.stats();
+    assert_eq!(stats.0, 0, "nothing was looked up");
+    assert_eq!(stats.1, 0, "and nothing missed: a colour payload is not traffic");
+}

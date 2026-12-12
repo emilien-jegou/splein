@@ -1,6 +1,7 @@
 // Responsibility: Probes for the glyph atlas — page growth that does not move cells, and the refusal that keeps a full atlas from doing so.
 
 use super::*;
+use super::super::Ink;
 use std::sync::Arc;
 
 fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
@@ -36,6 +37,7 @@ fn coverage<'a>(w: u32, h: u32, data: &'a [u8]) -> Coverage<'a> {
         left: 0,
         top: 0,
         data,
+        ink: Ink::Mask,
     }
 }
 

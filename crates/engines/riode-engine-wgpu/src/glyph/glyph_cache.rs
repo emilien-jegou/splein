@@ -7,6 +7,7 @@
 // churn cannot grow memory without bound.
 
 use super::raster::GlyphKey;
+pub(crate) use super::Ink;
 use parking_lot::Mutex;
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
@@ -38,10 +39,12 @@ pub(crate) struct CachedBitmap {
     pub width: u32,
     pub height: u32,
     pub data: Vec<u8>,
+    /// What the bytes are, and so which upload path could take them.
+    pub ink: Ink,
 }
 
 impl CachedBitmap {
-    /// Constructs a bitmap entry (recency clock is assigned on store).
+    /// Constructs a coverage entry (recency clock is assigned on store).
     pub(crate) fn new(left: i32, top: i32, width: u32, height: u32, data: Vec<u8>) -> Self {
         Self {
             left,
@@ -49,6 +52,23 @@ impl CachedBitmap {
             width,
             height,
             data,
+            ink: Ink::Mask,
+        }
+    }
+
+    /// Constructs a colour entry: straight-alpha RGBA, four bytes per texel.
+    ///
+    /// Retained rather than dropped, even though no atlas can take it yet: the payload is the whole
+    /// cost of rasterizing the glyph, and a cache that throws it away makes the day the RGBA page
+    /// lands look like a rewrite instead of a second upload path.
+    pub(crate) fn colour(left: i32, top: i32, width: u32, height: u32, data: Vec<u8>) -> Self {
+        Self {
+            left,
+            top,
+            width,
+            height,
+            data,
+            ink: Ink::Colour,
         }
     }
 
@@ -87,6 +107,9 @@ struct Inner {
     clock: u64,
     hits: u64,
     misses: u64,
+    /// Glyphs whose payload the coverage atlas cannot hold, and which are drawn as nothing until the
+    /// RGBA page lands (`roadmap/architecture-text.md` Phase 4).
+    colour_glyphs: u64,
     evictions: u64,
     // Controller window state.
     window_ops: u64,
@@ -122,6 +145,7 @@ impl GlyphBitmapCache {
                 clock: 0,
                 hits: 0,
                 misses: 0,
+                colour_glyphs: 0,
                 evictions: 0,
                 window_ops: 0,
                 window_hits: 0,
@@ -158,6 +182,18 @@ impl GlyphBitmapCache {
         inner.misses += 1;
         inner.window_ops += 1;
         Self::settle_locked(&mut inner, &self.budget);
+    }
+
+    /// Counts one glyph whose pixels are a colour image.
+    ///
+    /// The coverage atlas is R8 and the shader reads `.r`, so a bitmap strike or a COLR paint graph
+    /// has nowhere to go: the payload is cached, and the residency step refuses it until a page can
+    /// take it. That is a missing *representation*, not a cache miss — `roadmap/architecture-text.md`
+    /// Phase 4 — and the point of counting it is that a blank glyph and a missing glyph look identical
+    /// on screen. The counter is the only thing that tells them apart, and a nonzero `colour_glyphs`
+    /// in a frame trace is a frame with invisible text in it.
+    pub(crate) fn note_colour_glyph(&self) {
+        self.inner.lock().colour_glyphs += 1;
     }
 
     /// Stores a freshly rasterized phase bitmap, evicting least-recently-used
@@ -274,6 +310,13 @@ impl GlyphBitmapCache {
     pub(crate) fn stats(&self) -> (u64, u64, usize, usize, u64) {
         let i = self.inner.lock();
         (i.hits, i.misses, i.entries.len(), i.bytes, i.evictions)
+    }
+
+    /// Colour glyphs dropped since this cache was created: the half of the glyph counts that is a
+    /// missing representation rather than cache traffic, reported apart from [`stats`](Self::stats)
+    /// so it cannot be read as a miss rate.
+    pub(crate) fn colour_glyphs(&self) -> u64 {
+        self.inner.lock().colour_glyphs
     }
 
     /// Drops every bitmap, keeping the counters: models the eviction the cap would eventually

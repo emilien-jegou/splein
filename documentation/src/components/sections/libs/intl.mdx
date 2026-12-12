@@ -92,6 +92,27 @@ pub fn Page() -> impl IntoElement {
 | `relative` | `Intl.RelativeTimeFormat` |
 | `use_time_zone` | `Intl.DateTimeFormat().resolvedOptions().timeZone` |
 
+## A zone that has no name
+
+`TimeZone::name()` is `Option<&str>`, and `label()` is the one to show. A host
+with `TZ=UTC-3` or no tz database gives a zone whose **offset is exactly right
+and whose name does not exist** — so it reports `None` and labels itself
+`local`:
+
+```rust,no_run
+use riode_toolkit_intl::TimeZone;
+
+let zone = TimeZone::system();
+zone.label();      // "Europe/Paris", or "local" when the host named none
+zone.name();       // None in that second case
+zone.offset_at(now_unix());   // exact either way
+```
+
+The old behaviour filled the gap with `Etc/UTC`, which put "UTC" over a date that
+was `+02:00` and hid a missing tz database behind a plausible label. `local` is
+not a placeholder for a missing name: it is the correct label for a zone defined
+by an offset only.
+
 ## Deferred, named so it is not assumed
 
 Compact/currency notation (`icu_experimental`), a message-extraction script,

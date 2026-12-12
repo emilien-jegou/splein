@@ -330,6 +330,43 @@ impl Cx {
         out
     }
 
+    /// Whether the window is focused, as one signal the runner writes on every activation change.
+    ///
+    /// Created on first use and installed on the runtime, the same way [`Cx::window_size`] is: the
+    /// runner's next focus event writes whichever signal the runtime carries, so a view that asks late
+    /// still gets the current answer and every change after it.
+    ///
+    /// Starts `true`. An app nothing tells about activation — a headless test, a compositor that does
+    /// not report it — is focused as far as its own policies are concerned, and a policy that assumed
+    /// otherwise would start paused.
+    pub fn window_focused(&self) -> Signal<bool> {
+        let runtime = self.0.borrow().runtime.clone();
+        if let Some(existing) = runtime.borrow().focus_slot() {
+            return existing;
+        }
+        let current = runtime.borrow().window_focused();
+        let out = Signal::new(runtime.clone(), current);
+        runtime.borrow_mut().set_focus_signal(out);
+        out
+    }
+
+    /// What the clipboard holds, as one signal the engine writes on every copy and paste.
+    ///
+    /// Created on first use and installed on the runtime, the same way [`Cx::window_size`] is, so a
+    /// view that asks late still sees the current payload and every change after it.
+    ///
+    /// Starts `None`: a fresh app has copied nothing, and an empty clipboard is a state, not an
+    /// error.
+    pub fn clipboard(&self) -> Signal<Option<crate::input::ClipboardPayload>> {
+        let runtime = self.0.borrow().runtime.clone();
+        if let Some(existing) = runtime.borrow().clipboard_slot() {
+            return existing;
+        }
+        let out = Signal::new(runtime.clone(), None);
+        runtime.borrow_mut().set_clipboard_signal(out);
+        out
+    }
+
     /// Signal holding monotonic seconds, advanced once per frame and shared per app.
     pub fn frame_clock(&self) -> Signal<f64> {
         if let Some(existing) = *self.0.borrow().frame_signal.borrow() {
@@ -585,28 +622,51 @@ impl Ticker for Timer {
     }
 }
 
-/// A clipboard handle: `clip.write("…")` copies text the way `Ctrl+C` would.
+/// A clipboard handle: `clip.write("…")` copies text the way `Ctrl+C` would,
+/// `clip.write_image(bytes)` copies a picture, and `clip.read()` is what is there now.
 ///
 /// The write is queued, not immediate: the router owns the clipboard and syncs it to the OS after
 /// each frame, and a view cannot borrow either. Queuing keeps that ownership where it is while
 /// making the one thing a view needs — "copy this" — a method call.
+///
+/// Reading is a signal rather than a getter because a paste arrives from outside the view: pressing
+/// `Ctrl+V` over a picture readies a payload the app draws, and the app has to hear about it.
 #[derive(Clone)]
 pub struct Clipboard {
     runtime: Rc<RefCell<ReactiveRuntime>>,
+    read: Signal<Option<crate::input::ClipboardPayload>>,
 }
 
 impl Clipboard {
     /// Queues `text` for the system clipboard.
     pub fn write(&self, text: impl Into<String>) {
-        self.runtime.borrow_mut().write_clipboard(text.into());
+        self.runtime
+            .borrow_mut()
+            .write_clipboard(crate::input::ClipboardPayload::Text(text.into()));
+    }
+
+    /// Queues a picture for the system clipboard.
+    ///
+    /// The image is in the scene's own convention — premultiplied RGBA8 — and is converted on the
+    /// way out; nothing here needs to know what the platform prefers.
+    pub fn write_image(&self, image: crate::scene::image::ImageSource) {
+        self.runtime
+            .borrow_mut()
+            .write_clipboard(crate::input::ClipboardPayload::Image(image));
+    }
+
+    /// What the clipboard holds, as a signal: updated by a copy, and by a paste from another app.
+    pub fn read(&self) -> Signal<Option<crate::input::ClipboardPayload>> {
+        self.read
     }
 }
 
-/// The clipboard, for a copy button that has no selection to copy.
+/// The clipboard, for a copy button that has no selection to copy, and for reading a pasted picture.
 pub fn use_clipboard() -> Clipboard {
     let cx = Cx::expect_current();
     let runtime = Rc::clone(&cx.0.borrow().runtime);
-    Clipboard { runtime }
+    let read = cx.clipboard();
+    Clipboard { runtime, read }
 }
 
 /// The window's geometry: logical size, device-pixel ratio, and the band the platform reserves.
@@ -616,6 +676,15 @@ pub fn use_clipboard() -> Clipboard {
 /// the pair torn between two frames.
 pub fn use_window_size() -> Signal<Viewport> {
     Cx::expect_current().window_size()
+}
+
+/// Whether the window is focused, as a signal — `true` again on the frame the user comes back.
+///
+/// This is the *window's* focus, not a widget's: a text field's focus is `use_focus` and has nothing to
+/// do with whether the app is in front. It is what a "refetch when I come back" policy reads, and what
+/// an animation pauses on.
+pub fn use_window_focused() -> Signal<bool> {
+    Cx::expect_current().window_focused()
 }
 
 /// Signal of monotonic seconds, driven by the frame clock.

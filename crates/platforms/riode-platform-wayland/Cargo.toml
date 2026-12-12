@@ -13,7 +13,11 @@ readme = "README.md"
 # hot-capable host use. Never depend on static `riode` (or engine) crates
 # here — a second copy would diverge every cross-boundary type (Scene,
 # Island, Element).
-riode-devkit = { path = "../../riode/devkit", version = "0.2.0" }
+#
+# The dependency is *named* `riode_shared` because that is what the image was called when this crate
+# was written, and renaming every path in it would rename the crate's vocabulary to match a package
+# name that has changed once already. One line here, one name in the code.
+riode_shared = { path = "../../riode/devkit", package = "riode-devkit", version = "0.2.0" }
 # Pinned, not inherited: this crate is excluded from the workspace (see the root manifest), and an
 # excluded package has no workspace to inherit from. The versions track what winit already resolves
 # for the desktop path, so un-parking adds no new crates to the graph.

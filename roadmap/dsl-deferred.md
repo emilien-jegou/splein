@@ -286,14 +286,3 @@ answers cannot serve, and the third is the one edge the placement model delibera
   (`roadmap/dsl.md`) underneath it, or it gets replaced. Today's answer is "inject a struct
   through `Provider` and stop" (`docs/design-tokens.md`); a length token cannot ride a context
   because `Px` is a number, not a prop.
-- [!] 🐛 **`tab_index` honoured by the focus walk** — it reaches the accessibility tree but the
-  walk ignores it; that is the focus epic's territory, not a silent no-op to patch here.
-
-  ```rust
-  // before — the attribute reaches the a11y tree but the walk ignores it, so the stated
-  // order is a promise the runtime does not keep
-  <g role="button" label="Close dialog" tab_index={0} />
-
-  // after — identical spelling: the walk reads the value it already parses
-  <g role="button" label="Close dialog" tab_index={0} />
-  ```

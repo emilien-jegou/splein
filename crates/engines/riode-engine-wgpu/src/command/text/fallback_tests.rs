@@ -67,21 +67,21 @@ fn a_full_atlas_refuses_visibly_instead_of_drawing_an_empty_cell() {
     });
 }
 
-/// The class with no representation to fall back to.
+/// The UI face still maps no emoji, which is why the colour class needs a fallback *face* and not just
+/// a page.
 ///
-/// A colour glyph (an emoji) reaches the rasterizer with an RGBA payload the coverage compositor
-/// cannot consume, and no face in this repository ships a colour table — so the assertion that
-/// stands in for its probe is this one: the shipped face maps no emoji, which is why the class is
-/// recorded as a gap in `roadmap/architecture-text.md` Phase 4 rather than closed here. It fails
-/// the day a face with colour glyphs is added, which is the day that probe becomes writable.
+/// This used to stand in for the colour probe — no face in the tree shipped a colour table, so the
+/// path could not be driven. `assets/noto-color-emoji.ttf` changed that (`colour_tests.rs` drives it
+/// end to end), and what is left here is the other half of the fact: text in this project's own face
+/// reaches an emoji codepoint as `.notdef`, so an app that wants emoji resolves to a second face.
 #[test]
-fn the_colour_class_has_no_face_here_to_witness_it() {
+fn the_shipped_ui_face_maps_no_emoji_so_emoji_needs_a_second_face() {
     let charmap = charmap();
     for emoji in ['\u{1F600}', '\u{1F680}'] {
         assert_eq!(
             charmap.map(emoji),
             0,
-            "the shipped face gained {emoji}, so the colour class can be probed now"
+            "the shipped UI face gained {emoji}: the fallback chain can drop its emoji arm"
         );
     }
 }

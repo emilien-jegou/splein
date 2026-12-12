@@ -54,8 +54,21 @@ impl Locale {
     }
 
     /// The canonical tag (`fr-CA`, not `fr_CA`).
+    ///
+    /// Allocates, and is meant to: this is the display and logging form. A formatter cache must key on
+    /// [`Locale::key`] instead, which is the parsed identity and needs no allocation.
     pub fn tag(&self) -> String {
         self.id.to_string()
+    }
+
+    /// The parsed identity, for a cache key.
+    ///
+    /// A `unic_langid::LanguageIdentifier` is a handful of interned subtags: hashing and cloning it are
+    /// constant work and no heap allocation, where [`Locale::tag`] allocates a `String` on every call. A
+    /// table of formatted numbers per frame is a `tag()` per cell, which is exactly the allocation this
+    /// exists to remove.
+    pub fn key(&self) -> &LanguageIdentifier {
+        &self.id
     }
 
     /// The primary subtag, which is what a catalog chain narrows to.
@@ -119,10 +132,12 @@ impl Locale {
         // `zh-Hant` (mutually unreadable scripts match worse than the
         // fallback chain). Bare-language candidates only match a request
         // without a script.
-        if let Some(script) = self.script() {
+        if let Some(script) = self.id.script {
             if let Some(same) = candidates.iter().find(|candidate| {
-                candidate.language() == self.language()
-                    && candidate.script().as_deref() == Some(script.as_str())
+                // Subtags, not `String`s: negotiation runs on every catalog lookup, and two allocations per
+                // candidate to answer a question about interned subtags is the cost this avoids.
+                candidate.id.language == self.id.language
+                    && candidate.id.script == Some(script)
             }) {
                 return Some((*same).clone());
             }
@@ -130,7 +145,7 @@ impl Locale {
         }
         if let Some(same) = candidates
             .iter()
-            .find(|candidate| candidate.language() == self.language())
+            .find(|candidate| candidate.id.language == self.id.language)
         {
             return Some((*same).clone());
         }

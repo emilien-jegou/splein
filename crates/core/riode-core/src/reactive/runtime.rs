@@ -231,12 +231,25 @@ pub struct ReactiveRuntime {
     viewport: crate::foundation::Viewport,
     /// What `use_window_size()` hands out, created on first use and written by the engine with it.
     viewport_signal: Option<crate::reactive::Signal<crate::foundation::Viewport>>,
+    /// Whether the window is focused right now.
+    ///
+    /// The one piece of app-level state a *policy* needs and nothing published: a query that refetches
+    /// on focus, a paused animation, an idle timer. Kept beside the viewport because it is the same kind
+    /// of fact — something the runner knows about the window and the tree can read.
+    window_focused: bool,
+    /// The signal `use_window_focused()` reads, created on first use.
+    focus_signal: Option<crate::reactive::Signal<bool>>,
     /// A clipboard write a view asked for, waiting for the next frame.
     ///
     /// The router owns the clipboard and syncs it to the OS after each frame; a view cannot reach
     /// either. So the write is queued here and the engine hands it over at the top of the frame —
     /// the same shape as the queued wheel events, and for the same reason.
-    clipboard_out: Option<String>,
+    clipboard_out: Option<crate::input::ClipboardPayload>,
+    /// What the clipboard currently holds, written by the engine whenever the payload changes.
+    ///
+    /// The mirror of `clipboard_out`: that is a view writing, this is a view reading, and a paste of
+    /// an image has no other way to reach one — nothing in core inserts pixels into a run.
+    clipboard_signal: Option<crate::reactive::Signal<Option<crate::input::ClipboardPayload>>>,
     /// Motion hand-off attached to the next write of each signal, consumed once.
     ///
     /// The reactive graph stores this as an opaque number and never interprets it: only a
@@ -273,6 +286,10 @@ pub struct ReactiveRuntime {
     /// removal) and cleared when the component is purged, so it cannot outlive the instance that
     /// filed it. One entry per live component.
     component_departures: FxHashMap<ScopeIdentity, crate::dsl::presence::Departure>,
+    /// The arrivals components filed with `use_enter`, by the scope that filed them. The mirror of
+    /// `component_departures`, and read by the same kind of caller: the *mount* has a node and no
+    /// scope, so the registration is the join.
+    component_arrivals: FxHashMap<ScopeIdentity, crate::dsl::presence::Arrival>,
     /// Open `layout::transaction` windows, by depth, and whether the next layout pass must land.
     ///
     /// Session state, not thread state. As a thread-local, engine A's open window was consumed by
@@ -554,12 +571,16 @@ impl ReactiveRuntime {
 
             viewport: crate::foundation::Viewport::ZERO,
             viewport_signal: None,
+            window_focused: true,
+            focus_signal: None,
             clipboard_out: None,
+            clipboard_signal: None,
             motion_handoff: FxHashMap::default(),
             hook_states: FxHashMap::default(),
             keyed_hook_states: FxHashMap::default(),
             scope_nodes: FxHashMap::default(),
             component_departures: FxHashMap::default(),
+            component_arrivals: FxHashMap::default(),
             layout_ids: crate::dsl::layout_id::LayoutIdRegistry::new(),
             landing_depth: 0,
             landing_pending: false,
@@ -1038,7 +1059,7 @@ impl ReactiveRuntime {
             self.component_departures.values().cloned().collect();
         self.component_departures.clear();
         for departure in clocks {
-            self.release_clock(&departure);
+            self.release_clock(departure.progress, departure.done);
         }
         let mut removed = Vec::new();
         removed.extend(
@@ -1068,18 +1089,62 @@ impl ReactiveRuntime {
         let replaced = self.component_departures.get(&scope).cloned();
         if let Some(old) = replaced {
             if old.progress.id() != departure.progress.id() {
-                self.release_clock(&old);
+                self.release_clock(old.progress, old.done);
             }
         }
         self.component_departures.insert(scope, departure);
     }
 
-    /// Frees a departure's two clock slots.
-    fn release_clock(&mut self, departure: &crate::dsl::presence::Departure) {
-        for id in [departure.progress.id(), departure.done.id()] {
+    /// Frees a presence clock's two signal slots.
+    ///
+    /// Takes the pair rather than the record, because both presence hooks own one: an arrival is a
+    /// departure without the flow half, and a second disposer for it would be the same three lines
+    /// written twice.
+    fn release_clock(
+        &mut self,
+        progress: crate::reactive::signal::Signal<f32>,
+        done: crate::reactive::signal::Signal<bool>,
+    ) {
+        for id in [progress.id(), done.id()] {
             if self.is_live(id) {
                 self.dispose_signal(id);
             }
+        }
+    }
+
+    /// Files (or refreshes) the arrival a component declared this build.
+    pub(crate) fn register_arrival(
+        &mut self,
+        scope: ScopeIdentity,
+        arrival: crate::dsl::presence::Arrival,
+    ) {
+        // The same rule as a departure: a re-created instance releases the clock it replaced, since
+        // the pair is detached and nothing else will.
+        let replaced = self.component_arrivals.get(&scope).cloned();
+        if let Some(old) = replaced {
+            if old.progress.id() != arrival.progress.id() {
+                self.release_clock(old.progress, old.done);
+            }
+        }
+        self.component_arrivals.insert(scope, arrival);
+    }
+
+    /// The arrival a component declared, when a mount asks for one.
+    pub(crate) fn component_arrival(
+        &self,
+        scope: &ScopeIdentity,
+    ) -> Option<crate::dsl::presence::Arrival> {
+        self.component_arrivals.get(scope).cloned()
+    }
+
+    /// Forgets a component's arrival and frees its clock, when the scope's last node goes.
+    ///
+    /// The mirror of [`Self::clear_departure`] and called from the same two places: a live component
+    /// keeps painting from its arrival's `progress`, so the purge — not the mount that started the run
+    /// — is the moment the signals stop being anyone's.
+    pub(crate) fn clear_arrival(&mut self, scope: &ScopeIdentity) {
+        if let Some(arrival) = self.component_arrivals.remove(scope) {
+            self.release_clock(arrival.progress, arrival.done);
         }
     }
 
@@ -1094,7 +1159,7 @@ impl ReactiveRuntime {
     /// Forgets a component's departure once its node is gone.
     pub(crate) fn clear_departure(&mut self, scope: &ScopeIdentity) {
         if let Some(departure) = self.component_departures.remove(scope) {
-            self.release_clock(&departure);
+            self.release_clock(departure.progress, departure.done);
         }
     }
 
@@ -1203,7 +1268,14 @@ impl ReactiveRuntime {
                 .into_values()
                 .collect();
         for departure in &departures {
-            self.release_clock(departure);
+            self.release_clock(departure.progress, departure.done);
+        }
+        let arrivals: Vec<crate::dsl::presence::Arrival> =
+            std::mem::take(&mut self.component_arrivals)
+                .into_values()
+                .collect();
+        for arrival in arrivals {
+            self.release_clock(arrival.progress, arrival.done);
         }
         self.scope_nodes.clear();
         self.layout_ids = crate::dsl::layout_id::LayoutIdRegistry::new();
@@ -1272,14 +1344,27 @@ impl ReactiveRuntime {
         self.frame_seconds
     }
 
-    /// Queues `text` for the clipboard, to be handed to the router at the top of the next frame.
-    pub fn write_clipboard(&mut self, text: String) {
-        self.clipboard_out = Some(text);
+    /// Queues a payload for the clipboard, to be handed to the router at the top of the next frame.
+    pub fn write_clipboard(&mut self, payload: crate::input::ClipboardPayload) {
+        self.clipboard_out = Some(payload);
     }
 
     /// Takes the queued clipboard write, if a view left one.
-    pub fn take_clipboard(&mut self) -> Option<String> {
+    pub fn take_clipboard(&mut self) -> Option<crate::input::ClipboardPayload> {
         self.clipboard_out.take()
+    }
+
+    /// The signal `use_clipboard().read()` hands out, created on first use.
+    pub fn clipboard_slot(&self) -> Option<crate::reactive::Signal<Option<crate::input::ClipboardPayload>>> {
+        self.clipboard_signal
+    }
+
+    /// Installs the signal a view asked for, so the next clipboard change reaches it.
+    pub fn set_clipboard_signal(
+        &mut self,
+        signal: crate::reactive::Signal<Option<crate::input::ClipboardPayload>>,
+    ) {
+        self.clipboard_signal = Some(signal);
     }
 
     /// The window this runtime lays out in.
@@ -1313,6 +1398,33 @@ impl ReactiveRuntime {
         signal: crate::reactive::Signal<crate::foundation::Viewport>,
     ) {
         self.viewport_signal = Some(signal);
+    }
+
+    /// Whether the window is focused.
+    ///
+    /// Starts `true`: an app that never receives a focus event — a headless test, a compositor that
+    /// does not report activation — is focused as far as its own policies are concerned.
+    pub fn window_focused(&self) -> bool {
+        self.window_focused
+    }
+
+    /// Records a focus change and returns the signal to write, if a view is already reading one.
+    ///
+    /// Returns the handle for the same reason [`Self::note_viewport`] does: a `Signal::set` re-enters
+    /// the runtime, so the caller writes after this borrow is released.
+    pub fn note_window_focus(&mut self, focused: bool) -> Option<crate::reactive::Signal<bool>> {
+        self.window_focused = focused;
+        self.focus_signal
+    }
+
+    /// The signal `use_window_focused()` reads, created on first use.
+    pub fn focus_slot(&self) -> Option<crate::reactive::Signal<bool>> {
+        self.focus_signal
+    }
+
+    /// Installs the signal a view asked for, so the runner's next focus event reaches it.
+    pub fn set_focus_signal(&mut self, signal: crate::reactive::Signal<bool>) {
+        self.focus_signal = Some(signal);
     }
 
     /// Requests a frame without changing any state.

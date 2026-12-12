@@ -1,6 +1,6 @@
 // Responsibility: Adapts small shape/config leaf implementations to Primitive.
 
-use crate::foundation::{Direction, IntrinsicSize, ResolvedRect};
+use crate::foundation::{Baseline, Direction, IntrinsicSize, ResolvedRect};
 use crate::scene::context::PaintContext;
 use crate::tree::binding::NodeBindings;
 use crate::tree::kind::{LeafChange, PrimitiveDirt, MeasureCtx, Primitive};
@@ -54,6 +54,16 @@ pub trait PrimitiveShape: 'static {
         } else {
             size.height.get()
         }
+    }
+
+    /// Measure phase: the typographic baselines of this leaf's content, from its content-box top.
+    ///
+    /// A capability of its own rather than a field on the measure, because the answer is only useful
+    /// to a container that asked for it: `items="baseline"` is one word in one row, and every other
+    /// layout should not pay for the query. A leaf whose content has no type answers `None` and is
+    /// aligned by its trailing edge instead.
+    fn baseline(&self, _config: &Self::Config, _style: &NodeStyle, _state: &NodeState) -> Option<Baseline> {
+        None
     }
 
     fn refit_to_width(&self, _config: &Self::Config, _input: PrimitiveRefit<'_>) {}
@@ -116,6 +126,11 @@ impl<S: PrimitiveShape> Primitive for PrimitiveAdapter<S> {
 
     fn min_content(&self, style: &NodeStyle, axis: Direction) -> f32 {
         self.shape.min_content(&self.config.borrow(), style, axis)
+    }
+
+    fn baseline(&self, style: &NodeStyle, state: &NodeState) -> Option<Baseline> {
+        self.shape
+            .baseline(&self.config.borrow(), style, state)
     }
 
     fn refit_to_width(

@@ -33,7 +33,7 @@ Two things differ from CSS. The axis comes from the tag, not from a `flex-direct
 | Prop | Values | CSS |
 | :--- | :--- | :--- |
 | `justify` | `start` `center` `end` `between` `around` `evenly` (plus `space-*` spellings) | `justify-content` |
-| `items` | `start` `center` `end` `stretch` | `align-items` |
+| `items` | `start` `center` `end` `stretch` `baseline` `baseline(last)` | `align-items` |
 | `place` | either vocabulary | `place-content` |
 
 Both live on the two tags that name an axis. A `<g>` is a content box and refuses them: `<g justify="center">` is a compile error naming `<col>` and `<row>`.
@@ -69,6 +69,121 @@ pub fn Toolbar() -> impl IntoElement {
 
 `w="fill"` on the bar is what gives `between` room to push. A `<row>` is `fit` by default — as wide as its children — and a `between` with no free space is `start`.
 
+## One child that wants the end
+
+`justify` moves everything. When it is *one* child that belongs at the far end — the button on the right
+of a card footer, the count pushed away from its label — say it on that child instead:
+
+| Written on the child | What it does |
+| :--- | :--- |
+| `self-justify="end"` | this box takes the line's leftover space and sits at its end |
+| `self-justify="center"` | the same claim, centred in the space it took |
+| `self-place="center"` | both axes at once, the child-side twin of `place` |
+| `self-align="baseline"` | this box lines up by its text baseline, not by its box |
+
+The first fact, and the one nobody guesses: **a `self-justify` claims the leftover, so the siblings do
+not move.** There is no spacer box and no `fill` sibling needed:
+
+```rust
+// norun: a fragment: one button at the far end, and the label where it was
+<row w="fill" gap=8 px=16 h=56>
+    <text fs=14>"Cart"</text>
+    <g px=10 py=6 rounded=6 self-justify="end">"Checkout"</g>
+</row>
+```
+
+The second: inside a laid-out **track**, the share a child claims is its **cell**. So a `w=200` box in
+a `fill` column is 200 wide — not the whole column — sitting at the cell's start unless `self-justify`
+says otherwise. Tracks allocate; a child decides how much of its track it occupies.
+
+`self-place` is one word for both axes, and it loses to either axis prop written beside it, so there is
+never a tie to reason about.
+
+## Making two columns agree
+
+Three cards side by side, each a title, a description and a button. The titles are one line, two lines
+and three lines, so the buttons do not line up — the classic "make the footers match" problem, which the
+web solves with a fixed height or a subgrid and then regrets.
+
+`share-rows` names a group, and the row answers with the extents every member agrees on:
+
+```rust
+// norun: a fragment: three cards whose rows are one set of rows
+<row cols=3 gap=12>
+    <col share-rows="product" gap=8 p=12>
+        <Title /> <Description /> <Button />
+    </col>
+    <col share-rows="product" gap=8 p=12>
+        <Title /> <Description /> <Button />
+    </col>
+    <col share-rows="product" gap=8 p=12>
+        <Title /> <Description /> <Button />
+    </col>
+</row>
+```
+
+Three things to know:
+
+- **The group is a fact about the siblings**, so the parent resolves it: a `<col>` shares rows, a
+  `<row>` shares columns. Naming the axis you do not stack on is reported and that member goes back to
+  its own content — the one answer it must not give is silence, because a `share-rows` on a `<row>`
+  looks exactly like a group nobody answered.
+- **The group is as long as its longest member**, and a shorter one contributes nothing to the rows it
+  does not have. A group of one is that card's own rows, so a lone card does not lay out differently
+  from a card in a set.
+- **Shared extents are not shared positions.** Each member is still placed by its own padding and gaps,
+  so a card with a different `p=` lines up in size and not in place. That is the honest answer: the
+  rows are one size, and where each box sits is its own business.
+
+## Aligning type, not boxes
+
+`center` compares boxes: it finds the middle of the tallest one and puts the others there. That is
+the wrong answer for text of different sizes, because a 24 px run and a 14 px run have different
+amounts of room above and below their letters. `items="baseline"` aligns the letters instead — the
+line the words actually sit on:
+
+```rust
+<col gap=16 w="fill">
+    // centred: the boxes line up, so the type does not
+    <row items="center" gap=8>
+        <g text:fs=24>"120"</g>
+        <g text:fs=14>"EUR"</g>
+    </row>
+
+    // on one baseline: the type lines up
+    <row items="baseline" gap=8>
+        <g text:fs=24>"120"</g>
+        <g text:fs=14>"EUR"</g>
+    </row>
+</col>
+```
+
+Three facts make it predictable:
+
+- **A box forwards its first line.** `<g text:fs=24>"120"</g>` has no type of its own — it has a
+  child run — so it publishes the baseline of the first thing inside it. That is why the wrapper is
+  what you write, and why the row's children are boxes rather than bare `<text>`.
+- **`baseline(last)` is the other end.** A title that wraps onto two lines has two baselines, and the
+  one a caption beside it should meet is the *second*. `items="baseline(last)"` uses the trailing
+  line: a two-line title and a one-line caption line up under the title, not over it.
+- **A box with no type sits on its bottom edge.** An image, a coloured panel, an empty `<g>` publishes
+  nothing, so its trailing edge goes on the line. That is a rule and not an accident, and it is how
+  CSS synthesises a baseline for a replaced box.
+
+One row can be taller than its tallest box. Aligning type means keeping the deepest descent in the
+line as well as the highest ascent, so a row of mixed sizes grows by the difference — the box that
+sets the baseline does not move, the others drop to meet it.
+
+`self-align` takes the same words and is written on the **child**, so one box can join or leave the
+line without touching its siblings:
+
+```rust
+<row items="baseline" gap=8>
+    <g text:fs=24>"120"</g>
+    <g text:fs=14 self-align="end">"EUR"</g>   // bottom-aligned, out of the group
+</row>
+```
+
 ## A word is just a value
 
 A one-word vocabulary does not earn a macro. `cursor!("grab")` for `CursorIcon::Grab` would add a name and remove nothing, so those props are spelled as the value they are, and a component takes the same value a view would:
@@ -93,7 +208,7 @@ A second bite: **`place` beats the individual axes.** Write it on its own; combi
 | riode | web |
 | :--- | :--- |
 | `justify` | `justify-content` (same axis semantics) |
-| `items` | `align-items` |
+| `items` | `align-items` (including `baseline`) |
 | `place` | `place-content` |
 | the distributing modes | `space-between` / `around` / `evenly`, unchanged |
 | `fit` is the default width | `width: fit-content` — the parent does not stretch a child |

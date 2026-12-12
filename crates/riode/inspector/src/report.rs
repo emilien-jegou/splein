@@ -1,6 +1,7 @@
 // Responsibility: The hover report — the one-line label text the inspector draws beside the cursor.
 
 use crate::model::InspectedBox;
+use riode_core::tree::{PresenceCompletion, PresencePhase};
 use riode_core::foundation::{Color, ResolvedRect};
 
 /// Label font size, in logical px: small on purpose, it hovers over content.
@@ -74,6 +75,33 @@ pub fn manifest(box_: &InspectedBox) -> String {
         })
         .collect();
     entries.join(" · ")
+}
+
+/// What this box is still animating: `leaving 0.12s · clock · blocks the swap`.
+///
+/// One line, and `None` for a box at rest — a box that is not going anywhere has nothing to say, and a
+/// line that read `settled` on every hover would train a reader to ignore it. Both halves are the
+/// point: `leaving` versus `entering` says which way, the seconds say whether it is slow, and the
+/// completion kind says what it is waiting for (`clock` is a hook, `axes` is a declaration), because a
+/// departure that never lands is either a long trajectory or a clock nobody advanced.
+pub fn presence(box_: &InspectedBox) -> Option<String> {
+    let presence = box_.presence?;
+    let mut text = format!(
+        "{} {:.2}s · {}",
+        match presence.phase {
+            PresencePhase::Leaving => "leaving",
+            PresencePhase::Entering => "entering",
+        },
+        presence.remaining,
+        match presence.completion {
+            PresenceCompletion::Clock => "clock",
+            PresenceCompletion::Axes => "axes",
+        },
+    );
+    if presence.blocks {
+        text.push_str(" · blocks the swap");
+    }
+    Some(text)
 }
 
 /// The status line for one frame's diagnostics: `frame 1204 · 3 damaged`.

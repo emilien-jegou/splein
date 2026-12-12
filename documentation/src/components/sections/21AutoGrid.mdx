@@ -31,6 +31,12 @@ measure anything, and you do not write a breakpoint.
 | `cols="repeat(auto, 180)"` | as many 180px columns as fit; the rest wrap |
 | `cols="200 \| fill"` | a fixed 200px column beside one that takes the rest |
 
+**A number without quotes is a count; a number inside a string is a length.** `cols=3` is three
+columns. `cols="200"` is *one* 200 px column — the same reading `w="200"` has — because inside a track
+expression a bare number is always a distance. `cols="3"` is therefore one 3 px column: a silly thing
+to write, and the honest answer, because a number never changes meaning with the shape of the value
+around it.
+
 The engine recomputes the count **from the content width on every layout pass**.
 A `fill` parent of unknown width therefore works with no `ResizeObserver`
 wiring, and the grid reflows live as the window resizes.
@@ -49,17 +55,18 @@ one type — and a value can arrive from a settings file instead of from the
 markup:
 
 ```rust
-// norun: a fragment: the two `cols` spellings
+// norun: a fragment: the same two doors from Rust
 use riode::foundation::{Place, TrackList};
 use std::str::FromStr;
 
 let cols = TrackList::from_str("repeat(auto, 180)").unwrap();  // one 180px track, repeated as often as it fits
-let cols = TrackList::from_str("3").unwrap();                  // three equal tracks
+let cols = TrackList::from_str("200 | fill").unwrap();         // a 200px track beside a weighted one
 let where_ = Place::from_str("center").unwrap();               // `place=` reads the same way
 ```
 
-`cols` also takes a `u32` directly (`TrackList::from(3)`), so only the track-list
-forms need a string.
+The **count** is the other door: `TrackList::from(3u32)`, which is exactly what an unquoted integer
+in the attribute reaches. Two paths, one meaning per number — a string is an expression, a bare
+integer is a count.
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -82,19 +89,203 @@ view! {
 
 For the keyed-list pattern over a grid, see [Keyed lists](/docs/keyed-for).
 
-## No span, no placement
+## The whole vocabulary, on two tags
+
+Everything above is one prop. The value it takes is a **track list**, and learning the list is learning
+the whole layout surface — there is nothing else to switch on, and no second container to reach for.
+
+The division of labour is worth stating once, because each part answers a different question and you
+only ever ask one of them at a time:
+
+| You are deciding | You write |
+| :--- | :--- |
+| which way the children run | the tag: `<row>` is across, `<col>` is down |
+| how the space is cut up | `cols` on a `<row>`, `rows` on a `<col>` |
+| how much of it each track takes | the track list itself |
+| where a child lands in that structure | `pack`, `span`, `at` |
+| what happens to space nobody claimed | `justify` / `content`, `items`, `self-*` |
+
+Each entry of the list is one of these:
+
+| Written | The track is |
+| :--- | :--- |
+| `cols=3` | three equal tracks — a bare number is a **count** |
+| `cols="200 \| fill"` | 200 px, then everything left — a number in the list is a **length** |
+| `fill` | an equal share of what the explicit tracks left |
+| `fill(2)` | two shares against a plain `fill` |
+| `fit` | exactly as big as what lands in it |
+| `fit(min)` | as big as its content at its **narrowest** — for text, its longest unbreakable word |
+| `fit(max)` | as big as its content at its **widest** — nothing wrapping it |
+| `clamp(180, fill, 320)` | a share, but never under 180 and never over 320 |
+| `min(25%, 280)` | the smaller of two lengths: a sidebar that is a quarter of the space or 280 px |
+| `max(200, 30%)` | the larger of two lengths |
+| `repeat(3, fill \| 200)` | that sequence, three times |
+| `repeat(auto, 180)` | as many 180 px tracks as fit |
+
+Two of those deserve a sentence each, because they are where a CSS habit misleads.
+
+**`fill` has no content floor.** A weighted track divides the free space; it does not grow to fit its
+widest child the way CSS grid's automatic minimum does. If a column must never be narrower than its
+contents, say so — `clamp(180, fill, 320)`, or `fit` if it should be exactly its content and never take
+a share. That is one rule, and the reason `fill` never surprises you with a column wider than the share
+you asked for.
+
+**`fit` names which of three readings it wants.** Content has no single natural width: a paragraph is
+two hundred pixels wide if you let it wrap and one thousand if you do not. So `fit(min)` asks for the
+narrowest it can be without breaking, `fit` for the size it settles at in the room it is offered, and
+`fit(max)` for all of it unwrapped. A column of labels beside an input is the case these exist for:
+
+```rust
+// norun: a fragment: the shape of a labelled row
+// the label keeps the whole line on one line, whatever width that costs
+<row cols="fit(max) | fill" gap=12>
+    <text>"Delivery within the European Union"</text>
+    <Input />
+</row>
+
+// the same row, allowing the label to wrap at its longest word
+<row cols="fit(min) | fill" gap=12>
+    <text>"Delivery within the European Union"</text>
+    <Input />
+</row>
+```
+
+The three words work on a box as well as in a track list — `w="fit(max)"` on a box that must not wrap
+— and they are the same three readings in both places.
+
+`min(…)` and `max(…)` do the same double duty, and the difference is only what they bound. In a track
+list they are the track's own length (`cols="min(25%, 280) | fill"`); on a box they bound its size
+(`w="min(100%, 600)"` — never wider than 600), and they are the string spelling of the `min-w`/`max-w`
+props. Both sides of either call are **lengths**: px, a percentage, a viewport unit, or another bound.
+A weighted size that needs a floor and a ceiling is `clamp(<floor>, fill, <ceiling>)` in a track list,
+and `w="fill" min-w=180 max-w=320` on a box — where each bound can even be conditional on its own.
+
+## The cells you did not list: `auto-rows`
+
+A stated list sizes the tracks it names. Everything past its last entry is **implicit**, and implicit
+tracks are content-sized by default: a fourth row of products is as tall as its tallest card, a fifth
+row may be taller. That default is right most of the time, and it is not right for a catalogue.
+
+`auto-rows` (on a `<row>`) and `auto-cols` (on a `<col>`) state the size of every track past the list:
+
+```rust
+// norun: a fragment: only the attribute being shown
+// every implicit row is 160 px tall, whatever its cards measure
+<row cols=3 auto-rows=160 gap=12>
+    {products}
+</row>
+
+// every implicit column is 240 px wide: a horizontally scrolling shelf
+<col rows=2 auto-cols=240 gap=12>
+    {products}
+</col>
+
+// bounded instead of stated: 100 px at least, 240 at most
+<row cols=3 auto-rows="clamp(100, fill, 240)" gap=12>
+    {products}
+</row>
+```
+
+It takes one track, not a list — a list would state a *structure*, and the structure of the implicit
+tracks is the thing you are saying is however many the children make.
+
+## Wrapping without a count
+
+A row can also wrap with no track list at all:
+
+```rust
+// norun: a fragment: a wrapping row and nothing else
+<row wrap="auto" gap=8>
+    {tags}
+</row>
+```
+
+The two are not alternatives, they answer different questions. `wrap="auto"` says "start a new line when
+there is no room"; the line's membership follows from what the children measure. `cols=3` says "there
+are three columns" and the children fill them regardless of their size. If the count is yours to state,
+state it; if it follows from the size, let the row wrap. You cannot state both for the same axis, and
+writing both is a compile error rather than a silent winner.
+
+## Why there is no `<grid>`
+
+Somebody coming from the web looks for the grid tag, and there is not one. It is not a gap: the tag
+decides **which way the children run**, and the track list decides **whether they share a structure**.
+`<row cols=3>` is a grid; `<row wrap="auto">` is a wrapping line; the difference is one prop, and the
+tag never changes meaning between the two. A second container would have to duplicate every prop the
+other one has — sizes, gaps, alignment, placement, `pack` — for no answer the list cannot give.
+
+## Spanning a cell, and saying where
 
 The `fill` tracks share what the explicit ones leave, so `<row cols=3>` is three
 equal columns whatever the children measure, and `cols="200 | fill"` is a 200px
-column beside one that takes the rest. Cells wrap in order. There is no per-cell
-span and no two-dimensional placement. A cell that needs to look wider
-is a group nested inside it, not a new prop:
+column beside one that takes the rest.
+
+Two props place a child in that structure, and both are **physical** — a column is
+a column whichever way the row flows:
+
+| Prop | Meaning |
+| :--- | :--- |
+| `span=(3, 1)` | this box covers three columns and one row |
+| `at=(0, 2)` | pin it at column 0, row 2 — `at=(0, _)` pins one axis and places the other |
+
+A stated cell is **reserved before automatic placement runs**, so a pinned box is
+never taken by a box that came earlier in the source. Two boxes naming one cell is
+an incident, not an overlap: the second is placed by the cursor and the run says
+so.
 
 ```rust
-<row cols="repeat(auto, 180)" gap=12>
-    <g w="fill"> "spans one cell, and can be as wide as you like inside it" </g>
+<row cols=3 gap=12>
+    <g span=(3, 1) h=48 />     // a header across all three columns
+    <g at=(0, 1) h=120 />      // a sidebar pinned to the first column
+    <g span=(2, 1) h=120 />    // a body across the other two
 </row>
 ```
+
+The names are still the parent's: there are no named regions, so a coordinate
+lives on the child and the parent cannot check it when you write it.
+
+## When there are more children than cells
+
+The tracks you state are the tracks the container owns. `cols=3 rows=3` is nine
+cells, and a tenth child does not quietly become a fourth row: it is laid out on a
+line the container never allocated, painted outside the box, and the run reports
+**layout overflow** with the count.
+
+That is one of four separate facts, and mixing them up is how an overflow becomes a
+mystery:
+
+| Fact | What it is | Who decides |
+| :--- | :--- | :--- |
+| layout overflow | a child past the tracks you stated | the layout pass reports it |
+| painting overflow | ink outside the box (a shadow, a badge) | geometry, nothing to report |
+| `clip` | crop what leaves the box | you, on the container |
+| `<scroll>` | make the excess reachable | you, on the container |
+
+`clip` crops and **does not resize**. A cropped box keeps the floor its content
+asks for, so writing `clip` to stop a shadow spilling no longer lets the box be
+crushed; if that is what you want, say it — `min-w=0`. A `<scroll>` viewport is the
+one exception, because its content is still reachable: it may be smaller than what
+it holds.
+
+A track you stated keeps its space even when nothing lands in it. `rows=3` with two
+children is still three bands, and `content=` distributes the leftover around the
+empty one — the grid's shape is a property of the container, not of which cells
+happened to fill.
+
+## Packing: dense, and masonry
+
+By default cells fill in order and a full line starts the next. Two other words:
+
+| `pack=` | What it does |
+| :--- | :--- |
+| `sequential` (default) | fill the cells in declaration order |
+| `dense` | also go back and fill a cell a wider child skipped |
+| `masonry` | drop each child into the shortest lane; lanes keep their heights |
+
+`dense` and `masonry` move children away from the order you wrote them in. Focus
+and the accessibility tree keep **declaration order**, so a divergence between what
+is read and what is seen is reported rather than left for someone to discover from
+a focus ring landing in the wrong place.
 
 ## The one that bites
 
@@ -111,5 +302,13 @@ behind the grid it is trying to steer. Declare `cols` and let the row count.
 | the wrap behaviour | CSS grid's implicit rows |
 | the gallery pattern | the same, minus the media queries and the container queries |
 | `cols=3` | `grid-template-columns: repeat(3, 1fr)` |
+| `cols="fit(max) \| fill"` | `grid-template-columns: max-content 1fr` |
+| `clamp(180, fill, 320)` | `minmax(180px, 1fr)` with a ceiling |
+| `auto-rows=160` | `grid-auto-rows: 160px` |
+| `<col rows=2>` | the same grid, transposed |
+| `wrap="auto"` | `flex-wrap: wrap`, without the `align-content` guesswork |
+| `span=(2, 1)` | `grid-column: span 2` (but physical, not flow-relative) |
+| `at=(0, 1)` | `grid-column: 1; grid-row: 2` |
+| `pack="dense"` | `grid-auto-flow: dense` |
 
 </SectionShell>

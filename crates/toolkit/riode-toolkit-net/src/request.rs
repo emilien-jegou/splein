@@ -10,6 +10,7 @@ use crate::client::ClientInner;
 use crate::error::{NetError, NetResult};
 use crate::header::{pair, HeaderName, HeaderValue};
 use crate::middleware::exchange_with_retry;
+use crate::multipart::Multipart;
 use crate::response::Response;
 use crate::url::{encode, Url};
 use crate::wire::{Method, WireRequest};
@@ -44,7 +45,7 @@ impl Request {
         }
     }
 
-    /// Adds a header.
+    /// Adds a header, replacing a client default of the same name.
     ///
     /// A name or value the grammar refuses is remembered, like a body that did
     /// not serialise, and [`build`](Self::build) reports it: a builder chain
@@ -106,6 +107,23 @@ impl Request {
         self
     }
 
+    /// Sets a `multipart/form-data` body, and the `content-type` that announces its boundary.
+    ///
+    /// The two cannot be set separately: the boundary lives in the header and delimits the body, so
+    /// a caller that set one and forgot the other would send bytes no server can split. A field
+    /// name or filename the grammar refuses is remembered and reported by
+    /// [`build`](Self::build), like a body that did not serialise.
+    pub fn multipart(mut self, multipart: Multipart) -> Self {
+        match multipart.encode() {
+            Ok((body, content_type)) => {
+                self.body = Some(body);
+                self = self.header("content-type", &content_type);
+            }
+            Err(error) => self.body_error = self.body_error.or(Some(error)),
+        }
+        self
+    }
+
     fn has_header(&self, name: &str) -> bool {
         self.headers.iter().any(|(key, _)| key.is(name))
     }
@@ -124,8 +142,19 @@ impl Request {
             url.push_pair(&format!("{key}={value}"))?;
         }
 
+        // A request header replaces the client default of the same name rather than joining it. Two
+        // `accept-encoding` values are not a narrower request, they are a different one: a server
+        // that saw `gzip, deflate, identity` would be reading a promise nobody made.
         let mut headers = self.inner.headers.clone();
-        headers.extend(self.headers);
+        for pair in self.headers {
+            match headers
+                .iter_mut()
+                .find(|(name, _)| name.is(pair.0.as_str()))
+            {
+                Some(slot) => *slot = pair,
+                None => headers.push(pair),
+            }
+        }
 
         Ok(WireRequest {
             method: self.method,

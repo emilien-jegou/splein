@@ -5,6 +5,7 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::path::Path;
 
+use crate::lock::DirLock;
 use crate::naming::file_name;
 
 /// One key's state: bytes waiting for the disk, or a removal that a drain already
@@ -33,8 +34,11 @@ pub struct DrainReport {
     /// Keys whose removal a drain in flight had to honour, instead of publishing
     /// bytes it was already holding.
     pub deleted: usize,
-    /// Keys written back into the queue because the disk refused them.
+    /// Keys written back into the queue because the disk refused them — or because another process held
+    /// the writer lock for the whole drain.
     pub retained: usize,
+    /// Cache entries removed to stay inside the scope's byte budget.
+    pub evicted: usize,
     /// Why each retained key came back, so a caller can say what went wrong.
     pub failures: Vec<(String, String)>,
 }
@@ -47,9 +51,16 @@ impl DrainReport {
 }
 
 /// The queue a storage owns: every key that has not reached the disk yet.
-#[derive(Default)]
 pub(crate) struct Queue {
     entries: Mutex<HashMap<String, KeyState>>,
+    /// Whether this is a cache scope, the only one a budget may empty.
+    cache: bool,
+    /// The scope's byte ceiling, or `0` for none.
+    ///
+    /// On the queue rather than on the storage because the *flusher thread* is the one that usually drains,
+    /// and a ceiling the background writer cannot read is a ceiling that only applies when something else
+    /// happens to flush.
+    budget: std::sync::atomic::AtomicU64,
 }
 
 /// What became of one key's bytes.
@@ -102,6 +113,33 @@ fn stamp() -> u64 {
 }
 
 impl Queue {
+    /// A queue for `cache` scopes (the only ones a budget may evict from).
+    pub(crate) fn new(cache: bool) -> Self {
+        Self {
+            entries: Mutex::new(HashMap::new()),
+            cache,
+            budget: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+
+    /// Sets the scope's byte ceiling. `None` clears it.
+    ///
+    /// Silently ignored for a non-cache scope: a `Persistent` or `Session` value is the app's data, not a
+    /// cache, and evicting one to make room would be deleting a setting.
+    pub(crate) fn set_budget(&self, budget: Option<u64>) {
+        if !self.cache {
+            if budget.is_some() {
+                tracing::warn!(
+                    target: "riode::toolkit",
+                    "store: a byte budget applies to the cache scope only; ignoring it here"
+                );
+            }
+            return;
+        }
+        self.budget
+            .store(budget.unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
+    }
+
     /// Queues `bytes` for `key`, replacing anything already waiting.
     ///
     /// A write after a removal is a fresh value, which is why this overwrites the
@@ -129,8 +167,51 @@ impl Queue {
     }
 
     /// Writes everything waiting into `dir`, atomically per key.
+    ///
+    /// One drain holds the directory's writer lock for all of its keys, not one per key: two shells sharing
+    /// a scope would otherwise interleave their publishes, so a key written by both would take its final
+    /// value from the interleaving rather than from either writer's order. A drain that cannot take the
+    /// lock inside [`crate::lock::WAIT`] puts its keys back and says so — contention is a report, not an
+    /// error the frame has to handle.
     pub(crate) fn drain(&self, dir: &Path, id: u64) -> DrainReport {
-        self.publish(self.take(), dir, id)
+        let taken = self.take();
+        let mut report = if taken.is_empty() {
+            DrainReport::default()
+        } else {
+            match DirLock::take(dir) {
+                Ok(guard) => {
+                    let report = self.publish(taken, dir, id);
+                    drop(guard);
+                    report
+                }
+                Err(why) => return self.return_all(taken, why),
+            }
+        };
+        // After the publish, not before: the keys this drain just wrote are the newest files in the
+        // directory, so evicting first would make the drain's own keys candidates. Enforced even when the
+        // drain had nothing to publish — a ceiling that only applies on a write is a ceiling an app sitting
+        // still never reaches.
+        let budget = self.budget.load(std::sync::atomic::Ordering::Relaxed);
+        if budget > 0 {
+            report.evicted = crate::entries::evict_to_budget(dir, budget);
+        }
+        report
+    }
+
+    /// Puts a whole drain's keys back, because it never got to run.
+    fn return_all(&self, taken: Vec<(String, KeyState)>, why: String) -> DrainReport {
+        let mut report = DrainReport::default();
+        let mut entries = self.entries.lock();
+        for (key, state) in taken {
+            if matches!(state, KeyState::Pending(_)) {
+                report.retained += 1;
+                report.failures.push((key.clone(), why.clone()));
+            }
+            // `or_insert`, never `insert`: a write that landed while this drain was waiting is newer than
+            // the bytes coming back, so it wins.
+            entries.entry(key).or_insert(state);
+        }
+        report
     }
 
     /// The first half of a drain: everything waiting, so the disk work can happen
@@ -236,7 +317,7 @@ mod tests {
     #[test]
     fn a_drain_reports_only_what_landed() {
         let dir = scratch_dir("report");
-        let queue = Queue::default();
+        let queue = Queue::new(false);
         queue.enqueue("one", b"1".to_vec());
         queue.enqueue("two", b"2".to_vec());
         queue.removed("three");
@@ -259,7 +340,7 @@ mod tests {
     #[test]
     fn a_failed_write_is_retained_and_reported() {
         let dir = scratch_dir("failed-write");
-        let queue = Queue::default();
+        let queue = Queue::new(false);
         queue.enqueue("setting", b"value".to_vec());
         std::fs::remove_dir_all(&dir).expect("the directory must be gone for this test");
 
@@ -283,7 +364,7 @@ mod tests {
     #[test]
     fn a_failed_rename_is_retained_and_reported() {
         let dir = scratch_dir("failed-rename");
-        let queue = Queue::default();
+        let queue = Queue::new(false);
         queue.enqueue("setting", b"value".to_vec());
         // A directory where the file has to go: the rename cannot succeed, while
         // the temp write it precedes does.
@@ -306,7 +387,7 @@ mod tests {
     #[test]
     fn a_removal_in_the_window_beats_the_publish() {
         let dir = scratch_dir("remove-race");
-        let queue = Queue::default();
+        let queue = Queue::new(false);
         queue.enqueue("gone", b"stale".to_vec());
         let taken = queue.take();
         assert_eq!(taken.len(), 1);

@@ -9,6 +9,7 @@
 //! `into_element` where the viewport assembles. One tag, one node, one surface.
 
 use super::imports::*;
+use crate::scroll::TrackClick;
 use super::GroupElement;
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::Chain;
@@ -26,6 +27,17 @@ impl GroupElement {
     /// `Automatic` — the platform's own "based on mouse or trackpad" setting.
     pub fn scrollbar(mut self, style: ScrollerStyle) -> Self {
         self.viewport_mut().style = Some(style);
+        self
+    }
+
+    /// What a click in the track does: `track-click="page"` (the default) or `"spot"`.
+    ///
+    /// The track is the band beside the thumb, and the two answers are different controls: `page`
+    /// moves by most of the viewport toward the pointer, `spot` jumps so the clicked place reaches
+    /// the pointer. A menu that reads "click in the scroll bar to: jump / page" is choosing this, and
+    /// holding the platform's inverse modifier (Option/Alt) over a click gives the other answer once.
+    pub fn track_click(mut self, click: TrackClick) -> Self {
+        self.viewport_mut().track_click = Some(click);
         self
     }
 

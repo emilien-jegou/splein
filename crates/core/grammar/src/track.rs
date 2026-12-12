@@ -4,13 +4,19 @@
 //! The `cols=` / `rows=` vocabulary: a list of tracks, each stating how it allocates space.
 //!
 //! ```text
-//! cols="3"                                  // sugar: three equally weighted tracks
+//! cols=3                                     // a count: three equally weighted tracks
 //! cols="200 | fill | 120"                   // fixed, weighted, fixed
 //! cols="fit | fill(2) | clamp(120, fill, 300)" // content, twice the weight, bounded
 //! cols="clamp(180, fill, 320) | 80"         // bounded allocation
 //! cols="fit | repeat(2, fill(2) fill) | fit" // a repeated sequence
 //! cols="repeat(auto, clamp(180, fill, 320))" // count derived from the content box
+//! cols="fit(min) | fill | fit(max)"          // the two ends of one measurement
 //! ```
+//!
+//! **`fit` has three readings.** Content does not have one natural width: it has the narrowest it
+//! can be without breaking (`fit(min)` — for text, its longest unbreakable stretch), the size it
+//! settles at in the space it is offered (`fit`), and everything it would take with nothing wrapping
+//! it (`fit(max)`). A track names the one it wants, and `fit` alone is the middle.
 //!
 //! Two separators, and they never mix: tracks at the top level are separated by `|`, and a
 //! `repeat`'s sequence is separated by whitespace. One separator per position is what keeps the
@@ -25,14 +31,16 @@
 //! writes `clamp(<floor>, fill, <ceiling>)`, because a track's "natural size" is a property of its
 //! items rather than of the track, and admitting both spellings would give one fact two names.
 //!
-//! **A bare count is sugar.** `cols="3"` is three `fill` tracks of weight 1, which is why
-//! `cols="fill | fill | fill"` and `cols="3"` are the same layout and why the count does not need a
-//! form of its own past the first token.
+//! **The literal is a count; a string is an expression.** `cols=3` is three `fill` tracks of weight 1,
+//! because an unquoted number is the one thing no track expression can mean: a bare number inside an
+//! expression is a length in px, so `cols="200 | fill"` is a 200px track beside a weighted one, and
+//! `cols="200"` is **one** 200px track. `cols="3"` is a 3px track, which is a silly layout but a
+//! consistent one — and consistency is the point: the meaning of a number does not change with the
+//! shape of the value it sits in.
 //!
-//! The count form is the *whole* value, and only there: a bare number inside a list is a length in
-//! px, so `cols="200 | fill"` is a 200px track beside a weighted one. The asymmetry is deliberate
-//! and it is the one an author can meet: `cols="200"` is two hundred tracks, not one 200px track —
-//! a single fixed track is written `cols="200px"`.
+//! The count lives on `TrackList`'s `From<u32>` (which is what the attribute's integer literal
+//! reaches) and this parser never sees a count at all. Reading this file is how a string is read;
+//! writing `cols=3` is a call to the other door.
 //!
 //! Out of scope on purpose, each refused with a message rather than parsed loosely: a cross-axis
 //! mode (`independent`, the masonry lane word) is not a track and belongs to the axis, not to this
@@ -60,6 +68,11 @@ pub enum Track {
     Vmax(f32),
     /// Exactly the content's size.
     Fit,
+    /// Exactly the content's **minimum** size: the narrowest it can be without breaking. For a run
+    /// of text that is its longest unbreakable stretch — the same number the shrink floor reads.
+    FitMin,
+    /// Exactly the content's **maximum** size: all of it, with nothing wrapped.
+    FitMax,
     /// Weighted available space. No content floor: see the module note.
     Fill {
         /// The allocation weight, at least 1.
@@ -126,21 +139,20 @@ const UNITS: [Unit; 4] = [
     ("vh", Track::Vh),
 ];
 
-/// Parses a `cols=`/`rows=` value into its tracks.
+/// Parses a `cols=`/`rows=` **expression** into its tracks.
+///
+/// A quoted value is a list of tracks, and every bare number in it is a length in px. There is no
+/// count form here: a count is what the unquoted literal means (`cols=3`, `From<u32>`), so
+/// `cols="3"` is one 3px track rather than three columns. One number, one meaning, decided by
+/// whether it was quoted.
 pub fn parse(input: &str) -> Result<Vec<Track>> {
     let raw = input.trim();
     if raw.is_empty() {
         return Err(Error::new(
             0,
-            "expected a track list: `3`, `200 | fill`, `clamp(180, fill, 320)`, `repeat(auto, <track>)`",
+            "expected a track list: `200 | fill`, `clamp(180, fill, 320)`, `repeat(auto, <track>)` — \
+             a bare count is written without quotes, as `cols=3`",
         ));
-    }
-    // A bare count is three `fill`s, not a form of its own.
-    if let Ok(count) = raw.parse::<u32>() {
-        if count == 0 {
-            return Err(Error::new(0, "a track count starts at 1"));
-        }
-        return Ok(vec![Track::Fill { weight: 1 }; count as usize]);
     }
     let parts = split_top_level(raw, '|');
     let mut tracks = Vec::with_capacity(parts.len());
@@ -169,9 +181,8 @@ pub fn parse_one(input: &str) -> Result<Track> {
             "expected one track: `160`, `50%`, `fit`, or `clamp(100, fill, 240)`",
         ));
     }
-    // A bare number is a length here, and not the list grammar's count sugar: `cols="3"` is three
-    // tracks because a count means a structure, and this value is one track by definition — so the
-    // reading an author gets is the one `w="120"` gives.
+    // A bare number is a length here, exactly as it is in the list grammar: this value is one track
+    // by definition, so the reading an author gets is the one `w="120"` gives.
     let parts = split_top_level(raw, '|');
     if parts.len() > 1 {
         return Err(Error::new(
@@ -200,6 +211,9 @@ fn one(token: &str, at: usize) -> Result<Track> {
         "fill" => return Ok(Track::Fill { weight: 1 }),
         _ => {}
     }
+    if let Some(argument) = text::call(token, "fit") {
+        return fitted(argument, at);
+    }
     if let Some(argument) = text::call(token, "fill") {
         return Ok(Track::Fill {
             weight: text::weight(argument, at)?,
@@ -224,6 +238,24 @@ fn one(token: &str, at: usize) -> Result<Track> {
         return repeated(argument, at);
     }
     length(token, at)
+}
+
+/// `fit(<min|max>)` — which end of the content's measurement the track reads.
+///
+/// The two arguments are the only ones, and the refusal names them: content has one minimum and one
+/// maximum, and a word in between (`fit(middle)`, `fit(average)`) would be a size nobody could
+/// point at in the content itself.
+fn fitted(argument: &str, at: usize) -> Result<Track> {
+    match text::normalize(argument).as_str() {
+        "min" => Ok(Track::FitMin),
+        "max" => Ok(Track::FitMax),
+        other => Err(Error::new(
+            at,
+            format!(
+                "`fit({other})` is not a measurement: write `fit` for the content's own size, `fit(min)` for the narrowest it can be without breaking, or `fit(max)` for all of it unwrapped"
+            ),
+        )),
+    }
 }
 
 /// `clamp(<min>, <fill|fill(n)>, <max>)`.

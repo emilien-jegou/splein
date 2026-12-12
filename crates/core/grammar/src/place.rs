@@ -35,6 +35,15 @@ pub enum Alignment {
     End,
     /// Fill the cross axis.
     Stretch,
+    /// The first typographic baseline of the box's content.
+    ///
+    /// Not a position on the box: a baseline is *inside* the content, at a distance only the content
+    /// knows (a 24 px run and a 14 px run have different ones). That is why this is the one cross-axis
+    /// word the layout cannot resolve from sizes alone, and why it needs the leaf's metrics.
+    Baseline,
+    /// The last typographic baseline, for a box whose content wraps: a two-line title sits on its
+    /// *last* line's baseline beside a one-line caption.
+    BaselineLast,
 }
 
 /// The main-axis distribution (`justify=` / `content=`), CSS `justify-content`.
@@ -70,15 +79,17 @@ pub fn parse(input: &str) -> Result<Spec> {
     match words.as_slice() {
         [] => Err(Error::new(
             0,
-            "expected a placement: a cross word (`start`, `center`, `end`, `stretch`), or two",
+            "expected a placement: a cross word (`start`, `center`, `end`, `stretch`, `baseline`), \
+             or two",
         )),
         [(_, one)] => {
             let items = alignment(one).ok_or_else(|| {
                 Error::new(
                     raw.find(one).unwrap_or(0),
                     format!(
-                        "`{one}` is not a cross-axis value: write `start`, `center`, `end`, or \
-                         `stretch` — the main axis takes a distribution word as the second value"
+                        "`{one}` is not a cross-axis value: write `start`, `center`, `end`, \
+                         `stretch`, or `baseline` — the main axis takes a distribution word as the \
+                         second value"
                     ),
                 )
             })?;
@@ -91,7 +102,10 @@ pub fn parse(input: &str) -> Result<Spec> {
             let items = alignment(cross).ok_or_else(|| {
                 Error::new(
                     raw.find(cross).unwrap_or(*cross_at),
-                    format!("`{cross}` is not a cross-axis value: write `start`, `center`, `end`, or `stretch`"),
+                    format!(
+                        "`{cross}` is not a cross-axis value: write `start`, `center`, `end`, \
+                         `stretch`, or `baseline`"
+                    ),
                 )
             })?;
             let justify = distribution(main).ok_or_else(|| {
@@ -112,13 +126,18 @@ pub fn parse(input: &str) -> Result<Spec> {
     }
 }
 
-/// The cross-axis word table: `items=`, and `place=`'s first value.
+/// The cross-axis word table: `items=`, `self-align=`, and `place=`'s first value.
+///
+/// `baseline(last)` is one word with an argument, the same shape `fit(min)` and `clamp(…)` have: the
+/// parenthesis picks *which* baseline, and the unparenthesised word is the first one.
 pub fn alignment(word: &str) -> Option<Alignment> {
     match text::normalize(word).as_str() {
         "start" | "left" | "top" | "before" => Some(Alignment::Start),
         "center" | "middle" => Some(Alignment::Center),
         "end" | "right" | "bottom" | "after" => Some(Alignment::End),
         "stretch" => Some(Alignment::Stretch),
+        "baseline" => Some(Alignment::Baseline),
+        "baseline(last)" => Some(Alignment::BaselineLast),
         _ => None,
     }
 }

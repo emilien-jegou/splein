@@ -18,6 +18,14 @@ pub enum Phase {
     Headers,
     /// Reading the body.
     Body,
+    /// The whole exchange, from resolution to the last body byte.
+    ///
+    /// Named apart from the per-read deadlines because it answers a different question: a server
+    /// that sends one byte just inside [`Limits::read`](crate::Limits::read), forever, never trips
+    /// any single deadline and still holds a pooled connection open indefinitely. When this phase
+    /// expires the peer was slow in aggregate, and the fix is the size of the budget rather than
+    /// the slack of one read.
+    Exchange,
 }
 
 /// Everything the transport can fail at.

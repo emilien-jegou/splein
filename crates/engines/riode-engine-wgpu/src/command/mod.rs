@@ -3,6 +3,8 @@ mod imports {
     pub(super) use crate::counts;
     pub(super) use crate::glyph::atlas::{AtlasEntry, Coverage, GlyphAtlas, SlotKey};
     pub(super) use crate::glyph::raster::{GlyphKey, GlyphRasterizer};
+    #[cfg(test)]
+    pub(super) use crate::glyph::Ink;
     pub(super) use crate::glyph::{quantize_raster_scale, quantize_y, GlyphBitmap};
     pub(super) use crate::image::ImageGpu;
     pub(super) use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};

@@ -463,6 +463,13 @@ fn accumulate_own_damage(node: &mut LayoutNode, acc: &mut DamageAccum<'_>) {
         .core
         .dirty
         .contains(DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT);
+    // A box placed on the window does not travel with the page it is written in, while the blit moves
+    // every pixel inside the shift's clip — so the one box a shift is *not* allowed to move is the one
+    // nothing else would put back. Its dirt is beside the point (an invariant box usually has none,
+    // which is how this went unseen), so it is damaged on every shifted frame by right rather than by
+    // having changed: `position="fixed"` is the engine's own word for "my ancestors' scroll does not
+    // apply to me" (`Position::is_fixed`, the same fact `escapes_ancestor_clips` reads in paint).
+    let pinned = acc.ancestor_shifted && !acc.shifted && node.style.position.is_fixed();
     if !acc.shifted
         && (!acc.ancestor_shifted || self_changed)
         && (old != acc.full || old_flow != Some(acc.flow))
@@ -478,7 +485,8 @@ fn accumulate_own_damage(node: &mut LayoutNode, acc: &mut DamageAccum<'_>) {
             }
         }
     } else if !acc.shifted
-        && (node.state.core.dirty.contains(DirtyFlags::PAINT)
+        && (pinned
+            || node.state.core.dirty.contains(DirtyFlags::PAINT)
             || node.state.core.dirty.contains(DirtyFlags::SCROLL)
             || is_leaf_mutation
             || (acc.ancestor_shifted && self_changed))
@@ -615,3 +623,7 @@ fn resolve_spatial_and_damage(
     n.state.core.subtree_static = if proven { StaticProof::Static } else { StaticProof::Dynamic };
     subtree_bounds
 }
+
+#[cfg(test)]
+#[path = "damage_tests.rs"]
+mod damage_tests;

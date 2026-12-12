@@ -2,6 +2,7 @@
 // lookups over them, the grammar each literal lowers through, and the namespaced half of a name.
 
 mod group;
+pub mod inventory;
 mod props;
 mod route;
 mod sizes;

@@ -112,6 +112,42 @@ the wrong look. If text seems off, check the spelling first, then these two:
   `Inter-Bold.ttf`), they are different families: pick them with `font-family=`, or use one
   variable face and set the weight with `variations=`.
 
+## Emoji, and colour glyphs
+
+An emoji is not a shape in the UI face — the embedded Inter maps no emoji, so a plain run reaches one
+as `.notdef`. Emoji need a **colour face**, and the engine draws those: a colour glyph is a picture,
+not coverage, so it lives in its own atlas page and is drawn by a shader that keeps its colours
+instead of tinting them.
+
+The project vendors one, Noto Color Emoji (SIL OFL 1.1, a CBDT face). Register it once at startup and
+name it on any run that should be emoji:
+
+```rust
+// norun: startup, before the first frame
+use riode::text::{load_font, EMOJI_FONT};
+
+load_font(EMOJI_FONT);
+```
+
+```rust
+// norun: a fragment, in a view
+<text font-family="Noto Color Emoji" fs=24>"🚀"</text>
+```
+
+Two things to know, and neither is a detail you can skip:
+
+- **It costs 10 MB** inside the binary that references `EMOJI_FONT`, which is why nothing registers it
+  for you. An app that has no emoji pays nothing; an app that has them pays once.
+- **A run has one family.** Emoji mixed into a sentence do *not* fall back per character: `"hello 🚀"`
+  in Inter shapes the rocket to `.notdef` even with the colour face loaded, because the shaper picks
+  one family for the run. Split the run instead — an `inline` emoji element, or a span with its own
+  `font-family` — and both halves draw. That limitation is pinned by a test rather than assumed: the
+  day shaping learns per-cluster fallback, the test fails and the docs change.
+
+Until 2026-12-13 an emoji painted **nothing at all**, with any font: the pipeline asked the shaper for
+a colour payload and then discarded it. `GlyphCounters::colour_glyphs` in a frame trace was the counter
+that said so, and it still counts colour glyphs now that they are drawn.
+
 ## In React terms
 
 | riode | web |

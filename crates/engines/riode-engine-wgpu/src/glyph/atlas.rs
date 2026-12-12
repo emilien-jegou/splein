@@ -111,16 +111,17 @@ impl GlyphAtlas {
             saturated: false,
             upload_bytes: 0,
         };
-        atlas.push_page(device);
+        atlas.push_page(device, super::Ink::Mask);
         atlas
     }
 
-    fn push_page(&mut self, device: &wgpu::Device) {
+    fn push_page(&mut self, device: &wgpu::Device, ink: super::Ink) {
         let index = counts::small(self.pages.len());
         self.pages.push(page::AtlasPage::new(page::NewPage {
             meter: &self.meter,
             device,
             index,
+            ink,
             layout: &self.layout,
             linear: &self.linear,
             nearest: &self.nearest,
@@ -244,7 +245,12 @@ impl GlyphAtlas {
         }
     }
 
-    /// Inserts a coverage bitmap, queueing it for the frame's flush.
+    /// Inserts a glyph bitmap, queueing it for the frame's flush.
+    ///
+    /// The page is chosen by kind first and space second: a colour picture only ever lands in a colour
+    /// page, because the shelf arithmetic and the upload stride are the texel size and a page is one
+    /// kind for its life. Coverage keeps its old rule — the newest page that fits — so nothing about
+    /// the coverage path moves.
     pub(crate) fn insert(
         &mut self,
         device: &wgpu::Device,
@@ -259,10 +265,15 @@ impl GlyphAtlas {
         if let Some(e) = self.get(slot) {
             return Some(e);
         }
-        let index = match self.pages.iter().rposition(|page| page.fits(w, h)) {
+        let ink = coverage.ink;
+        let index = match self
+            .pages
+            .iter()
+            .rposition(|page| page.ink() == ink && page.fits(w, h))
+        {
             Some(index) => index,
             None if self.pages.len() < MAX_PAGES => {
-                self.push_page(device);
+                self.push_page(device, ink);
                 self.pages.len() - 1
             }
             None => {

@@ -1,143 +1,257 @@
-// Responsibility: Owns the overlay's wayland state and turns its events into presented frames.
+// Responsibility: Owns the overlay's wayland state — the protocol objects, one session per output, hot reload.
 //
-// One layer surface, one engine, one backend. There is no per-island surface, no SHM buffer and no
-// rasterizer here: a frame is `frame_flow::present_one` into [`WaylandBackend`], and the compositor
-// gets it through the swapchain. Glass is a *hint* on this surface (`riode-item-v1`,
-// `ext-background-effect-v1`), so N glass shapes in the scene are N shapes in the hint — not N
-// surfaces to keep in sync.
+// The host is the app, not the screen. What it holds is what every surface shares: the connection,
+// the four protocol states, the two optional managers, the config, the hot-reload supervisor and the
+// map of sessions. What it does not hold is anything a monitor owns — see [`SurfaceSession`].
 //
-// What this file owns and a second platform would own differently: the protocol types, the
-// configure/frame-callback pacing, and the pointer bridge. Everything below the backend call is
-// portable.
+// A session per output is the whole point: events arrive naming a surface, so the map is keyed by
+// `wl_surface.id()`, a proxy id that is hashable, unique, and never reused while the object lives.
+// The alternative — one host comparing against one field — is a shell that exists on whichever
+// monitor the compositor happened to list first.
+//
+// Nor does the host present one surface on behalf of all of them: each session has its own engine,
+// its own reactive runtime and its own frame clock, because a surface is laid out for its own
+// viewport and two monitors with two sizes cannot share one layout.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::Instant;
 
 use smithay_client_toolkit::compositor::CompositorState;
 use smithay_client_toolkit::output::OutputState;
 use smithay_client_toolkit::registry::RegistryState;
 use smithay_client_toolkit::seat::SeatState;
-use smithay_client_toolkit::shell::wlr_layer::LayerSurface;
+use smithay_client_toolkit::shell::wlr_layer::LayerShell;
 use smithay_client_toolkit::shell::WaylandSurface;
-use wayland_client::QueueHandle;
-use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
+use wayland_client::backend::ObjectId;
+use wayland_client::protocol::{wl_output, wl_surface::WlSurface};
+use wayland_client::{Connection, Proxy, QueueHandle};
+use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1;
 
-use riode_shared::app::extension::AppExtension;
-use riode_shared::app::runner::frame_flow;
-use riode_shared::foundation::{Point, ResolvedRect};
+use riode_shared::backend::RenderOptions;
+use riode_shared::foundation::LayerPaint;
 use riode_shared::hot_reload::contract::LoadedUiContract;
 use riode_shared::hot_reload::events::SupervisorEvent;
-use riode_shared::hot_reload::{ComponentRootFn, DevSupervisor, SharedFactory};
-use riode_shared::prelude::*;
+use riode_shared::hot_reload::DevSupervisor;
 use riode_shared::runtime::Engine;
 
-use crate::background_effect::upload_blur_region;
-use crate::item_hints::{upload_item_shape, upload_stage, RiodeItemV1, Stage};
-use crate::stage::stages_for;
-use crate::WaylandBackend;
+use crate::item_hints::RiodeItemManagerV1;
+use crate::open::{open, SurfaceBoot};
+use crate::reload::{self, RootCell};
+use crate::runner::{OutputPolicy, SurfacePolicy};
+use crate::session::{InputRegion, SurfaceSession};
 
-/// Longest step the engine may take in one tick, so a stalled host does not fast-forward motion.
-const MAX_STEP: f32 = 0.1;
+/// Makes an engine for a surface of the given logical size.
+///
+/// One per surface, and a factory rather than an engine: a monitor that appears after boot needs the
+/// same build, and each surface needs its own reactive runtime — one runtime driving N engines would
+/// make one screen's state a function of when the other drew.
+pub(crate) type EngineFactory = Rc<dyn Fn(u32, u32) -> Engine>;
 
-/// The one surface this host presents into.
-pub(crate) struct HostSurface {
-    pub(crate) layer: LayerSurface,
-    /// Logical size from the last configure; the backend keeps the physical one.
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    pub(crate) configured: bool,
-    /// Set between `frame()` request and its callback: a commit while a buffer is pending would
-    /// present twice for one refresh, so paint waits instead.
-    pub(crate) waiting_for_frame: bool,
-}
-
-/// Runner-owned copy of the app-facing config.
+/// Runner-owned copy of the app-facing config, plus what the runner already resolved.
 pub(crate) struct HostConfig {
-    pub namespace: String,
-    pub interactive: bool,
+    pub(crate) namespace: String,
+    pub(crate) interactive: bool,
     /// The backdrop paint to compose and send, or `None` for the compositor's own fallback.
-    pub backdrop: Option<riode_shared::foundation::LayerPaint>,
+    pub(crate) backdrop: Option<LayerPaint>,
+    /// The layer shape every surface takes.
+    pub(crate) surface: SurfacePolicy,
+    /// Which outputs get a surface.
+    pub(crate) outputs: OutputPolicy,
+    /// Logical size to open a surface at, before its first configure.
+    pub(crate) boot_size: (u32, u32),
+    /// The render dials, read once from the environment at boot: a frame's picture must not depend
+    /// on when a variable was consulted, and every surface this app opens shares the one answer.
+    pub(crate) options: RenderOptions,
 }
 
-fn placeholder_root() -> impl IntoElement {
-    group()
-        .w(400.0)
-        .h(100.0)
-        .child([text("building hot-ui…").into_element()])
-        .into_element()
+impl HostConfig {
+    /// The pointer region every surface declares: an interactive overlay takes the whole surface, a
+    /// click-through one takes nothing and lets the desktop below keep its clicks.
+    pub(crate) fn input_region(&self) -> InputRegion {
+        if self.interactive {
+            InputRegion::Full
+        } else {
+            InputRegion::Empty
+        }
+    }
 }
 
-/// The event-loop state: protocol objects, engine, backend, hot reload.
+/// Everything the host needs to exist, gathered so the constructor is one argument.
+pub(crate) struct HostBoot {
+    pub(crate) conn: Connection,
+    pub(crate) qh: QueueHandle<OverlayHost>,
+    pub(crate) registry_state: RegistryState,
+    pub(crate) seat_state: SeatState,
+    pub(crate) output_state: OutputState,
+    pub(crate) compositor_state: CompositorState,
+    pub(crate) layer_shell: LayerShell,
+    pub(crate) effect_manager: Option<ExtBackgroundEffectManagerV1>,
+    pub(crate) item_manager: Option<RiodeItemManagerV1>,
+    pub(crate) cfg: HostConfig,
+    pub(crate) build_engine: EngineFactory,
+    pub(crate) dev: DevSupervisor,
+}
+
+/// The event-loop state: protocol objects, one session per surface, hot reload.
 pub struct OverlayHost {
+    conn: Connection,
     pub(crate) qh: QueueHandle<Self>,
     pub(crate) registry_state: RegistryState,
     pub(crate) seat_state: SeatState,
     pub(crate) output_state: OutputState,
     pub(crate) compositor_state: CompositorState,
-    pub(crate) surface: HostSurface,
-    pub(crate) engine: Engine,
-    pub(crate) backend: WaylandBackend,
+    layer_shell: LayerShell,
+    effect_manager: Option<ExtBackgroundEffectManagerV1>,
+    item_manager: Option<RiodeItemManagerV1>,
+    /// One session per presented surface, keyed by the `wl_surface` id every event routes by.
+    pub(crate) surfaces: HashMap<ObjectId, SurfaceSession>,
+    /// Outputs known but not yet opened. Opening builds a device, so it happens in the host's loop
+    /// rather than inside a protocol dispatch.
+    pending: Vec<wl_output::WlOutput>,
     pub(crate) cfg: HostConfig,
-    /// Device px per logical px, from the output the surface landed on.
-    pub(crate) scale: i32,
-    /// One effect + one item object: the protocols allow at most one per surface.
-    pub(crate) effect: Option<ExtBackgroundEffectSurfaceV1>,
-    pub(crate) item: Option<RiodeItemV1>,
-    /// Physical size waiting for the next present (`None` = unchanged).
-    pub(crate) pending_resize: Option<(u32, u32)>,
-    pub(crate) last_frame: Option<Instant>,
-    pub(crate) pointer_down: bool,
+    build_engine: EngineFactory,
     pub(crate) dev: DevSupervisor,
-    pub(crate) shared_root: Rc<Cell<Option<ComponentRootFn>>>,
-    pub(crate) factory_installed: bool,
+    shared_root: RootCell,
 }
 
 impl OverlayHost {
-    /// Builds the host around a surface that is already committed and waiting for its configure.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn new(
-        qh: QueueHandle<Self>,
-        registry_state: RegistryState,
-        seat_state: SeatState,
-        output_state: OutputState,
-        compositor_state: CompositorState,
-        surface: HostSurface,
-        engine: Engine,
-        backend: WaylandBackend,
-        cfg: HostConfig,
-        effect: Option<ExtBackgroundEffectSurfaceV1>,
-        item: Option<RiodeItemV1>,
-        dev: DevSupervisor,
-    ) -> Self {
+    /// Builds the host around the protocol objects and queues the outputs it can already see.
+    pub(crate) fn new(boot: HostBoot) -> Self {
+        let pending: Vec<wl_output::WlOutput> = boot.output_state.outputs().collect();
         Self {
-            qh,
-            registry_state,
-            seat_state,
-            output_state,
-            compositor_state,
-            surface,
-            engine,
-            backend,
-            cfg,
-            scale: 1,
-            effect,
-            item,
-            pending_resize: None,
-            last_frame: None,
-            pointer_down: false,
-            dev,
+            conn: boot.conn,
+            qh: boot.qh,
+            registry_state: boot.registry_state,
+            seat_state: boot.seat_state,
+            output_state: boot.output_state,
+            compositor_state: boot.compositor_state,
+            layer_shell: boot.layer_shell,
+            effect_manager: boot.effect_manager,
+            item_manager: boot.item_manager,
+            surfaces: HashMap::new(),
+            pending,
+            cfg: boot.cfg,
+            build_engine: boot.build_engine,
+            dev: boot.dev,
             shared_root: Rc::new(Cell::new(None)),
-            factory_installed: false,
         }
     }
 
-    /// Root factory for the first engine build: the placeholder until a dylib is adopted.
-    pub(crate) fn boot_factory() -> SharedFactory {
-        Rc::new(|| placeholder_root().into_element())
+    /// The session an event naming `surface` belongs to, if that surface is still open.
+    pub(crate) fn session_mut(&mut self, surface: &WlSurface) -> Option<&mut SurfaceSession> {
+        self.surfaces.get_mut(&surface.id())
     }
 
-    /// Pumps hot reload. Returns true when the engine has a new tree to present.
+    /// Queues an output for a surface. Called for every output the compositor announces.
+    pub(crate) fn announce_output(&mut self, output: wl_output::WlOutput) {
+        if self.pending.contains(&output) {
+            return;
+        }
+        self.pending.push(output);
+    }
+
+    /// Whether the output policy still wants another surface.
+    fn wants_surface(&self) -> bool {
+        match self.cfg.outputs {
+            OutputPolicy::EveryOutput => true,
+            OutputPolicy::FirstOutput => self.surfaces.is_empty(),
+        }
+    }
+
+    /// Opens a session for every queued output the policy wants, and logs one line per surface.
+    pub(crate) fn open_pending(&mut self) {
+        let queued = std::mem::take(&mut self.pending);
+        for output in queued {
+            if !self.wants_surface() {
+                break;
+            }
+            if self
+                .surfaces
+                .values()
+                .any(|session| session.output.as_ref() == Some(&output))
+            {
+                continue;
+            }
+            let scale = self
+                .output_state
+                .info(&output)
+                .map_or(1, |info| info.scale_factor);
+            let engine = (self.build_engine)(self.cfg.boot_size.0, self.cfg.boot_size.1);
+            let boot = SurfaceBoot {
+                conn: &self.conn,
+                qh: &self.qh,
+                compositor: &self.compositor_state,
+                layer_shell: &self.layer_shell,
+                effect_manager: self.effect_manager.as_ref(),
+                item_manager: self.item_manager.as_ref(),
+                cfg: &self.cfg,
+                output: Some(output.clone()),
+                scale,
+                engine,
+            };
+            match open(boot) {
+                Ok(mut session) => {
+                    reload::install(&mut session, &self.shared_root);
+                    tracing::info!(
+                        "{}: surface opened (output {} at {scale}x, booted at {} logical px)",
+                        self.cfg.namespace,
+                        self.output_name(&output),
+                        self.cfg.boot_size.0,
+                    );
+                    self.surfaces.insert(session.key(), session);
+                }
+                Err(error) => {
+                    tracing::error!(
+                        "{}: no surface for output {} ({error})",
+                        self.cfg.namespace,
+                        self.output_name(&output)
+                    );
+                }
+            }
+        }
+    }
+
+    /// The connector name of an output, for a log line a person can match to a screen.
+    fn output_name(&self, output: &wl_output::WlOutput) -> String {
+        self.output_state
+            .info(output)
+            .and_then(|info| info.name)
+            .unwrap_or_else(|| format!("{:?}", output.id()))
+    }
+
+    /// Drops every session bound to an output that went away.
+    pub(crate) fn drop_output(&mut self, output: &wl_output::WlOutput) {
+        let doomed: Vec<ObjectId> = self
+            .surfaces
+            .iter()
+            .filter(|(_, session)| session.output.as_ref() == Some(output))
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in doomed {
+            self.close(key);
+        }
+    }
+
+    /// Drops one surface: its engine and swapchain first, then the layer surface they painted into.
+    ///
+    /// The order matters. `wgpu`'s surface holds the `wl_surface` alive and may still send requests
+    /// when it is dropped, so the protocol object goes last.
+    pub(crate) fn close(&mut self, key: ObjectId) {
+        let Some(session) = self.surfaces.remove(&key) else {
+            return;
+        };
+        let surface = session.layer.wl_surface().clone();
+        drop(session);
+        surface.destroy();
+        tracing::info!(
+            "{}: surface closed, {} left",
+            self.cfg.namespace,
+            self.surfaces.len()
+        );
+    }
+
+    /// Pumps hot reload. Returns true when the engines have a new tree to present.
     pub(crate) fn hot_poll(&mut self) -> bool {
         match self.dev.poll() {
             SupervisorEvent::LibraryReady => self.adopt_ui(),
@@ -149,7 +263,7 @@ impl OverlayHost {
         }
     }
 
-    /// Resolves the freshly loaded image and points the engine's root at it.
+    /// Resolves the freshly loaded image and points every surface's engine at it.
     fn adopt_ui(&mut self) -> bool {
         let contract = match LoadedUiContract::resolve(self.dev.loader()) {
             Ok(contract) => contract,
@@ -159,143 +273,24 @@ impl OverlayHost {
             }
         };
         self.shared_root.set(Some(contract.root));
-        if !self.factory_installed {
-            self.factory_installed = true;
-            // Re-runs the *current* image on every rebuild, so hook state survives the swap.
-            let shared = Rc::clone(&self.shared_root);
-            let factory: SharedFactory = Rc::new(move || match shared.get() {
-                Some(root) => root(),
-                None => placeholder_root().into_element(),
-            });
-            self.engine.set_root_factory(factory);
+        for session in self.surfaces.values_mut() {
+            reload::install(session, &self.shared_root);
+            session.engine.queue_full_reload();
         }
-        self.engine.queue_full_reload();
-        tracing::info!("{}: hot image adopted", self.cfg.namespace);
-        true
-    }
-
-    /// Presents one frame and asks the compositor for the callback that will schedule the next.
-    ///
-    /// One callback at a time: a pointer or configure present while one is outstanding renders
-    /// (the scene changed) but does not queue a second, so a burst collapses into one repaint per
-    /// refresh instead of a runaway callback chain.
-    pub(crate) fn present(&mut self) {
-        if !self.surface.configured {
-            return;
-        }
-        if !self.surface.waiting_for_frame {
-            let wl_surface = self.surface.layer.wl_surface().clone();
-            wl_surface.frame(&self.qh, wl_surface.clone());
-            self.surface.waiting_for_frame = true;
-        }
-        let resize = self.pending_resize.take();
-        let mut no_extensions: [Box<dyn AppExtension>; 0] = [];
-        frame_flow::present_one(
-            &mut self.engine,
-            &mut self.backend,
-            &mut no_extensions,
-            resize,
-            self.scale as f64,
+        tracing::info!(
+            "{}: hot image adopted on {} surface(s)",
+            self.cfg.namespace,
+            self.surfaces.len()
         );
+        !self.surfaces.is_empty()
     }
 
-    /// Surface-extent hints: the layer *is* the effect area, so the blur region and the input region
-    /// are the surface rectangle. Three hints describe one surface, and they are sent together so
-    /// they cannot disagree: the blur region, the shape, and — when the app declared a backdrop
-    /// paint — the stage stack the plugin draws.
-    pub(crate) fn upload_surface_hints(&mut self) {
-        let (w, h) = (self.surface.width, self.surface.height);
-        if w == 0 || h == 0 {
-            return;
-        }
-        if let Some(effect) = self.effect.as_ref() {
-            upload_blur_region(
-                &self.qh,
-                self.compositor_state.wl_compositor(),
-                effect,
-                &[ResolvedRect::new(0.0, 0.0, w as f32, h as f32)],
-            );
-        }
-        if let Some(item) = self.item.as_ref() {
-            // The shape is the surface, which is what the hint has to agree with after a resize.
-            upload_item_shape(item, 0.0, 0.0, w as f64, h as f64, [0.0; 4]);
-            // The stack: one stage per fusion group of the app's backdrop paint, composed by the
-            // engine's own composer. A configure is the only time this changes, and restating the
-            // whole stack is how a shrinking one cannot leak — the plugin latches by index.
-            let scale = self.scale.max(1) as f32;
-            let device = (w as f32 * scale, h as f32 * scale);
-            let stages = self
-                .cfg
-                .backdrop
-                .as_ref()
-                .map_or_else(Vec::new, |paint| stages_for(paint, device, scale));
-            item.clear_stages();
-            for (index, stage) in stages.iter().enumerate() {
-                upload_stage(
-                    item,
-                    &Stage {
-                        stack_index: index as i32,
-                        wgsl: &stage.wgsl,
-                        uniforms: &stage.uniforms,
-                        geo: &stage.geo,
-                        capture: stage.capture,
-                        capture_ratio: stage.capture_ratio,
-                        backdrop: stage.backdrop,
-                        backdrop_sigma: stage.backdrop_sigma,
-                    },
-                );
-            }
-        }
-    }
-
-    /// The pointer region: the whole surface when interactive, empty (click-through) otherwise.
-    pub(crate) fn sync_input_region(&mut self) {
-        let region = self.compositor_state.wl_compositor().create_region(&self.qh, ());
-        if self.cfg.interactive {
-            region.add(0, 0, self.surface.width as i32, self.surface.height as i32);
-        }
-        self.surface
-            .layer
-            .wl_surface()
-            .set_input_region(Some(&region));
-        region.destroy();
-    }
-
-    pub(crate) fn pointer_event(&mut self, position: Point, phase: PointerPhase) {
-        if !self.cfg.interactive {
-            return;
-        }
-        self.engine.queue_pointer_event(PointerEvent {
-            position,
-            button: PointerButton::Primary,
-            phase,
-            // The overlay is a mouse surface: one contact, and the platform reports no others.
-            id: riode_shared::input::PointerId::PRIMARY,
-            click_count: 0,
-            kind: riode_shared::input::PointerKind::Mouse,
-            force: None,
-            shift: false,
-            alt: false,
-            ctrl: false,
-            meta: false,
-        });
-        self.advance();
-        self.present();
-    }
-
-    /// Ticks the engine by the wall time since the last tick.
-    pub(crate) fn advance(&mut self) {
-        let now = Instant::now();
-        let dt = self
-            .last_frame
-            .replace(now)
-            .map_or(0.0, |prev| now.duration_since(prev).as_secs_f32().min(MAX_STEP));
-        self.engine.advance(dt);
-    }
-
-    /// Builds the engine and renders the first frame, so the first commit has content.
+    /// Presents one frame on every surface, so a reload that has not been configured yet is not lost.
     pub(crate) fn boot_present(&mut self) {
-        self.advance();
-        self.present();
+        let qh = self.qh.clone();
+        for session in self.surfaces.values_mut() {
+            session.advance();
+            session.present(&qh);
+        }
     }
 }

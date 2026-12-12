@@ -58,10 +58,21 @@ Three `status.md` rows were removed in the same pass because the files they name
 closed and "the file left the folder").
 
 
+## Roadmap files archived on 2026-12-20
+
+| Archived file | State at archival | Where the work lives now |
+|---|---|---|
+| `roadmap/toolkit.md` | Settled: all fourteen items landed across `net`, `query`, `store`, `common`, `intl` and `router`; zero open, zero `[?]`, zero `[!]` | The pages (`libs/net.mdx`, `libs/query.mdx`, `libs/store.mdx`, `libs/common.mdx`, `libs/intl.mdx`, `libs/router.mdx`); the *how* is the git log, and the gates are the named `*_tests` files in each crate |
+
+Two items were defects rather than missing features and are worth naming here: per-request headers
+were appended to a client default instead of replacing it, and a `Shared::set` that stranded live
+handles said nothing. The system half of the toolkit — wayland, sound, tray, polkit — is untouched
+and still `roadmap/toolkit-system.md`.
+
 ## Active trackers (kept in place)
 
-`roadmap/dsl.md`, `bugs.md`, `animation-roadmap.md`, `roadmap/toolkit.md`,
-`roadmap/toolkit.md`, `roadmap.md`, `agent-roadmap/05-prop-value-syntax.md`,
+`roadmap/dsl.md`, `bugs.md`, `animation-roadmap.md`, `roadmap.md`,
+`agent-roadmap/05-prop-value-syntax.md`,
 `docs/domain-separation-roadmap.md`.
 
 Unstarted but current plans: `roadmap/architecture.md` (GPU text phases 0–7),

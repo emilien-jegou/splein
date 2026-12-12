@@ -96,6 +96,7 @@ pub mod kind;
 pub mod primitive_adapter;
 pub mod node;
 pub mod pose;
+pub mod presence_report;
 pub mod registry;
 pub mod router;
 pub mod shape_watch;
@@ -104,6 +105,7 @@ pub mod state;
 pub mod style;
 
 pub use arena::{ChildIter, TreeArena};
+pub use presence_report::{PendingPresence, PresenceCompletion, PresencePhase};
 pub use binding::NodeBindings;
 pub use cache::LayoutCache;
 pub use flags::DirtyFlags;

@@ -91,6 +91,7 @@ mod imports {
     pub(super) use crate::reactive::ReactiveRuntime;
     #[cfg(test)]
     pub(super) use crate::scene::PaintContext;
+    pub(super) use crate::scene::image::ImageSource;
     pub(super) use crate::tree::kind::EditOutcome;
     pub(super) use crate::tree::{DirtyFlags, NodeId, TreeArena};
     #[cfg(test)]
@@ -101,6 +102,7 @@ mod imports {
 
 pub mod click_burst;
 pub mod clipboard;
+pub mod clipboard_payload;
 pub mod event;
 pub mod gesture;
 pub mod handler;
@@ -151,6 +153,7 @@ pub mod tracker;
 
 pub use click_burst::{ClickBurst, CLICK_BURST_SECS};
 pub use clipboard::{join_parts, CutPayload};
+pub use clipboard_payload::ClipboardPayload;
 pub use event::{
     CancelInfo, ClickInfo, ContextInfo, CursorIcon, DragInfo, FocusInfo, GesturePhase, HoverInfo,
     InputInfo, LongPressInfo, PinchInfo, PointerButton, PointerEvent, PointerId, PointerKind, PointerPhase,

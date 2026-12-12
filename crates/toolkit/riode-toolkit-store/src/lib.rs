@@ -48,6 +48,7 @@ pub mod backend;
 /// The `clock` module.
 pub mod clock;
 mod entries;
+mod lock;
 /// The `namespace` module.
 pub mod namespace;
 
@@ -64,6 +65,8 @@ pub mod scope;
 pub mod storage;
 /// The `value` module.
 pub mod value;
+/// The `watch` module.
+pub mod watch;
 /// The `write` module.
 pub mod write;
 
@@ -73,9 +76,10 @@ pub use backend::Backend;
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use namespace::Namespace;
 pub use paths::ensure_dir;
-pub use persist::use_persist;
+pub use persist::{persist_with, use_persist};
 pub use record::{use_record, Migration, Record, UseRecord};
 pub use scope::{Paths, Scope};
 pub use storage::{use_storage, DrainReport, Storage};
 pub use value::{use_cached, use_scoped, use_stored, Cached};
+pub use watch::{use_watched, Watched, POLL};
 pub use write::WriteBehind;

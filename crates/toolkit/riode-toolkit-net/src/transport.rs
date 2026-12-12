@@ -27,6 +27,13 @@ pub struct Limits {
     pub connect: Duration,
     /// How long a single read may block (headers and each body chunk).
     pub read: Duration,
+    /// How long the whole exchange may take, resolution included.
+    ///
+    /// The per-read deadlines bound one wait each, which leaves the sum unbounded: a peer that
+    /// sends a byte just inside `read`, over and over, never trips one and never finishes. This is
+    /// the ceiling on the sum — it covers every phase below it, and each wait is clamped by what is
+    /// left of it, so the overrun is bounded rather than the deadline merely noted.
+    pub total: Duration,
     /// The largest body worth buffering. A shell is not a browser.
     pub max_body: u64,
 }
@@ -36,6 +43,7 @@ impl Default for Limits {
         Self {
             connect: Duration::from_secs(5),
             read: Duration::from_secs(30),
+            total: Duration::from_secs(60),
             max_body: 8 * 1024 * 1024,
         }
     }
@@ -54,6 +62,42 @@ pub trait Transport: Send + Sync + 'static {
         cancel: &Cancel,
         limits: Limits,
     ) -> NetResult<WireResponse>;
+}
+
+/// The clock one exchange is charged against.
+///
+/// One per exchange, started before resolution and read by every wait below it, so [`Limits::total`]
+/// is a property of the request rather than of any single phase. Each wait is clamped by what is
+/// left: a deadline that is only *checked* between reads still lets one read run its full length past
+/// the budget, which is the gap this closes.
+struct Budget {
+    started: Instant,
+    total: Duration,
+}
+
+impl Budget {
+    fn start(limits: Limits) -> Self {
+        Self {
+            started: Instant::now(),
+            total: limits.total,
+        }
+    }
+
+    /// What is left of the whole exchange, or `None` when it is spent.
+    fn left(&self) -> Option<Duration> {
+        let spent = self.started.elapsed();
+        (spent < self.total).then(|| self.total - spent)
+    }
+
+    /// The wait one phase may block for: its own deadline, clamped by what the whole exchange has
+    /// left.
+    fn wait(&self, phase: Duration) -> NetResult<Duration> {
+        self.left()
+            .map(|left| phase.min(left))
+            .ok_or(NetError::Timeout {
+                phase: Phase::Exchange,
+            })
+    }
 }
 
 /// HTTP/1.1 over `std::net::TcpStream`, one connection per request.
@@ -135,6 +179,7 @@ impl Transport for TcpTransport {
 
         let host = request.url.host();
         let started = Instant::now();
+        let budget = Budget::start(limits);
         let addresses = self
             .resolver
             .resolve(host, request.url.effective_port())
@@ -148,22 +193,30 @@ impl Transport for TcpTransport {
                 phase: Phase::Resolve,
             });
         }
-
         // Every address the resolver returned, in its order. A host with a stale
         // AAAA ahead of a working A is not a failure to connect: it is the first
         // of two attempts, and the second one connects.
         let mut attempts = Vec::with_capacity(addresses.len());
         let mut failure = None;
         for address in &addresses {
-            let budget = limits.connect.saturating_sub(started.elapsed());
-            if budget.is_zero() {
+            // Both ceilings at once: what the connect budget has left, and what the exchange has.
+            // Resolution is charged to the second one, so a host that took four seconds to resolve
+            // against a tighter total is not given a fresh connect budget.
+            let exchange_left = budget.left().ok_or(NetError::Timeout {
+                phase: Phase::Exchange,
+            })?;
+            let attempt = limits
+                .connect
+                .saturating_sub(started.elapsed())
+                .min(exchange_left);
+            if attempt.is_zero() {
                 failure = Some(NetError::Timeout {
                     phase: Phase::Connect,
                 });
                 break;
             }
-            match TcpStream::connect_timeout(address, budget) {
-                Ok(stream) => return exchange_over(stream, request, cancel, limits),
+            match TcpStream::connect_timeout(address, attempt) {
+                Ok(stream) => return exchange_over(stream, request, cancel, limits, &budget),
                 Err(error) => {
                     attempts.push(format!("{address}: {error}"));
                     failure = Some(match error.kind() {
@@ -185,12 +238,13 @@ fn exchange_over(
     request: &WireRequest,
     cancel: &Cancel,
     limits: Limits,
+    budget: &Budget,
 ) -> NetResult<WireResponse> {
+    // The write deadline, clamped once: a request head is a single write, so the only way for it to
+    // outlast the exchange's budget is for the budget to be smaller than the read deadline.
+    let send = budget.wait(limits.read)?;
     stream
-        .set_read_timeout(Some(limits.read))
-        .map_err(|error| NetError::Connect(error.to_string()))?;
-    stream
-        .set_write_timeout(Some(limits.read))
+        .set_write_timeout(Some(send))
         .map_err(|error| NetError::Connect(error.to_string()))?;
 
     // The transport owns the interrupt, so no read or write site has to
@@ -216,17 +270,20 @@ fn exchange_over(
         .flush()
         .map_err(|error| write_error(error, cancel))?;
 
-    let bytes = read_capped(&mut stream, cancel, limits)?;
+    let bytes = read_capped(&mut stream, cancel, limits, budget)?;
     let parsed = parse::head(&bytes)?;
     let framing = Framing::of(&parsed.headers)?;
     let body = decode(framing, &mut Cursor::new(parsed.rest), limits.max_body)?;
 
-    Ok(WireResponse {
-        status: parsed.status,
-        headers: parsed.headers,
+    // Built through the constructor, not the struct: the framing said where the body ends, and the
+    // content coding says what it is — one place undoes the second.
+    WireResponse::received(
+        parsed.status,
+        parsed.headers,
         body,
-        url: request.url.clone(),
-    })
+        request.url.clone(),
+        limits.max_body,
+    )
 }
 
 fn render_head(request: &WireRequest) -> String {
@@ -253,7 +310,12 @@ fn render_head(request: &WireRequest) -> String {
     head
 }
 
-fn read_capped(stream: &mut TcpStream, cancel: &Cancel, limits: Limits) -> NetResult<Vec<u8>> {
+fn read_capped(
+    stream: &mut TcpStream,
+    cancel: &Cancel,
+    limits: Limits,
+    budget: &Budget,
+) -> NetResult<Vec<u8>> {
     let mut bytes = Vec::new();
     let mut chunk = [0u8; 8192];
     let mut head_seen = false;
@@ -261,6 +323,14 @@ fn read_capped(stream: &mut TcpStream, cancel: &Cancel, limits: Limits) -> NetRe
         if cancel.is_cancelled() {
             return Err(NetError::Cancelled);
         }
+        // Re-armed every pass, because the ceiling moves: the wait is this read's own deadline or
+        // what the exchange has left, whichever is shorter. That is what turns `total` from a check
+        // between reads into a real bound — one read can no longer run its full length past it.
+        let wait = budget.wait(limits.read)?;
+        let clamped = wait < limits.read;
+        stream
+            .set_read_timeout(Some(wait))
+            .map_err(|error| NetError::Connect(error.to_string()))?;
         match stream.read(&mut chunk) {
             // A shutdown this transport asked for reads as the peer closing;
             // the token is what tells the two apart.
@@ -280,10 +350,16 @@ fn read_capped(stream: &mut TcpStream, cancel: &Cancel, limits: Limits) -> NetRe
                     return Err(NetError::Cancelled);
                 }
                 // A deadline only says *when* it expired; the phase says what to
-                // fix, and it is knowable: the head lands before the body does.
+                // fix, and it is knowable twice over: the head lands before the body does, and a
+                // wait that was clamped by the exchange's budget can only have expired on *that*
+                // budget — the peer was slow in aggregate, not quiet in one read.
                 return match error.kind() {
                     ErrorKind::TimedOut | ErrorKind::WouldBlock => Err(NetError::Timeout {
-                        phase: if head_seen { Phase::Body } else { Phase::Headers },
+                        phase: match (clamped, head_seen) {
+                            (true, _) => Phase::Exchange,
+                            (false, true) => Phase::Body,
+                            (false, false) => Phase::Headers,
+                        },
                     }),
                     _ => Err(NetError::Protocol(error.to_string())),
                 };

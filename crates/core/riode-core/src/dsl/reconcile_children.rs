@@ -17,15 +17,23 @@ use std::rc::Rc;
 /// step runs before the passes next frame, but this frame's passes run
 /// after the drain that mounts.
 fn enter_mounted_child(
+    runtime: &Rc<RefCell<ReactiveRuntime>>,
     arena: &mut TreeArena,
     child_id: NodeId,
     declaration: Option<&crate::dsl::presence::ExitDeclaration>,
     new_idx: usize,
 ) {
-    let Some(declaration) = declaration else { return };
     if arena.get(child_id).state.core.entering.is_some() {
         return;
     }
+    let Some(declaration) = declaration else {
+        // No `enter=` on the element: a component that declared its own arrival with `use_enter` gets
+        // the clock flavour instead. The two are alternatives rather than a sum — the element states
+        // which axes move, the hook states how long the component takes to paint itself — and a call
+        // site that writes both has said two different things about one arrival.
+        start_arrival(runtime, arena, child_id);
+        return;
+    };
     let node = arena.get(child_id);
     let base = crate::dsl::presence_exit::Base {
         composite: node.style.paint.composite.clone(),
@@ -48,6 +56,31 @@ fn enter_mounted_child(
     }
     // The run is the membership: storing it is what puts the node in the entering phase, and the
     // step finds it there. A list beside the run would be the same fact written a second time.
+    arena.begin_enter(child_id, run);
+    arena.mark_dirty(child_id, DirtyFlags::PAINT);
+}
+
+/// Starts the arrival a component filed with `use_enter`, for a node that declares no `enter=`.
+///
+/// The join is the owner scope, exactly as a removal's is (`self_departure`): a hook has a scope and no
+/// node, a mount has a node and no scope, and the scope identity is what pairs them. The arrival is
+/// cleared as it is taken, so one filing starts one run — a rebuild that mounts a second box starts a
+/// second arrival only if the body filed one again.
+fn start_arrival(runtime: &Rc<RefCell<ReactiveRuntime>>, arena: &mut TreeArena, child_id: NodeId) {
+    let Some(scope) = arena.get(child_id).owner_scope.clone() else {
+        return;
+    };
+    // Not cleared here: the component keeps painting from those signals, and the scope that filed
+    // them owns their lifetime — the purge frees them, exactly as it does a departure's.
+    let Some(arrival) = runtime.borrow().component_arrival(&scope) else {
+        return;
+    };
+    let base = departure_base(arena, child_id);
+    let run = crate::dsl::presence_exit::ExitRun::clock_entered(
+        arrival.completion.secs(),
+        base,
+        arrival,
+    );
     arena.begin_enter(child_id, run);
     arena.mark_dirty(child_id, DirtyFlags::PAINT);
 }
@@ -235,7 +268,7 @@ pub(crate) fn reconcile_children(
                 let child_id = reconcile_guarded(runtime, arena, router, None, elem);
                 arena.get_mut(child_id).state.core.exit_mode = exit_mode.unwrap_or_default();
                 let declaration = arena.get(child_id).style.enter.clone();
-                enter_mounted_child(arena, child_id, declaration.as_ref(), new_idx);
+                enter_mounted_child(runtime, arena, child_id, declaration.as_ref(), new_idx);
                 arena.bind_key(key, child_id);
                 resolved[new_idx] = Some(child_id);
             }

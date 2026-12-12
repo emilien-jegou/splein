@@ -71,6 +71,8 @@ export const CONTENT: Record<string, string> = {
   "prop-reference": "../../components/sections/40PropReference.mdx",
   "testing": "../../components/sections/41Testing.mdx",
   "app-env": "../../components/sections/42AppEnv.mdx",
+  "shipping": "../../components/sections/78Shipping.mdx",
+  "clipboard": "../../components/sections/79Clipboard.mdx",
   "coming-from-react": "../../components/sections/61ComingFromReact.mdx",
   "framework-comparison": "../../components/sections/62FrameworkComparison.mdx",
   "why-riode": "../../components/sections/60WhyRioe.mdx",

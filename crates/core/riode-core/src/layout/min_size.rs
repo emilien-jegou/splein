@@ -17,6 +17,21 @@ pub(crate) fn compute_min_size(arena: &mut TreeArena, id: NodeId, axis: Directio
     measured
 }
 
+/// Whether `clip` on this axis removes the content floor — which is only true of a **viewport**.
+///
+/// Scrolled content stays reachable, so a viewport may be smaller than what it holds; that is CSS's
+/// automatic minimum size for a scroll container, and the one case where a clip is a sizing fact. A
+/// box that only *crops* keeps its floor: `clip` is a painting decision, and letting it answer
+/// `min-content` with the padding meant writing `clip` to stop paint spilling also silently allowed
+/// the box to be crushed. An author who wants the crush says so, with `min-w=0`.
+fn floor_is_reachable(style: &NodeStyle, axis: Direction) -> bool {
+    let clipped = match axis {
+        Direction::Horizontal => style.clip.x,
+        Direction::Vertical => style.clip.y,
+    };
+    style.scrollable && clipped
+}
+
 fn cached_min_size(cache: &LayoutCache, axis: Direction) -> Option<f32> {
     match axis {
         Direction::Horizontal => cache.min_inline,
@@ -30,10 +45,7 @@ fn measure_min_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
         Direction::Horizontal => style.padding.horizontal(),
         Direction::Vertical => style.padding.vertical(),
     };
-    if match axis {
-        Direction::Horizontal => style.clip.x,
-        Direction::Vertical => style.clip.y,
-    } {
+    if floor_is_reachable(&style, axis) {
         return pad;
     }
 
@@ -105,3 +117,7 @@ fn min_group_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
             Direction::Vertical => pad.vertical(),
         }
 }
+
+#[cfg(test)]
+#[path = "min_size_tests.rs"]
+mod tests;

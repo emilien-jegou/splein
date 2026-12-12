@@ -28,6 +28,7 @@ pub(crate) use riode_core::scene::snap::{quantize_y, GLYPH_QUANTA_Y};
 use super::analytic;
 use super::imports::*;
 use super::glyph_cache::{CachedBitmap, GlyphBitmapCache, GlyphCacheBudget};
+use super::Ink;
 use super::GlyphStats;
 
 /// Rasterized pixel buffer and metrics for an individual glyph.
@@ -37,6 +38,8 @@ pub(crate) struct GlyphBitmap<'a> {
     pub width: u32,
     pub height: u32,
     pub data: &'a [u8],
+    /// Coverage or a colour picture, which is what decides whether a page can hold it.
+    pub ink: Ink,
 }
 
 /// Font size at or below which outlines rasterize hinted (grid-fit stems
@@ -175,6 +178,7 @@ impl GlyphRasterizer {
             bitmap_entries: bitmap_entries as u64,
             bitmap_bytes: bitmap_bytes as u64,
             bitmap_evictions,
+            colour_glyphs: self.bitmaps.colour_glyphs(),
             ..GlyphStats::default()
         }
     }
@@ -324,10 +328,15 @@ impl GlyphRasterizer {
             }
         };
 
-        // Grayscale coverage reaches the blit path; anything else (color
-        // outlines/bitmaps carry RGBA payloads the compositor cannot consume,
-        // empty glyphs carry no ink) is cached as an empty entry so the hot
+        // Grayscale coverage reaches the coverage page; a colour payload is kept whole and marked as
+        // what it is, because the residency step — not this one — is what knows whether a page can
+        // hold it. Subpixel masks and empty glyphs are still cached as an empty entry, so the hot
         // space key never pays for a repeated failed render.
+        //
+        // A colour payload is not an empty glyph and is counted apart: it is a *missing
+        // representation* (Phase 4), and on screen the two are indistinguishable — a blank where a
+        // glyph should be. The count is what says whether the missing path is theoretical or is
+        // painting blanks in an app today.
         let bitmap = match &image {
             img if img.content == swash::scale::image::Content::Mask => CachedBitmap::new(
                 img.placement.left,
@@ -336,6 +345,16 @@ impl GlyphRasterizer {
                 img.placement.height,
                 img.data.clone(),
             ),
+            img if img.content == swash::scale::image::Content::Color => {
+                self.bitmaps.note_colour_glyph();
+                CachedBitmap::colour(
+                    img.placement.left,
+                    img.placement.top,
+                    img.placement.width,
+                    img.placement.height,
+                    img.data.clone(),
+                )
+            }
             _ => CachedBitmap::new(0, 0, 0, 0, Vec::new()),
         };
         // A bitmap the cap cannot hold comes back here: it is still this glyph's coverage, so it is
@@ -486,6 +505,7 @@ impl GlyphRasterizer {
             width: cached.width,
             height: cached.height,
             data: &cached.data,
+            ink: cached.ink,
         }
     }
 

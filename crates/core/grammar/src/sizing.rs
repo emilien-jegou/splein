@@ -8,6 +8,8 @@
 //! h="50%"                    // of the parent
 //! w="80vmin"   h="50vmax"    // of the window's smaller / larger side
 //! w="fill"     h="fit"       // `stretch`, `fold`/`fill-min`
+//! w="fit(min)"                // the minimum intrinsic: the longest unbreakable stretch
+//! w="fit(max)"                // the maximum intrinsic: the whole content, unwrapped
 //! w="fill(2)"                // twice the weight: the share belongs to the size
 //! w="min(100%, 600)"         // that size, never wider than 600 px
 //! w="max(200, 30%)"          // that size, never narrower than 200 px
@@ -46,8 +48,19 @@ pub enum Spec {
     Vmin(f32),
     /// A ratio of the window's *larger* side.
     Vmax(f32),
-    /// As small as the content allows.
+    /// The content's *preferred* size: what it takes at the space it is offered.
     Fit,
+    /// The content's **minimum** size — for a run of text, the longest stretch it cannot break.
+    ///
+    /// The same measurement the shrink floor uses ([`crate::track`]'s `fit` is the preferred one), so
+    /// `w="fit(min)"` is "as narrow as this can get without breaking a word", and it is the one
+    /// reading that makes a column of labels stop at its longest label.
+    FitMin,
+    /// The content's **maximum** size — for a run of text, the whole run on one line.
+    ///
+    /// `w="fit(max)"` is "as wide as this would be if nothing wrapped it", which is what a
+    /// `nowrap` box measures but without giving up wrapping for the box's own content.
+    FitMax,
     /// Nobody stated a size — the box takes its content's, and a container may stretch it.
     ///
     /// The word an arm writes to give a size *back* (`if compact { w="auto" }`), which is why it is
@@ -92,8 +105,8 @@ pub fn parse(input: &str) -> Result<Spec> {
     if raw.is_empty() {
         return Err(Error::new(
             0,
-            "expected a size: `auto`, `fill`, `fill(<weight>)`, `fit`, `fold`, a pixel value, a \
-             percentage, or `vw`/`vh`/`vmin`/`vmax`",
+            "expected a size: `auto`, `fill`, `fill(<weight>)`, `fit`, `fit(min)`, `fit(max)`, \
+             `fold`, a pixel value, a percentage, or `vw`/`vh`/`vmin`/`vmax`",
         ));
     }
     // The keywords are the whole value, so no unit arithmetic applies. `normalize` folds `fill_min`,
@@ -102,6 +115,10 @@ pub fn parse(input: &str) -> Result<Spec> {
         // `stretch` is CSS's name for the same thing, and `fill-min` for `fold`.
         "fill" | "stretch" => return Ok(Spec::Fill { weight: 1 }),
         "fit" => return Ok(Spec::Fit),
+        // `fit(last)` is not a word: the baseline vocabulary has a `last`, a measurement has two ends
+        // and they are named after what they are — the smallest and the largest.
+        "fit(min)" => return Ok(Spec::FitMin),
+        "fit(max)" => return Ok(Spec::FitMax),
         "auto" | "unset" => return Ok(Spec::Auto),
         // `normalize` reads `_` as `-` but does not delete it, so both spellings are named.
         "fold" | "fill-min" | "fillmin" => return Ok(Spec::Fold),
@@ -142,8 +159,9 @@ pub fn parse(input: &str) -> Result<Spec> {
         None => Err(Error::new(
             0,
             format!(
-                "`{raw}` is not a size: write `auto`, `fill` (`stretch`), `fit`, `fold` (`fill-min`), \
-                 `fill(<weight>)`, a pixel value, a percentage, or `vw`/`vh`/`vmin`/`vmax`"
+                "`{raw}` is not a size: write `auto`, `fill` (`stretch`), `fit`, `fit(min)`, \
+                 `fit(max)`, `fold` (`fill-min`), `fill(<weight>)`, a pixel value, a percentage, or \
+                 `vw`/`vh`/`vmin`/`vmax`"
             ),
         )),
     }

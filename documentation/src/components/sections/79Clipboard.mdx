@@ -1,0 +1,134 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let clip = use_clipboard();
+    let copy_link = clip.clone();
+
+    view! {
+        <col gap=8>
+            // copy a link the user never selected
+            <g h=24 on:click={move |_| copy_link.write("https://riode.dev/invite/abc")}>
+                "Copy invite link"
+            </g>
+
+            // and show whatever was pasted, from this app or from another one
+            <text fs=13>
+                {move || match clip.read().get() {
+                    Some(ClipboardPayload::Text(text)) => text,
+                    Some(ClipboardPayload::Image(image)) => {
+                        format!("a {}x{} picture", image.width, image.height)
+                    }
+                    None => "nothing copied yet".to_string(),
+                }}
+            </text>
+        </col>
+    }
+}`
+
+<SectionShell
+  description="One payload at a time — text or a picture — moving between the app and the rest of the desktop."
+  code={code}
+>
+A clipboard holds one thing. Copy a paragraph, then copy a screenshot, and the paragraph is gone:
+the second copy replaced it. That sounds obvious, and it is the whole design. There is no list of
+formats to inspect, no "which one does paste prefer" question, and no way for a copy to half-succeed.
+
+The payload is either text or a picture:
+
+```rust
+// norun: the shape of the payload, not a program
+pub enum ClipboardPayload {
+    Text(String),
+    Image(ImageSource),
+}
+```
+
+## Copying
+
+Keys work without any code: `Ctrl+C` copies the selected text, `Ctrl+X` cuts it, `Ctrl+V` pastes it
+into the focused editable run. Those are the rules covered in
+[Selectable text](/selectable-text) and [Editable text](/editable-text).
+
+`use_clipboard()` is for the other case — a Copy button with no selection to copy:
+
+```rust
+// norun: a fragment from inside a component body
+let clip = use_clipboard();
+clip.write("https://riode.dev/invite/abc");
+clip.write_image(screenshot);   // an ImageSource, the same payload `image` props take
+```
+
+The write is queued, not immediate, and it lands at the top of the next frame. Two consequences
+worth knowing:
+
+- **Copying twice in one frame copies the second thing.** A clipboard holds one payload, and the
+  queue holds the last write.
+- **The frame that copies can already read it.** A view that shows "copied" state does not have to
+  wait a frame to find out what it copied.
+
+## Reading, and pasting from another app
+
+`clip.read()` is a signal, not a getter, because a paste comes from outside your view: the user
+copies a picture in another program, presses `Ctrl+V` over your window, and you need to hear about
+it while nothing in your tree changed.
+
+```rust
+// norun: a fragment from inside a component body
+let clip = use_clipboard();
+
+// inside the view, somewhere that draws:
+{move || match clip.read().get() {
+    Some(ClipboardPayload::Text(text)) => text,
+    Some(ClipboardPayload::Image(image)) => format!("{}×{}", image.width, image.height),
+    None => "nothing copied yet".to_string(),
+}}
+```
+
+What the signal reports, in order:
+
+| Situation | `read()` holds |
+| :--- | :--- |
+| Nothing copied since launch | `None` |
+| `Ctrl+C` in your app, or `clip.write(…)` | the text |
+| `Ctrl+V` of text from another app while a run is editable | the text, pasted into the run |
+| `Ctrl+V` of a picture from another app | that picture |
+
+Text pastes into runs; a picture cannot land inside a run, so it goes to the clipboard and the app
+takes it from there. That is why a picture paste works with nothing focused: pasting a screenshot
+into a drawing canvas has no caret to require.
+
+## Pictures and alpha
+
+Scene pictures are premultiplied RGBA8; every desktop clipboard speaks straight alpha. The
+conversion happens at the boundary, in both directions, and it rounds rather than truncating — a
+picture copied out of the app and back in does not drift darker.
+
+The one honest limit is storage, not arithmetic: an eight-bit premultiplied pixel barely visible at
+alpha 1 has a single unit to encode its colour, so it cannot come back exactly. Fully opaque
+pictures and ordinary translucent ones (alpha 128 and up) round-trip to within one unit.
+
+## What is not supported
+
+- **Files.** Copying a file from a file manager and pasting it into the app, or the reverse, needs
+  the platform's file-list format. The clipboard bridge speaks text and pictures only.
+- **HTML, and any other format.** Same reason: the platform library behind it exposes text and
+  images, not arbitrary MIME types.
+- **Drag and drop.** Dragging pictures or files between the app and another program is not
+  implemented at all; only the clipboard moves data across the window edge. (Dragging *inside* the
+  app, such as reordering a list, is covered in [Drag and reorder](/drag-reorder).)
+
+## In a headless test
+
+`Engine::clipboard_payload()` and `Engine::clipboard_text()` read the clipboard from outside a view,
+and `Engine::set_clipboard(…)` writes it. A headless run never touches the OS — so tests exercise
+the same `ClipboardPayload` the real window does, without a display server:
+
+```rust
+// norun: a fragment from inside a test, which already has an engine
+engine.set_clipboard(ClipboardPayload::from("copied by the test"));
+assert_eq!(engine.clipboard_text().as_deref(), Some("copied by the test"));
+```
+</SectionShell>

@@ -4,8 +4,12 @@
 // embedder owns, presenting through the engine's swapchain. [`ForeignSurface`] is the whole of the
 // platform-specific surface story and [`runner`] the host that drives it. The protocol hints
 // (`bind_manager`/`upload_blur_region` for a blur region, `bind_item_manager`/`upload_stage` for a
-// packed glass material) are about that surface, so a scene with N glass shapes sends N shapes, not
+// packed glass material) are about a surface, so a scene with N glass shapes sends N shapes, not
 // N surfaces.
+//
+// The host holds one [`session::SurfaceSession`] per monitor: the layer, the engine, the swapchain
+// and the frame pace go together, and every protocol event routes to one of them by the surface it
+// names. [`open`] is the only place a surface comes into being.
 
 // Only the host that drives the surface is a module an embedder names: a binary boots through
 // `runner::overlay_run` and its config types (`roadmap/audit.md` L2). Everything else is reached
@@ -17,8 +21,11 @@ mod foreign_surface;
 mod handlers;
 mod host;
 mod item_hints;
+mod open;
 mod poll;
+mod reload;
 pub mod runner;
+mod session;
 mod stage;
 mod surface;
 
@@ -30,5 +37,5 @@ pub use item_hints::{
     RiodeItemManagerV1, RiodeItemV1, Stage,
 };
 pub use stage::{stages_for, ComposedStage};
-pub use runner::{overlay_run, HotConfig, OverlayConfig, SurfacePolicy};
+pub use runner::{overlay_run, HotConfig, OutputPolicy, OverlayConfig, SurfacePolicy};
 pub use surface::{create_bottom_surface, create_overlay_surface, set_passthrough};

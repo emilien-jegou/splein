@@ -121,7 +121,11 @@ impl Inspector {
         // the component's own arguments are its `MANIFEST`, and either list beside `128×32 · Button`
         // would push the badge across the window. Stacked, they read as one report and neither clips
         // the other.
-        let mut readouts = vec![report::props(inspected)];
+        let mut readouts = Vec::new();
+        if let Some(presence) = report::presence(inspected) {
+            readouts.push(presence);
+        }
+        readouts.push(report::props(inspected));
         if !inspected.manifest.is_empty() {
             readouts.push(report::manifest(inspected));
         }

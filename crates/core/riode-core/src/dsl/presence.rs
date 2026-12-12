@@ -248,11 +248,20 @@ pub fn use_exit_block(completion: impl Into<ExitCompletion>) -> Exit {
     departure(completion.into(), true)
 }
 
-fn departure(completion: ExitCompletion, blocks: bool) -> Exit {
-    let scope = match crate::reactive::hooks::current_scope() {
+/// The scope both presence hooks file against.
+///
+/// One function because the two ask the same question, and a second spelling of it is how they would
+/// start filing under different identities. A hook outside a component body has no scope to file
+/// against, and `no_scope` reports that rather than inventing one.
+fn building_scope() -> crate::reactive::hooks::HookScope {
+    match crate::reactive::hooks::current_scope() {
         Some(scope) => scope,
         None => crate::reactive::hooks::no_scope(),
-    };
+    }
+}
+
+fn departure(completion: ExitCompletion, blocks: bool) -> Exit {
+    let scope = building_scope();
     let slot = crate::reactive::hooks::next_slot(&scope);
     let filed = match crate::reactive::hooks::recall_value::<Departure>(&scope, slot) {
         Some(mut filed) => {
@@ -278,6 +287,85 @@ fn departure(completion: ExitCompletion, blocks: bool) -> Exit {
         .borrow_mut()
         .register_departure(scope.instance.clone(), filed.clone());
     Exit {
+        progress: filed.progress,
+        done: filed.done,
+    }
+}
+
+/// What a `use_enter` call files: the lifetime it asked for and the two signals the engine writes.
+///
+/// The arrival's twin of [`Departure`], and held the same way and for the same reason: filed in the
+/// hook slot so a rebuild keeps its signals, and registered on the runtime against the building scope
+/// so the **mount** — which has a node, not a scope — can find it.
+#[derive(Clone)]
+pub struct Arrival {
+    /// The lifetime this component asked for, refreshed on every build.
+    pub completion: ExitCompletion,
+    /// `0.0` at the frame the box mounts, `1.0` when its arrival lands.
+    pub progress: Signal<f32>,
+    /// `true` from the frame the arrival lands.
+    pub done: Signal<bool>,
+}
+
+/// The handle `use_enter` returns.
+///
+/// A value, not a hook: `Copy`, and it carries two signals, so a child or a handler can hold it.
+#[derive(Clone, Copy)]
+pub struct Enter {
+    progress: Signal<f32>,
+    done: Signal<bool>,
+}
+
+impl Enter {
+    /// How far through its own arrival this component is: `0.0` on the frame it mounts, `1.0` when
+    /// the run lands.
+    ///
+    /// Read it inside a prop — `opacity={enter.progress()}` — and the box paints its own arrival. What
+    /// "arrived" looks like is the component's business, exactly as it is with [`Exit::progress`];
+    /// the hook only owns the clock.
+    pub fn progress(&self) -> Signal<f32> {
+        self.progress
+    }
+
+    /// Whether the arrival has landed.
+    pub fn done(&self) -> Signal<bool> {
+        self.done
+    }
+}
+
+/// Declares this component's **arrival**: how long it takes to settle when it mounts.
+///
+/// The mirror of [`use_exit`], and it exists because `enter=` is an element declaration: a component
+/// that wants to paint its own arrival — one that reads a clock rather than naming axes on a tag —
+/// has no node to write it on. This is that door. The component is in flow from its first frame (an
+/// arrival never holds anything back, which is why there is no `use_enter_block`); the hook owns when
+/// it has settled, and `progress()` is where it is.
+pub fn use_enter(completion: impl Into<ExitCompletion>) -> Enter {
+    let scope = building_scope();
+    let slot = crate::reactive::hooks::next_slot(&scope);
+    let completion = completion.into();
+    let filed = match crate::reactive::hooks::recall_value::<Arrival>(&scope, slot) {
+        Some(mut filed) => {
+            filed.completion = completion;
+            filed
+        }
+        None => {
+            // Detached on purpose, the same reason a departure's is: the arrival is read after the
+            // build that created it, and a build-tagged signal would be swept by the next rebuild.
+            let runtime = scope.runtime();
+            Arrival {
+                completion,
+                progress: Signal::detached(Rc::clone(&runtime), 0.0_f32),
+                done: Signal::detached(runtime, false),
+            }
+        }
+    };
+    crate::reactive::hooks::remember_value(&scope, slot, &filed);
+    scope
+        .runtime()
+        .borrow_mut()
+        .register_arrival(scope.instance.clone(), filed.clone());
+    Enter {
         progress: filed.progress,
         done: filed.done,
     }

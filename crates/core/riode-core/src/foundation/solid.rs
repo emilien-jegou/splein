@@ -59,10 +59,6 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
 "#;
 
 impl Pass for Solid {
-    fn solid_color(&self) -> Option<Color> {
-        Some(self.color)
-    }
-
     fn body(&self) -> &'static str {
         SOLID_BODY
     }

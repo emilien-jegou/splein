@@ -1,12 +1,17 @@
-// Responsibility: One shelf-packed glyph coverage texture page.
+// Responsibility: One shelf-packed glyph texture page — coverage or colour, one page per kind.
 
 use rustc_hash::FxHashMap;
+
+use super::super::Ink;
 
 #[path = "page/shelf.rs"]
 pub(crate) mod shelf;
 
 #[path = "page/repack.rs"]
 mod repack;
+
+#[path = "page/upload.rs"]
+mod upload;
 use shelf::{entry_for, gutter, CellRect, ATLAS_SIZE, GUTTER, STALE_FRAMES};
 
 /// UV rect in a page (0..1), inset to the inner bitmap (gutter excluded).
@@ -30,16 +35,19 @@ pub(crate) struct AtlasEntry {
     pub top: i32,
 }
 
-/// A coverage bitmap offered to the atlas: its size, the bearings the quad needs, and the bytes.
+/// A glyph bitmap offered to the atlas: its size, the bearings the quad needs, its bytes, and what
+/// those bytes are.
 ///
-/// One request rather than five positional arguments, because the bearings and the bitmap are the
-/// same fact about one glyph and a caller that passed a size without them could not place it.
+/// One request rather than six positional arguments, because the bearings and the bitmap are the same
+/// fact about one glyph and a caller that passed a size without them could not place it.
 pub(crate) struct Coverage<'a> {
     pub w: u32,
     pub h: u32,
     pub left: i32,
     pub top: i32,
     pub data: &'a [u8],
+    /// What the bytes are: `Mask` fills a `R8Unorm` page, `Colour` an `Rgba8UnormSrgb` one.
+    pub ink: Ink,
 }
 
 struct Cell {
@@ -71,6 +79,9 @@ pub(crate) struct NewPage<'a> {
     pub meter: &'a std::sync::Arc<crate::report::GpuMeter>,
     pub device: &'a wgpu::Device,
     pub index: u16,
+    /// What this page holds. A page is one kind for its whole life: the shelf arithmetic and the
+    /// upload stride are the texel size, and a page that changed kind would have to be rebuilt.
+    pub ink: Ink,
     pub layout: &'a wgpu::BindGroupLayout,
     pub linear: &'a wgpu::Sampler,
     pub nearest: &'a wgpu::Sampler,
@@ -84,6 +95,7 @@ pub(crate) struct AtlasPage {
     pub(super) linear_bg: wgpu::BindGroup,
     pub(super) nearest_bg: wgpu::BindGroup,
     gpu: crate::report::GpuAllocation,
+    ink: Ink,
     map: FxHashMap<(u64, u8, u16), Cell>,
     cursor: Cursor,
     pending: Vec<PendingUpload>,
@@ -105,9 +117,14 @@ impl AtlasPage {
         }
     }
 
-    /// This page's coverage view, for a pass that re-draws atlas pages into its own target.
+    /// This page's view, for a pass that re-draws atlas pages into its own target.
     pub(crate) fn view(&self) -> &wgpu::TextureView {
         &self.view
+    }
+
+    /// What this page holds, which is what the draw picks its shader by.
+    pub(crate) fn ink(&self) -> Ink {
+        self.ink
     }
 
     pub(super) fn new(spec: NewPage<'_>) -> Self {
@@ -115,11 +132,17 @@ impl AtlasPage {
             meter,
             device,
             index,
+            ink,
             layout,
             linear,
             nearest,
         } = spec;
-        let label = format!("riode-wgpu-coverage-glyph-atlas-{index}");
+        let format = ink.page_format();
+        let kind = match ink {
+            Ink::Mask => "coverage",
+            Ink::Colour => "colour",
+        };
+        let label = format!("riode-wgpu-{kind}-glyph-atlas-{index}");
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some(&label),
             size: wgpu::Extent3d {
@@ -130,7 +153,7 @@ impl AtlasPage {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::R8Unorm,
+            format,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -158,8 +181,9 @@ impl AtlasPage {
             texture,
             gpu: crate::report::GpuAllocation::texture(
                 meter,
-                crate::report::texture_bytes(ATLAS_SIZE, ATLAS_SIZE, wgpu::TextureFormat::R8Unorm),
+                crate::report::texture_bytes(ATLAS_SIZE, ATLAS_SIZE, format),
             ),
+            ink,
             map: FxHashMap::default(),
             cursor: Cursor {
                 x: 0,
@@ -175,6 +199,11 @@ impl AtlasPage {
     #[must_use]
     pub(super) fn bytes(&self) -> u64 {
         self.gpu.bytes()
+    }
+
+    /// Bytes one texel of this page costs.
+    fn texel(&self) -> usize {
+        self.ink.texel_bytes()
     }
 
     /// Non-mutating probe: where would a w×h bitmap go?
@@ -216,35 +245,6 @@ impl AtlasPage {
         }
     }
 
-    /// Flushes this page's dirty glyph cells to the GPU.
-    pub(super) fn flush(&mut self, queue: &wgpu::Queue) {
-        for upload in self.pending.drain(..) {
-            queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &self.texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d {
-                        x: upload.x,
-                        y: upload.y,
-                        z: 0,
-                    },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                &upload.data,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(upload.cw),
-                    rows_per_image: Some(upload.ch),
-                },
-                wgpu::Extent3d {
-                    width: upload.cw,
-                    height: upload.ch,
-                    depth_or_array_layers: 1,
-                },
-            );
-        }
-    }
-
     /// Inserts a coverage bitmap, queueing it for the frame's flush.
     pub(super) fn insert(
         &mut self,
@@ -259,7 +259,12 @@ impl AtlasPage {
             left,
             top,
             data,
+            ink,
         } = *coverage;
+        debug_assert_eq!(
+            ink, self.ink,
+            "a bitmap was offered to a page of the other kind: the shelf arithmetic would be wrong"
+        );
         let (x, y, cursor) = self.probe(w, h)?;
         self.cursor = cursor;
         let entry = entry_for(
@@ -277,7 +282,7 @@ impl AtlasPage {
             y,
             cw: w + 2 * GUTTER,
             ch: h + 2 * GUTTER,
-            data: gutter(w, h, data),
+            data: gutter(w, h, data, self.texel()),
         });
         self.map.insert(
             slot,

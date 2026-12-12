@@ -9,6 +9,7 @@
 // interior state, stashed in the node's opaque [`NodeState::leaf_state`] slot: it must survive
 // same-type re-reconciles (leaf *instances* are replaced whenever their declaration changes).
 
+use crate::text::caret_edges::{caret_edges, cluster_step, snap_to_edge};
 use crate::text::config::TextConfig;
 use crate::text::layout::TextLayout;
 use crate::text::paint::{emit, ContentPaint};
@@ -18,7 +19,7 @@ use crate::text::selection::{
     offset_at_visual_line, snap_to_boundary, word_bounds, word_edge,
 };
 use riode_core::foundation::{
-    Constraints, Direction, IntrinsicSize, Point, ResolvedRect, Size,
+    Baseline, Constraints, Direction, IntrinsicSize, Point, ResolvedRect, Size,
 };
 use riode_core::input::keyboard::{KeyCode, KeyEvent};
 use riode_core::input::selection::{ContentSpan, SelectionGranularity};
@@ -233,6 +234,15 @@ impl TextLeaf {
         let slot = Self::state_view(state)?;
         let layout = slot.borrow().cached_layout.clone();
         layout
+    }
+
+    /// The byte offsets this leaf's caret may occupy, as the shaper divided them.
+    ///
+    /// `None` before the first shape, where only the string knows its own granularity.
+    fn caret_sites(&self, state: &NodeState) -> Option<Vec<usize>> {
+        let layout = Self::cached_layout(state)?;
+        let content = self.config.borrow().content.clone();
+        Some(caret_edges(&layout, &content))
     }
 
     fn state_view(state: &NodeState) -> Option<SharedLeafState> {
@@ -458,6 +468,11 @@ impl TextLeaf {
             return f32::INFINITY;
         }
         match style_width {
+            // The two ends of the same measurement, named: `fit(min)` asks for the longest
+            // unbreakable stretch and `fit(max)` for the whole run, so a wrap width is not the
+            // question either of them is asking.
+            Size::FitMin => rt.min_inline_width(config, resize_window).max(0.0),
+            Size::FitMax => rt.max_inline_width(config, resize_window).max(0.0),
             Size::Fold => {
                 // Fold never stretches a parent: intrinsic is min-content on
                 // both probes, and the fold itself happens at the assigned
@@ -676,6 +691,8 @@ fn select_all_on_command(event: &KeyEvent, len: usize) -> Option<ContentSpan> {
 
 struct NavInput<'a> {
     layout: &'a TextLayout,
+    /// The offsets the caret may occupy: the shaper's clusters, not the string's graphemes.
+    edges: &'a [usize],
     affinity: CaretAffinity,
     content: &'a str,
     caret: usize,
@@ -688,6 +705,7 @@ struct NavInput<'a> {
 fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
     let NavInput {
         layout,
+        edges,
         affinity,
         content,
         caret,
@@ -710,7 +728,7 @@ fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
                 let c = anchor.min(caret);
                 Some((c, c))
             } else {
-                let f = move_grapheme(content, caret, -1);
+                let f = cluster_step(edges, caret, -1);
                 Some(extend(anchor, f))
             }
         }
@@ -722,7 +740,7 @@ fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
                 let c = anchor.max(caret);
                 Some((c, c))
             } else {
-                let f = move_grapheme(content, caret, 1);
+                let f = cluster_step(edges, caret, 1);
                 Some(extend(anchor, f))
             }
         }
@@ -827,6 +845,19 @@ impl Primitive for TextLeaf {
         let size = layout.total_size;
         slot.borrow_mut().cached_layout = Some(layout);
         size
+    }
+
+    /// The two ends of this run's type: the first baseline and the last one.
+    ///
+    /// Both are already in the shaped layout — a paragraph has one baseline per line, and the two a
+    /// row can align against are its ends. A one-line run answers the same number twice, which is why
+    /// `items="baseline"` and `items="baseline(last)"` agree there and only part ways on a paragraph
+    /// that wrapped.
+    fn baseline(&self, _style: &NodeStyle, state: &NodeState) -> Option<Baseline> {
+        let layout = Self::cached_layout(state)?;
+        let first = layout.lines.first()?.baseline;
+        let last = layout.lines.last()?.baseline;
+        Some(Baseline { first, last })
     }
 
     fn min_content(&self, _style: &NodeStyle, axis: Direction) -> f32 {
@@ -984,10 +1015,14 @@ impl Primitive for TextLeaf {
     }
 
     fn snap_offset(&self, state: &NodeState, offset: usize) -> Option<usize> {
-        let _ = state;
-        let content = self.config.borrow().content.clone();
-        Some(snap_to_boundary(&content, offset))
+        // A stored offset can land inside a ligature, where there is no position to draw; the
+        // shaper's own edges are the answer, and graphemes are the fallback before a layout exists.
+        Some(match self.caret_sites(state) {
+            Some(edges) => snap_to_edge(&edges, offset),
+            None => snap_to_boundary(&self.config.borrow().content, offset),
+        })
     }
+
 
     fn word_span(&self, state: &NodeState, offset: usize) -> Option<(usize, usize)> {
         let _ = state;
@@ -1012,6 +1047,11 @@ impl Primitive for TextLeaf {
         let content = self.config.borrow().content.clone();
         let (start, end) = (start.min(content.len()), end.min(content.len()));
         let caret = span.focus.min(content.len());
+        let sites = self.caret_sites(state);
+        let step = |offset: usize, dir: i8| match &sites {
+            Some(edges) => cluster_step(edges, offset, dir),
+            None => move_grapheme(&content, offset, dir),
+        };
         let (policy, max_chars) = {
             let config = self.config.borrow();
             (config.single_line, config.max_chars)
@@ -1042,22 +1082,14 @@ impl Primitive for TextLeaf {
             KeyCode::Backspace => {
                 // A non-collapsed span deletes the selection; a collapsed one deletes the cluster
                 // before the caret, so a combining sequence never comes apart.
-                let from = if start < end {
-                    start
-                } else {
-                    move_grapheme(&content, caret, -1)
-                };
+                let from = if start < end { start } else { step(caret, -1) };
                 let to = if start < end { end } else { caret };
                 let mut next = content.clone();
                 next.replace_range(from..to, "");
                 (next, from)
             }
             KeyCode::Delete => {
-                let to = if start < end {
-                    end
-                } else {
-                    move_grapheme(&content, caret, 1)
-                };
+                let to = if start < end { end } else { step(caret, 1) };
                 let mut next = content.clone();
                 next.replace_range(start..to, "");
                 (next, start)
@@ -1218,9 +1250,16 @@ impl Primitive for TextLeaf {
             // and rebuilt under the same key, and such a node may be showing shorter or different
             // text than the one the span was taken from: an offset past the end would paint a band
             // over nothing and read past it on copy.
+            let edges = self.caret_sites(state);
             let span = span.map(|span| {
                 let content = &self.config.borrow().content;
-                let clamp = |offset: usize| snap_to_boundary(content, offset.min(content.len()));
+                let clamp = |offset: usize| {
+                    let offset = offset.min(content.len());
+                    match &edges {
+                        Some(edges) => snap_to_edge(edges, offset),
+                        None => snap_to_boundary(content, offset),
+                    }
+                };
                 ContentSpan::new(clamp(span.anchor), clamp(span.focus))
             });
             let mut slot = slot.borrow_mut();
@@ -1287,7 +1326,8 @@ impl Primitive for TextLeaf {
             return None;
         }
         let len = content.len();
-        let clamp = |o: usize| snap_to_boundary(&content, o.min(len));
+        let edges = caret_edges(&layout, &content);
+        let clamp = |o: usize| snap_to_edge(&edges, o.min(len));
         let current = Self::state_view(state)?.borrow().selection;
         let caret = current.map(|s| s.focus).unwrap_or(0).min(len);
         let anchor = current.map(|s| s.anchor).unwrap_or(caret).min(len);
@@ -1300,6 +1340,7 @@ impl Primitive for TextLeaf {
         let affinity = Self::state_view(state)?.borrow().affinity;
         let (next, keep_goal) = next_span(NavInput {
             layout: &layout,
+            edges: &edges,
             affinity,
             content: &content,
             caret,

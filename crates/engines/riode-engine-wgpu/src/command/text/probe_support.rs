@@ -5,13 +5,13 @@ use super::super::super::context::WgpuContext;
 use super::super::super::glyph::glyph_cache::GlyphCacheBudget;
 use super::super::super::pipeline::glyph_bind_layout;
 use super::super::{
-    Batch, Color, Coverage, GlyphAtlas, GlyphKey, GlyphRasterizer, Point, SlotKey, Transform,
+    Batch, Color, Coverage, GlyphAtlas, GlyphKey, GlyphRasterizer, Ink, Point, SlotKey, Transform,
 };
 use riode_core::scene::glyph::{FontData, FontRef, GlyphLine, GlyphPoint, GlyphRun};
 use std::sync::Arc;
 
 /// The variable Inter this project ships, so a probe never depends on a system font.
-pub(crate) const FONT: &[u8] = include_bytes!("../../../../../core/riode-primitives/assets/inter-var.ttf");
+pub(crate) const FONT: &[u8] = include_bytes!("../../../../../primitives/assets/inter-var.ttf");
 
 /// The face's character map, for the probes that ask what it can draw at all.
 pub(crate) fn charmap() -> swash::Charmap<'static> {
@@ -119,6 +119,7 @@ pub(crate) fn fill_every_page(gpu: &WgpuContext, atlas: &mut GlyphAtlas) -> usiz
             left: 0,
             top: 0,
             data: &big,
+            ink: Ink::Mask,
         };
         if atlas
             .insert(

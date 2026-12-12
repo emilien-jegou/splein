@@ -5,7 +5,8 @@ use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
 use std::collections::VecDeque;
 use std::io::{self, IsTerminal};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use parking_lot::Mutex;
+use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use winit::event_loop::EventLoopProxy;
@@ -62,7 +63,6 @@ impl ConsoleInput {
                         _ => continue,
                     };
                     keys.lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner())
                         .push_back(command);
                     _ = proxy.send_event(());
                 }
@@ -77,7 +77,6 @@ impl ConsoleInput {
     pub(super) fn drain(&self) -> Vec<ConsoleKey> {
         self.keys
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
             .drain(..)
             .collect()
     }

@@ -43,37 +43,3 @@ Two consequences the split forced, both deliberate:
   would be overwritten in silence. A box *inside* the viewport is the door that works — a child's
   handler runs first and its propagation decides whether the viewport still sees the event — and
   `on:scroll` observes the result.
-
-## p1 — macOS scrollbar parity
-
-Gaps between what a native scroll view does and what ours does, met by an app author on the day
-they put a viewport in a page. The key table and its opt-out are in — the opt-out is spelled
-`no-keybinds`, `ScrollBindings::key` is where the table lives — and so is the bar's opacity and
-thickness (`bar_hovered`, `thumb_w`). Behaviour and appearance are argued from the platform's own
-settings panes and AppKit's scroll views; the numbers are the owner's to confirm on screen, which is
-why each gate names what the test asserts and what nobody has looked at.
-
-- [ ] 🌀 **A click in the track always pages toward the pointer; macOS has two answers, a modifier,
-  and a repeat.** System Settings → Appearance → *Click in the scroll bar to* is either "Jump to the
-  next page" (AppKit's default) or "Jump to the spot that's clicked"; **Option inverts** whichever is
-  chosen for one click; and a **held** click repeats the step until release or until the thumb
-  catches up. Ours pages, ignores every modifier, and does not repeat. A two-axis viewport is worse:
-  `click` reads only the leading channel, so clicking the bottom bar pages *y*.
-  - Why: the track is the one part of the bar a thumb cannot reach, and the only part whose meaning
-    the platform lets a person choose. Reading the wrong axis makes the bottom bar a control that
-    moves something else.
-  - Where: `scroll/bindings.rs::click` (both the preference and the axis), `input/event.rs`
-    (`ClickInfo` carries no modifier), and a hold-repeat schedule in the clamp ticker.
-  - Gate: probes — a spot click lands the offset the pointer named, an option click inverts the
-    configured preference, a held click advances twice as far as a tap, and the edge that was
-    clicked decides the channel of a two-axis viewport.
-  - Needs: a modifier on `ClickInfo` (public input surface — the same shape as `WheelInfo.precise`:
-    the platform knows it and the viewport cannot) and a repeat clock, which `ScrollPump` already
-    owns. The preference itself is a `track-click=` word on the viewport, beside `scrollbar=`.
-  ```rust
-  // before — page-toward-the-pointer, always, on the leading channel
-  <scroll axis="both" h="fill">…</scroll>
-
-  // after — the platform's two settings, and the modifier that inverts either
-  <scroll axis="both" h="fill" track-click="spot">…</scroll>
-  ```

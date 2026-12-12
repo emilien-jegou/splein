@@ -51,19 +51,6 @@ paints; the composer reads `pass.body()` as text and `pass.params()` as numbers;
 on `hash_descriptor`; the only paint names in either crate are behind `#[cfg(test)]`. What is left is
 the residue below.
 
-- [ ] 🧱 **The one value in the paint ABI is a tool hook.** `Pass::solid_color() -> Option<Color>` is the
-  only concrete paint *value* the trait names, and it exists for the inspector's fill report
-  (`riode-inspector/src/model.rs:86` is its only reader; `foundation/solid.rs:62` its only implementor).
-  Everything else a pass declares is opaque — body text, lane count, needs, reach, blend.
-  - Why: a paint contract that names a value type is a contract a peer toolkit has to fit, and this one
-    is there for a *tool*, not for the renderer. `Pass` is already `: 'static`, so `fn as_any(&self) ->
-    &dyn Any` lets the inspector downcast and report the paint it actually is — which is more than a
-    flat colour, and removes the last value type from the ABI.
-  - Where: `crates/core/riode-core/src/foundation/{pass,solid}.rs`,
-    `crates/riode-devtools/src/model.rs`.
-  - Gate: `Pass` names no value type; the inspector's fill report still reports a flat fill (and now any
-    paint it can downcast); `cargo test -p riode-devtools -p riode-core` green.
-
 - [ ] 🧱 **A glyph shadow is a pass, not a payload.** `scene/glyph_shadow.rs` (167 lines) makes core the
   owner of a text effect's anatomy: per layer `dx`/`dy`/`sigma`/`spread`/`opacity` and a colour, carried
   by `DrawGlyphs`. Its `GlyphShadowLayer::outset()` already answers exactly what `Pass::reach()` asks.
@@ -76,21 +63,6 @@ the residue below.
   - Gate: `scene::glyph_shadow` is gone; a shadowed run composites through the same chain path as any
     other paint; the shadow's `reach()` equals the old `outset()` (a probe over the same layer). **The
     rendering change is the developer's eye** — a shadowed run at three sigma, before and after.
-
-- [ ] 🧱 **The shipped paints are enumerated by hand in the composer's own test.**
-  `composition/declaration.rs:92-105` lists `fill`, `stroke`, `shadow`, `glass.baseline`,
-  `glass.verbatim` to assert "a body that encodes to gamma must declare `Approximation::EncodedBody`".
-  The property is right and the enumeration is wrong: a new paint is covered only if its author knows to
-  edit a test in another crate.
-  - Why: the enumeration is still hand-written, and a paint whose body drifts from its declared lanes
-    fails silently
-    — the paint ships uncovered rather than failing to build. The list should be discovered from the
-    stage library (a `pub fn ships() -> &[(&'static str, &dyn Pass)]` in `riode-primitives`, read by the
-    test), so adding a paint adds it to every property that holds for all paints.
-  - Where: `crates/core/riode-render-contract/src/composition/declaration.rs`, plus the registry the
-    stage library publishes.
-  - Gate: adding a paint to the registry makes it appear in every all-paints property with no edit to
-    the composer; `cargo test -p riode-render-contract` green (naga suites included).
 
 - [!] 🧱 [adversarial/A07] **A pass whose uniforms are not a pure function of geo says so** — *deferred
       2026-12-10: the declaration half is enforced and the damage duty has no pass to be exercised on.* The
@@ -118,6 +90,21 @@ the residue below.
   - Source: `adversarial.md` A07, residual of the landed structural key.
 
 ## Decisions that bind
+
+**The shipped paints are one list, and it lives next to them (`primitives::ships`).** A property that
+holds of every paint — a body that encodes to gamma declares it, a declared reach covers what the body
+paints — is written against `riode_primitives::ships()`, never against a list in the test. A test's own
+list covers a paint only if that paint's author remembered to edit a file in another crate, so a new
+paint shipped uncovered and a drifted body failed silently; now a paint added to the library is covered
+by every all-paints property with no edit outside it.
+
+**The paint ABI names no value type; a tool names the paint (`concrete`).** `Pass: 'static +
+std::any::Any`, and `foundation::pass::concrete::<T>(pass)` upcasts and downcasts in one call, so a
+tool asks "is this a `Solid`?" instead of a pass answering "here is my colour". The old
+`Pass::solid_color` was the ABI's only concrete value and existed for one reader — the inspector's
+fill report — which is exactly the shape of leak this crate is meant not to have: a peer toolkit
+would have had to fit a `Color` to implement a paint. The upcast costs no `impl Pass` a line, and a
+pass cannot lie about what it is.
 
 **A pass's identity is structural, and the door for the rest is `revision()`.** The chunk key hashes
 body, lane count, needs, blend and space (`scene/command.rs::hash_chain`); a pass whose uniforms are a

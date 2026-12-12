@@ -172,6 +172,7 @@ impl<'a> ReconcileCtx<'a> {
         }
         if let Some(scope) = released {
             self.runtime.borrow_mut().clear_departure(&scope);
+            self.runtime.borrow_mut().clear_arrival(&scope);
             crate::reactive::hooks::drop_instance_subtree_state(self.runtime, &scope);
         }
     }

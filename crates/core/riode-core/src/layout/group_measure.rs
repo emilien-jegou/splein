@@ -1,6 +1,7 @@
 // Single responsibility: Bottom-up intrinsic size computation for flex Group containers.
 
 use super::imports::*;
+use super::baseline;
 use super::desired::{compute_child_desired, compute_child_desired_for_height};
 use super::buckets::plan_lines;
 
@@ -98,7 +99,7 @@ pub(crate) fn measure_group_intrinsic(
         .max_height
         .is_finite()
         .then_some(constraints.max_height);
-    let (mains, crosses, mut main_total, cross_max) = measure_child_mains(ChildIntrinsic {
+    let (mains, crosses, mut main_total, mut cross_max) = measure_child_mains(ChildIntrinsic {
         arena,
         children: &children,
         constraints,
@@ -108,6 +109,22 @@ pub(crate) fn measure_group_intrinsic(
     });
 
     let (gap_main, gap_cross) = gap.along(dir);
+    // A baseline group can need more than its tallest box: a 24 px run beside a 14 px one keeps the
+    // deeper descent, so the pair is taller than either. Only a horizontal flow has a baseline to
+    // share, and `baseline::room` answers zero for a line that asked for nothing.
+    let align = arena.get(group_id).style.layout.alignment;
+    let borders: Vec<f32> = if dir == Direction::Horizontal {
+        children
+            .iter()
+            .zip(&crosses)
+            .map(|(child, cross)| cross - arena.get(*child).style.margin.vertical())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    if dir == Direction::Horizontal {
+        cross_max = cross_max.max(baseline::room(arena, align, &children, &borders));
+    }
 
     // Wrapped intrinsic: bucket mains into lines against the bounded axis.
     // Width is the widest line (capped by the offer); height stacks line
@@ -130,7 +147,13 @@ pub(crate) fn measure_group_intrinsic(
                     mains[s..e].iter().sum::<f32>() + (e.saturating_sub(s + 1)) as f32 * gap_main;
                 wide = wide.max(line_w);
                 let line_c: f32 = crosses[s..e].iter().cloned().fold(0.0, f32::max);
-                tall += line_c;
+                // Each band is its own baseline group, exactly as it is at placement time.
+                let baseline_c = if dir == Direction::Horizontal {
+                    baseline::room(arena, align, &children[s..e], &borders[s..e])
+                } else {
+                    0.0
+                };
+                tall += line_c.max(baseline_c);
                 if li + 1 < lines.len() {
                     tall += gap_cross;
                 }

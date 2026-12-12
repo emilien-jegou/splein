@@ -1,7 +1,8 @@
 // Responsibility: A bounded inbox between a backend thread and the pump, so a fast producer cannot outgrow memory.
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use parking_lot::Mutex;
+use std::sync::Arc;
 
 /// A bounded queue whose overflow drops the oldest item and counts what it lost.
 ///
@@ -60,7 +61,7 @@ impl<T> Backlog<T> {
     /// caller that ignores the answer still cannot lose a record — the next wake
     /// drains everything — it only loses promptness.
     pub fn push(&self, item: T) -> bool {
-        let mut state = self.state.lock().expect("backlog mutex");
+        let mut state = self.state.lock();
         if state.items.len() == self.cap {
             state.items.pop_front();
             state.dropped += 1;
@@ -79,7 +80,7 @@ impl<T> Backlog<T> {
     /// The count of dropped items travels with the batch, so a caller can say
     /// what it lost since the last drain rather than only that it lost something.
     pub fn drain(&self) -> (Vec<T>, u64) {
-        let mut state = self.state.lock().expect("backlog mutex");
+        let mut state = self.state.lock();
         state.owed = false;
         let items = state.items.drain(..).collect();
         let dropped = std::mem::take(&mut state.dropped);
@@ -90,12 +91,12 @@ impl<T> Backlog<T> {
     /// can show, because "some output was lost" is a fact the user deserves and
     /// not only a log line.
     pub fn lost(&self) -> u64 {
-        self.state.lock().expect("backlog mutex").lost
+        self.state.lock().lost
     }
 
     /// How many items are waiting.
     pub fn len(&self) -> usize {
-        self.state.lock().expect("backlog mutex").items.len()
+        self.state.lock().items.len()
     }
 
     /// Whether anything is waiting.

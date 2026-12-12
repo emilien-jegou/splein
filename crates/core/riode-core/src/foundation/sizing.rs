@@ -15,7 +15,13 @@ pub enum Size {
     Vmin(f32),
     /// Ratio of the window's *larger* dimension (`w="50vmax"`).
     Vmax(f32),
+    /// The content's preferred size.
     Fit,
+    /// The content's **minimum** size: for a run of text, the longest stretch it cannot break.
+    /// The same number the shrink floor uses, written on purpose.
+    FitMin,
+    /// The content's **maximum** size: the whole content with nothing wrapping it.
+    FitMax,
     /// Nobody stated a size, so the box takes its content's — `w="auto"`, and the value every style
     /// starts from.
     ///
@@ -36,6 +42,21 @@ pub enum Size {
         weight: u16,
     },
     Fold,
+}
+
+/// Which of a box's three intrinsic widths a size reads.
+///
+/// Three because content has two ends and a middle: the narrowest it can be without breaking, the
+/// size it settles at in the space it is offered, and the size it would take if nothing wrapped it.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+pub enum Intrinsic {
+    /// The minimum: the longest unbreakable stretch of a run.
+    Min,
+    /// The preferred size at the offered space — what `fit` and an unstated size read.
+    #[default]
+    Preferred,
+    /// The maximum: the whole content, unwrapped.
+    Max,
 }
 
 impl Size {
@@ -61,6 +82,16 @@ impl Size {
 
     pub const fn fit() -> Self {
         Self::Fit
+    }
+
+    /// The minimum intrinsic size (`w="fit(min)"`): the narrowest this content can be.
+    pub const fn fit_min() -> Self {
+        Self::FitMin
+    }
+
+    /// The maximum intrinsic size (`w="fit(max)"`): the content with nothing wrapping it.
+    pub const fn fit_max() -> Self {
+        Self::FitMax
     }
 
     /// A share of the parent's main-axis space: `w="fill"` as a value.
@@ -107,7 +138,20 @@ impl Size {
     /// the narrower question, "did the author state this?", is [`Self::is_stated`], and only the
     /// cross-axis stretch asks it.
     pub fn measures_content(&self) -> bool {
-        matches!(self, Self::Auto | Self::Fit)
+        matches!(self, Self::Auto | Self::Fit | Self::FitMin | Self::FitMax)
+    }
+
+    /// Which intrinsic measurement this size asks for, when it asks for one.
+    ///
+    /// `Fit` and an unstated size read the *preferred* measure; the two `fit(…)` words read the ends
+    /// of the same content, and the difference is a measurement rather than a rule — which is why the
+    /// engine asks this question instead of matching on the enum at each site.
+    pub fn intrinsic_kind(&self) -> Intrinsic {
+        match self {
+            Self::FitMin => Intrinsic::Min,
+            Self::FitMax => Intrinsic::Max,
+            _ => Intrinsic::Preferred,
+        }
     }
 
     /// Whether the content decides this axis *because there is nothing else to divide*.
@@ -158,6 +202,8 @@ impl FromStr for Size {
             riode_grammar::sizing::Spec::Vmin(ratio) => Size::Vmin(ratio),
             riode_grammar::sizing::Spec::Vmax(ratio) => Size::Vmax(ratio),
             riode_grammar::sizing::Spec::Fit => Size::Fit,
+            riode_grammar::sizing::Spec::FitMin => Size::FitMin,
+            riode_grammar::sizing::Spec::FitMax => Size::FitMax,
             riode_grammar::sizing::Spec::Auto => Size::Auto,
             // A bounded size is a `Sizing`, and this is the `Size` door: `Size::from("min(…)")`
             // has nowhere to put the bound, so it says which door does.

@@ -103,7 +103,7 @@ impl PointerBridge {
             WindowEvent::KeyboardInput { event, .. } => self.on_keyboard(event, engine),
             WindowEvent::Ime(ime) => self.on_ime(ime, engine),
             WindowEvent::CursorLeft { .. } => self.on_cursor_left(engine),
-            WindowEvent::Focused(false) => self.on_focus_lost(engine),
+            WindowEvent::Focused(focused) => self.on_focus(*focused, engine),
             _ => false,
         }
     }
@@ -287,6 +287,22 @@ impl PointerBridge {
         }
         engine.queue_pointer_move(-10.0, -10.0);
         true
+    }
+
+    /// The window gained or lost activation.
+    ///
+    /// Two things happen, and they are different audiences: the pointer's held state is the runner's own
+    /// (a drag that began before the alt-tab must not be delivered as a click in the new window), and
+    /// the focus change is published to the tree, because a policy cannot refetch on a fact nobody
+    /// recorded.
+    fn on_focus(&mut self, focused: bool, engine: &mut Engine) -> bool {
+        engine.publish_focus(focused);
+        if focused {
+            // Coming back is not the runner's to act on: there is no gesture to cancel, and inventing a
+            // pointer move would show a hover the pointer may not be over.
+            return true;
+        }
+        self.on_focus_lost(engine)
     }
 
     fn on_focus_lost(&mut self, engine: &mut Engine) -> bool {

@@ -15,10 +15,13 @@ fn fill(weight: u16) -> Track {
     Track::Fill { weight }
 }
 
+/// A quoted number is a **length**, not a count. The count is the unquoted literal, which never
+/// reaches this parser (`TrackList`'s `From<u32>` is where an integer attribute lands), so one number
+/// has one meaning wherever it appears.
 #[test]
-fn a_bare_count_is_that_many_equal_tracks() {
-    assert_eq!(tracks("3"), vec![fill(1), fill(1), fill(1)]);
-    assert_eq!(tracks("1"), vec![fill(1)]);
+fn a_bare_number_in_a_string_is_a_length() {
+    assert_eq!(tracks("3"), vec![Track::Fixed(3.0)]);
+    assert_eq!(tracks("200"), vec![Track::Fixed(200.0)]);
 }
 
 #[test]
@@ -27,7 +30,8 @@ fn a_list_is_pipe_separated_and_a_bare_number_in_it_is_px() {
         tracks("200 | fill | 120"),
         vec![Track::Fixed(200.0), fill(1), Track::Fixed(120.0)]
     );
-    // the count form is the whole value, so this is one 200px track rather than a count
+    // the suffix is optional: a bare number is the same length
+    assert_eq!(tracks("200"), vec![Track::Fixed(200.0)]);
     assert_eq!(tracks("200px"), vec![Track::Fixed(200.0)]);
 }
 
@@ -51,6 +55,23 @@ fn the_two_keywords_and_a_weight() {
         tracks("fit | fill | fill(2)"),
         vec![Track::Fit, fill(1), fill(2)]
     );
+}
+
+/// One measurement, three readings: the narrowest the content can be, the size it settles at, and
+/// all of it unwrapped. `fit` alone is the middle, so nothing that already parses changed meaning.
+#[test]
+fn fit_names_which_end_of_the_measurement_it_reads() {
+    assert_eq!(
+        tracks("fit(min) | fit | fit(max)"),
+        vec![Track::FitMin, Track::Fit, Track::FitMax]
+    );
+    // The same three words are one track, so an implicit track reads them too.
+    assert_eq!(parse_one("fit(min)").expect("a minimum parses"), Track::FitMin);
+    assert_eq!(parse_one("fit(max)").expect("a maximum parses"), Track::FitMax);
+    // A word that is neither end is refused, and the refusal names both.
+    let error = refused("fit(middle)");
+    assert!(error.contains("`fit(min)`"), "{error}");
+    assert!(error.contains("`fit(max)`"), "{error}");
 }
 
 #[test]
@@ -176,8 +197,7 @@ fn empty_input_is_refused_with_the_vocabulary() {
 }
 
 #[test]
-fn a_zero_where_a_count_or_a_weight_belongs_is_refused() {
-    assert!(refused("0").contains("a track count starts at 1"));
+fn a_zero_where_a_weight_belongs_is_refused() {
     assert!(refused("fill(0)").contains("not an allocation weight"));
     assert!(refused("fill(2.5)").contains("not an allocation weight"));
     assert!(refused("repeat(0, fill)").contains("not a repeat count"));
@@ -222,7 +242,7 @@ fn a_bare_word_is_not_a_length() {
 #[test]
 fn an_implicit_track_is_one_token_of_the_same_vocabulary() {
     assert_eq!(parse_one("160px").expect("a length parses"), Track::Fixed(160.0));
-    // A bare number is a length — `w="120"`'s reading, not the list grammar's count sugar.
+    // A bare number is a length, exactly as it is in the list grammar.
     assert_eq!(parse_one("160").expect("a bare number parses"), Track::Fixed(160.0));
     assert_eq!(parse_one("fit").expect("fit parses"), Track::Fit);
     assert_eq!(parse_one("fill(2)").expect("a weight parses"), fill(2));

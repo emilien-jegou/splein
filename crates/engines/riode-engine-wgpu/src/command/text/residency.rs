@@ -34,6 +34,11 @@ pub(super) struct GlyphRequest<'a> {
 /// The `None` case is the rasterizer's own refusal (an empty glyph such as a space, a face whose
 /// glyph has no bitmap, an atlas that refused the cell): the caller draws nothing, exactly as
 /// before.
+///
+/// Both kinds go in. The bitmap carries its `Ink`, the atlas files it into a page of that kind (the
+/// page's texture format, upload stride and shelf arithmetic all follow the texel size), and the draw
+/// picks its fragment shader from the page — so the refusal this function used to perform is now the
+/// page's job to satisfy rather than the glyph's to survive.
 pub(super) fn glyph_entry(
     raster: &GlyphRasterizer,
     atlas: &mut GlyphAtlas,
@@ -68,6 +73,7 @@ pub(super) fn glyph_entry(
                     left: bitmap.left,
                     top: bitmap.top,
                     data: bitmap.data,
+                    ink: bitmap.ink,
                 },
             );
         },

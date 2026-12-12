@@ -21,8 +21,16 @@
 //! - [`use_online`]: connectivity as a signal — [`Reachability`], three answers
 //!   rather than a `bool`, so "cannot tell" is not reported as online.
 //!
-//! Deferred: `on_status` *callbacks* (the policy decides the verdicts, not a
-//! user closure), multipart bodies, cookie jars, compression and HTTP/2 — each
+//! - [`Multipart`]: a `multipart/form-data` body, encoded with its boundary, for
+//!   the one thing a shell still uploads.
+//! - [`Coding`]: `content-encoding`, decoded at the transport boundary so a
+//!   caller never sees a gzip header as content. Gzip and deflate, behind the
+//!   `net-compression` feature (on by default); the `accept-encoding` the client
+//!   sends and the decoder that answers it are the same switch.
+//!
+//! Refused, not deferred: `on_status` *callbacks* (the policy decides the
+//! verdicts, not a user closure), a default-on cookie jar, brotli (a heavier
+//! dependency, and the servers this family talks to send gzip), and HTTP/2. Each
 //! is listed in `docs/research/desired-more-toolkit-api.md` §3.9.
 //!
 //! ```rust,no_run
@@ -62,6 +70,8 @@ pub mod authority;
 pub mod client;
 /// The `connectivity` module.
 pub mod connectivity;
+/// The `encoding` module.
+pub mod encoding;
 /// The `error` module.
 pub mod error;
 /// The `header` module.
@@ -85,6 +95,7 @@ pub use authority::Authority;
 pub use body::{decode, Framing};
 pub use client::{use_http_client, ClientInner, Http, HttpClient};
 pub use connectivity::{route_table_reachability, use_online, OnlineProbe, Reachability, RouteProbe};
+pub use encoding::Coding;
 pub use error::{NetError, NetResult, Phase};
 pub use header::{pair, HeaderName, HeaderValue};
 pub use request::Request;
@@ -98,6 +109,8 @@ pub use wire::{Method, WireRequest, WireResponse};
 pub mod backend;
 /// The `http_date` module.
 pub mod http_date;
+/// The `multipart` module.
+pub mod multipart;
 /// The `middleware` module.
 pub mod middleware;
 
@@ -107,3 +120,4 @@ pub use http_date::{BadDate, HttpDate};
 pub use middleware::{
     exchange_with_retry, retry_after, MiddlewareError, Retry, RetryPolicy,
 };
+pub use multipart::Multipart;

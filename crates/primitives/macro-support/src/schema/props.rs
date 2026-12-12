@@ -59,11 +59,15 @@ pub struct GroupProperty {
     /// The attribute's name, with `:` already flattened to `_`.
     pub name: &'static str,
     /// The category flags: `BUILTIN`, `LITERAL`, `GATED`, `FLOW`, `AXIS`, `VIEWPORT`.
-    flags: u8,
+    ///
+    /// Read directly by `schema::inventory`, which renders the row rather than asking a question of
+    /// it: the named questions below are what the lowering asks, and a flag read at a call site would
+    /// be a rule without a name.
+    pub(crate) flags: u8,
     /// The setter, when it is not the name.
-    setter: Option<&'static str>,
+    pub(crate) setter: Option<&'static str>,
     /// Whether the setter takes a value.
-    takes_value: bool,
+    pub(crate) takes_value: bool,
 }
 
 macro_rules! property {

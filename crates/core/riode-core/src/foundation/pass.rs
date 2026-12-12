@@ -3,7 +3,6 @@
 #![allow(clippy::arc_with_non_send_sync)] // Immutable chains are shared but evaluated on the UI thread.
 
 use super::blend::BlendMode;
-use super::color::Color;
 use super::geo::Geo;
 use super::outsets::Outsets;
 use std::hash::{Hash, Hasher};
@@ -151,16 +150,24 @@ impl Approximation {
     }
 }
 
+/// The concrete paint behind a pass, when the caller knows what it is looking for.
+///
+/// The paint ABI names no value type — not a flat colour, not a stop, not a shader name — so a pass
+/// cannot answer "what colour am I?" any more than core can ask. A tool that must know (the
+/// inspector's fill report) names the paint instead: `concrete::<Solid>(pass)`. The downcast is a
+/// supertrait upcast, so no `impl Pass` gains a line and no pass can lie about what it is.
+pub fn concrete<T: 'static>(pass: &dyn Pass) -> Option<&T> {
+    (pass as &dyn std::any::Any).downcast_ref::<T>()
+}
+
 /// One step of a paint chain: names a shader body, streams its uniform lanes, and declares what
 /// it reads and how far it reaches.
-pub trait Pass: 'static {
-    /// The flat colour this pass paints, when it paints one. A read-only hook
-    /// for tools that inspect a chain (the devtools inspector's fill report);
-    /// every pass that is not a flat colour reports `None`.
-    fn solid_color(&self) -> Option<Color> {
-        None
-    }
-
+///
+/// `Any` is a supertrait so a tool can name the paint it is looking at — see [`concrete`]. It is the
+/// only reason, and it is why the ABI needs no value type of its own: a pass says what it *is*, and
+/// `downcast_ref` answers "a `Solid`, with this colour". `Solid` is therefore free to hold whatever
+/// it likes, and a peer toolkit implementing this trait fits nothing of core's vocabulary.
+pub trait Pass: 'static + std::any::Any {
     /// This pass's program body, in full, as opaque text.
     ///
     /// **Opaque on purpose, and the word `opaque` is load-bearing.** This crate is below the one

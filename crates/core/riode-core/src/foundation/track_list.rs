@@ -168,12 +168,16 @@ impl From<u32> for TrackList {
 impl std::str::FromStr for TrackList {
     type Err = String;
 
-    /// The `cols=`/`rows=` grammar, read as a value — the same parser the attribute uses.
+    /// The `cols=`/`rows=` **expression**, read as a value — the same parser the attribute uses.
     ///
-    /// The previous pair of implementations disagreed: the run-time one accepted `cols="0"` (which
-    /// resolves to no columns) and a non-finite repeat minimum, both of which the attribute refused,
-    /// so a string in a theme file could build a layout the compiler would have rejected at the
-    /// literal. One parser now.
+    /// A string is a list of tracks, and every bare number in it is a length in px, so `"200"` is one
+    /// 200 px track. The *count* is the other door: [`TrackList::from`]`(3u32)`, which is what the
+    /// attribute's unquoted integer literal reaches. One number, one meaning, whichever of the two a
+    /// caller picks.
+    ///
+    /// The previous pair of implementations disagreed about the refusals — the run-time one accepted
+    /// a non-finite repeat minimum the attribute refused — so a string in a theme file could build a
+    /// layout the compiler would have rejected at the literal. One parser now.
     fn from_str(s: &str) -> Result<Self, String> {
         riode_grammar::track::parse(s)
             .map(|tracks| Self(Arc::from(tracks)))

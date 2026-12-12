@@ -15,6 +15,14 @@
 > fw=…>`, `<g text:fs=…>`, and `<col>`/`<row>` for anything that flows.
 
 
+The vocabulary in this document is generated, not remembered: `dsl-inventory.json` at the
+repository root is every tag, every attribute and every namespace, rendered from the tables the
+`view!` macro lowers through (`riode-macro-support/src/schema/inventory.rs`). Two tests keep it
+honest — `cargo test -p riode-macro-support --lib inventory` fails when the document and the tables
+disagree, `cargo test -p riode --test prop_reference_probe` fails when a tag or an attribute is
+missing from the site. Regenerate after an intended change with
+`RIODE_UPDATE_INVENTORY=1 cargo test -p riode-macro-support --lib inventory`.
+
 Riode is a retained tree of boxes, solved by its own layout engine and painted by
 its own renderer. There is no DOM, no CSS file and no cascade. The tags look like
 JSX and the props look like Tailwind, but the behaviour underneath is a flex
@@ -248,12 +256,18 @@ The axis is the *tag*: `<col>` is the vertical main axis, `<row>` the horizontal
 | `gap_x` | px | **physical horizontal** gap → `column-gap`, whatever the flow |
 | `gap_y` | px | **physical vertical** gap → `row-gap`, whatever the flow |
 | `justify` | `start` `center` `end` `between` `around` `evenly` | **main** distribution = `justify-content` |
-| `items` | `start` `center` `end` `stretch` | **cross** alignment = `align-items` |
-| `self-align` | `start` `center` `end` `stretch` | one item's cross alignment = `align-self` |
+| `items` | `start` `center` `end` `stretch` `baseline` `baseline(last)` | **cross** alignment = `align-items` |
+| `self-align` | the same words | one item's cross alignment = `align-self` |
 | `self-justify` | `start` `center` `end` `stretch` | one item's **main** placement inside its share = `justify-self` |
 | `self-place` | the four alignments | both per-item axes at once, a default the two axis props override |
 | `place` | either vocabulary, one or two words | `place-content` over both axes |
 | `wrap` | `auto` `none` | `flex-wrap` |
+
+`baseline` and `baseline(last)` are the two typographic words and the only cross-axis values that
+are not a position on the box: they align the *type* inside it, on the first line and the last. A leaf
+publishes its baselines from its shaped content, a `<g>` forwards its first in-flow child's, and a box
+that publishes none sits on its trailing margin edge. `items="baseline"` on a row of `<g text:fs=…>`
+boxes is therefore the mixed-type case, not an edge case.
 
 `self-align` is the one row written on the **child**, not on the container: it overrides the
 container's `items=` for that box alone, and an arm that stops holding gives the container its say
@@ -345,6 +359,7 @@ sibling shares) behaves exactly like naming nothing.
 | `w="fold"` | an equal share too, but with no content floor — it may shrink to nothing |
 | `w="auto"` (default) | its content, and a container's `items="stretch"` may fill it |
 | `w="fit"` | its content, stated: a stretch leaves it alone |
+| `w="fit(min)"` / `w="fit(max)"` | the same content at its narrowest (nothing broken) / its widest (nothing wrapped) |
 | `w={320}` | 320, as a *desire*, see 3.3. Inside a **track** it is the width the box takes of its cell |
 | `w="50%"` | half the parent's content width |
 
@@ -354,6 +369,15 @@ pixel operand may sit on either side. The bound must be a **pixel length**: `%` 
 value until the space is allocated, and a weighted size that is bounded is `clamp(floor, fill, …)` in
 a track. A bound is written onto the same style field `max_w`/`min_w` writes, so a bounded size and
 the two props are one box.
+
+**`fit` has three readings.** Content does not have one natural width, so the word can name which one:
+`fit(min)` is the narrowest the content can be without breaking (for a run of text, its longest
+unbreakable word — the same number the shrink floor uses), `fit` is the size it settles at in the space
+it is offered, and `fit(max)` is all of it with nothing wrapping it. A track names the same three
+(§3.11), and the engine asks the size which reading it wants (`Size::intrinsic_kind`) rather than
+matching on the enum at each site; a container measures the two extra readings only when a track or a
+box names one. On an item the words decide *which measurement* the box takes; a box that states a
+width is not affected by them, because a stated size beats a content one.
 
 `auto` is the value every box starts from — it is *nobody stated a size* — and `fit` is the same
 measurement written on purpose. They part ways in exactly one place: `items="stretch"` fills an
@@ -659,8 +683,10 @@ the same way.
 The *other* axis takes the same list, and it sizes the bands: `rows` on a `<row>` (and `cols` on a
 `<col>`) is resolved against the container's cross extent, so `rows="240px"` gives every band one
 height and `h="fill"` inside a band reads *that* rather than the container. A band past the last
-stated track is implicit and content-sized — `rows="40px"` over three bands sizes one. (A bare number
-is the count sugar only as the *whole* value: `rows="240"` is 240 tracks, `rows="240px"` is one.)
+stated track is implicit and content-sized — `rows="40px"` over three bands sizes one. (The
+**literal** is the count and a **string** is an expression: `rows=3` is three tracks, `rows="240"` is
+one 240 px track — the same reading `w="240"` has, because a bare number inside a track expression is
+a length. The two forms are two doors: `TrackList::from(u32)` and `TrackList::from_str`.)
 `content=` distributes the bands on both axes, and with a cross list it is the track distribution
 itself.
 
@@ -749,7 +775,12 @@ The rules that make it predictable:
   two boxes are on top of each other".
 * **A `fit` track reads what lands in it.** A child covering `n` tracks offers `(its own size − the
   gaps inside it) / n` to each track that reads its content, so a spanning box cannot inflate a track
-  past its own contribution.
+  past its own contribution. The track names *which* reading it wants and the child answers with that
+  one: `fit(min)` takes the floor the child would shrink to, `fit` the size it settles at in the room
+  the container offered, `fit(max)` the size it would take with the axis unbounded. A stated
+  `clamp(<px>, fill, <max>)` floor reads the middle one — a floor is a size, not an end of a
+  measurement — and a list that names no end costs one measurement per child, not three
+  (`layout/intrinsics.rs`).
 * **`pack="dense"` changes what happens to a cell a wide item skipped.** `sequential` walks past it,
   `dense` restarts the cursor for every item so the hole is reused — the `masonry` value is the third
   placement policy and needs lanes.
@@ -1383,6 +1414,7 @@ view! {
 | `sticky` | one element pinned above the content |
 | `scrollbar` | `"auto"` (the default) / `"overlay"` / `"always"` / `"hidden"` |
 | `thumb-fill` | the thumb's paint chain |
+| `track-click` | `"page"` (default) or `"spot"`: what a click in the strip beside the thumb does. Alt/Option inverts it |
 | `no-bounce` | takes the rubber band away — a bare flag |
 | `no-keybinds` | registers no key table, so every key bubbles — a bare flag |
 | `snap` / `snap-offset` | `"none"` / `"start"` / `"end"` / `"center"`, and the padding it is measured from |

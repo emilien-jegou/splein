@@ -104,6 +104,7 @@ pub struct ScrollArea {
 | `w`, `h` | the viewport's size — a `Size`, so `"fill"` works |
 | `scrollbar` | `"auto"` (the default: the last input device decides, so a wheel gets a bar that stays to be grabbed and a trackpad an overlay), `"overlay"`, `"always"` or `"hidden"`. The four `ScrollerStyle` constants are the same four |
 | `thumb-fill` | the thumb's paint, as a `Chain` |
+| `track-click` | what a click in the strip beside the thumb does: `"page"` (the default) or `"spot"` |
 | `snap`, `snap-offset` | snapping for the whole viewport — `"none"`, `"start"`, `"end"`, `"center"` — and the offset it is measured from (`ScrollSnap`, in `riode_primitives::scroll`) |
 | `sticky` | an `Element` pinned over the content |
 | `no-bounce` | whether the release coasts past the end |
@@ -114,7 +115,119 @@ pub struct ScrollArea {
 | `scroll-offset-x` / `-y` | the live translation, bound to a signal on the **content child**; this is what moves |
 | `children` | the content. There is no `len`: virtualisation is not the viewport's business |
 
-Left alone, the viewport binds keys the way Chrome does: ↑/↓ and ←/→ move a channel that moves, Page Up/Down and Space move the leading one by 90% of the viewport, Home/End jump to the ends. Only a key it actually scrolls with is consumed, so Ctrl+C and typing keep working inside a scroller. `no-keybinds` is for a viewport that must claim none of them.
+Left alone, the viewport binds keys the way Chrome and AppKit do:
+
+| Key | What it does |
+| :--- | :--- |
+| ↑ / ↓ / ← / → | one line — 40 px — on the axis the arrow names |
+| Option + arrow | a page on the axis the arrow names (the larger step a compact keyboard has no key for) |
+| Page Up / Page Down | a page on the leading channel |
+| Space / Shift + Space | a page down, a page back |
+| Home / End | the start, the end |
+| ⌘↑ / ⌘↓ (⌘← / ⌘→ across) | the ends of the axis — a jump, not a step |
+
+Two rules keep those keys from being a nuisance, and they are why the answer is not a global "capture
+everything" switch:
+
+- **Only a key it actually scrolls with is consumed.** A viewport with nothing to scroll on that axis
+  answers nothing, so the arrow bubbles to the page; Ctrl+C and typing inside a scroller keep working,
+  and a focused text run takes its own Space before the walk ever reaches a viewport.
+- **A page's distance is measured, not guessed.** It is 90% of the viewport's own extent, so before
+  the viewport has been laid out — the first frame — a page key has no distance and bubbles. Nothing
+  fabricates a 0.9 × 600.
+
+Handing every key to an enclosing page is `no-keybinds`, which registers none of them: the viewport
+still scrolls by wheel, gesture and code, and every key travels to whatever is around it.
+
+## The bar, and why it fades
+
+The bar never takes layout space — none of the four styles do, and that is deliberate. AppKit's
+"legacy" scrollbar is a real subview that narrows the content view, and copying it would reflow every
+box in the page the moment somebody touched a trackpad after using a mouse. One bar drawn *over* the
+content is the cheaper wrong answer, and it is the one this makes.
+
+`scrollbar="overlay"` — and `"auto"`, once it has resolved to an overlay — is macOS's *When scrolling*:
+
+| Fact | The number |
+| :--- | :--- |
+| it appears while you scroll | fades in over 0.2 s, at 50% opacity |
+| it fades **2 s** after the scroll stops, wherever the pointer is | hovering the *content* does not keep it — that is how an overlay starts to look permanent |
+| a pointer **on the bar** holds it, and thickens it | 8 px → 11 px, eased over about 60 ms |
+| the click strip is the hovered width plus the inset | 15 px from the edge, so the band you can grab is exactly the bar you can see |
+| a slow fade is 0.3 s | the two are separate: the delay says *when*, the fade says *how long* |
+
+Clicking the strip beside the thumb does one of two things, and which one is a person's choice on
+every desktop that has scroll bars:
+
+- **`track-click="page"`** (the default) moves toward the pointer by most of the viewport, so a line of
+  the page you were reading stays in view.
+- **`track-click="spot"`** takes you to the place you clicked, landing the thumb under the pointer.
+  Faster over a long document, and it loses your place.
+
+Holding **Option/Alt** over a click gives the other answer once, whichever one you configured. That is
+the desktop convention: the modifier inverts the setting rather than naming a behaviour of its own.
+
+The strip that answers is the one you clicked. A pane that moves both ways has a bar at the bottom and
+a bar on the right, and clicking the bottom one pages horizontally.
+
+`scrollbar="always"` is macOS's *Always*: full opacity, no fade, still no layout space, so turning it on
+never moves a box. `"hidden"` draws nothing and the viewport still scrolls — which is also why a click
+in the (invisible) strip does nothing rather than paging forward where an app keeps its buttons.
+
+## One default for every viewport
+
+An app can answer once instead of spelling `scrollbar=` on every viewport:
+
+```rust
+// norun: a fragment: one call, before the first frame
+use riode::prelude::*;
+
+fn main() {
+    set_default_scroller_style(ScrollerStyle::Overlay);
+    App::config().title("riode").size(900, 600).run(Page);
+}
+```
+
+It is a free function, not a field on `AppConfig`, because the answer is a widget preference and the
+app config does not know about widgets. It is a global: a viewport that states its own `scrollbar`
+still wins. Call it before the first frame.
+
+The default is `Automatic`, and what it resolves to is the *last scroll's* delta kind — a precise delta
+is a touch surface, a notched one is a wheel — which the platform writes and no app does. One rule
+decides: **everything continuous, and everything unknown, is an overlay; only a device that steps gets
+the bar that stays**, because a bar that fades is a bar a wheel cannot grab. A platform that reports
+every delta as notched — X11, where a touchpad is indistinguishable from a wheel — therefore gets the
+permanent bar, and `"overlay"` is how an app there says otherwise.
+
+## The wheel, and the finger
+
+Two deltas arrive at the viewport, and they are not the same measurement:
+
+| `precise` | Where it comes from | What the viewport does |
+| :--- | :--- | :--- |
+| `false` | a wheel, reporting **lines**, one notch at a time | accelerates it — see below |
+| `true` | a touchpad, reporting the **finger's own distance** | *places* the content under the finger; no smoothing |
+
+A trackpad is exempt from acceleration because its delta already is the distance travelled. A wheel has
+to be given one, because one notch says nothing about how hard it was spun: below 5.5 notches a second
+(180 ms apart) a notch is worth exactly itself, and above it the gain rises, up to **eight times** for a
+flick. Apple's curve, for the same reason — macOS multiplies `scrollingDeltaY` by a gain that follows
+the rate of the roll, which is why a Mac flick crosses a long page and a nudge moves three lines.
+
+Three things about it are worth knowing and none of them is a prop:
+
+- **It is inferred, never declared.** The gain is a function of the gap between notches, so there is
+  nothing to tune per app and no "fast scroll" setting to get wrong.
+- **It saturates.** Past a point a faster flick is not a longer jump; it is the same jump applied to
+  content that is already a blur.
+- **It is not animation.** The gain decides how far a notch reaches; how long the content takes to
+  arrive is the viewport's own easing. A wheel can be accelerated without being animated, and animated
+  without being accelerated.
+
+When the fingers lift, a touchpad gesture coasts from the speed it measured at the moment of the lift —
+the platform layer reads that speed (`WheelInfo::release`) so the viewport does not have to guess one
+from a delta it was handed without a clock. That is why a flick travels past the point where the
+fingers left the glass.
 
 ## A list of a hundred thousand rows
 

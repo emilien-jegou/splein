@@ -173,6 +173,16 @@ impl HttpClient {
         self
     }
 
+    /// Sets the deadline for the whole exchange, resolution included.
+    ///
+    /// [`timeout`](Self::timeout) bounds one read; this bounds their sum, which is what a peer that
+    /// dribbles a byte at a time can stretch indefinitely. Set it above `timeout`, or the first read
+    /// is the thing that expires.
+    pub fn total_timeout(mut self, timeout: Duration) -> Self {
+        self.limits.total = timeout;
+        self
+    }
+
     /// Sets the largest body worth buffering.
     pub fn max_body(mut self, bytes: u64) -> Self {
         self.limits.max_body = bytes;
@@ -240,9 +250,20 @@ impl HttpClient {
             }
             return Http((*existing).clone());
         }
+        // The advertisement and the decoder are one switch: `Coding::accepted` is `None` in a build
+        // with no decoder, and then no header claims otherwise. A caller who set their own
+        // `accept-encoding` keeps it — theirs is the narrower promise.
+        let mut headers = self.headers;
+        if let Some(accepted) = crate::encoding::Coding::accepted() {
+            if !headers.iter().any(|(name, _)| name.is("accept-encoding")) {
+                if let Ok(value) = accepted.parse() {
+                    headers.push(("accept-encoding".parse().expect("a literal header name"), value));
+                }
+            }
+        }
         let inner = ClientInner {
             base,
-            headers: self.headers,
+            headers,
             limits: self.limits,
             transport: self
                 .transport

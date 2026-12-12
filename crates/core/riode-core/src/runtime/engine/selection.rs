@@ -174,9 +174,30 @@ impl Engine {
         })
     }
 
-    /// Last content copied with Ctrl+C, if any (internal clipboard).
-    pub fn clipboard_content(&self) -> Option<String> {
-        self.input.pointer.router().clipboard().map(str::to_string)
+    /// What the internal clipboard holds, text or image, if anything was copied.
+    ///
+    /// The whole payload, not just the text: a paste from another app can be a picture, and this is
+    /// how an app reads one.
+    pub fn clipboard_payload(&self) -> Option<ClipboardPayload> {
+        self.input.pointer.router().clipboard().cloned()
+    }
+
+    /// The copied text, if the clipboard holds text. `None` for an image, and for nothing copied.
+    pub fn clipboard_text(&self) -> Option<String> {
+        self.input
+            .pointer
+            .router()
+            .clipboard_text()
+            .map(str::to_string)
+    }
+
+    /// Replaces the clipboard, the way a copy of a picture does.
+    ///
+    /// Exposed because the platform reads the OS clipboard and core cannot: the runner hands what it
+    /// found here, and every view reading [`use_clipboard`](crate::prelude::use_clipboard) hears it.
+    pub fn set_clipboard(&mut self, payload: impl Into<ClipboardPayload>) {
+        self.input.pointer.router_mut().set_clipboard(payload);
+        self.publish_clipboard();
     }
 
     /// Copies the live selection into the internal clipboard, the way `Ctrl+C` does.

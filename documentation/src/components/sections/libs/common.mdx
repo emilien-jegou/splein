@@ -40,6 +40,22 @@ hooks stay one shape across the family:
   which is what a `Signal` holds, so a bounded feed cannot be reopened by
   forgetting one call). Nothing here grows with what a peer chose to send.
 
+## Swapping a value that is already being read
+
+`Shared::set` replaces the slot. A `Shared` handle taken **before** the swap
+keeps the old value and goes on reading it — it is a snapshot of an allocation,
+not a lookup. Two rules follow, and they are the whole story:
+
+- **Configure before you mount.** That is why every `use_*` configuration hook is
+  first-wins: the first mount allocates, and a later configuration can only warn.
+- **A value that must change under live readers writes through an inner cell.**
+  `ClockSlot` is the pattern — `set_clock` swaps the clock *inside* a shared
+  slot, so a stopwatch built before the swap reads the new clock too.
+
+A swap that strands a live handle is logged at debug, which is the difference
+between a test injecting a clock at the right moment and a shell replacing a
+value a component is already reading.
+
 ## The degrade rule
 
 One line for the whole family: a hook whose daemon or service is absent

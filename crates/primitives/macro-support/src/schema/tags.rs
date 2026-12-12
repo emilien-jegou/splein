@@ -51,7 +51,10 @@ pub struct Tag {
     pub name: &'static str,
     /// The category flags: `GROUP`, `LEAF`, `TEXT`, `RAW_TEXT`, `BAKES_MARKUP`, `RUNTIME`,
     /// `COMPONENT`, `IMAGE`, `AXIS_PRESET`, `VIEWPORT`.
-    flags: u16,
+    ///
+    /// Read directly by `schema::inventory`, which renders the row rather than asking a question of
+    /// it; the named questions below stay what the lowering asks.
+    pub(crate) flags: u16,
     /// The item, relative to its crate's root — `group`, `img`, `dsl::portal`.
     ///
     /// The lowering appends `::build()`, so a component's carrier and an element's module are the

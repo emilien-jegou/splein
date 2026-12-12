@@ -48,34 +48,29 @@ The same file also un-`#[ignore]`d `real_page.rs`'s density-2 and first-frame-af
 neither reproduces any more, and both pass against the pre-fix tree as well, so the annotations were
 stale rather than the defects being closed here.
 
-## [ ] 🐛 **The blit moves pixels that do not move on screen**
+**Landed 2026-12-20 — a box the page's scroll does not apply to is repainted.** The remaining half of
+"the blit moves pixels that do not move on screen", and it was the `fixed` half: a
+`position="fixed"` node written *inside* the scrolled content is anchored to the window, so the blit
+carried it while nothing put it back — `ancestor_shifted` suppressed its bounds branch, and the second
+branch needs dirt an invariant box does not have.
 
-`apply_scroll_shifts` translates every pixel inside `shift.clip` by `shift.delta`, unconditionally.
-That is only correct if *everything inside the clip moved by exactly that delta*. Nothing enforces it,
-and two things in the tree break it today:
+`accumulate_own_damage` now damages it **by right**: `pinned` — `ancestor_shifted && !shifted &&
+node.style.position.is_fixed()` — joins the branch that repaints a paint-dirty box, so the invariant
+box is put back on every shifted frame whether or not it changed. The condition is the engine's own,
+not a new one: `Position::is_fixed` is the same fact `escapes_ancestor_clips` reads to withhold the
+ancestors' clips in paint, which is exactly why the shift must not be trusted about its pixels. Dirt is
+deliberately *not* consulted: an invariant box normally has none, which is how this went unseen.
 
-- a `position="fixed"` node written inside scrolled content — the docs recommend exactly this for a
-  toast anchored to the window;
-- the lab's cursor label, which lives inside the scrolled content with its content-space `y`
-  compensated by the offset so its screen position is invariant.
+Probe: `damage_tests.rs` — two frames of one page, the first banking every box's painted bounds through
+the layout path, the second moving the content 12 px with `DirtyFlags::SCROLL` and asserting one
+`ScrollShift`. The `fixed` child's device rect is unchanged and inside the shift's clip, so damage must
+cover it; the same page with the same child *without* `fixed` asserts the opposite, because repainting
+everything inside a scroll would be the blit's whole point thrown away. Removing `pinned ||` makes the
+first test read a strip 12 px tall that misses the toast.
 
-The damage walk has one repair for this — `repair_scroll_overlays` — and it only walks **children of
-the viewport that are not on the shifted node's path**. A non-moving node *inside* the shifted
-subtree is on the path, so `ancestor_shifted` suppresses its old/new bounds branch, and the second
-branch only fires when the node is dirty. An invariant node with no dirt (fixed) is never damaged:
-the blit displaces it and nothing repaints it.
-
-What is *outside* the shifted subtree is now covered: an overlay's whole lane is repainted (see the
-landed entry above), so a thumb, a pinned row or any sibling overlay cannot be carried anywhere the
-frame does not repaint. The case that remains is the one *inside* the subtree — a `fixed` child of
-the scrolled content, or the lab's offset-compensated label — where the blit still moves a node that
-did not move, and the label's own box is the only reason the lab's frames survive it (the engine
-banks that box as damage because the compensated `y` is a change). Something with no dirt at all
-inside the shifted subtree has nothing to bank.
-
-Test to write: a scroll view whose content holds one `fixed` box, stepped two frames; the box's
-device rect is unchanged and inside `shift.clip`, so it must be inside `damage`. Same assertion for
-a node whose `y` is offset-compensated (the lab's shape).
+The other case the item named — the lab's cursor label, whose content-space `y` is compensated by the
+offset — needs nothing: the compensation *is* a change, so the label is already dirty and already
+damaged by the branch above.
 
 **Landed 2026-12-18 — a retained layer is placed by the frame, and judged in device px**
 (`baad43e5`). Three defects, one family: a cache answering about the *frame* with something that is

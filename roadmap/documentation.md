@@ -14,6 +14,59 @@ Pages are `documentation/src/components/sections/*.mdx`; a new page exists only 
 in three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path), and
 `documentation/src/sections.ts` (`SECTIONS` entry plus a `TOPICS` row).
 
+## Two pages the critical list forced out, 2026-12-13
+
+The critical rows in `missing-features.md` are not features a page can precede: a release story and a
+clipboard that carries pictures only need writing once the code exists. Both landed, so both pages were
+written rather than queued.
+
+- **`78Shipping.mdx` — a release build, and a Flatpak manifest.** Two facts that were nowhere: shipping
+  turns the dev-loop features off (`default-features = false` drops `hot-reload`, `tracy` and
+  `image-remote`), and `panic = "abort"` in `[profile.embedded]` disables the `catch_unwind` boundaries
+  the panic-boundary page promises — so a shipped app keeps `panic = "unwind"`. The manifest is written
+  out in full, with the sandbox consequences stated in the same breath: `$XDG_DATA_HOME` moves under
+  `~/.var/app/<id>/`, a clipboard becomes a portal, a file watcher stops seeing the host. The size of a
+  release binary is stated as **unmeasured** rather than guessed.
+- **`79Clipboard.mdx` — one payload, text or a picture.** The whole design is one sentence (a clipboard
+  holds one thing), then the two halves an author touches: `clip.write` / `clip.write_image` out, and
+  `clip.read()` — a signal, not a getter, because a paste arrives from outside the view — in. It says
+  plainly that a picture paste works with nothing focused (a canvas has no caret to require), that the
+  alpha conversion rounds so a copied picture does not drift darker, and where the honest limit is
+  (eight-bit premultiplied storage cannot keep a colour at alpha 1). The gap list is explicit: files,
+  HTML and drag-and-drop across the window edge are absent, with the reason they are absent.
+- **Registered in the three places.** `.mdx`, `content-map.ts`, `sections.ts` — the clipboard page sits
+  in *Primitives* after selectable text, shipping in *Reference* after testing.
+- **Every fence compiled**, `98 pages, 0 stale`, `-p riode --test documentation_page_snippets` green.
+  `ClipboardPayload` moved into the prelude while writing the page: the page could not show a reader
+  matching on a payload without it, and a name a page must reach belongs where the page says it lives.
+- **`40PropReference.mdx` — the fifteen it had never named.** `dsl-inventory.json` (below) made the
+  page checkable for the first time, and the check found fifteen properties the table accepts and the
+  page never mentioned: the six placement coordinates and `within`, the per-item `self-justify` /
+  `self-place`, `span`, `share-rows`/`share-cols`, and nine viewport words (`scrollbar`, `snap`,
+  `snap-offset`, `thumb-fill`, `handle`, `offset`/`offsets`, `sticky`, `no-keybinds`, `no-bounce`).
+  They are rows now, under the sections they belong to. The page's own paragraph says what changed:
+  the tables are complete rather than merely useful.
+- **`37Fonts.mdx` gained an emoji section, and it says yes.** Colour glyphs landed the same day, so
+  the page a reader would look at had to answer "can I use an emoji": yes, in three lines — register
+  `riode::text::EMOJI_FONT`, name the family on the run, keep it out of prose. The two limits are
+  stated with the same weight as the capability: 10 MB in the binary that references the face, and no
+  per-cluster fallback, so `"hello 🚀"` in Inter still shapes the rocket to `.notdef` and needs a split
+  run. Both are pinned by tests (`text::run_tests`), so the page and the code cannot drift apart
+  quietly.
+- **Queued from features:**
+  - [!] When drag and drop across the window edge lands, `79Clipboard`'s "what is not supported" list
+    loses its third bullet, and the drag page gains the cross-window half — the two pages currently
+    split one story.
+  - [!] If files ever join the clipboard, the payload section stops saying "text or a picture" in three
+    places on that page.
+  - [ ] The layer-shell host has no page at all — the site never mentions that a riode app can be an
+    overlay instead of a window. Queued from `wayland-outputs.md`, and it needs one page, not a section:
+    what a layer surface is (an overlay on the desktop rather than a window in it), the two shapes
+    (`SurfacePolicy::Fullscreen` for glass, `BottomFixed` for a dock), that **one surface per output** is
+    the default and what `OutputPolicy::FirstOutput` is for, that a hotplugged monitor joins without a
+    restart, and the two limits: one GPU device per surface, and no way yet to name an output. Written
+    for a reader coming from CSS, so the "it is not a window" difference is the first paragraph.
+
 ## The anchors page teaches placement, and the ref page stops lying, 2026-12-19
 
 `spatial-refs.md` left the roadmap, so the page that was waiting on it was written rather than
@@ -695,157 +748,124 @@ Ten page defects came out of the half that had never been compiled:
 | `48Effects` | `ColorMatrix::from_str` with no `FromStr` in scope; `chain.parse::<ColorMatrix>()` says what the trait does |
 | `60WhyRioe`, `63Hooks` | an unclosed `<case>` and an unclosed `<g>` |
 
+## The track vocabulary is on the page, 2026-12-20
+
+Two queued items closed together, because they were one job: `21AutoGrid` now teaches the whole surface
+rather than the auto-column trick, and `07Alignment` teaches the two child-side props and the sharing
+groups.
+
+- **`21AutoGrid.mdx` — the model, then the words.** New sections: *The whole vocabulary, on two tags*
+  (what each prop decides, then a row per track word — count, length, `fill`/`fill(n)`, `fit`,
+  `fit(min)`, `fit(max)`, `clamp`, `min`/`max`, `repeat`), *The cells you did not list* (`auto-rows` /
+  `auto-cols`, including why it takes one track), *Wrapping without a count* (`wrap="auto"` vs a stated
+  count, and that writing both is a compile error), and *Why there is no `<grid>`*. Two facts got their
+  own paragraph because a CSS habit misleads on each: **`fill` has no content floor**, and **`fit` names
+  one of three readings** with the label-beside-an-input case for each end. The React table gained six
+  rows (`fit(max)` → `max-content`, `clamp` → `minmax`, `auto-rows`, the transposed `<col>`, `wrap`).
+- **`07Alignment.mdx` — the child side.** New sections: *One child that wants the end*
+  (`self-justify`, `self-place`, `self-align`, and the two facts nobody guesses — a claim takes the
+  line's leftover so the siblings do not move, and inside a track the share is the cell) and *Making two
+  columns agree* (`share-rows`/`share-cols`: the parent resolves the group, a misnamed axis is reported
+  rather than transposed, the group is as long as its longest member, and shared extents are not shared
+  positions).
+- **`40PropReference.mdx` — one row corrected.** The `w`/`h` row listed four size words; it now lists
+  all eight, names `"min(…)"/"max(…)"` as the string form of `min-w`/`max-w`, and says the `clamp(…)`
+  spelling in that column is the *function* an expression calls rather than a string a track list reads.
+- **Every fence compiled.** `scripts/doc-snippets.py` regenerated; `-p riode --test
+  documentation_page_snippets` passes at 96 pages / 182 fences. Nothing on these pages was confirmed by
+  eye — the demos are the developer's check.
+
+## The component page teaches how a prop is declared, 2026-12-20
+
+One queued item closed. `38Components.mdx` already taught `#[component]`, forwarding, the event
+namespace and a hand-written grammar; what it never said is how a declaration *states* any of it.
+
+- **One table for `#[prop(...)]`.** `default` (bare or `= expr`), `expand`, `expand` with `ns = "…"`,
+  `ns` + `name`, and `grammar = …`, each with the one thing it does. The two routes are then put side
+  by side: a record forwards a whole vocabulary and is declared on the record, `ns` + `name` adds one
+  member and is declared on the argument — and the light route is named as what it is, so one callback
+  no longer costs a record, a derive and a manifest row.
+- **Neither route can shadow the other, and both refusals are quoted.** Two `#[prop(expand)]`
+  arguments serving one namespace; a member the record declares and an argument claims. The messages
+  are the ones the macro emits (`macros/src/engine/props.rs::served_namespaces`, the `twice` assertion
+  in the record's dispatcher), not paraphrase.
+- **The spelling rule, in all four places it is written** — the call site's attribute, `ns = "…"`,
+  `name = "…"`, `default_ns = "…"` — with the fact that matters: each message prints the spelling to
+  write, because one table (`riode_grammar::spelling::kebab_spelling`) produces both halves.
+- **A painted slot on a component tag lands on the root.** `<Card shadow="…">` is not a prop the
+  component declares and does not need to be; a plain prop it does not declare is still refused by
+  name, and a conditional arm re-evaluates on the paint lane against the root
+  (`primitives/macros/src/engine/component_arms.rs`).
+- **Every fence compiled**; `-p riode --test documentation_page_snippets` green at 96 pages. Not
+  verified by eye — the demos are the developer's check.
+
+## The viewport page gets its four missing paragraphs, 2026-12-20
+
+Four queued `08Scroll` items closed in one pass, because they were four paragraphs on one page and the
+facts were already in the tree.
+
+- **The bar, and why it fades.** The overlay's numbers, in a table: fades in over 0.2 s at 50% opacity,
+  waits 2 s of idle *wherever the pointer is*, only a pointer **on the bar** holds it, thickens 8 → 11 px
+  over about 60 ms, and the click strip is the hovered width plus the inset (15 px from the edge) so the
+  band you can grab is the one you can see. The fact nobody guesses is the negative one: hovering the
+  *content* does not keep the bar. Also said: **no style takes layout space** (`reserve_space` is `false`
+  for all four, deliberately — AppKit's `legacy` bar reflows the page the moment somebody touches a
+  trackpad), `Always` is full opacity with no fade, and `Hidden` still scrolls, which is why a click in
+  the invisible strip does nothing.
+- **One default for every viewport.** `set_default_scroller_style(style)` — a free function, not an
+  `AppConfig` field, because the answer is a widget preference; call it before the first frame; it is a
+  global, so a viewport that states `scrollbar` still wins. And where `Automatic` gets its answer: the
+  *last scroll's* delta kind, written by the platform and by no app.
+- **Correction carried into the page.** The item said X11's all-notched deltas make `Automatic` an
+  overlay; the code says the opposite — `Notched → Mouse → Always`, a permanent bar
+  (`primitives/src/scroll/style.rs::ScrollDevice::style`). The page states the real rule (continuous and
+  unknown are overlays, a stepping device gets the bar that stays) and names `"overlay"` as the answer an
+  X11 app states for itself.
+- **The keys.** The one prose sentence became the whole table (arrow = one 40 px line, Option+arrow = a
+  page, Page Up/Down, Space / Shift+Space, Home/End, ⌘+arrow = the ends) plus the two rules that make it
+  liveable: only a key it actually scrolls with is consumed, so the rest bubbles; and a page's distance
+  is 90% of a *measured* extent, so a page key bubbles in the first frame rather than travelling a
+  fabricated 0.9 × 600. `no-keybinds` is stated as the one-line opt-out.
+- **The wheel, and the finger.** New section: `precise=false` is a wheel reporting lines, `precise=true`
+  is a touchpad reporting the finger's own distance (placed, not smoothed); a wheel is accelerated
+  because one notch says nothing, with the numbers from `runner/wheel_accel.rs` — 5.5 notches a second
+  is the flat point, the gain rises to 8×, it is inferred and never declared, it saturates, and it is not
+  animation. `WheelInfo::release` is named as where the lift's speed comes from.
+- **Every fence compiled**; `-p riode --test documentation_page_snippets` green. The bar's appearance was
+  not checked by eye — that is the developer's.
+
 ## Queued from features
 
-- [ ] **`21AutoGrid` / a new `pack`-and-tracks page — masonry, `auto-rows`, `min`/`max`, from
-  `layout-dsl.md`.** Landed and pinned by `tests/masonry_probe.rs`: `pack="masonry"` (each item into
-  the lane that ends furthest back, ties to the leading lane; an item's *cross* size is its own,
-  because a lane has no band to fill; a `span` covers a group of lanes by the skyline rule; `at` is
-  refused; and the two tags are the same algorithm transposed — a `<row>`'s lanes grow down, a
-  `<col>`'s grow across, so the page shows both). `auto-rows`/`auto-cols` are the size of every track
-  past the stated list (`fit`/nothing is content-sized, a length is that length, a weighted value is a
-  share of what the stated tracks left over; `.agents/dsl.md` §3.10 has the wording), and `min()`/`max()`
-  over two lengths now works **on an item too** — `tests/sizing_bound_probe.rs` compiles
-  `<g w="min(100%, 600)" />`, so the page teaches both, and says which is which: a bound needs two
-  *lengths*, `clamp` is the weighted spelling, and `min()`/`max()` are the two-length ceiling and
-  floor. **Re-read 2026-12-19.** Gate: one spelling per fact. `21AutoGrid` is the natural host — it
-  already teaches `repeat(auto, 180)` and no longer teaches a retired component (`40PropReference`
-  says "There is no `AutoGrid` element"), so this item is about *completing* that page, not replacing
-  it. See the item below, which owns the rest of it.
+## The last three feature pages, 2026-12-20
 
-- [ ] **`07Alignment` (and `21AutoGrid`) — the track vocabulary, from `layout-dsl.md`.** No page
-  teaches `cols`/`rows` as tracks, `wrap`, `fill(n)`, `pack`, `span`/`at`, or why `row`/`col` carry
-  all of it with no `<grid>` tag; `07Alignment` teaches flow and alignment as they are today, and
-  `21AutoGrid` teaches a component the feature retires (`repeat(auto, …)` supersedes it). `.agents/dsl.md`
-  §14 still maps `display: grid` to `<AutoGrid>`, so the agent doc moves with the page. Gate: one
-  spelling per fact on the page, `AutoGrid` gone from both, and the `fill`-has-no-content-floor
-  decision stated where an author will look for it. It also has to carry what the 2026-12-12 review
-  added and the code now has: `share-rows` is the one that does **not** exist, so the page must not
-  teach it. `self-justify`/`self-place` *do* exist now (`tests/self_justify_probe.rs`): the pair is one
-  paragraph on that page, and it carries two facts an author cannot guess — a box that states
-  `self-justify` **claims its line's leftover** (that is how one button goes right, with no spacer
-  box, and the siblings do not move), and inside a track the share is the **cell**, so a stated
-  `w=200` in a `fill` column is 200 wide, at the cell's start unless `self-justify` says otherwise.
-  `self-place` is one word for both axes and loses to whichever axis prop is written beside it.
-  `share-rows`/`share-cols` are built now too (`tests/share_rows_probe.rs`), so the page teaches the
-  equal-buttons case as the group it is — a card names a group, the row answers with the extents every
-  member agrees on, and a `<col>` shares rows while a `<row>` shares columns. And the sizing table has
-  one more line an author cannot guess: a `w=200` box inside a `fill` **track** is 200 wide with
-  `self-justify` deciding where in the cell it sits, which is what "tracks allocate, items decide how
-  much of the track to occupy" means in practice. `auto-rows`/`auto-cols` are built: the size
-  of the tracks past the list, with the three readings that settle it — `fit`/nothing is the band's
-  own content, a length is that length, and a weighted value is a share of what the stated tracks left
-  over. `self-align` is built (`tests/self_align_probe.rs`): it is the one alignment word written on
-  the *child*, so the page teaches it beside `items=` with the two rules that make it work — sizing
-  wins over it, and an arm that stops holding returns the container's say rather than the last value.
-  Two more landed words belong on this page: `w="min(100%, 600)"` / `w="max(30%, 200)"` bound a size
-  by one **pixel** length, symmetrically, and write the same style field `max_w`/`min_w` writes
-  (`tests/sizing_bound_probe.rs`); and `if @available.w < 640.0 { cols=2 }` is the responsive example
-  that needs no signal and no observer, because the layout pass publishes the offer as an axis — with
-  the two facts an author has to know, that the literal carries the `f32` type and that the arm
-  re-resolves on the frame after the constraint moves (`tests/available_probe.rs`).
-  `span=(cols, rows)` and `at=(col, row)` are built (`tests/span_at_probe.rs`), including the `_` side:
-  the page states that both are physical, that a stated cell is reserved before automatic placement,
-  and that a refused cell is an incident and not an overlap. The one new **size** word is `auto`:
-  it is what a box starts from, `fit` is the same measurement written on purpose, and `items="stretch"`
-  fills the first and leaves the second — `w="auto"` is also how an arm gives a stated size back
-  (`tests/self_align_probe.rs::stretch_fills_the_unstated_size_and_not_the_stated_one`). The count
-  itself takes an arm — `cols=4 if @wide { cols=2 }` — which is the page's responsive example and has
-  to say that it repartitions in place rather than rebuilding the subtree.
+The queue is empty for the first time: every item `Queued from features` ever held has been written.
+Three landed features got their page, and two of them were stale claims rather than gaps.
 
-- [ ] **`01ViewMacro` / the component pages — how a prop is declared, and how it joins a namespace.**
-  `props.md` settled the spelling and the code landed 2026-12-18: one `#[prop(...)]` family for what an
-  argument and a bundle field are (`expand`, `ns`, `name`, `grammar`, `set`), a member declared where the
-  prop is (`#[prop(ns = "on", name = "scroll")]` → `on:scroll`) so one callback no longer costs a record,
-  a record declaring `#[props(default_ns = "on")]` and publishing its members, the collision between the
-  two being a compile error, and `_` refused in an attribute name (`thumb-fill`, never `thumb_fill`). No
-  page teaches any of it: the component page shows `#[component]` and plain props, and nothing explains
-  when a record is the right shape and when one annotated prop is, nor that a painted slot written on a
-  component tag (`<Card shadow="…">`) lands on the component's root node. It needs: the five options in one
-  table; the two namespace routes side by side, with the rule that a record forwards a whole vocabulary
-  while an annotated prop adds one member, and that neither can shadow the other because the collision
-  is a compile error; and the spelling rule, one attribute name in kebab, underscored names refused —
-  in an attribute, in a `name = "…"`/`default_ns = "…"` declaration, and in the manifest a panel lists
-  (`riode_grammar::spelling::{kebab, kebab_spelling}` is the only translation, so a refusal can no
-  longer print the setter it just refused).
-
-- [ ] **`08Scroll` — the overlay's fade, and the thickness that follows the pointer.** `scroll.md`
-  landed the appearance rule 2026-12-10: `FADE_DELAY` is 2 s of idle *wherever the pointer is*, only
-  a pointer over the bar holds it, and the bar eases from 8 px to 11 px (`LAMBDA_THICK`, τ = 60 ms)
-  while it does. The page describes `scrollbar` in three words and nothing about any of this. It
-  needs: that `Auto` is an overlay (nothing reflows, the content keeps the full width), that the
-  pointer on the *content* does not keep it (the classic way an overlay starts to look permanent),
-  that hovering the bar thickens it and widens the click band with it (`TRACK_ZONE` is the hovered
-  width plus the inset), and that `Visible` is "Always" — full opacity, no fade, still no layout
-  space.
-
-- [ ] **`08Scroll` — the default every viewport inherits, and the device behind it.** The bar's four
-  words moved to the widget 2026-12-18 (`riode_elements::scroll::style`), and with them the app-level
-  default: it is now the free function `set_default_scroller_style(style)` in the prelude, called
-  before the first frame, not a field on `AppConfig`. The prop row on the page states the four words
-  and says `Automatic` is the default, but nothing says an app can set the default once instead of
-  spelling `scrollbar=` on every viewport, nor where the device answer comes from. It needs: one
-  sentence naming the function and its one placement (before the first frame; it is a global, so a
-  viewport that states its own `scrollbar` still wins), and one saying `Automatic` reads the *last
-  scroll's* delta kind — a precise delta is a touch surface, a notched one is a wheel — that the
-  platform writes and no app does, and that on X11 both arrive notched, so the answer there is the
-  overlay. Reader is an app author deciding whether to write the prop per viewport or set it once.
-
-- [ ] **`08Scroll` — the keyboard a viewport answers, and the `keys` opt-out.** `scroll.md` landed the
-  platform's key table 2026-12-10: an arrow moves one `SCROLL_LINE` (40 px) on the axis it names,
-  Option+arrow pages (the larger step a compact keyboard has no key for), PageUp/Down and Space /
-  Shift+Space page the leading channel, ⌘↑/⌘↓ go to the ends, and the opt-out prop makes every key
-  bubble to the enclosing view. **Re-read 2026-12-19: most of it already landed.** `08Scroll` has a
-  `no-keybinds` row and a paragraph teaching the whole key table (↑/↓, ←/→, Page Up/Down, Space,
-  Home/End), and the prop is spelled **`no-keybinds`**, not `keys=false`
-  (`schema/props.rs::property!("no_keybinds", …)`). What is left is two sentences: handing the keys to
-  an enclosing page, and the fact that a page's distance needs a measured viewport. State that the *distance* of a page needs a measured
-  viewport — the page keys bubble in the first frame rather than travelling a fabricated 0.9 × 600.
-
-- [ ] **`08Scroll` — a notch is worth more when the wheel is spun fast.** `scroll.md` landed the
-  curve 2026-12-10 (`runner/wheel_accel.rs`): below 5.5 notches a second one notch is three lines,
-  and a flick reaches up to eight times that. **Re-read 2026-12-19: the page has no *Wheel and
-  touchpad* bullet at all** (the only wheel sentence is "a wheel retargets mid-fling"), so this is a
-  new paragraph rather than an addition to one. A reader who wonders why a slow roll and a flick of
-  the same hand travel differently has nothing to read. One sentence per fact: the gain, that it is
-  inferred from the rate and never declared, and that a touchpad is exempt because its delta already
-  is the finger's own distance. No new spelling. The trackpad half wants two more sentences
-  (2026-12-10): a precise delta is *placed* — the content sits under the finger, it is not smoothed
-  into a gesture — and the lift coasts from the speed it measured, so a flick travels past the point
-  where the fingers left the glass. Both are `WheelInfo` fields (`precise`, `release`), and a page
-  teaching the deltas is where they belong.
-- [ ] **`50Performance` — boxes of one programme are one draw.** `batching.md` closed (2026-12-10):
-  the material-surface instance lane landed, so a batch of same-programme boxes is one
-  `pass.draw(0..6, 0..n)` over consecutive ring slots addressed by `@builtin(instance_index)`, and
-  the op that planned them carries their placements (`command::Placement`). The page teaches the
-  fusion partition and the reference arm but not this. It needs: that a surface groups only with a
-  surface of the *same* programme — the same five pass lists — so two cards styled separately are
-  two draws whatever they look like; what refuses a group (an overlapping box, a clip tighter than
-  the box, a pass that reads its own content or the capture, an underlay); and that the predicate is
-  inferred from the pass's own answers (`body`, `param_lanes`, `needs`), so an author never declares
-  a pass instanceable and cannot get it wrong. `encode_census::instance_blocked` is the counter that
-  says how many boxes a frame grouped, if a reader wants to measure their own scene.
-- [ ] **`67Accessibility` — the tree is served, and focus is live.** `accessibility.md` closed
-  (2026-12-10): `.extension(riode::atspi_host())` (feature `a11y`, forwarded by `riode-devkit`) serves
-  the declared tree over AT-SPI from a backend thread, and focus is a publication the input router
-  makes (`publish_focus`, projected as `AccessibleNode::focused` and reported as AT-SPI's `focused`
-  state). The page still teaches only the declaration record — it needs *what publishes it*: the one
-  line an app writes, that the tree is re-sampled per frame and re-published only when it differs,
-  that `GetItems` from `/org/a11y/atspi/accessible/root` is the whole served surface (`EXPOSED`), and
-  that focus is projected rather than declared, so a control cannot lie about it. The gate's own
-  honesty note belongs there too: the socket and the drain loop are proven headless, the bus itself
-  only on a desktop that runs one.
-- [ ] **`66Images` — the cut, and `shape` as a value.** `<img squircle=12 />` now cuts the picture's
-  own pixels: a leaf's shape stops being paint and becomes the crop of the replaced quad, and the
-  page teaches `rounded`/`squircle`/`shape="rounded tl tr br bl"` as the three spellings of it, next
-  to the `<g rounded>` version that paints a round box and lets the picture overflow. The page is
-  written (2026-12-16, `66Images` § *A picture is a leaf*) — what is left is the second half: `shape=`
-  became a paint prop rather than an engine-owned setter, so the *containers* still teach it as one
-  of the four geometry attributes without saying that the value can also be a `Shape` built in Rust
-  (`shape={Shape::squircle(12.0)}`). **Re-read 2026-12-19: `05FillStrokeRadius` says it already**
-  (`shape=Shape::corners(4.0, 8.0, 16.0, 8.0)` plus "`shape=` takes a `ShapeContainer` — `Shape`
-  lives at `riode::paint`"), so what is left is one row: `40PropReference`'s `shape` row should name
-  the marker beside `rounded`/`squircle`.
+- **`50Performance` — boxes that are one draw.** The material-surface instance lane: a group of
+  same-programme surfaces is one `pass.draw(0..6, 0..n)` over a slot array addressed by
+  `instance_index`, and the planning op carries each member's placement. The page states the width of
+  the rule honestly — what groups (a one-pass material surface, the *same programme* compared by
+  address, disjoint bounds, a scissor that says nothing the box does not) and what refuses it (a pass
+  that reads anything but its own uniforms, an underlay, a clip tighter than the box, a box an earlier
+  rank claimed) — plus the two sentences that matter to an author: **styled separately is two draws**,
+  and **nothing is ever declared**, because the predicate is inferred from `body`/`param_lanes`/`needs`
+  (`command/batch/plan/key.rs::instanceable`). `PlanStats::instance_blocked` is named as the counter to
+  measure your own scene with.
+- **`67Accessibility` — what publishes the tree, and how focus works.** Two new sections and one stale
+  claim removed. The claim was "no crate in the tree publishes it yet" — false since `atspi_host()`
+  landed: one line on the app config, a backend thread, a snapshot published only when the tree differs,
+  newest-wins so a busy frame cannot queue a backlog, `GetItems` from
+  `/org/a11y/atspi/accessible/root` as the whole served surface, and teardown that removes the app from
+  the bus. **Correction carried into the page:** the item said the feature is "forwarded by
+  `riode-devkit`", but there is no such crate — it is `riode`'s own `a11y` feature, off by default
+  because it opens a session bus (`crates/riode/Cargo.toml`). Focus got its own section: it is a
+  *publication* the input router makes (`a11y::publish_focus`), read into the tree's `focused` field at
+  build time, so a control cannot declare itself focused. The honesty note stays where it was and got
+  sharper: the socket and the drain loop are proven headless, the bus only on a desktop that runs one.
+- **`66Images` — one row.** `40PropReference`'s `shape` row now names the marker beside `rounded` and
+  `squircle`, and says the value can be a `Shape` built in Rust (`shape=Shape::corners(…)>`,
+  `Shape::squircle(12.0)`, `Shape` at `riode::paint`), which `05FillStrokeRadius` already taught.
+- **Every fence compiled**; `-p riode --test documentation_page_snippets` green at 96 pages.
 
 ## The truth check: four audits, and the prose they broke, 2026-12-16
 

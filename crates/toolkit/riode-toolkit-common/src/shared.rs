@@ -74,9 +74,34 @@ pub fn shared<T: 'static>(runtime: &Runtime, init: impl FnOnce() -> T) -> Rc<T> 
 
 /// Replaces (or installs) the value of type `T` for `runtime`.
 ///
-/// This is the injection seam: a test swaps in a `ManualClock`, a shell swaps
-/// in its own `QueryClient` configuration before anything mounts.
+/// This is the injection seam: a test swaps in a `ManualClock`, a shell swaps in its own `QueryClient`
+/// configuration before anything mounts.
+///
+/// **A swap replaces the slot; it does not mutate the value.** A [`Shared`] handle taken before this call
+/// keeps the old `Rc` and goes on reading it, forever — `set` cannot reach into a handle it does not hold.
+/// The two consequences worth knowing:
+///
+/// - Call it *before* anything mounts. That is why every `use_*` configuration hook (a client, a clock, a
+///   router) is first-wins: the first mount allocates, and a later configuration can only warn.
+/// - A value that must be swapped **under live handles** should hold its state in an inner
+///   `Rc<RefCell<…>>` and swap *that*, not itself — [`ClockSlot`](crate::ClockSlot) is the pattern,
+///   documented as "written through, not replaced" for exactly this reason.
+///
+/// A swap that strands a live handle is reported (debug): it is the difference between a test injecting a
+/// clock at the right moment and a shell replacing a value a component is already reading.
 pub fn set<T: 'static>(runtime: &Runtime, value: T) -> Rc<T> {
+    if let Some(existing) = find::<T>(runtime) {
+        // One reference is the registry's own; anything above that is a handle that will not see the swap.
+        let held = Rc::strong_count(&existing).saturating_sub(1);
+        if held > 0 {
+            tracing::debug!(
+                target: "riode::toolkit",
+                type_name = std::any::type_name::<T>(),
+                held,
+                "a shared value is being replaced while handles are live; they keep the old one"
+            );
+        }
+    }
     insert(runtime, Rc::new(value), true)
 }
 
@@ -108,8 +133,12 @@ pub fn count(runtime: &Runtime) -> usize {
 
 /// A cheap handle over a runtime-owned value.
 ///
-/// `Clone` is a refcount bump; `Deref` reads the value. Obtained from
-/// [`Shared::with`] or [`Shared::of`].
+/// `Clone` is a refcount bump; `Deref` reads the value. Obtained from [`Shared::with`] or [`Shared::of`].
+///
+/// A handle is a *snapshot of the allocation*, not a lookup: [`set`] replaces the slot, so a handle taken
+/// before it keeps reading the value it was made from. See [`set`] for the two rules that follow from that
+/// — configure before you mount, and write through an inner `Rc<RefCell<…>>` when a value has to change
+/// under live readers.
 pub struct Shared<T: 'static> {
     value: Rc<T>,
 }
@@ -166,3 +195,7 @@ pub fn carry_over<T: Reloadable>(previous: &Runtime, runtime: &Runtime) -> Optio
     next.carry_over(&old);
     Some(set(runtime, next))
 }
+
+#[cfg(test)]
+#[path = "shared_tests.rs"]
+mod shared_tests;

@@ -10,6 +10,7 @@ license.workspace = true
 riode-core = { path = "../../core/riode-core", version = "0.2.0" }
 riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
 riode-toolkit-query = { path = "../riode-toolkit-query", version = "0.1.0" }
+riode-toolkit-store = { path = "../riode-toolkit-store", version = "0.1.0" }
 tracing = { workspace = true }
 
 [lints]

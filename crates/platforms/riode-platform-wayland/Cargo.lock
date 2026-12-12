@@ -110,9 +110,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aeb9553e62312c8756a5979254fc6d7da8bbeb5986a1e17037fab932f7037917"
 dependencies = [
  "clipboard-win",
+ "image",
  "log",
  "objc2 0.6.5",
  "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
  "objc2-foundation",
  "parking_lot",
  "percent-encoding",
@@ -2839,12 +2842,9 @@ name = "riode"
 version = "0.2.0"
 dependencies = [
  "riode-core",
- "riode-elements",
- "riode-elements-macros",
- "riode-image-assets",
- "riode-input",
+ "riode-inspector",
  "riode-primitives",
- "riode-prop-macros",
+ "riode-primitives-macros",
 ]
 
 [[package]]
@@ -2868,53 +2868,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "riode-elements"
+name = "riode-devkit"
 version = "0.2.0"
 dependencies = [
- "fontique",
- "parking_lot",
- "parley",
- "riode-core",
- "riode-elements-macros",
- "riode-elements-tasks",
- "riode-grammar",
- "riode-macros",
- "riode-prop-macros",
- "rustc-hash 2.1.3",
- "smallvec",
- "tracing",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "riode-elements-macros"
-version = "0.2.0"
-dependencies = [
- "image",
- "maio-macro-support",
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "resvg",
- "riode-elements-tasks",
- "riode-grammar",
- "riode-macro-support",
- "rstml",
- "syn 2.0.119",
- "tiny-skia",
-]
-
-[[package]]
-name = "riode-elements-schema"
-version = "0.2.0"
-
-[[package]]
-name = "riode-elements-tasks"
-version = "0.2.0"
-dependencies = [
- "maio-core",
- "maio-macros",
- "serde",
+ "riode",
+ "riode-engine-wgpu",
+ "riode-primitives",
 ]
 
 [[package]]
@@ -2926,7 +2885,6 @@ dependencies = [
  "parking_lot",
  "pollster",
  "riode-core",
- "riode-render-contract",
  "rustc-hash 2.1.3",
  "swash",
  "tracing",
@@ -2939,31 +2897,12 @@ name = "riode-grammar"
 version = "0.2.0"
 
 [[package]]
-name = "riode-image-assets"
-version = "0.2.0"
-dependencies = [
- "image",
- "maio",
- "maio-compiler",
- "maio-core",
- "parking_lot",
- "riode-core",
- "riode-elements-tasks",
- "riode-toolkit-common",
- "riode-toolkit-net",
- "tracing",
-]
-
-[[package]]
-name = "riode-input"
+name = "riode-inspector"
 version = "0.2.0"
 dependencies = [
  "riode-core",
- "riode-elements",
- "riode-elements-macros",
- "riode-macros",
  "riode-primitives",
- "tracing",
+ "winit",
 ]
 
 [[package]]
@@ -2973,7 +2912,6 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "riode-elements-schema",
  "riode-grammar",
  "syn 2.0.119",
 ]
@@ -2985,6 +2923,7 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
+ "riode-grammar",
  "syn 2.0.119",
 ]
 
@@ -2996,7 +2935,7 @@ dependencies = [
  "ntest",
  "pollster",
  "raw-window-handle",
- "riode-shared",
+ "riode-devkit",
  "smithay-client-toolkit",
  "tracing",
  "wayland-backend",
@@ -3010,61 +2949,71 @@ name = "riode-primitives"
 version = "0.2.0"
 dependencies = [
  "bon",
+ "fontique",
+ "image",
+ "maio",
+ "maio-compiler",
+ "maio-core",
+ "parking_lot",
+ "parley",
  "riode-core",
  "riode-grammar",
- "riode-prop-macros",
- "riode-render-contract",
+ "riode-macros",
+ "riode-primitives-grammar",
+ "riode-primitives-image-task",
+ "riode-primitives-macros",
+ "rustc-hash 2.1.3",
+ "smallvec",
+ "tracing",
+ "unicode-segmentation",
 ]
 
 [[package]]
-name = "riode-prop-macros"
+name = "riode-primitives-grammar"
 version = "0.2.0"
 dependencies = [
+ "riode-grammar",
+]
+
+[[package]]
+name = "riode-primitives-image-task"
+version = "0.2.0"
+dependencies = [
+ "maio-core",
+ "maio-macros",
+ "serde",
+]
+
+[[package]]
+name = "riode-primitives-macros"
+version = "0.2.0"
+dependencies = [
+ "image",
+ "maio-macro-support",
+ "proc-macro-crate",
  "proc-macro2",
  "quote",
+ "resvg",
  "riode-grammar",
  "riode-macro-support",
+ "riode-primitives-grammar",
+ "riode-primitives-image-task",
+ "riode-rsx",
  "syn 2.0.119",
+ "tiny-skia",
 ]
 
 [[package]]
-name = "riode-render-contract"
-version = "0.2.0"
+name = "riode-rsx"
+version = "0.12.1-riode.2"
 dependencies = [
- "riode-core",
-]
-
-[[package]]
-name = "riode-shared"
-version = "0.2.0"
-dependencies = [
- "riode",
- "riode-engine-wgpu",
- "riode-primitives",
- "riode-render-contract",
-]
-
-[[package]]
-name = "riode-toolkit-common"
-version = "0.1.0"
-dependencies = [
- "parking_lot",
- "riode-core",
+ "derive-where",
+ "proc-macro2",
+ "proc-macro2-diagnostics",
+ "quote",
+ "syn 2.0.119",
+ "syn_derive",
  "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
-name = "riode-toolkit-net"
-version = "0.1.0"
-dependencies = [
- "parking_lot",
- "riode-core",
- "riode-toolkit-common",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tracing",
 ]
 
 [[package]]
@@ -3080,19 +3029,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
 dependencies = [
  "memchr",
-]
-
-[[package]]
-name = "rstml"
-version = "0.12.1-riode.1"
-dependencies = [
- "derive-where",
- "proc-macro2",
- "proc-macro2-diagnostics",
- "quote",
- "syn 2.0.119",
- "syn_derive",
- "thiserror 2.0.21",
 ]
 
 [[package]]

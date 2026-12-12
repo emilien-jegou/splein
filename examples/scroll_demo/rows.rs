@@ -171,7 +171,7 @@ pub fn TwoAxisRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
 #[component]
 pub fn WideContent() -> impl IntoElement {
     view! {
-        <col w={WIDE_COLS as f32 * WIDE_CELL_W} cols="14" gap=0>
+        <col w={WIDE_COLS as f32 * WIDE_CELL_W} cols={WIDE_COLS as u32} gap=0>
             for i in 0..(WIDE_COLS * WIDE_ROWS) {
                 <col
                     w=WIDE_CELL_W

@@ -123,29 +123,56 @@ The window in that path is the arena's own id and the generation is the node's: 
 windows are two object trees, and a node id reused after a removal is a new object
 rather than a stale one whose name changed under the client.
 
+## What publishes it
+
+The declaration is the tree; an app extension is what serves it. One line:
+
+```rust
+// norun: a fragment: the one line an app writes
+App::config()
+    .extension(riode::a11y::atspi_host())
+    .run(MyApp);
+```
+
+`atspi_host()` is an `AppExtension` whose `on_change` hands each new snapshot to an `AtspiHost`: a
+backend thread that registers on the accessibility bus and serves the tree over AT-SPI for as long as
+the app runs. It exists only when the `riode` crate's `a11y` feature is on — it is off by default
+because it opens a session bus, and an app that wants a screen reader to find it says so. Four facts
+about how it behaves:
+
+- **The tree is re-sampled every frame and published only when it differs.** A generation counter
+  advances on a real change and not otherwise, so an idle window sends nothing.
+- **The newest tree wins.** Publishing never blocks the frame: the inbox collapses to the latest
+  snapshot, so a busy frame cannot queue a backlog of stale trees.
+- **`GetItems` from `/org/a11y/atspi/accessible/root` is the whole served surface.** That is what a
+  client walks to find everything else.
+- **Teardown removes it from the bus.** Dropping the host closes the inbox, joins the thread and lets
+  the socket fall, so the app does not linger as a registered name with no server.
+
+## Focus is published, not declared
+
+A control cannot lie about being focused, because `focused` is not a field of the record at all: it is
+a **publication** the input router makes (`riode::a11y::publish_focus(node)`), projected onto the node
+it names (the tree's `focused` field, read when the node is built) and reported as AT-SPI's own
+`focused` state. Whether a given node is focused is read from
+that publication every time the tree is built, so the answer is always the router's, and a control that
+declares itself focused has declared nothing.
+
 ## The one that bites
 
-**Declaring `role` and `label` does not make anything announced.** The record is
-written and it can be sampled, but no crate in the tree publishes it yet. The
-`a11y` feature ships `AtspiSocket::register` — one `GetItems` walk from
-`/org/a11y/atspi/accessible/root`, plus the registry announcement — and
-`AccessibilityExtension`, the tree with a generation counter and an `on_change`
-hook, and nothing depends on either. An app that wants it today registers the
-socket itself, on a backend thread, and re-publishes from `on_change`.
+**A staged bridge is still a bridge — and it says what it does not do.** Three limits to plan around,
+each of them a number rather than a bug:
 
-Three consequences to plan around:
-
-- **The socket exposes exactly `GetItems`.** `EXPOSED` is the contract and it is
-  asserted against the interface. A client that assumes the full `Accessible`
-  interface finds no `GetRelations`, no `GetInterfaces` and no `Parent` property,
-  so there is no labelled-by and no member-of. This is a staged bridge, not a lying
-  one; a tool that promises more is wrong.
-- **Focus is not in the record.** Live focus belongs to `riode-input`'s controller,
-  which core does not depend on, so `ControlState` has no `focused` field and a
-  client hears no "focused" today. Focus would have to be published by the same
-  controller that routes keys, and that door is not built.
-- **The states are as true as the app that declares them**, because there is one
-  record and it is read, not enforced.
+- **The socket exposes exactly `GetItems`.** `EXPOSED` is the contract and it is asserted against the
+  interface. A client that assumes the full `Accessible` interface finds no `GetRelations`, no
+  `GetInterfaces` and no `Parent` property, so there is no labelled-by and no member-of. A tool that
+  promises more is wrong.
+- **The proof stops at the socket.** The socket and the drain loop are proven headless — the loop's
+  ordering and latest-wins collapse are tested with a plain sink, no bus — but the bus itself is only
+  exercised on a desktop that runs one. Treat "announced to a screen reader" as unverified until you
+  have seen it on yours.
+- **The states are as true as the app that declares them**, because there is one record and it is
+  read, not enforced.
 
 ## In React terms
 

@@ -3,9 +3,13 @@ use riode::prelude::*;
 use riode::paint::props::*;
 
 fn example() -> impl IntoElement {
-    let r = use_ref();
-    let shown = r.viewport_progress().map(|v| v >= 0.3).once();   // latches: never un-reveals
     view! {
-        <g bind-ref=r opacity={if shown.get() { 1.0 } else { 0.0 }} />
+        <scroll axis="vertical">
+            <col gap=16>
+                <g from="opacity 0 y 24" timeline="view entry 0% cover 40%" />
+                <g from="scale 0.96 opacity 0" timeline="view entry 15% contain 20%" />
+                <g>"this one just sits there"</g>
+            </col>
+        </scroll>
     }
 }

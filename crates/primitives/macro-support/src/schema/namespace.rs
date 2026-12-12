@@ -121,6 +121,19 @@ impl NamespaceDecl {
     }
 }
 
+impl NamespaceDecl {
+    /// The members this namespace states itself, or `None` when they are property rows.
+    ///
+    /// The door `schema::inventory` reads: `on:` declares its list, `text:` derives it from the
+    /// table, and a document has to state both without copying either.
+    pub(crate) fn declared_members(&self) -> Option<&'static [&'static str]> {
+        match self.members {
+            Members::Declared(members) => Some(members),
+            Members::PropertyTable => None,
+        }
+    }
+}
+
 /// Whether a key carries a namespace: `on:click` is namespaced, `gap` is not.
 pub fn is_namespaced(key: &str) -> bool {
     riode_grammar::namespace::split(key).is_some()

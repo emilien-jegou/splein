@@ -16,7 +16,12 @@ use tracing::instrument;
 /// what offset applies to this instant", and `jiff` answers both.
 #[derive(Clone, Debug)]
 pub struct TimeZone {
-    name: String,
+    /// The IANA name, when this zone has one.
+    ///
+    /// `None` is a real answer: `TZ=UTC-3` and a host with no tz database both give a zone whose offset is
+    /// correct and whose name does not exist. Filling that with `Etc/UTC` would be a lie that reaches the
+    /// screen — "UTC" over a date that is +02:00 — and would also hide a missing tz database.
+    name: Option<String>,
     rules: jiff::tz::TimeZone,
 }
 
@@ -29,12 +34,28 @@ impl TimeZone {
     #[instrument(skip_all)]
     pub fn system() -> Self {
         let rules = jiff::tz::TimeZone::system();
-        let name = rules
-            .iana_name()
-            .map(str::to_string)
-            .unwrap_or_else(|| "Etc/UTC".to_string());
-        tracing::debug!(target: "riode::toolkit", zone = name.as_str(), "intl: resolved zone");
+        let name = rules.iana_name().map(str::to_string);
+        tracing::debug!(
+            target: "riode::toolkit",
+            zone = name.as_deref().unwrap_or("local"),
+            named = name.is_some(),
+            "intl: resolved zone"
+        );
         Self { name, rules }
+    }
+
+    /// A zone with a fixed offset and no name: what a bare `TZ` offset and a host without a tz database
+    /// produce.
+    ///
+    /// The offset is exact and the name is honestly absent — [`TimeZone::label`] says `local`, which is what it
+    /// is. `None` for an offset outside what a zone may hold (more than a day either way), which is a
+    /// programming error rather than a platform condition.
+    pub fn fixed(offset_seconds: i32) -> Option<Self> {
+        let offset = jiff::tz::Offset::from_seconds(offset_seconds).ok()?;
+        Some(Self {
+            name: None,
+            rules: jiff::tz::TimeZone::fixed(offset),
+        })
     }
 
     /// A zone by IANA name (`Europe/Paris`).
@@ -42,7 +63,7 @@ impl TimeZone {
         jiff::tz::TimeZone::get(name)
             .ok()
             .map(|rules| Self {
-                name: name.to_string(),
+                name: Some(name.to_string()),
                 rules,
             })
     }
@@ -50,14 +71,25 @@ impl TimeZone {
     /// UTC.
     pub fn utc() -> Self {
         Self {
-            name: "Etc/UTC".to_string(),
+            name: Some("Etc/UTC".to_string()),
             rules: jiff::tz::TimeZone::UTC,
         }
     }
 
-    /// The IANA name, or `Etc/UTC` for a zone read as a bare offset.
-    pub fn name(&self) -> &str {
-        &self.name
+    /// The IANA name, when this zone has one.
+    ///
+    /// `None` means "read as a bare offset": the offset is right and there is no name to show. Prefer
+    /// [`TimeZone::label`] wherever the answer goes on screen.
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    /// What to call this zone in front of a person: its IANA name, or `local`.
+    ///
+    /// `local` is not a placeholder for a missing name — it is the correct label for a zone defined by an
+    /// offset only, which is what the host gave us.
+    pub fn label(&self) -> &str {
+        self.name.as_deref().unwrap_or("local")
     }
 
     /// The offset in seconds east of UTC at `unix_seconds`, DST-correct for that
@@ -102,3 +134,7 @@ pub fn time_zone_signal(runtime: &Runtime) -> Signal<TimeZone> {
     let signal = shared.rc();
     *signal
 }
+
+#[cfg(test)]
+#[path = "zone_tests.rs"]
+mod zone_tests;

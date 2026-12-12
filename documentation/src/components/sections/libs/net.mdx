@@ -19,12 +19,16 @@ request the server sees twice, and only the caller knows whether that is safe.
 `std::net`; it links no TLS stack, so `https` reports the transport it needs
 rather than failing obscurely. `UreqBackend` (feature `ureq`) is that transport,
 rustls included.
-- `use_online`: connectivity as a `Signal<Reachability>`, for the deferred
-`refetch_on_reconnect` policy.
+- `use_online`: connectivity as a `Signal<Reachability>`, which the query
+cache's `refetch_on_reconnect` policy listens to.
+- `Multipart`: a `multipart/form-data` body, encoded with the boundary its
+`content-type` announces.
+- `Coding`: `content-encoding`, undone at the transport boundary so no caller
+ever reads a gzip header as JSON.
 
-Deferred: `on_status` *callbacks* (the policy picks the verdicts; a user closure
-does not), multipart bodies, cookie jars, compression and HTTP/2 — each is
-listed in `roadmap/toolkit.md`, in the net section.
+Refused, not deferred: `on_status` *callbacks* (the policy picks the verdicts; a
+user closure does not), a default-on cookie jar, brotli, and HTTP/2 — each is
+listed in `roadmap/toolkit.md`, in the net section, with the reason.
 
 ## The degrade rule
 
@@ -60,6 +64,90 @@ in the transport:
   `max_body` is `NetError::BodyTooLarge` — never a shorter body reported as a
   whole one. Both backends read through it, so "hit the cap" and "finished" are
   different answers everywhere.
+
+## Three deadlines, and the sum
+
+`Limits` has four numbers, and the three deadlines answer three different
+questions:
+
+| Field | Bounds | Default |
+| :--- | :--- | :--- |
+| `connect` | reaching a peer: name resolution **and** the handshake, one budget | 5 s |
+| `read` | one wait — the response head, each body read | 30 s |
+| `total` | the whole exchange, resolution included | 60 s |
+| `max_body` | the largest body worth buffering | 8 MiB |
+
+`total` is not a tidiness extra. `read` bounds one wait each, which leaves the
+sum unbounded: a peer that sends a byte every 29 seconds never trips the read
+deadline and never finishes, holding a pooled connection open for as long as it
+likes. Every wait in the transport is therefore *clamped* by what the exchange
+has left, not merely checked between waits — a single read cannot run its full
+length past the ceiling. When that ceiling expires the error says so:
+
+```rust,no_run
+# use riode_toolkit_net::{NetError, Phase};
+match send() {
+    // the peer was slow in aggregate: raise `total`, not `read`
+    Err(NetError::Timeout { phase: Phase::Exchange }) => {}
+    // one read went quiet: raise `read`
+    Err(NetError::Timeout { phase: Phase::Body }) => {}
+    _ => {}
+}
+```
+
+`HttpClient::timeout(..)` sets `read`; `total_timeout(..)` sets the ceiling above
+it. Set the second above the first, or the first read is what expires.
+
+## Compressed responses
+
+Servers compress. A client that cannot read a gzip body fails on the first real
+endpoint, so `net-compression` is **on by default** (pure Rust, no C library) and
+the client sends `accept-encoding: gzip, deflate` on every request.
+
+The advertisement and the decoder are one switch: a build with the feature off
+sends no `accept-encoding` at all, and a compressed body it receives anyway is
+refused with a message naming the feature. Advertising a coding you cannot undo
+turns every response from one server into a `decode:` error.
+
+- **`gzip`** and **`deflate`** are decoded. For `deflate` both readings in the
+  wild are accepted — zlib-wrapped first, then raw — so a server that follows the
+  spec and one that follows the crowd both work.
+- **`br`** (brotli) is refused with the reason. It is a heavier dependency for a
+  coding these servers send only when asked, and this client never asks.
+- The cap is on the **decoded** size. A few kilobytes of gzip expands to as much
+  memory as its sender likes, so a cap on the compressed bytes is not a cap.
+
+You do not call anything for this. `Response::bytes()`, `json()` and `text()` all
+read the bytes the server meant; the `content-encoding` header stays on the
+response, because it describes what the wire carried.
+
+## Uploading a form
+
+`multipart/form-data` is the one body a shell still cannot spell by hand: the
+boundary appears in the header *and* delimits the body, and getting one of them
+wrong produces bytes no server can split. So both come from one call.
+
+```rust,no_run
+# use riode_toolkit_net::{Multipart, Request};
+# fn build(post: Request) -> Request {
+post
+    .multipart(
+        Multipart::new()
+            .text("title", "a shell")
+            .file("avatar", "me.png", avatar_bytes),
+    )
+// the `content-type: multipart/form-data; boundary=…` is set for you
+# }
+```
+
+`file_as(name, filename, content_type, bytes)` sets the part's own content type
+when `application/octet-stream` is not what the server wants.
+
+A field name or filename holding a quote, a newline or any control byte is
+refused rather than written: it lands inside a quoted parameter, and a quote in
+it would end the parameter early and let the caller write headers. The refusal
+arrives from `build()`, the same way a body that failed to serialise does — the
+builder chain never returns `Result`.
 
 ## A URL is three parsed types
 

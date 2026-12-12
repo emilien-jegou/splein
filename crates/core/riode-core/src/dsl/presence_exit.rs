@@ -102,6 +102,10 @@ pub struct ExitRun {
     /// The handle a `use_exit` call filed, when this run is that component's departure: the step
     /// writes its progress and its `done` as the clock advances.
     pub departure: Option<crate::dsl::presence::Departure>,
+    /// The handle a `use_enter` call filed, when this run is that component's arrival. Never set on a
+    /// leaving run: an arrival is a clock and nothing else, and the two are one field apart because
+    /// the alternative — a second run type — would duplicate `advance`, `progress` and the axes.
+    pub arrival: Option<crate::dsl::presence::Arrival>,
 }
 
 impl ExitRun {
@@ -155,6 +159,7 @@ impl ExitRun {
             base,
             settle: None,
             departure: None,
+            arrival: None,
         }
     }
 
@@ -169,6 +174,24 @@ impl ExitRun {
             base,
             settle: Some(secs.max(0.0)),
             departure: Some(departure),
+            arrival: None,
+        }
+    }
+
+    /// The clock a `use_enter` component asked for: no trajectory, the component paints itself.
+    ///
+    /// The mirror of [`ExitRun::clock`], and one field apart on purpose — an arrival is a lifetime
+    /// with a signal, and the entering phase already carries the run for us. A zero-length arrival
+    /// still takes one frame, so the component sees `progress` 0 before it sees 1 rather than being
+    /// born settled.
+    pub fn clock_entered(secs: f32, base: Base, arrival: crate::dsl::presence::Arrival) -> Self {
+        Self {
+            elapsed: 0.0,
+            axes: Vec::new(),
+            base,
+            settle: Some(secs.max(f32::EPSILON)),
+            departure: None,
+            arrival: Some(arrival),
         }
     }
 
@@ -190,6 +213,22 @@ impl ExitRun {
             return 1.0;
         }
         (self.elapsed / over).clamp(0.0, 1.0)
+    }
+
+    /// How long the run has left, in seconds: `0.0` once it has landed.
+    ///
+    /// The length it is measured against is the one [`advance`](Self::advance) lands on — the clock a
+    /// hook stated, or else the slowest axis — so a report cannot claim time an axes run does not owe.
+    pub fn remaining(&self) -> f32 {
+        let over = match self.settle {
+            Some(settle) => settle,
+            None => self
+                .axes
+                .iter()
+                .map(|axis| axis.duration)
+                .fold(0.0_f32, f32::max),
+        };
+        (over - self.elapsed).max(0.0)
     }
 
     /// Delays the run: `elapsed` starts negative, so every axis holds its

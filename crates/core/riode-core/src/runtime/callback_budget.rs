@@ -1,6 +1,7 @@
 // Responsibility: Dev-time watchdog for long user callbacks on the UI thread.
 
-use std::sync::{Mutex, OnceLock};
+use parking_lot::Mutex;
+use std::sync::OnceLock;
 use std::time::Instant;
 
 const DEFAULT_BUDGET_MS: f64 = 4.0;
@@ -18,7 +19,7 @@ fn budget_ms() -> f64 {
 fn warn_once(label: &'static str, elapsed_ms: f64, budget: f64) {
     static WARNED: OnceLock<Mutex<Vec<&'static str>>> = OnceLock::new();
     let warned = WARNED.get_or_init(|| Mutex::new(Vec::new()));
-    let mut warned = warned.lock().unwrap_or_else(|error| error.into_inner());
+    let mut warned = warned.lock();
     if warned.contains(&label) {
         return;
     }

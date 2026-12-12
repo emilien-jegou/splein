@@ -14,6 +14,44 @@ pub(crate) mod raster;
 
 pub(crate) use raster::{quantize_raster_scale, quantize_y, GlyphBitmap};
 
+/// What a rasterized glyph's bytes mean, which is what decides where they can be uploaded and how they
+/// are sampled.
+///
+/// A face can answer two ways for the same codepoint: grayscale coverage from an outline (or from a
+/// monochrome bitmap strike), and a colour picture from a COLR paint graph or a colour bitmap strike
+/// (CBDT/sbix, which is what Noto Color Emoji ships). The two need different pages, different
+/// shaders and different blends, so the kind travels with the bitmap rather than being inferred from
+/// its length: a 4×1 colour pixel is the same 16 bytes as 4×4 coverage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ink {
+    /// One byte per texel: coverage, multiplied by the run's colour at draw time.
+    Mask,
+    /// Four bytes per texel: straight-alpha RGBA, sampled as it is and only opacity-scaled.
+    Colour,
+}
+
+impl Ink {
+    /// Bytes one texel costs, which is the whole difference between the two page formats.
+    pub(crate) fn texel_bytes(self) -> usize {
+        match self {
+            Self::Mask => 1,
+            Self::Colour => 4,
+        }
+    }
+
+    /// The texture format a page of this kind is allocated with.
+    ///
+    /// Coverage is a linear scalar and is stored raw (`R8Unorm`). A colour picture's bytes are
+    /// sRGB-encoded, so the page is `Rgba8UnormSrgb`: the sampler decodes on read, the shader emits
+    /// linear light, and blending stays where every other scene pipeline does it.
+    pub(crate) fn page_format(self) -> wgpu::TextureFormat {
+        match self {
+            Self::Mask => wgpu::TextureFormat::R8Unorm,
+            Self::Colour => wgpu::TextureFormat::Rgba8UnormSrgb,
+        }
+    }
+}
+
 /// What the glyph path did in one frame: the caches it consulted and the work it did.
 ///
 /// One vocabulary for both halves. Each owner fills what it knows and leaves the rest at
@@ -45,6 +83,8 @@ pub(crate) struct GlyphStats {
     pub(crate) atlas_repacks: u64,
     /// Coverage bytes queued for upload to the atlas this frame.
     pub(crate) atlas_upload_bytes: u64,
+    /// Glyphs dropped because their pixels are a colour image the coverage atlas cannot hold.
+    pub(crate) colour_glyphs: u64,
 }
 
 impl GlyphStats {
@@ -64,6 +104,7 @@ impl GlyphStats {
             atlas_upload_bytes: self
                 .atlas_upload_bytes
                 .saturating_sub(previous.atlas_upload_bytes),
+            colour_glyphs: self.colour_glyphs.saturating_sub(previous.colour_glyphs),
             ..self
         }
     }
@@ -83,6 +124,7 @@ impl From<GlyphStats> for riode_core::runtime::GlyphCounters {
             atlas_pages: stats.atlas_pages,
             atlas_repacks: stats.atlas_repacks,
             atlas_upload_bytes: stats.atlas_upload_bytes,
+            colour_glyphs: stats.colour_glyphs,
         }
     }
 }

@@ -63,7 +63,12 @@ pub(crate) fn resolve_child_cross(
         // A viewport unit resolves against the window, not the parent cross —
         // handled before allocation; a straggler behaves like `Fit`.
         Size::Vw(_) | Size::Vh(_) | Size::Vmin(_) | Size::Vmax(_) => intrinsic_cross.max(0.0),
-        Size::Auto | Size::Fit | Size::Percent(_) => intrinsic_cross.max(0.0),
+        // The three content words all arrive as the measurement their own size asked for: `fit(min)`
+        // and `fit(max)` are resolved by `desired.rs` before this sees them, so the intrinsic here is
+        // already the right end of the content.
+        Size::Auto | Size::Fit | Size::FitMin | Size::FitMax | Size::Percent(_) => {
+            intrinsic_cross.max(0.0)
+        }
     };
 
     let (alloc, offset) = resolve_cross_axis(
@@ -142,6 +147,15 @@ pub(crate) fn resolve_cross_axis(
             (child_outer_cross, offset)
         }
         Alignment::End if parent_cross.is_finite() => {
+            let offset = (parent_cross - child_outer_cross - m_end).max(m_start);
+            (child_outer_cross, offset)
+        }
+        // A baseline is placed by the line's own pass (`layout/baseline.rs`), which gathers every
+        // child's metric and then overrides exactly these offsets. Reaching this arm means the line
+        // had no baseline to share — nothing in it publishes one — and the rule for that case is the
+        // trailing edge: a box with no type sits on its bottom margin edge, which is the synthesized
+        // baseline CSS uses for a replaced box.
+        Alignment::Baseline | Alignment::BaselineLast if parent_cross.is_finite() => {
             let offset = (parent_cross - child_outer_cross - m_end).max(m_start);
             (child_outer_cross, offset)
         }

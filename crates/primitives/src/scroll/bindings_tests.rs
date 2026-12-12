@@ -40,8 +40,17 @@ fn bindings(axes: ScrollAxes) -> (ScrollBindings, ScrollAxisChannel, ScrollAxisC
         content: ElementRef::new(Rc::clone(&rt)),
         snap: ScrollSnap::None,
         snap_offset: 0.0,
-        thumb_pos: Signal::new(Rc::clone(&rt), 0.0),
-        thumb_size: Signal::new(Rc::clone(&rt), 0.0),
+        track_click: TrackClick::Page,
+        thumbs: ScrollThumbs::new(
+            (
+                Signal::new(Rc::clone(&rt), 0.0),
+                Signal::new(Rc::clone(&rt), 0.0),
+            ),
+            (
+                Signal::new(Rc::clone(&rt), 0.0),
+                Signal::new(Rc::clone(&rt), 0.0),
+            ),
+        ),
         track: true,
     };
     (b, x, y)
@@ -266,3 +275,44 @@ mod bindings_precise_tests;
 
 #[path = "bindings_keys_tests.rs"]
 mod bindings_keys_tests;
+
+/// A click pages the channel whose bar it landed on, not the leading one.
+///
+/// The regression this pins: `click` read the *leading* channel and the viewport's own thumb, so in a
+/// two-axis pane the bottom bar paged `y` — a control that moves something else. The band is the
+/// only thing that can name the channel, and the corner belongs to the horizontal bar.
+#[test]
+fn the_band_a_click_lands_in_decides_the_channel() {
+    let rect = ResolvedRect::new(0.0, 0.0, 400.0, 300.0);
+    let bottom = Point::new(200.0, 300.0 - TRACK_ZONE * 0.5);
+    let right = Point::new(400.0 - TRACK_ZONE * 0.5, 150.0);
+    let corner = Point::new(400.0 - TRACK_ZONE * 0.5, 300.0 - TRACK_ZONE * 0.5);
+    let content = Point::new(200.0, 150.0);
+
+    let (both, _, _) = bindings(ScrollAxes::BOTH);
+    let horizontal = |bindings: &ScrollBindings, at: Point| {
+        bindings
+            .clicked_channel(at, rect)
+            .map(ScrollAxisChannel::is_horizontal)
+    };
+    assert_eq!(horizontal(&both, bottom), Some(true), "the bottom bar is the x lane");
+    assert_eq!(horizontal(&both, right), Some(false), "the right bar is the y lane");
+    assert_eq!(horizontal(&both, corner), Some(true), "a corner belongs to one of them");
+    assert_eq!(horizontal(&both, content), None, "the content is not a bar");
+
+    let (vertical, _, _) = bindings(ScrollAxes::Y);
+    assert_eq!(
+        horizontal(&vertical, bottom),
+        None,
+        "a vertical viewport has no bottom bar, so its bottom band is not a pager"
+    );
+    assert_eq!(horizontal(&vertical, right), Some(false));
+
+    let (horizontal_only, _, _) = bindings(ScrollAxes::X);
+    assert_eq!(horizontal(&horizontal_only, bottom), Some(true));
+    assert_eq!(
+        horizontal(&horizontal_only, right),
+        None,
+        "nor has a horizontal one a right-hand bar"
+    );
+}

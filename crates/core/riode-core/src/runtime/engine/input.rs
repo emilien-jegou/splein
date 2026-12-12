@@ -161,7 +161,7 @@ impl Engine {
             );
         }
         for paste in std::mem::take(&mut self.input.pastes) {
-            let text = paste.or_else(|| self.input.pointer.router().clipboard().map(str::to_string));
+            let text = paste.or_else(|| self.clipboard_text());
             if let Some(text) = text {
                 self.input.pointer
                     .router_mut()
@@ -187,11 +187,13 @@ impl Engine {
     /// Hands a queued `clip.write(…)` to the router, which is what syncs it to the OS.
     ///
     /// Before the frame's own input, so a copy the view asked for last frame is already in the
-    /// clipboard when this frame's paste handler runs.
+    /// clipboard when this frame's paste handler runs. The payload is published to readers for the
+    /// same reason: a view that draws a thumbnail of what it just copied reads it on this frame.
     pub(super) fn drain_clipboard_queue(&mut self) {
         let queued = { self.scheduler.runtime.borrow_mut().take_clipboard() };
-        if let Some(text) = queued {
-            self.input.pointer.router_mut().set_clipboard(text);
+        if let Some(payload) = queued {
+            self.input.pointer.router_mut().set_clipboard(payload);
+            self.publish_clipboard();
         }
     }
 }

@@ -62,6 +62,37 @@ the edges.
 a layer of its own. One frosted panel is free; one per list row is a layer per row — frost
 the container instead.
 
+**A card and its copy are two draws, and that is fine.** Every box that paints the same thing in the
+same way can be folded into one draw, and the ones that cannot say why — see below.
+
+## Boxes that are one draw
+
+A grid of forty identical cards is forty boxes and **one** draw. The renderer keeps a slot array and
+addresses it by `instance_index`, so a group of same-programme surfaces is one
+`pass.draw(0..6, 0..n)` over consecutive slots, with each slot carrying where its box sits. The op that
+planned them carries their placements, so nothing about the picture changes: the same pixels, one
+submission.
+
+The rule is narrower than "they look alike", and the width of it is the reason it needs no tuning:
+
+| What groups | What refuses the group |
+| :--- | :--- |
+| a **material surface** — a box whose paint is one pass — with the **same programme** as its siblings: the same five pass lists, compared by address | a pass that **reads anything but its own uniforms** (`needs`), because a sampled target would have to be per box |
+| boxes whose **bounds do not overlap** | an **underlay**: a second phase drawn with its own staged geometry, and a batch stamps one phase's group |
+| a **scissor that says nothing the box does not** — its own region, or none | a clip **tighter than the box**, which is real state one draw cannot hold for two boxes |
+| | a box a rank earlier in the run already claimed |
+
+Two cards styled separately are two draws whatever they look like: a different `fill`, a different
+`shadow`, a different radius is a different programme, and the slot array holds one. That is the whole
+cost model — **style them the same, or accept one draw each.**
+
+And the important half: **you never declare any of it.** The predicate is inferred from the pass's own
+answers — `body` (a `&'static str`, so identical text *is* identical program), `param_lanes()`, and
+`needs()`. There is no `instanceable()` attribute to forget and no way to get it wrong; a pass that
+starts sampling its content simply stops grouping, and the count in
+`PlanStats::instance_blocked` says how many boxes a frame did group, if you want to measure your own
+scene.
+
 ## The worst case you can compare against
 
 The renderer has one deliberately slow arm, and it is a value, not a build flag:

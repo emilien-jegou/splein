@@ -1,5 +1,7 @@
 // Responsibility: The request and response as they cross a transport boundary.
 
+use crate::encoding::{self, Coding};
+use crate::error::NetResult;
 use crate::header::{HeaderName, HeaderValue};
 use crate::url::Url;
 
@@ -93,6 +95,32 @@ pub struct WireResponse {
 }
 
 impl WireResponse {
+    /// A response as the transport received it: framed body decoded, then its content coding
+    /// undone.
+    ///
+    /// The one constructor both transports use, because the two decodings belong to opposite ends
+    /// of the same boundary — the framing says where the body *ends*, the coding says what the bytes
+    /// *are* — and a caller who implements [`Transport`](crate::Transport) themselves gets the same
+    /// body a built-in one hands back only if there is a single place that does it.
+    ///
+    /// `max_body` caps the **decoded** size: a small gzip body expands to as much memory as its
+    /// sender likes.
+    pub fn received(
+        status: u16,
+        headers: Vec<(HeaderName, HeaderValue)>,
+        body: Vec<u8>,
+        url: Url,
+        max_body: u64,
+    ) -> NetResult<Self> {
+        let coding = Coding::of(&headers)?;
+        Ok(Self {
+            status,
+            headers,
+            body: encoding::decode(coding, body, max_body)?,
+            url,
+        })
+    }
+
     /// The first value of a (case-insensitive) header.
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers

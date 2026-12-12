@@ -11,7 +11,7 @@
 //! its start. The table below is what a ligating face reports for `"fi"` — two graphemes, one cluster —
 //! which is exactly the disagreement the item is about.
 
-use riode_primitives::text::selection::cluster_step;
+use riode_primitives::text::cluster_step;
 
 /// The clusters a ligating face reports for `"office"`: `ffi` shapes as one cluster, so the edges skip
 /// the two grapheme boundaries inside it. A non-ligating face reports `0,1,2,3,4,5,6`.

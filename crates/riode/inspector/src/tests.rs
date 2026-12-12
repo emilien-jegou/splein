@@ -1,6 +1,7 @@
 // Responsibility: Unit tests for the inspector's pure decision logic.
 
 use crate::model::{pick_at, sample_boxes, InspectedBox};
+use crate::report;
 use riode_core::foundation::{Color, ResolvedRect};
 use riode_core::tree::{LayoutNode, TreeArena};
 
@@ -45,6 +46,7 @@ fn picks_the_topmost_box_containing_the_point() {
             props: Vec::new(),
             manifest: &[],
             axes: Vec::new(),
+            presence: None,
         },
         InspectedBox {
             rect: ResolvedRect::new(10.0, 10.0, 50.0, 50.0),
@@ -53,6 +55,7 @@ fn picks_the_topmost_box_containing_the_point() {
             props: Vec::new(),
             manifest: &[],
             axes: Vec::new(),
+            presence: None,
         },
     ];
     // Inside both: the later (topmost) box wins.
@@ -72,6 +75,7 @@ fn reports_size_role_and_fill() {
         props: Vec::new(),
         manifest: &[],
         axes: Vec::new(),
+        presence: None,
     };
     let text = crate::report::label(&inspected);
     assert!(text.contains("128"), "size missing: {text}");
@@ -88,6 +92,7 @@ fn reports_fill_none_without_a_solid_pass() {
         props: Vec::new(),
         manifest: &[],
         axes: Vec::new(),
+        presence: None,
     };
     let text = crate::report::label(&inspected);
     assert!(text.contains("fill none"), "fill none missing: {text}");
@@ -214,5 +219,47 @@ fn a_sampled_box_carries_its_component_manifest() {
         crate::report::manifest(&boxes[1]),
         "manifest none",
         "a box that is not a component's root publishes nothing"
+    );
+}
+
+/// A box that is going somewhere says where, how long, and whether the swap waits — and a box at rest
+/// says nothing, because a readout that every hover carries is a readout nobody reads.
+#[test]
+fn a_departing_box_reports_its_pending_run_and_a_settled_one_reports_nothing() {
+    use riode_core::tree::{PendingPresence, PresenceCompletion, PresencePhase};
+
+    let mut box_ = InspectedBox {
+        rect: ResolvedRect::new(0.0, 0.0, 40.0, 20.0),
+        role: "Card".to_string(),
+        fill: None,
+        props: Vec::new(),
+        manifest: &[],
+        axes: Vec::new(),
+        presence: None,
+    };
+    assert_eq!(report::presence(&box_), None, "a box at rest says nothing");
+
+    box_.presence = Some(PendingPresence {
+        phase: PresencePhase::Leaving,
+        completion: PresenceCompletion::Clock,
+        remaining: 0.1234,
+        blocks: true,
+    });
+    assert_eq!(
+        report::presence(&box_).as_deref(),
+        Some("leaving 0.12s · clock · blocks the swap"),
+        "the phase, the seconds and the branch the swap waits on",
+    );
+
+    box_.presence = Some(PendingPresence {
+        phase: PresencePhase::Entering,
+        completion: PresenceCompletion::Axes,
+        remaining: 0.3,
+        blocks: false,
+    });
+    assert_eq!(
+        report::presence(&box_).as_deref(),
+        Some("entering 0.30s · axes"),
+        "an arrival holds nothing back, so it has nothing to add",
     );
 }

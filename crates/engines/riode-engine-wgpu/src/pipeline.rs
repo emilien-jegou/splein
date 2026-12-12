@@ -41,6 +41,9 @@ pub(crate) struct Pipelines {
     /// Swapchain format the current blit pipeline targets.
     pub blit_format: wgpu::TextureFormat,
     pub glyph_pipeline: wgpu::RenderPipeline,
+    /// The same shader's colour entry over a colour atlas page: the picture is sampled as it is and
+    /// only its opacity is scaled, where coverage is tinted by the run's colour.
+    pub glyph_colour_pipeline: wgpu::RenderPipeline,
     pub glyph_layout: std::sync::Arc<wgpu::BindGroupLayout>,
     pub glyph_sampler_linear: std::sync::Arc<wgpu::Sampler>,
     pub glyph_sampler_nearest: std::sync::Arc<wgpu::Sampler>,

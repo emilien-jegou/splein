@@ -85,6 +85,7 @@ mod release;
 pub mod report;
 #[cfg(feature = "scroll")]
 pub mod snap;
+pub mod track_click;
 #[cfg(feature = "scroll")]
 pub mod style;
 #[cfg(feature = "scroll")]
@@ -118,8 +119,10 @@ pub use info::{ScrollInfo, ScrollInfoExt};
 pub use motion::{Regime, Release, ScrollMotion};
 #[cfg(feature = "scroll")]
 pub use snap::{ScrollSnap, SnapGeometry};
+pub use track_click::TrackClick;
 #[cfg(feature = "scroll")]
 pub(crate) use view::assemble;
+#[cfg(feature = "scroll")]
 pub use viewport_options::ViewportOptions;
 
 #[cfg(feature = "scroll")]

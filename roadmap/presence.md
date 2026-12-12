@@ -132,13 +132,27 @@ in-flow ghost is the state whose spelling is undecided below rather than a third
   - Gate: a two-frame probe over a ghost and a swap behind it, asserting the arriving content's key
     resolves to its own entry while the ghost is alive.
 
-- [ ] 🧭 **The exit contract is visible in the devtools inspector** — a pending removal, its
-  completion kind and the time it has left, per subtree; block mode says which branch is waiting.
-  - Why: a block that is slow is indistinguishable from a hang, and the inspector is where a
-    frame's reasons are already read.
-  - Where: `crates/riode/inspector/` (`riode-inspector` — there is no `riode-inspector` crate), the
-    presence step's tally. Nothing there reports presence yet.
-  - Gate: a `devtools` test reading the pending list for a scripted exit.
+**Landed 2026-12-20 — the exit contract is visible in the devtools inspector.** A pending removal has
+no on-screen witness: a departure that is slow and one that has hung look identical, and the trace log
+was the only place to tell them apart. The hover label now carries a line for any box the engine is
+still animating — `leaving 0.12s · clock · blocks the swap` — and a box at rest carries none, because a
+readout every hover shows is a readout nobody reads.
+
+The fact is stated once, in core, and both phases read it: `tree::PendingPresence` (`phase`,
+`completion`, `remaining`, `blocks`) with `TreeArena::pending_presence(id)`, filled off the run the
+engine already holds. `completion` is what the item called the completion kind and it is the two ways a
+run is timed — `Axes` for an `exit=`/`enter=` declaration, `Clock` for a hook (`ExitRun::remaining` is
+new and measures against the same length `advance` lands on, so the sentence cannot claim time an axes
+run does not owe). `blocks` is the branch a reader is waiting on: a `use_exit_block` departure.
+
+Where: `crates/core/riode-core/src/tree/presence_report.rs`, `TreeArena::pending_presence`;
+`crates/riode/inspector/src/model.rs` (`InspectedBox::presence`), `report.rs`
+(`report::presence`), `inspector.rs` (the line above the props). Gates: `presence_report_tests` — a box
+at rest, a clock departure's remaining time halfway through it, a blocking departure, an axes
+declaration, an arrival — and the inspector's own formatting test. The build also caught a real
+feature-combination break on the way: `riode-primitives` re-exported `ViewportOptions` without the
+`#[cfg(feature = "scroll")]` its `mod` carries, so any crate taking `riode-primitives` without `scroll`
+(the inspector does) failed to compile. One line, fixed.
 
 - [ ] 🧭 **[PENDING] Whether an arbitrary completion is ever accepted** — the hook
   takes `impl Into<ExitCompletion>`; `Transition` and `Duration` are engine clocks. A third kind —
@@ -159,8 +173,27 @@ in-flow ghost is the state whose spelling is undecided below rather than a third
 
 ## p3
 
-- [ ] 🧭 **`use_enter` for symmetry** — `enter=` is an element declaration today; a component that
-    wants to animate its own arrival has the same problem `use_exit` solves in the other direction.
-  - Why: an asymmetric pair is a papercut that becomes a second design later.
-  - Where: `dsl/presence.rs`.
-  - Gate: a probe asserting an enter run starts from the component's own declaration.
+**Landed 2026-12-20 — `use_enter`, the mirror of `use_exit`.** `enter=` is an element declaration: it
+names axes on a tag. A component that wants to *paint* its arrival — read a clock rather than name a
+trajectory — had no node to write it on, which is exactly the asymmetry the item named.
+
+The two hooks are now one mechanism from two sides: `use_enter(completion) -> Enter { progress, done }`
+files an `Arrival` in a hook slot and registers it on the runtime against the building scope
+(`runtime.component_arrivals`), and the *mount* — which has a node and no scope — finds it through
+`owner_scope`, exactly as a removal finds a `Departure`. `ExitRun::clock_entered` is the run (no axes,
+a settle, the handle), `presence_step` publishes the clock beside the departure's, and
+`clear_arrival` is called from the same two places `clear_departure` is: a live component keeps
+painting from those signals, so the purge — not the mount that started the run — is when they stop
+being anyone's.
+
+The two are **alternatives, not a sum**: an element that states `enter=` wins and the hook's clock stays
+at zero, which is what the third test pins. There is no `use_enter_block` because an arrival holds
+nothing back.
+
+Where: `dsl/presence.rs` (`Arrival`, `Enter`, `use_enter`, and `building_scope` shared with
+`departure`), `dsl/presence_exit.rs` (`arrival`, `clock_entered`), `dsl/reconcile_children.rs`
+(`start_arrival`), `runtime/presence_step.rs`, `reactive/runtime.rs` (`release_clock` now takes the
+signal pair, since both hooks own one). Gate: `dsl/enter_hook_tests.rs` — the clock starts at mount and
+is mid-flight one frame in, it lands on the length the component asked for (not the engine's default
+0.2 s), and an `enter=` declaration is not also given a clock.
+

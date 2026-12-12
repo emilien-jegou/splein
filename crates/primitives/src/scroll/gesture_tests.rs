@@ -26,8 +26,17 @@ fn viewport(keybinds: bool) -> riode_core::dsl::container_def::ContainerDef {
         &channel(Direction::Vertical),
         &Rc::new(ScrollGesture::new()),
         &ElementRef::new(Rc::clone(&runtime)),
-        Signal::new(Rc::clone(&runtime), 0.0),
-        Signal::new(Rc::clone(&runtime), 0.0),
+        ScrollThumbs::new(
+            (
+                Signal::new(Rc::clone(&runtime), 0.0),
+                Signal::new(Rc::clone(&runtime), 0.0),
+            ),
+            (
+                Signal::new(Rc::clone(&runtime), 0.0),
+                Signal::new(Rc::clone(&runtime), 0.0),
+            ),
+        ),
+        TrackClick::Page,
         true,
         &ElementRef::new(Rc::clone(&runtime)),
         ScrollSnap::None,

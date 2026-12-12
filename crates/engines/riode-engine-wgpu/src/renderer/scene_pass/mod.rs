@@ -6,6 +6,7 @@ mod imports {
     pub(super) use crate::renderer::gpu_time::GpuPhase;
     pub(super) use crate::context::WgpuContext;
     pub(super) use crate::glyph::atlas::GlyphAtlas;
+    pub(super) use crate::glyph::Ink;
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
     pub(super) use crate::pipeline::{GlyphVertex, Pipelines, RectVertex};
     pub(super) use crate::renderer::buffers::{StagingBuffers, UniformSlot};
@@ -856,7 +857,14 @@ impl<'a> ScenePassExecutor<'a> {
                 previous,
             },
         ) {
-            apply_pipeline_cached(p, &pipes.glyph_pipeline, &mut state.pipeline);
+            // The page says which shader: a coverage page is tinted by the run's colour, a colour
+            // page is sampled as it is (its pixels are the picture, and `fs_colour` only scales
+            // opacity). One branch, at the one place that already had the page in hand.
+            let pipeline = match atlas_page.ink() {
+                Ink::Mask => &pipes.glyph_pipeline,
+                Ink::Colour => &pipes.glyph_colour_pipeline,
+            };
+            apply_pipeline_cached(p, pipeline, &mut state.pipeline);
             apply_bind_group_cached(
                 p,
                 0,

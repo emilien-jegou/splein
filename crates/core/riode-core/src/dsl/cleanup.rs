@@ -125,6 +125,7 @@ pub(crate) fn purge_node(
     // or write signals, and disposes its effect through this same runtime.
     for scope in disposed {
         runtime.borrow_mut().clear_departure(&scope);
+        runtime.borrow_mut().clear_arrival(&scope);
         crate::reactive::hooks::drop_instance_subtree_state(runtime, &scope);
     }
 }

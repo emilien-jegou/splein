@@ -8,9 +8,11 @@ use super::allocate_cross::{
     child_alignment, child_justification, justified_offset, resolve_child_cross, CrossMargins,
 };
 use super::allocate_main::{allocate_main_axis, MainAllocPlan, MainAxisItems};
+use super::baseline;
 use super::desired::{compute_child_desired, refit_leaf_to_width};
 use super::measure::compute_intrinsic;
-use super::prepare::{prepare_axis, AxisInput, AxisPrep};
+use super::intrinsics;
+use super::prepare::{self, prepare_axis, AxisInput, AxisPrep};
 use super::grid::{self, Grid, Want};
 use super::tracks::{self, Resolved};
 use super::masonry;
@@ -245,6 +247,13 @@ fn place_single_line(
             );
             cross_content[i] = content;
             cross_offset[i] = pad.top.get() + offset;
+        }
+        // Then the one alignment that could not be answered per child: a baseline is inside the box,
+        // so the line has to know every child's metric before the first of them can move.
+        if let Some(line) = baseline::group(arena, align, normal, &cross_content) {
+            for (i, offset) in baseline::offsets(arena, align, normal, &cross_content, line) {
+                cross_offset[i] = pad.top.get() + offset;
+            }
         }
     }
     let total_used = if !plan.sizes.is_empty() {
@@ -565,7 +574,10 @@ struct Partitioned {
 /// The count is read from the content box, so `repeat(auto, …)` follows the width and a resize
 /// reflows. An axis nobody bounded still resolves a *written* count; only the derived one needs the
 /// space, and `TrackList::expanded` answers a single track without it.
+#[allow(clippy::too_many_arguments)]
 fn resolve_partition(
+    arena: &mut TreeArena,
+    normal: &[NodeId],
     dir: Direction,
     cols: Option<&TrackList>,
     rows: Option<&TrackList>,
@@ -606,14 +618,34 @@ fn resolve_partition(
     let own: SmallVec<[f32; 8]> = (0..prep.desired_main.len())
         .map(|item| (prep.desired_main[item] - prep.margins[item]).max(0.0))
         .collect();
-    let intrinsic = tracks::intrinsic_of(&expanded, &places, &own, gap_main);
+    // The readings this list asks for, and no others: the preferred one is already in `own`, the
+    // minimum is the floor the prep pass took, and only a `fit(max)` track needs a measurement of its
+    // own. A list that names no end of the content therefore costs exactly what it did before.
+    let min_own: Option<SmallVec<[f32; 8]>> =
+        tracks::reads_any(&expanded, Intrinsic::Min).then(|| {
+            (0..prep.desired_main.len())
+                .map(|item| (prep.min_mains[item] - prep.margins[item]).max(0.0))
+                .collect()
+        });
+    let max_own: Option<SmallVec<[f32; 8]>> = tracks::reads_any(&expanded, Intrinsic::Max)
+        .then(|| prepare::max_mains(arena, normal, dir, content));
+    let measured = intrinsics::spread(
+        &expanded,
+        &places,
+        intrinsics::Offers {
+            min: min_own.as_deref(),
+            preferred: &own,
+            max: max_own.as_deref(),
+        },
+        gap_main,
+    );
     let tracks = tracks::resolve(
         &expanded,
         tracks::TrackInput {
             window,
             available,
             gap: gap_main,
-            intrinsic: &intrinsic,
+            intrinsic: measured.as_intrinsics(),
             distribution,
         },
     );
@@ -881,6 +913,8 @@ fn perform_node_layout_inner(
     // The tracks and the plan, once for the whole container: every band then reads the same cells,
     // which is what makes a partition a grid rather than a per-line coincidence.
     let partition = resolve_partition(
+        arena,
+        &normal,
         dir,
         cols.as_ref(),
         rows.as_ref(),
@@ -1128,6 +1162,8 @@ fn resolve_axis(size: Size, bound: f32, is_tight: bool) -> f32 {
                 bound
             }
         }
-        Size::Fill { .. } | Size::Auto | Size::Fit | Size::Fold => bound,
+        // Every content-measuring intent arrives here as the bound the measure already answered: this
+        // is the root's box, and its size came from `compute_intrinsic`.
+        Size::Fill { .. } | Size::Auto | Size::Fit | Size::FitMin | Size::FitMax | Size::Fold => bound,
     }
 }

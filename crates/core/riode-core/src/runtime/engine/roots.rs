@@ -151,6 +151,30 @@ impl Engine {
         }
     }
 
+    /// Tells the runtime whether the window is focused, so `use_window_focused()` answers.
+    ///
+    /// Same shape as [`Self::publish_viewport`], and for the same reason: `note_window_focus` hands
+    /// back the signal and the write happens outside the borrow.
+    pub fn publish_focus(&self, focused: bool) {
+        let signal = { self.scheduler.runtime.borrow_mut().note_window_focus(focused) };
+        if let Some(signal) = signal {
+            signal.set(focused);
+        }
+    }
+
+    /// Tells the runtime what the clipboard now holds, so `use_clipboard().read()` answers.
+    ///
+    /// Read out of the router and written to the signal, in that order and outside either borrow: a
+    /// view reading the signal must never see a payload the router does not have, and `Signal::set`
+    /// re-enters the runtime.
+    pub(super) fn publish_clipboard(&self) {
+        let payload = self.input.pointer.router().clipboard().cloned();
+        let signal = { self.scheduler.runtime.borrow().clipboard_slot() };
+        if let Some(signal) = signal {
+            signal.set(payload);
+        }
+    }
+
     /// Tells the runtime what window it is laying out in, so `use_window_size()` answers.
     ///
     /// The write happens after the borrow: a `Signal::write` re-enters the runtime, so setting the

@@ -3,6 +3,11 @@
 // Split from `host.rs` because this is table-stakes protocol surface, not host policy: every
 // interface the overlay touches gets its dispatch here, and the two managers need manual impls
 // (`delegate_noop!` traps any received event with `unreachable!()`, and both of them send events).
+//
+// Every one of these events names a *surface*, so every one of them routes through
+// [`OverlayHost::session_mut`] and does nothing when the surface is no longer open. That single
+// lookup is what makes N monitors the same code as one: the protocol already told us which screen it
+// meant.
 
 use smithay_client_toolkit::compositor::CompositorHandler;
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
@@ -16,7 +21,7 @@ use smithay_client_toolkit::{
     delegate_seat, registry_handlers,
 };
 use wayland_client::protocol::{wl_output, wl_pointer, wl_region, wl_seat, wl_surface};
-use wayland_client::{delegate_noop, Connection, Dispatch, QueueHandle};
+use wayland_client::{delegate_noop, Connection, Dispatch, Proxy, QueueHandle};
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1;
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
 
@@ -75,18 +80,16 @@ impl CompositorHandler for OverlayHost {
     fn scale_factor_changed(
         &mut self,
         _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &wl_surface::WlSurface,
+        qh: &QueueHandle<Self>,
+        surface: &wl_surface::WlSurface,
         new_scale: i32,
     ) {
-        if new_scale > 0 && new_scale != self.scale {
-            self.scale = new_scale;
+        let Some(session) = self.session_mut(surface) else {
+            return;
+        };
+        if session.adopt_scale(new_scale) {
             // The swapchain is device px: a scale change is a resize even at the same logical size.
-            self.pending_resize = Some((
-                self.surface.width * new_scale as u32,
-                self.surface.height * new_scale as u32,
-            ));
-            self.present();
+            session.present(qh);
         }
     }
 
@@ -100,18 +103,21 @@ impl CompositorHandler for OverlayHost {
     }
 
     /// The pacing clock: `present` requests one callback, and this is what makes the next present
-    /// legitimate. One outstanding callback at a time, so a burst of input collapses into one
+    /// legitimate. One outstanding callback per surface, so a burst of input collapses into one
     /// repaint per refresh instead of a runaway chain.
     fn frame(
         &mut self,
         _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &wl_surface::WlSurface,
+        qh: &QueueHandle<Self>,
+        surface: &wl_surface::WlSurface,
         _: u32,
     ) {
-        self.surface.waiting_for_frame = false;
-        self.advance();
-        self.present();
+        let Some(session) = self.session_mut(surface) else {
+            return;
+        };
+        session.waiting_for_frame = false;
+        session.advance();
+        session.present(qh);
     }
 }
 
@@ -120,46 +126,40 @@ impl OutputHandler for OverlayHost {
         &mut self.output_state
     }
 
-    fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+    /// A monitor appeared. The surface itself is opened from the loop, not from here: it builds a
+    /// device, and a dispatch callback that blocks is a callback holding the queue.
+    fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, output: wl_output::WlOutput) {
+        self.announce_output(output);
+    }
 
     fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
 
-    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: wl_output::WlOutput) {
+        self.drop_output(&output);
+    }
 }
 
 impl LayerShellHandler for OverlayHost {
-    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface) {}
+    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
+        self.close(layer.wl_surface().id());
+    }
 
     fn configure(
         &mut self,
         _: &Connection,
-        _: &QueueHandle<Self>,
+        qh: &QueueHandle<Self>,
         layer: &LayerSurface,
         conf: LayerSurfaceConfigure,
         _: u32,
     ) {
-        if layer.wl_surface() != self.surface.layer.wl_surface() {
+        let Some(session) = self.surfaces.get_mut(&layer.wl_surface().id()) else {
             return;
-        }
-        let (mut w, mut h) = conf.new_size;
-        // A bottom-anchored layer keeps its boot size when the compositor sends zero.
-        if w == 0 {
-            w = self.surface.width;
-        }
-        if h == 0 {
-            h = self.surface.height;
-        }
-        self.surface.width = w.max(1);
-        self.surface.height = h.max(1);
-        self.surface.configured = true;
-        self.pending_resize = Some((
-            self.surface.width * self.scale.max(1) as u32,
-            self.surface.height * self.scale.max(1) as u32,
-        ));
-        self.sync_input_region();
-        self.upload_surface_hints();
-        self.advance();
-        self.present();
+        };
+        session.configure(conf.new_size);
+        session.sync_input_region(&self.compositor_state, qh, self.cfg.input_region());
+        session.upload_hints(&self.compositor_state, qh, self.cfg.backdrop.as_ref());
+        session.advance();
+        session.present(qh);
     }
 }
 
@@ -198,32 +198,40 @@ impl PointerHandler for OverlayHost {
     fn pointer_frame(
         &mut self,
         _: &Connection,
-        _: &QueueHandle<Self>,
+        qh: &QueueHandle<Self>,
         _: &wl_pointer::WlPointer,
         evs: &[SctkPointerEvent],
     ) {
+        if !self.cfg.interactive {
+            return;
+        }
         for ev in evs {
+            // `position` is local to the surface the event names, which is exactly the coordinate
+            // space a session's engine lays out in — no per-monitor arithmetic.
             let at = Point::new(ev.position.0 as f32, ev.position.1 as f32);
+            let Some(session) = self.surfaces.get_mut(&ev.surface.id()) else {
+                continue;
+            };
             match ev.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                    let phase = if self.pointer_down {
+                    let phase = if session.pointer_down {
                         PointerPhase::Drag
                     } else {
                         PointerPhase::Move
                     };
-                    self.pointer_event(at, phase);
+                    session.pointer(at, phase, qh);
                 }
                 PointerEventKind::Leave { .. } => {
                     // Off-surface: park the pointer outside content so hover states release.
-                    self.pointer_event(Point::new(-100.0, -100.0), PointerPhase::Move);
+                    session.pointer(Point::new(-100.0, -100.0), PointerPhase::Move, qh);
                 }
                 PointerEventKind::Press { button: 0x110, .. } => {
-                    self.pointer_down = true;
-                    self.pointer_event(at, PointerPhase::Down);
+                    session.pointer_down = true;
+                    session.pointer(at, PointerPhase::Down, qh);
                 }
                 PointerEventKind::Release { button: 0x110, .. } => {
-                    self.pointer_down = false;
-                    self.pointer_event(at, PointerPhase::Up);
+                    session.pointer_down = false;
+                    session.pointer(at, PointerPhase::Up, qh);
                 }
                 _ => {}
             }

@@ -20,6 +20,7 @@ use icu_decimal::DecimalFormatter;
 use icu_list::options::{ListFormatterOptions, ListLength};
 use icu_list::ListFormatter;
 use icu_locale::Locale as IcuLocale;
+use unic_langid::LanguageIdentifier;
 use writeable::Writeable;
 
 use crate::datetime::Stamp;
@@ -31,11 +32,11 @@ type Renderer = Rc<dyn Fn(&jiff::Zoned) -> String>;
 /// The formatter cache. One per runtime, reachable from every [`crate::I18n`].
 #[derive(Default)]
 pub(crate) struct Formats {
-    decimals: RefCell<HashMap<String, Option<Rc<DecimalFormatter>>>>,
-    lists: RefCell<HashMap<String, Option<Rc<ListFormatter>>>>,
-    units: RefCell<HashMap<String, Option<Rc<ListFormatter>>>>,
-    collators: RefCell<HashMap<String, Option<Rc<CollatorBorrowed<'static>>>>>,
-    stamps: RefCell<HashMap<(String, Stamp), Option<Renderer>>>,
+    decimals: RefCell<HashMap<LanguageIdentifier, Option<Rc<DecimalFormatter>>>>,
+    lists: RefCell<HashMap<LanguageIdentifier, Option<Rc<ListFormatter>>>>,
+    units: RefCell<HashMap<LanguageIdentifier, Option<Rc<ListFormatter>>>>,
+    collators: RefCell<HashMap<LanguageIdentifier, Option<Rc<CollatorBorrowed<'static>>>>>,
+    stamps: RefCell<HashMap<(LanguageIdentifier, Stamp), Option<Renderer>>>,
 }
 
 impl Formats {
@@ -119,8 +120,7 @@ impl Formats {
     }
 
     fn decimal_formatter(&self, locale: &Locale) -> Option<Rc<DecimalFormatter>> {
-        let key = locale.tag();
-        if let Some(found) = self.decimals.borrow().get(&key) {
+        if let Some(found) = self.decimals.borrow().get(locale.key()) {
             return found.clone();
         }
         let built = icu(locale)
@@ -128,50 +128,47 @@ impl Formats {
                 DecimalFormatter::try_new(icu.into(), DecimalFormatterOptions::default()).ok()
             })
             .map(Rc::new);
-        self.decimals.borrow_mut().insert(key, built.clone());
+        self.decimals.borrow_mut().insert(locale.key().clone(), built.clone());
         built
     }
 
     fn list_formatter(&self, locale: &Locale) -> Option<Rc<ListFormatter>> {
-        let key = locale.tag();
-        if let Some(found) = self.lists.borrow().get(&key) {
+        if let Some(found) = self.lists.borrow().get(locale.key()) {
             return found.clone();
         }
         let options = ListFormatterOptions::default().with_length(ListLength::Wide);
         let built = icu(locale)
             .and_then(|icu| ListFormatter::try_new_and(icu.into(), options).ok())
             .map(Rc::new);
-        self.lists.borrow_mut().insert(key, built.clone());
+        self.lists.borrow_mut().insert(locale.key().clone(), built.clone());
         built
     }
 
     fn unit_formatter(&self, locale: &Locale) -> Option<Rc<ListFormatter>> {
-        let key = locale.tag();
-        if let Some(found) = self.units.borrow().get(&key) {
+        if let Some(found) = self.units.borrow().get(locale.key()) {
             return found.clone();
         }
         let options = ListFormatterOptions::default().with_length(ListLength::Wide);
         let built = icu(locale)
             .and_then(|icu| ListFormatter::try_new_unit(icu.into(), options).ok())
             .map(Rc::new);
-        self.units.borrow_mut().insert(key, built.clone());
+        self.units.borrow_mut().insert(locale.key().clone(), built.clone());
         built
     }
 
     fn collator(&self, locale: &Locale) -> Option<Rc<CollatorBorrowed<'static>>> {
-        let key = locale.tag();
-        if let Some(found) = self.collators.borrow().get(&key) {
+        if let Some(found) = self.collators.borrow().get(locale.key()) {
             return found.clone();
         }
         let built = icu(locale)
             .and_then(|icu| CollatorBorrowed::try_new(icu.into(), CollatorOptions::default()).ok())
             .map(Rc::new);
-        self.collators.borrow_mut().insert(key, built.clone());
+        self.collators.borrow_mut().insert(locale.key().clone(), built.clone());
         built
     }
 
     fn stamp_renderer(&self, locale: &Locale, stamp: Stamp) -> Option<Renderer> {
-        let key = (locale.tag(), stamp);
+        let key = (locale.key().clone(), stamp);
         if let Some(found) = self.stamps.borrow().get(&key) {
             return found.clone();
         }

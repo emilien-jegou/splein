@@ -19,10 +19,156 @@ component watching `fetching` would wake on every data write, and a loop over
 `data` would rebuild because a spinner started. Fine-grained reads are
 what this framework is for.
 
-Deferred, named so it is not quietly assumed: `gc_after` (unobserved entries
-live until the process ends), `use_infinite_query`, `use_queries`, the
-persistence adapter, and refetch-on-focus/reconnect/interval policies. Each
-is specced in `roadmap/toolkit.md`, in the query section.
+- `use_infinite_query`: cursor paging, flattened into one list.
+- `use_queries`: several reads under one handle, and the three facts their
+union has — `all_ready`, `any_error`, `fetching`.
+- `QueryPersister`: a store scope behind the cache, for the reads that should
+survive a restart.
+- `Refetch`: what revalidates a value nobody asked for — focus, an interval,
+or a trigger of your own.
+
+## When the cache forgets something
+
+An entry lives **while somebody reads it, and for one window after the last
+reader lets go**. That is the whole rule, and it is keyed on readers rather than
+on how old the value is: a screen that has been open for an hour is not a
+candidate, however stale its value.
+
+```rust,no_run
+# use riode_toolkit_query::use_query;
+# fn panel() {
+use_query("mail.unread")
+    .fetch(|_key, _cancel| Ok::<u32, riode_toolkit_common::HookError>(3))
+    // five minutes is the default
+    .gc_after(std::time::Duration::from_secs(300))
+    .call();
+# }
+```
+
+Nothing schedules the sweep and nothing wakes a frame for it: a key the cache
+has never seen is the moment it tidies up, so an app that mounts a hundred keys
+a day sweeps a hundred times and an app sitting on twenty sweeps never. A
+devtools panel (or a test with a manual clock) can call
+`use_query_client().collect_garbage()` instead.
+
+After the window the entry is gone, which is exactly what "forgotten" means: the
+next mount is a cold fetch, not a value from last week.
+
+## Paging
+
+A cursor, not a page number: a feed re-orders underneath you, and `page=3` is a
+different page by the time you ask for it.
+
+```rust,no_run
+use riode_toolkit_query::{use_infinite_query, Page};
+
+# fn panel() {
+let feed = use_infinite_query("feed.all")
+    .page(|cursor: Option<&str>, _cancel| {
+        // your loader: `cursor` is None for the first page
+        Ok::<Page<u32>, riode_toolkit_common::HookError>(Page::new(vec![1, 2], "next"))
+    })
+    .call();
+
+feed.all_items.get();     // every row of every page — the `<for>` input
+feed.has_more.get();      // from the last page's own cursor
+feed.next_page();         // false when there is nothing left to ask for
+# }
+```
+
+Two bugs are prevented rather than documented. A **refresh replaces** the list;
+it does not append the first page to the pages you already have. And a server
+that answers the cursor it was given ends the list with a warning instead of
+looping one identical page at a time.
+
+## Several at once
+
+```rust,no_run
+# use riode_toolkit_query::{use_queries, use_query};
+# fn panel() {
+let dash = use_queries((
+    use_query("battery").fetch(|_k, _c| Ok(91u32)),
+    use_query("weather").fetch(|_k, _c| Ok("rain".to_string())),
+));
+dash.all_ready.get();          // every child has a value
+dash.any_error.get();          // the first failure, if any
+dash.children.0.data.get();    // and each child is still itself
+# }
+```
+
+The tuple *is* the API — up to four children. One failing read is a banner, not a
+blank pane: the other children keep their data. Each child keeps its own key,
+policy and flight, so there is no scheduler deciding their order.
+
+## Trying again without being asked
+
+A mount always fetches; this is the other half — the value is already on screen
+and the world may have moved.
+
+```rust,no_run
+# use std::time::Duration;
+# use riode_toolkit_query::use_query;
+# fn panel(online: impl Fn() -> bool + 'static) {
+// when the window comes back
+use_query("inbox").fetch(|_k, _c| Ok::<u32, riode_toolkit_common::HookError>(1))
+    .refetch_on_focus()
+    .call();
+
+// every fifteen seconds while mounted
+use_query("stats").fetch(|_k, _c| Ok::<u32, riode_toolkit_common::HookError>(1))
+    .refetch_every(Duration::from_secs(15))
+    .call();
+
+// anything of your own — connectivity, a config flag, a theme
+use_query("weather").fetch(|_k, _c| Ok::<u32, riode_toolkit_common::HookError>(1))
+    .refetch_when(move || online())
+    .call();
+# }
+```
+
+All three are **edges**, not levels: a mount into an already-focused window
+fetches once rather than twice, and a trigger that stays true does not poll. The
+third door is the general one on purpose — connectivity lives in
+`riode-toolkit-net` and this crate has no business depending on the transport to
+watch it.
+
+## Surviving a restart
+
+The difference between "instant" and "a spinner on every launch" is last-known
+data on disk, refreshed behind it.
+
+```rust,no_run
+# use std::time::Duration;
+# use riode_toolkit_query::{QueryPersister, use_query, use_query_client};
+# use riode_toolkit_common::Exact;
+# use riode_toolkit_store::{use_storage, Scope};
+# fn panel() {
+# #[derive(Clone, Debug, Hash, PartialEq, Eq)]
+# struct Users;
+QueryPersister::attach(use_query_client())
+    .store(use_storage(Scope::Cache))
+    .max_age(Duration::from_secs(86_400))
+    .call();
+
+use_query(Users)
+    .fetch(|_key, _cancel| Ok::<Vec<String>, riode_toolkit_common::HookError>(vec![]))
+    .persist()          // this call site opts in, and only this one
+    .call();
+# }
+```
+
+Three things worth knowing.
+
+- **Opting in is per call site.** Whether a query should survive a restart is a
+  question only the code that wrote it can answer: a search-as-you-type cache on
+  disk is a privacy problem, not a performance win. `.only(pattern)` is the
+  second half — a ceiling a library can hold over its own key space.
+- **A restored value keeps its original age**, so `stale_after` decides whether
+  it is served or refreshed behind it. Without that, every restart would look
+  like a fresh fetch and nothing would ever revalidate. `max_age` decides whether
+  it is loaded at all; an over-age value loads as *absent*, not as stale.
+- **The serialisation bounds are spent at `.persist()`.** No other query in the
+  app has to be `Serialize`, and most are not.
 
 ## The degrade rule
 

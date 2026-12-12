@@ -30,6 +30,12 @@ the prop and a value the type refuses never reaches a frame. The tables below ar
 inventory. They are grouped by what you are trying to do, not by where the value ends up in
 the engine.
 
+The same inventory exists in a form a tool can read: [`dsl-inventory.json`](https://github.com/emilien-jegou/riode/blob/main/dsl-inventory.json)
+at the repository root is every tag, every attribute and every namespace, rendered from the tables
+the `view!` macro itself lowers through — so it cannot describe a vocabulary the compiler does not
+have. A test regenerates it and fails when the two disagree, and another fails when this page stops
+naming a property. That is why the tables here are complete rather than merely useful.
+
 ## Start from one box
 
 Every slot at once, on one group:
@@ -55,7 +61,7 @@ view! {
 
 | Prop | What it does | Page |
 | :--- | :--- | :--- |
-| `w` / `h` | the size: a number of px, `"fill"`, `"fit"`, `"fold"`, `"50%"`, a viewport ratio (`"50vw"`, `"60vh"`, `"80vmin"`, `"50vmax"`), or `clamp(min, size, max)`. Default `fit`; takes a signal of `f32` or of `Sizing` | Sizing |
+| `w` / `h` | the size: a number of px, `"fill"` / `"fill(2)"`, `"fit"`, `"fit(min)"`, `"fit(max)"`, `"fold"`, `"50%"`, a viewport ratio (`"50vw"`, `"60vh"`, `"80vmin"`, `"50vmax"`), `"min(100%, 600)"` / `"max(200, 30%)"` for one bound, or the `clamp(min, size, max)` *function* as an expression. Default `fit`; takes a signal of `f32` or of `Sizing` | Sizing |
 | `aspect-ratio` | a number: width over height | Sizing |
 | `p` | padding: a number, or a whole `Padding` (`"10 20"`, `Padding::symmetric(…)`). Default `0` | Spacing |
 | `px`, `py`, `pt`/`pr`/`pb`/`pl` | one part of the same `Padding`, live if you pass a producer | Spacing |
@@ -74,6 +80,9 @@ single size story per axis. A weight is a size, not a prop beside it: `w="fill(2
 | `position`, `absolute` | `flow`, `absolute` or `fixed`; `absolute` is the flag spelling of the same field. Default `flow` | Positioning |
 | `anchor` | `"center"`, `"top-left"`, … — places the box and takes it out of the flow. Default `top-left` | Positioning |
 | `x` / `y` | a px offset. Default `0` | Positioning |
+| `left`, `right`, `top`, `bottom` | an edge as a **position in the parent's frame**, not an inward gap: `left=10 right=90` is a box 80 wide. Takes a px number or another box's edge (`left={start.right}`) | Anchors |
+| `center-x`, `center-y` | the box's centre on one axis, as a position | Anchors |
+| `within` | the region a placed box is kept inside: `window`, or a handle's rect. Refuses nothing; the pass clamps to it | Anchors |
 | `z` | an integer paint order. Default `0` | Stacking |
 | `clip`, `clip-x`, `clip-y` | clip children to this box, per axis or both. Default `false` | Stacking |
 | `blend` | how this box composites with what is under it: `"multiply"`, `"screen"`, `"overlay"`, … Default `normal` | Stacking |
@@ -99,6 +108,10 @@ chooses its own.
 | `items` | cross-axis alignment: `"start"` `"center"` `"end"` `"stretch"`. Default `start` | Alignment |
 | `self-align` | the same four words on one **child**, over the container's `items=` (`align-self`). Sizing wins: a `h="fill"` box has nothing left to align | Alignment |
 | `place` | either vocabulary, on both axes | Alignment |
+| `self-justify` | the `justify` vocabulary on one **child**, main axis | Alignment |
+| `self-place` | either vocabulary on one child, both axes | Alignment |
+| `span` | how many tracks a **child** covers: `span=(2, 1)` is two columns and one row | Auto grid |
+| `share-rows` / `share-cols` | a group name: the parent makes every member's corresponding bands one size, so three cards' titles line up (`<col share-rows="product">`) | Alignment |
 | `gap` | px, or a pair `"8 16"` — rows first, then columns, in every container. Default `0` | Spacing |
 | `gap-x`, `gap-y` | px on the physical axis. Default `0` | Spacing |
 | `cols`, `rows` | a count (`cols=3`), a track list (`"200 \| fill"`), a derived count (`"repeat(auto, 180)"`), or a bound between two lengths (`"min(25%, 280) \| fill"`) | Auto grid |
@@ -155,7 +168,7 @@ namespace exists because `color` and `fill` on a box already mean paint. See
 | `rounded` | a px radius — one number; four corners are `shape="rounded a b c d"` | Fills & shapes |
 | `squircle` | a px radius at exponent `4.0`; any other exponent is `superellipse` or `shape="squircle r e"` | Fills & shapes |
 | `superellipse` | a `(radius, exponent)` pair — `2.0` is a circle, larger is flatter | Fills & shapes |
-| `shape` | `"rounded a b c d"`, `"squircle r e"` or `"rect"` | Fills & shapes |
+| `shape` | the fourth spelling of the same field: `"rounded a b c d"`, `"squircle r e"` or `"rect"`, or a `Shape` built in Rust (`shape=Shape::corners(4.0, 8.0, 16.0, 8.0)`, `Shape::squircle(12.0)`). `Shape` lives at `riode::paint`, and the prop takes a `ShapeContainer` | Fills & shapes |
 | `stroke` | a `(width, colour)` pair, painted **inside** the outline, so the border eats into the box — or `stroke!`'s grammar | Fills & shapes |
 | `outline` | a `(width, colour, gap)` triple; the gap is the space between the edge and the ring | Fills & shapes |
 | `shadow` | `"ox oy blur spread color"` | Shadows |
@@ -247,6 +260,15 @@ there are refused everywhere else.
 | :--- | :--- | :--- |
 | `axis` | **required**: `"vertical"`, `"horizontal"`, `"both"` or `"none"` (aliases `"y"`, `"x"`, `"xy"`, `"hidden"`). It is the content's main axis too | Scroll |
 | `overscroll` | px of preload band kept encoded beyond each edge, over the scroll default | Scroll |
+| `scrollbar` | which bar to draw: `"auto"`, `"always"`, `"hidden"` | Scroll |
+| `snap` | where a release settles: one word naming the snap vocabulary | Scroll |
+| `snap-offset` | px added to every snap stop | Scroll |
+| `thumb-fill` | the bar's thumb paint, the same chain `fill` takes | Scroll |
+| `handle` | the `ScrollHandle` this viewport drives, when the app owns the offset | Scroll |
+| `offset` / `offsets` | the offset signal(s) the viewport reads, one per axis | Scroll |
+| `sticky` | a child element kept pinned — `sticky={<Header/>}` — rather than scrolled away | Scroll |
+| `no-keybinds` | the viewport ignores arrow and page keys, so they bubble | Scroll |
+| `no-bounce` | no rubber band at the edges | Scroll |
 
 `scroll` is not a property: the axis is the tag's. `scroll-offset-x`/`scroll-offset-y` stay
 general — they are the paint translation (`-x`, `-y`) a viewport's content wrapper uses, and

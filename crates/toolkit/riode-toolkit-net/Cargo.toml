@@ -15,9 +15,16 @@ thiserror = { workspace = true }
 parking_lot = { workspace = true }
 tracing = { workspace = true }
 ureq = { version = "2", optional = true, default-features = false, features = ["tls"] }
+# Pure-Rust gzip/deflate (`miniz_oxide`), so a compressed response needs no C library.
+flate2 = { version = "1", optional = true }
 
 [features]
-default = []
+# Compression is on by default, unlike `ureq`: a server that answers in gzip is the ordinary case,
+# and a client that cannot read one fails on the first real endpoint.
+default = ["net-compression"]
+# `content-encoding: gzip` and `deflate`, and the `accept-encoding` that advertises them. Off
+# together, because advertising a coding this build cannot undo is worse than not asking.
+net-compression = ["dep:flate2"]
 # Enables the ureq-backed `Transport`; off by default so the std-only build
 # (the `TcpTransport` in `transport.rs`) needs no sockets-adjacent dependency.
 ureq = ["dep:ureq"]

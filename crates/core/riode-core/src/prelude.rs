@@ -10,7 +10,9 @@ pub use crate::dsl::{
     PrimitiveBuilder, PrimitiveProps, PortalRef, Provider, ProviderProps, scoped, use_layout, use_portal,
     use_ref, portal,
 };
-pub use crate::dsl::presence::{use_exit, use_exit_block, use_leaving, Exit, ExitCompletion};
+pub use crate::dsl::presence::{
+    use_enter, use_exit, use_exit_block, use_leaving, Arrival, Enter, Exit, ExitCompletion,
+};
 // The channel a `<Provider grant={…}>` carries is declared with
 pub use crate::dsl::prop::clamp;
 pub use crate::dsl::{use_motion_config, use_observer, MotionConfig, MOTION_CONFIG};
@@ -23,8 +25,8 @@ pub use crate::foundation::authoring::*;
 // prelude is the app author's namespace; the names are reached through
 // `hot_reload::` when a dev tool needs them.
 pub use crate::input::{
-    Callback, CancelInfo, ClickInfo, ContextInfo, CursorIcon, DragInfo, FocusInfo, GesturePhase,
-    Handler, HitTest, HoverInfo, InputInfo, KeyCode,
+    Callback, CancelInfo, ClickInfo, ClipboardPayload, ContextInfo, CursorIcon, DragInfo, FocusInfo,
+    GesturePhase, Handler, HitTest, HoverInfo, InputInfo, KeyCode,
     KeyEvent, LongPressInfo, Mods,
     PinchInfo, PointerButton, PointerEvent, PointerKind, PointerPhase, Propagation, SwipeDirection,
     SwipeInfo, WheelInfo,
@@ -32,7 +34,8 @@ pub use crate::input::{
 pub use crate::reactive::{
     ambient_guard, batch, pump_tasks, spawn_task, use_async, use_clipboard, use_effect,
     use_effect_post_layout, use_frame_clock, use_interval, use_interval_toggle,
-    use_service, use_signal, use_signal_keyed, use_timeout, use_window_size, AmbientGuard,
+    use_service, use_signal, use_signal_keyed, use_timeout, use_window_focused, use_window_size,
+    AmbientGuard,
     AsyncValue,
     Computed, Ctx, Data,
     Cx, Effect, IntoProp, PostLayoutId, Prop, PropDefault, Signal, SignalRead,

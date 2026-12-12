@@ -152,6 +152,13 @@ pub struct GlyphCounters {
     pub atlas_repacks: u64,
     /// Coverage bytes queued for upload to the atlas this frame.
     pub atlas_upload_bytes: u64,
+    /// Glyphs whose pixels are a **colour image** — a bitmap strike, a COLR paint graph — which the
+    /// R8 coverage atlas cannot hold and which were therefore drawn as nothing.
+    ///
+    /// Counted rather than logged once, because the number is what says whether the missing colour
+    /// path is theoretical (`roadmap/architecture-text.md` Phase 4) or is painting blanks in a real
+    /// app today. A frame that reports this above zero is a frame with invisible text in it.
+    pub colour_glyphs: u64,
 }
 
 /// GPU time one frame's render passes took, by kind of pass.

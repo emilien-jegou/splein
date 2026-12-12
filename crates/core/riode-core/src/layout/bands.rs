@@ -15,9 +15,11 @@ use smallvec::SmallVec;
 
 use super::desired::{compute_child_desired, compute_child_desired_for_height};
 use super::imports::*;
+use super::min_size::compute_min_size;
+use super::tracks::{asks, asks_track};
 use super::wrap::{Sense, WrapLayout};
 
-/// A band's two candidate outer cross sizes.
+/// A band's two candidate outer cross sizes and the two ends of its content's measurement.
 ///
 /// `natural` is what the children ask for themselves — the number a cross-axis `fit` track reads.
 /// `container` is the extent a container-relative child asks for (`fill`, `fold`, a percentage of
@@ -26,6 +28,13 @@ use super::wrap::{Sense, WrapLayout};
 #[derive(Clone, Copy)]
 pub(crate) struct Band {
     pub(crate) natural: f32,
+    /// The narrowest the band's content can be without breaking, and the widest it would be
+    /// unwrapped — the readings a `fit(min)` / `fit(max)` cross track asks for.
+    ///
+    /// Both are measured only when such a track exists, and both default to [`natural`](Self::natural)
+    /// otherwise, so a cross track that reads an end always reads a number the content produced.
+    pub(crate) min: f32,
+    pub(crate) max: f32,
     pub(crate) container: f32,
 }
 
@@ -69,8 +78,11 @@ pub(crate) fn band(
     cells: &[Cell],
     sense: Sense,
 ) -> (Band, SmallVec<[f32; 8]>) {
+    let (want_min, want_max) = asked(&layout);
     let mut band = Band {
         natural: 0.0,
+        min: 0.0,
+        max: 0.0,
         container: 0.0,
     };
     let mut intrinsics: SmallVec<[f32; 8]> = SmallVec::with_capacity(cells.len());
@@ -81,22 +93,42 @@ pub(crate) fn band(
             let margins = sense.cross_margins(&node.style.margin);
             (sense.cross_intent(&node.style), margins)
         };
-        let intrinsic = if cross_intent.measures_content() {
+        let measured = cross_intent.measures_content();
+        let intrinsic = if measured {
             measure_cross(arena, child, cell.size, sense, layout.content_w)
         } else {
             0.0
         };
         intrinsics.push(intrinsic);
         let outer = intrinsic + cross_margins.start + cross_margins.end;
+        // The two ends, at the same cell the preferred reading was measured against. Neither is taken
+        // unless a cross track names it, which is why a layout without `fit(min)`/`fit(max)` measures
+        // each child exactly once.
+        let mut end = |kind: Intrinsic, asked: bool| -> Option<f32> {
+            (measured && asked).then(|| {
+                measure_cross_kind(arena, child, cell.size, sense, layout.content_w, kind)
+            })
+        };
+        let low = end(Intrinsic::Min, want_min);
+        let high = end(Intrinsic::Max, want_max);
         // What the child asks for itself, and what it would take of the container's extent. The two
         // are kept apart because a cross-axis `fit` track may read the first and only the band may
         // read the second — a `fill` child cannot also be the reason its band is tall.
         let share = cell.share.max(1.0);
         match cross_intent {
-            Size::Auto | Size::Fit => band.natural = band.natural.max(outer / share),
-            Size::Fixed(v) => band.natural = band.natural.max(
-                (v.max(0.0) + cross_margins.start + cross_margins.end) / share,
-            ),
+            Size::Auto | Size::Fit | Size::FitMin | Size::FitMax => {
+                band.natural = band.natural.max(outer / share);
+                let ends = cross_margins.start + cross_margins.end;
+                band.min = band.min.max(low.map_or(outer, |low| low + ends) / share);
+                band.max = band.max.max(high.map_or(outer, |high| high + ends) / share);
+            }
+            Size::Fixed(v) => {
+                let outer = (v.max(0.0) + cross_margins.start + cross_margins.end) / share;
+                band.natural = band.natural.max(outer);
+                // A stated cross size is one number, so all three readings are that number.
+                band.min = band.min.max(outer);
+                band.max = band.max.max(outer);
+            }
             Size::Percent(ratio) if sense.cross_extent(layout).is_finite() => {
                 band.container = band.container.max((sense.cross_extent(layout) * ratio).max(0.0));
             }
@@ -106,7 +138,26 @@ pub(crate) fn band(
             _ => {}
         }
     }
+    // Nobody asked: an end reads the preferred measurement rather than a zero nobody produced.
+    if !want_min {
+        band.min = band.natural;
+    }
+    if !want_max {
+        band.max = band.natural;
+    }
     (band, intrinsics)
+}
+
+/// Which ends of the content the cross tracks will read.
+///
+/// The container's stated list and the implicit track both count, because both size a band; asking
+/// here rather than in `cross` keeps the measurement and the reading in one place.
+fn asked(layout: &WrapLayout<'_>) -> (bool, bool) {
+    let reads = |kind: Intrinsic| {
+        layout.cross.is_some_and(|list| asks(list, kind))
+            || layout.implicit.is_some_and(|track| asks_track(track, kind))
+    };
+    (reads(Intrinsic::Min), reads(Intrinsic::Max))
 }
 
 /// The natural cross size of a `fit` child, measured against what the band offers it.
@@ -144,5 +195,46 @@ pub(crate) fn measure_cross(
         )
         .width
         .get(),
+    }
+}
+
+/// The same question at one end of the content, for a `fit(min)` / `fit(max)` cross track.
+///
+/// The two ends are the child's own, not its content's alone: the minimum is the floor it would shrink
+/// to on that axis, and the maximum is the box it would be with that axis unbounded — so a child that
+/// states a cross size answers *that* size at the high end, which is what a `fit(max)` band is asking
+/// about. Both keep the main-axis cell the preferred reading was measured against, because that is
+/// the room the child was actually given.
+pub(crate) fn measure_cross_kind(
+    arena: &mut TreeArena,
+    child: NodeId,
+    cell: f32,
+    sense: Sense,
+    content_w: f32,
+    kind: Intrinsic,
+) -> f32 {
+    let cell = cell.max(0.0);
+    match (sense, kind) {
+        (Sense::Horizontal, Intrinsic::Min) => {
+            compute_min_size(arena, child, Direction::Vertical)
+        }
+        // A row's cross axis is already unbounded in the preferred measurement — the width is tight
+        // and the height is what this asks for — so the high end is the same question.
+        (Sense::Horizontal, Intrinsic::Max) => {
+            measure_cross(arena, child, cell, sense, content_w)
+        }
+        (Sense::Vertical, Intrinsic::Min) => compute_min_size(arena, child, Direction::Horizontal),
+        (Sense::Vertical, Intrinsic::Max) => compute_child_desired_for_height(
+            arena,
+            child,
+            Constraints::loose(f32::INFINITY, f32::INFINITY),
+            None,
+            Some(f32::INFINITY),
+        )
+        .width
+        .get(),
+        // `Preferred` is `measure_cross`'s own question, and `intrinsic_for` answers the content's
+        // reading rather than the box's — neither is what a caller reaches for here.
+        (_, Intrinsic::Preferred) => measure_cross(arena, child, cell, sense, content_w),
     }
 }

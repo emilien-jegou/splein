@@ -67,7 +67,7 @@ mod imports {
     // promotion is gone — only `NodeStyle::flex` returns one, one module over.
     pub(super) use crate::foundation::{
         Alignment, Anchor, Available, Bound, Constraints, DesiredSize, Direction, Distribution,
-        Floor, IntrinsicSize, LayoutPresence, Margin, Pack, Padding, Point, Position, Px,
+        Floor, Intrinsic, IntrinsicSize, LayoutPresence, Margin, Pack, Padding, Point, Position, Px,
         ResolvedRect, Sharing, Size, Slot, Track, TrackList, Wrap,
     };
     pub(super) use crate::tree::kind::MeasureCtx;
@@ -87,6 +87,7 @@ mod imports {
 
 pub(crate) mod allocate_absolute;
 pub(crate) mod allocate_cross;
+pub(crate) mod baseline;
 pub(crate) mod allocate_main;
 pub(crate) mod bands;
 pub(crate) mod buckets;
@@ -94,6 +95,7 @@ pub(crate) mod cross;
 pub(crate) mod desired;
 pub(crate) mod engine;
 pub(crate) mod grid;
+pub(crate) mod intrinsics;
 pub(crate) mod group_measure;
 pub(crate) mod masonry;
 pub(crate) mod placement_order;

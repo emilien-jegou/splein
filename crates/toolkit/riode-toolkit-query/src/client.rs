@@ -4,11 +4,12 @@ use std::any::{Any, TypeId};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use riode_toolkit_common::{clock_of, use_runtime, ClockSlot, Key, KeyPattern, Runtime, Shared};
 
-use crate::entry::{Entry, EntryRead};
+use crate::entry::{Entry, EntryRead, Observer};
+use crate::persist::QueryPersister;
 
 /// One key's slot in the cache, type-erased but able to answer questions about
 /// itself without knowing its own types.
@@ -27,6 +28,11 @@ struct Slot {
     fetching: Box<dyn Fn() -> bool>,
     /// Tests this slot's key against a pattern the caller supplies.
     matches: MatchFn,
+    /// Whether this slot's entry may be evicted at an instant.
+    ///
+    /// Type-erased for the same reason `fetching` is: the rule lives on the typed entry, and the map
+    /// is a map of slots. The answer is "nothing observes it, and nothing has for its window".
+    evictable: Box<dyn Fn(Instant) -> bool>,
 }
 
 /// The erased pattern test a slot applies to its own key.
@@ -72,6 +78,8 @@ struct KeyId {
 /// The runtime's request cache.
 pub struct QueryClient {
     entries: RefCell<HashMap<KeyId, Slot>>,
+    /// Where opted-in entries persist, once an app has attached one.
+    persister: RefCell<Option<Rc<QueryPersister>>>,
     /// The scheduler's clock, for stamping imperative writes (`set_data`) the
     /// same way a flight stamps a landed value.
     clock: ClockSlot,
@@ -88,6 +96,7 @@ impl QueryClient {
     pub fn new() -> Self {
         Self {
             entries: RefCell::new(HashMap::new()),
+            persister: RefCell::new(None),
             clock: ClockSlot::default(),
         }
     }
@@ -96,8 +105,21 @@ impl QueryClient {
     pub fn with_clock(clock: ClockSlot) -> Self {
         Self {
             entries: RefCell::new(HashMap::new()),
+            persister: RefCell::new(None),
             clock,
         }
+    }
+
+    /// Installs the store entries persist to. Called by [`QueryPersister::attach`].
+    ///
+    /// [`QueryPersister::attach`]: crate::QueryPersister::attach
+    pub fn set_persister(&self, persister: Rc<QueryPersister>) {
+        *self.persister.borrow_mut() = Some(persister);
+    }
+
+    /// The installed persister, if any.
+    pub fn persister(&self) -> Option<Rc<QueryPersister>> {
+        self.persister.borrow().clone()
     }
 
     /// How many entries are cached (tests, devtools).
@@ -129,11 +151,23 @@ impl QueryClient {
         runtime: &Runtime,
         key: K,
         stale_after: Duration,
+        gc_after: Duration,
     ) -> Rc<Entry<K, T>> {
         if let Some(existing) = self.held::<K, T>(&key) {
             return existing;
         }
-        let created = Rc::new(Entry::new(runtime, key, stale_after));
+        // A new key is the moment to collect: the sweep is driven by the cache growing rather than by
+        // a timer, so an app that mounts a hundred keys once a day pays for the sweep a hundred times
+        // and an app idling on twenty keys pays for none. It cannot collect this entry — it was made
+        // a moment ago, and its window has not passed.
+        self.sweep(self.clock.now());
+        let created = Rc::new(Entry::new(
+            runtime,
+            self.clock.clone(),
+            key,
+            stale_after,
+            gc_after,
+        ));
         let slot = Slot {
             value: Rc::clone(&created) as Rc<dyn Any>,
             key_debug: format!("{:?}", created.key),
@@ -148,6 +182,10 @@ impl QueryClient {
             matches: {
                 let key = created.key.clone();
                 Box::new(move |pattern: &dyn KeyMatcher| pattern.matches_any(&key))
+            },
+            evictable: {
+                let entry = Rc::clone(&created);
+                Box::new(move |now: Instant| entry.collectible(now))
             },
         };
         // Insert-if-absent, so this can never evict a live entry. `find` above
@@ -231,6 +269,46 @@ impl QueryClient {
             .collect()
     }
 
+    /// Drops every entry nothing observes whose window has passed, returning how many went.
+    ///
+    /// This is the whole eviction rule, in one sentence: *an entry lives while somebody reads it, and
+    /// for one window after the last reader lets go.* Two consequences are worth naming.
+    ///
+    /// - A live call site protects its entry regardless of age. Eviction is keyed on readers, not on
+    ///   `updated_at`: a value that has been on screen for an hour, being read, is not stale in this
+    ///   sense at all.
+    /// - A held [`EntryRead`] does not protect anything. It is a *view*, and the signals it reads stay
+    ///   valid after the cache forgets the entry; a later mount is a cold fetch, which is exactly what
+    ///   a long-forgotten entry means.
+    ///
+    /// Driven by [`Self::entry`] when a new key appears, and callable directly — a devtools panel or a
+    /// test with a manual clock wants to say when, not wait for a mount.
+    pub fn sweep(&self, now: Instant) -> usize {
+        let mut entries = self.entries.borrow_mut();
+        let before = entries.len();
+        entries.retain(|_, slot| !(slot.evictable)(now));
+        before - entries.len()
+    }
+
+    /// Sweeps on the client's own clock.
+    pub fn collect_garbage(&self) -> usize {
+        self.sweep(self.clock.now())
+    }
+
+    /// How many call sites hold a claim on `key`'s entry, if it exists (tests, devtools).
+    pub fn observers<K: Key + Send, T: Clone + 'static>(&self, key: &K) -> Option<usize> {
+        self.held::<K, T>(key)
+            .map(|entry| entry.observers.count())
+    }
+
+    /// Takes a claim on `key`'s entry: while the lease lives, [`Self::sweep`] will not touch it.
+    ///
+    /// The hook holds one per scope, which is what makes "mounted" and "unmounted" the two states the
+    /// cache actually knows about.
+    pub fn observe<K: Key + Send, T: Clone + 'static>(&self, key: &K) -> Option<Observer> {
+        self.held::<K, T>(key).map(|entry| entry.observe())
+    }
+
     /// Drops one entry. A later mount is a cold fetch.
     pub fn remove<K: Key + Send, T: Clone + 'static>(&self, key: &K) -> bool {
         self.entries
@@ -247,10 +325,7 @@ impl QueryClient {
     pub fn set_data<K: Key + Send, T: Clone + 'static>(&self, key: &K, value: T) -> bool {
         match self.held::<K, T>(key) {
             Some(entry) => {
-                entry.data.set(Some(value));
-                entry.status.set(crate::status::QueryStatus::Success);
-                entry.error.set(None);
-                entry.updated_at.set(Some(self.clock.now()));
+                entry.seed(value, Some(self.clock.now()));
                 true
             }
             None => false,
@@ -294,3 +369,7 @@ pub fn query_client_of(runtime: &Runtime) -> Shared<QueryClient> {
     let clock: ClockSlot = ClockSlot::clone(&clock_of(runtime));
     Shared::with(runtime, move || QueryClient::with_clock(clock))
 }
+
+#[cfg(test)]
+#[path = "eviction_tests.rs"]
+mod eviction_tests;

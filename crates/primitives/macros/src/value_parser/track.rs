@@ -5,13 +5,16 @@ use quote::quote;
 use riode_grammar::track::{Floor, Repeat, Track};
 use syn::LitStr;
 
-/// `cols="3"`, `cols="200 | fill"` or `cols="repeat(auto, clamp(180, fill, 320))"` → a
-/// `TrackList` expression.
+/// `cols="200 | fill"` or `cols="repeat(auto, clamp(180, fill, 320))"` → a `TrackList` expression.
 ///
-/// The grammar is `riode-grammar::track`'s — the same one `TrackList::from_str` reads — so the
-/// count form, the explicit list, the two separators and every refusal are one answer for the
-/// attribute and for a list that only exists as data. Rendering here rather than passing the string
-/// through is what makes a misspelling a build error instead of a debug assertion at startup.
+/// Only a **string** reaches this function: a number written unquoted is an expression the macro hands
+/// to the builder, where `TrackList::from(u32)` reads it as a count. That is why there is no count
+/// form here, and why `cols="3"` is one 3 px track while `cols=3` is three columns.
+///
+/// The grammar is `riode-grammar::track`'s — the same one `TrackList::from_str` reads — so the explicit
+/// list, the two separators and every refusal are one answer for the attribute and for a list that only
+/// exists as data. Rendering here rather than passing the string through is what makes a misspelling a
+/// build error instead of a debug assertion at startup.
 pub(super) fn parse_track(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
     let tracks = riode_grammar::track::parse(&raw).map_err(|error| {
@@ -59,6 +62,8 @@ fn one(track: &Track) -> TokenStream2 {
         Track::Vmin(ratio) => quote! { #track_ty::Vmin(#ratio) },
         Track::Vmax(ratio) => quote! { #track_ty::Vmax(#ratio) },
         Track::Fit => quote! { #track_ty::Fit },
+        Track::FitMin => quote! { #track_ty::FitMin },
+        Track::FitMax => quote! { #track_ty::FitMax },
         Track::Fill { weight } => quote! { #track_ty::Fill { weight: #weight } },
         Track::Clamp { min, weight, max } => {
             let min = match min {
@@ -105,16 +110,18 @@ mod track_tests {
         .map(|tokens| tokens.to_string().replace(' ', ""))
     }
 
+    /// A quoted number is a length, because a count is what the *unquoted* literal means and this
+    /// function only ever sees strings.
     #[test]
-    fn a_count_is_that_many_equally_weighted_tracks() {
+    fn a_quoted_number_is_one_track_of_that_many_pixels() {
         assert_eq!(
-            tracks("2").expect("a count parses"),
-            tracks("fill | fill").expect("the list form parses"),
-            "`cols=2` and `cols=\"fill | fill\"` are one layout"
+            tracks("2").expect("a length parses"),
+            tracks("2px").expect("the same length parses"),
+            "`cols=\"2\"` and `cols=\"2px\"` are one layout"
         );
         assert!(tracks("2")
-            .expect("a count parses")
-            .contains("Track::Fill{weight:1u16}"));
+            .expect("a length parses")
+            .contains("Track::Fixed(2f32)"));
     }
 
     #[test]
@@ -139,7 +146,7 @@ mod track_tests {
     /// is that a failure names the *prop* the author wrote.
     #[test]
     fn a_refusal_names_the_prop() {
-        for value in ["three", "0", "fold", "repeat(auto, fill)", "repeat(auto-fit, 180)"] {
+        for value in ["three", "fold", "repeat(auto, fill)", "repeat(auto-fit, 180)"] {
             let error = tracks(value).expect_err(&format!("`{value}` is refused"));
             let message = error.to_string();
             assert!(

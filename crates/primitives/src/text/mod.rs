@@ -29,6 +29,7 @@ pub mod align;
 pub mod axes;
 pub mod balance;
 pub mod cache;
+pub mod caret_edges;
 pub mod config;
 pub mod context;
 pub mod decoration;
@@ -55,6 +56,12 @@ pub mod span_click;
 pub mod syntax;
 pub mod wrap;
 
+// Shaping-dependent, like the other text probes: the stub engine shapes nothing, so a coverage table
+// over faces is a `text` test.
+#[cfg(all(test, feature = "text"))]
+#[path = "script_coverage_tests.rs"]
+mod script_coverage_tests;
+
 // The stub engine's probes, gated to the configuration they describe: a build without a shaper.
 #[cfg(all(test, not(feature = "text")))]
 #[path = "stub_tests.rs"]
@@ -63,6 +70,7 @@ mod stub_tests;
 pub use align::TextAlign;
 pub use axes::{LetterSpacing, Variations};
 pub use cache::ShapedTextCache;
+pub use caret_edges::{caret_edges, cluster_step, snap_to_edge};
 pub use caret::{CaretBlink, CaretTheme};
 pub use config::{LineHeight, TextConfig, TextInput, TextShapeParams};
 pub use span_click::SpanClick;
@@ -90,6 +98,21 @@ pub use wrap::TextWrap;
 /// The embedded default typeface (Inter variable), so applications render
 /// type out-of-the-box when they configure no fonts of their own.
 pub const DEFAULT_FONT: &[u8] = include_bytes!("../../assets/inter-var.ttf");
+/// The colour emoji face this project vendors — Noto Color Emoji 2.051, SIL OFL 1.1.
+///
+/// A **CBDT/CBLC** face: its emoji are PNG pictures in bitmap strikes, which is the representation the
+/// glyph pipeline needed before it could draw one at all. It is not the default family and it is in no
+/// fallback chain — an app registers it and names it on the runs that want emoji:
+///
+/// ```ignore
+/// riode::text::load_font(riode::text::EMOJI_FONT);
+/// // then, in a view: <text font-family="Noto Color Emoji">"an emoji"</text>
+/// ```
+///
+/// It costs 10 MB inside the binary that references it, which is why nothing references it for you.
+/// `crates/primitives/assets/README.md` carries the licence and the reason it is committed.
+pub const EMOJI_FONT: &[u8] = include_bytes!("../../assets/noto-color-emoji.ttf");
+
 
 // ── The retained shaping service ─────────────────────────────────────────
 //
@@ -481,6 +504,66 @@ mod run_tests {
         let ctx = TextContext::new();
         ctx.load_font(include_bytes!("../../assets/inter-var.ttf"));
         assert!(ctx.engine.declared_families.lock().is_empty());
+    }
+
+    /// The colour face is reachable by name, which is the path an app takes for an emoji run.
+    ///
+    /// This is the whole chain's first link: the engine can rasterize, atlas and draw a colour glyph
+    /// (`glyph_colour.rs` in the wgpu crate proves the last three), and this proves shaping hands it
+    /// one — the family resolves to the vendored CBDT face, and the codepoint is a real glyph in it
+    /// rather than `.notdef`.
+    #[test]
+    fn an_emoji_run_in_the_colour_face_shapes_to_a_real_glyph() {
+        let ctx = TextContext::new();
+        ctx.load_font(EMOJI_FONT);
+        let cfg = TextConfig {
+            content: "\u{1F600}".to_string(),
+            size: 16.0,
+            family: Some("Noto Color Emoji".to_string()),
+            ..TextConfig::default()
+        };
+        let layout = ctx.shape_config(&cfg, Constraints::loose(400.0, f32::INFINITY), false);
+
+        let face = layout.run.fonts.first().expect("the run names a face");
+        assert_eq!(
+            face.data.bytes.len(),
+            EMOJI_FONT.len(),
+            "the family resolved to the colour face, not to the UI face"
+        );
+        let glyph = layout.run.lines[0].glyphs.first().expect("one glyph");
+        assert_ne!(glyph.id, 0, "the emoji is `.notdef`: the face did not map it");
+    }
+
+    /// Ordinary text does **not** fall back to a second face per glyph, and that is recorded rather
+    /// than assumed away.
+    ///
+    /// A colour emoji inside a Latin run stays `.notdef` even with the colour face loaded, because the
+    /// assembler resolves one family for the run. So an app that mixes emoji into prose needs a split
+    /// run (an `inline` emoji element, or a `font-family` span), and the day shaping learns
+    /// per-cluster fallback this probe fails — which is the day it should assert the opposite.
+    #[test]
+    fn ordinary_text_keeps_an_emoji_as_notdef_because_fallback_is_not_per_cluster() {
+        let ctx = TextContext::new();
+        ctx.load_font(include_bytes!("../../assets/inter-var.ttf"));
+        ctx.load_font(EMOJI_FONT);
+        let cfg = TextConfig {
+            content: "a\u{1F600}b".to_string(),
+            size: 16.0,
+            ..TextConfig::default()
+        };
+        let layout = ctx.shape_config(&cfg, Constraints::loose(400.0, f32::INFINITY), false);
+
+        assert_eq!(
+            layout.run.fonts.len(),
+            1,
+            "one family for the run: this is the limitation, stated"
+        );
+        let emoji = layout.run.lines[0]
+            .glyphs
+            .iter()
+            .find(|glyph| glyph.id == 0)
+            .expect("the emoji shaped to `.notdef`, which is what needs a split run");
+        assert_eq!(emoji.font, 0);
     }
 
     /// The full run-construction path: a loaded font must reach the scene

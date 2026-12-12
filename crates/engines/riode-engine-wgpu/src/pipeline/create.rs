@@ -146,6 +146,9 @@ struct PipelineDesc<'a> {
     layouts: &'a [&'a wgpu::BindGroupLayout],
     format: wgpu::TextureFormat,
     blend: Option<wgpu::BlendState>,
+    /// The fragment entry point. Vertex stays `vs_main` everywhere: the difference between the glyph
+    /// entries is what they sample, not what they are handed.
+    fragment: &'static str,
     /// The process's pipeline cache, when the backend has one. Threaded rather than looked up so
     /// the description stays the complete input to the pipeline it builds.
     cache: Option<&'a wgpu::PipelineCache>,
@@ -160,6 +163,7 @@ fn build_pipeline(device: &wgpu::Device, desc: PipelineDesc<'_>) -> wgpu::Render
         layouts,
         format,
         blend,
+        fragment,
         cache,
     } = desc;
     // The layout list became per-group optional: a group may be declared absent (a gap the
@@ -182,7 +186,7 @@ fn build_pipeline(device: &wgpu::Device, desc: PipelineDesc<'_>) -> wgpu::Render
         },
         fragment: Some(wgpu::FragmentState {
             module: shader,
-            entry_point: Some("fs_main"),
+            entry_point: Some(fragment),
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format,
@@ -316,6 +320,7 @@ fn snapshot_pipelines(
             layouts: &[glyph_layout],
             format,
             blend: None,
+            fragment: "fs_main",
             cache,
         },
     )
@@ -346,8 +351,54 @@ fn rect_pipeline(
             layouts: &[ortho_layout],
             format,
             blend: pipe.blend,
+            fragment: "fs_main",
             cache: build.cache,
         },
+    )
+}
+
+/// The two glyph pipelines: the same shader and vertex layout, differing only in which fragment entry
+/// they call.
+///
+/// `fs_main` multiplies a coverage texel by the run's colour; `fs_colour` samples a colour page and
+/// keeps its pixels, scaling only opacity. The draw picks between them by the page's `Ink`, so the two
+/// have to be built together — a caller that had one without the other could only bind the wrong
+/// shader for a page.
+fn glyph_pipelines(
+    ctx: super::PipelineBuild<'_>,
+    shader: &wgpu::ShaderModule,
+    ortho_layout: &wgpu::BindGroupLayout,
+    glyph_layout: &wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
+) -> (wgpu::RenderPipeline, wgpu::RenderPipeline) {
+    let (device, cache) = (ctx.device, ctx.cache);
+    let build = |label: &'static str, pipe_label: &'static str, fragment: &'static str| {
+        build_pipeline(
+            device,
+            PipelineDesc {
+                label,
+                pipe_label,
+                shader,
+                buffers: &[Some(GlyphVertex::layout())],
+                layouts: &[ortho_layout, glyph_layout],
+                format,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                fragment,
+                cache,
+            },
+        )
+    };
+    (
+        build(
+            "riode-wgpu-glyph-pipeline",
+            "riode-wgpu-glyph-pipe-layout",
+            "fs_main",
+        ),
+        build(
+            "riode-wgpu-glyph-colour-pipeline",
+            "riode-wgpu-glyph-colour-pipe-layout",
+            "fs_colour",
+        ),
     )
 }
 
@@ -422,18 +473,12 @@ pub(crate) fn create_pipelines(
     let glyph_sampler_linear = std::sync::Arc::new(glyph_sampler_linear);
     let glyph_sampler_nearest = std::sync::Arc::new(glyph_sampler_nearest);
 
-    let glyph_pipeline = build_pipeline(
-        device,
-        PipelineDesc {
-            label: "riode-wgpu-glyph-pipeline",
-            pipe_label: "riode-wgpu-glyph-pipe-layout",
-            shader: &glyph_shader,
-            buffers: &[Some(GlyphVertex::layout())],
-            layouts: &[&ortho_layout, &*glyph_layout],
-            format: target_format,
-            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-            cache,
-        },
+    let (glyph_pipeline, glyph_colour_pipeline) = glyph_pipelines(
+        build,
+        &glyph_shader,
+        &ortho_layout,
+        &glyph_layout,
+        target_format,
     );
 
     // Image pipeline: premultiplied LINEAR bytes (ImageSource premultiplied
@@ -455,6 +500,7 @@ pub(crate) fn create_pipelines(
             layouts: &[&ortho_layout, &*glyph_layout],
             format: target_format,
             blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            fragment: "fs_main",
             cache,
         },
     );
@@ -476,6 +522,7 @@ pub(crate) fn create_pipelines(
             layouts: &[&ortho_layout, &filter_layout],
             format: target_format,
             blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            fragment: "fs_main",
             cache,
         },
     );
@@ -506,6 +553,7 @@ pub(crate) fn create_pipelines(
         blit_pipeline,
         blit_format: blit.format,
         glyph_pipeline,
+        glyph_colour_pipeline,
         glyph_layout,
         glyph_sampler_linear,
         glyph_sampler_nearest,

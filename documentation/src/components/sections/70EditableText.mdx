@@ -66,6 +66,19 @@ behind them:
   add two blinks at once, and must not add none.
 - **Two fields blink independently** — the clock is shared, the phase origin is per run.
 
+## One press, one character — or one glyph
+
+Arrow Left and Right, Backspace and Delete step by **what the font actually drew**, not by what the
+string looks like. A font that merges `ffi` into a single glyph makes those three letters one
+position: one Backspace removes the whole ligature, and one arrow step jumps across it. A combining
+accent was already one character and stays one press. A line break draws nothing at all and is still
+a position, so Left at the start of a line stops at the previous line's end.
+
+Nothing here is configurable, and the reason it exists is the alternative: stepping by the string's
+own boundaries puts the caret *between* the `f`s of one drawn glyph, where there is nothing to draw,
+so it appears to jump. The bundled Inter face has no ligatures, so most apps never notice the
+difference — a face that has them is where this shows.
+
 ## What a keystroke may refuse
 
 `on:input` is a **notification, not a veto**: it runs after the run has written. Refusing an edit

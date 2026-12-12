@@ -1,8 +1,12 @@
-// Responsibility: Boots the overlay — connection, layer surface, engine, backend, hot reload — and pumps its loop.
+// Responsibility: Boots the overlay — connection, protocol states, engine factory, hot reload — and pumps its loop.
 //
 // The port is the surface target plus the backend; everything this file does is policy a host has
 // to have anyway: which protocols to bind, when the UI image is rebuilt, and how the loop waits.
 // Nothing here names a rasterizer, an SHM pool, or a per-island surface.
+//
+// What it no longer does is bind *a* surface. How many screens the app covers is a policy
+// ([`OutputPolicy`]), and the surfaces themselves belong to [`crate::host::OverlayHost`], which opens
+// one per output and routes every event by the surface the protocol named.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -12,8 +16,7 @@ use smithay_client_toolkit::compositor::CompositorState;
 use smithay_client_toolkit::output::OutputState;
 use smithay_client_toolkit::registry::RegistryState;
 use smithay_client_toolkit::seat::SeatState;
-use smithay_client_toolkit::shell::wlr_layer::{LayerShell, LayerSurface};
-use smithay_client_toolkit::shell::WaylandSurface;
+use smithay_client_toolkit::shell::wlr_layer::LayerShell;
 use wayland_client::globals::registry_queue_init;
 use wayland_client::Connection;
 
@@ -27,15 +30,14 @@ use riode_shared::prelude::*;
 use riode_shared::reactive::{Cx, ReactiveRuntime};
 use riode_shared::runtime::Engine;
 use riode_shared::text;
-use riode_shared::backend::{Extent, Presenting, RenderOptions, WgpuContext, WgpuRenderer};
+use riode_shared::backend::RenderOptions;
 
-use crate::host::{HostConfig, HostSurface, OverlayHost};
-use crate::item_hints::{bind_item_manager, item_for_surface};
+use crate::host::{EngineFactory, HostBoot, HostConfig, OverlayHost};
+use crate::item_hints::bind_item_manager;
 use crate::poll::{wait_readable, Readiness};
-use crate::surface::{create_bottom_surface, create_overlay_surface};
-use crate::{bind_manager, effect_for_surface, ForeignSurface, WaylandBackend};
+use crate::bind_manager;
 
-/// How the overlay surface covers the output.
+/// How the overlay surface covers its output.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum SurfacePolicy {
     /// Fullscreen click-through layer (desktop-glass shape).
@@ -43,6 +45,16 @@ pub enum SurfacePolicy {
     /// Fixed-size bottom-anchored layer (dock shape); the size comes from
     /// the hot window chrome at boot and layer-shell configure after.
     BottomFixed,
+}
+
+/// Which outputs this app covers.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum OutputPolicy {
+    /// One surface per monitor, including monitors connected while it runs. What a bar, a dock or a
+    /// desktop overlay wants: a shell that covers one screen is not a shell.
+    EveryOutput,
+    /// A single surface, on the first output the compositor advertises.
+    FirstOutput,
 }
 
 /// Where the hot UI comes from: the generative example crate, or the
@@ -64,16 +76,19 @@ pub struct OverlayConfig {
     pub namespace: &'static str,
     pub hot: HotConfig,
     pub surface: SurfacePolicy,
+    /// Which monitors get a surface. Wants [`OutputPolicy::EveryOutput`] for a bar or a dock, and
+    /// [`OutputPolicy::FirstOutput`] when there should be exactly one.
+    pub outputs: OutputPolicy,
     /// Pointer bridge (SCTK → engine) and a surface-sized input region.
     /// Off = click-through overlay that never takes pointer.
     pub interactive: bool,
     /// Boot font, e.g. `include_bytes!(".../inter-var.ttf")`.
     pub font_bytes: &'static [u8],
-    /// The backdrop treatment the compositor should draw behind this surface, as a paint the engine
+    /// The backdrop treatment the compositor should draw behind each surface, as a paint the engine
     /// composes. `None` keeps the compositor's own fallback (plain blur), which is what a plain
     /// overlay wants.
     ///
-    /// Only the paint's *composite* chain rides the wire: its surface phase is this surface's own
+    /// Only the paint's *composite* chain rides the wire: its surface phase is the surface's own
     /// content, which the compositor already has. See [`crate::stage::stages_for`].
     pub backdrop: Option<riode_shared::foundation::LayerPaint>,
 }
@@ -140,7 +155,11 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
             build_log.display()
         ))));
     }
-    let (width, height) = boot_size(&runner);
+    let boot_size = boot_size(&runner);
+
+    // Loaded once for the whole process: the text context is shared, so a second surface must not
+    // register the same face again.
+    text::load_font(cfg.font_bytes);
 
     let conn = Connection::connect_to_env()?;
     let (globals, mut event_queue) = registry_queue_init(&conn)?;
@@ -150,85 +169,49 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
     let layer_shell = LayerShell::bind(&globals, &qh)?;
     let seat_state = SeatState::new(&globals, &qh);
     let output_state = OutputState::new(&globals, &qh);
-    let output = output_state.outputs().next();
-    let layer = match cfg.surface {
-        SurfacePolicy::Fullscreen => create_overlay_surface(
-            &compositor_state,
-            &layer_shell,
-            output.as_ref(),
-            &qh,
-            cfg.namespace,
-        ),
-        SurfacePolicy::BottomFixed => create_bottom_surface(
-            &compositor_state,
-            &layer_shell,
-            output.as_ref(),
-            &qh,
-            cfg.namespace,
-            (width, height),
-        ),
-    };
 
-    // Glass is a hint on this one surface. Both managers are optional: without the plugin the
-    // overlay renders, it just has no refraction.
-    let bg_manager = bind_manager(&globals, &qh)
+    // Glass is a hint on each surface. Both managers are optional: without the plugin the overlay
+    // renders, it just has no refraction.
+    let effect_manager = bind_manager(&globals, &qh)
         .map_err(|e| tracing::warn!("{}: no ext-background-effect-v1 ({e:?})", cfg.namespace))
         .ok();
     let item_manager = bind_item_manager(&globals, &qh)
         .map_err(|e| tracing::warn!("{}: no riode-item-v1 ({e:?})", cfg.namespace))
         .ok();
-    let effect = bg_manager
-        .as_ref()
-        .map(|manager| effect_for_surface(manager, &qh, layer.wl_surface()));
-    let item = item_manager
-        .as_ref()
-        .map(|manager| item_for_surface(manager, &qh, layer.wl_surface()));
 
     let dev = DevSupervisor::new(Box::new(runner));
+    let build_engine: EngineFactory = Rc::new(engine_for_surface);
 
-    // The engine presents through a swapchain on this surface: physical px in, logical px laid out.
-    // The environment is read here — at the host bootstrap, once, for the whole app — and the
-    // engine below never reads it again: a frame's picture must not depend on when a variable was
-    // consulted (`roadmap/audit.md` M7).
-    let options = RenderOptions::from_env();
-    let gpu = pollster::block_on(WgpuContext::init_target(
-        surface_target(&conn, &layer),
-        Extent::new(width, height),
-        options,
-    ))
-    .map_err(|e| format!("{}: gpu init failed: {e}", cfg.namespace))?;
-
-    let mut host = OverlayHost::new(
+    let mut host = OverlayHost::new(HostBoot {
+        conn,
         qh,
-        RegistryState::new(&globals),
+        registry_state: RegistryState::new(&globals),
         seat_state,
         output_state,
         compositor_state,
-        HostSurface {
-            layer,
-            width,
-            height,
-            configured: false,
-            waiting_for_frame: false,
-        },
-        build_engine(cfg, width, height),
-        WaylandBackend::new(
-            Presenting::new(WgpuRenderer::new(gpu)).map_err(|e| format!("presenting: {e}"))?,
-            1.0,
-        ),
-        HostConfig {
+        layer_shell,
+        effect_manager,
+        item_manager,
+        cfg: HostConfig {
             namespace: cfg.namespace.to_string(),
             interactive: cfg.interactive,
             backdrop: cfg.backdrop.clone(),
+            surface: cfg.surface,
+            outputs: cfg.outputs,
+            boot_size,
+            // Read once, here, for every surface this app will ever open: a frame's picture must not
+            // depend on when a variable was consulted (`roadmap/audit.md` M7).
+            options: RenderOptions::from_env(),
         },
-        effect,
-        item,
+        build_engine,
         dev,
-    );
+    });
 
-    // Frame callbacks, configure, and pointer events all arrive here; between them the loop laps
-    // hot reload. A timed wait, not a blocking dispatch: a rebuild must not wait for the mouse.
+    // Frame callbacks, configure, hotplug and pointer events all arrive here; between them the loop
+    // laps hot reload and opens any surface a newly announced output is owed. A timed wait, not a
+    // blocking dispatch: a rebuild or a monitor must not wait for the mouse.
     loop {
+        host.open_pending();
         if host.hot_poll() {
             host.boot_present();
         }
@@ -255,12 +238,14 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
     }
 }
 
-/// Builds the engine over the placeholder root; the first hot lap swaps in the real UI.
-fn build_engine(cfg: &OverlayConfig, width: u32, height: u32) -> Engine {
-    text::load_font(cfg.font_bytes);
+/// Builds one surface's engine over the placeholder root; the first hot lap swaps in the real UI.
+///
+/// The font is already loaded — it is shared, and registering it once per surface would be wrong —
+/// so what is per surface here is the runtime and the tree.
+fn engine_for_surface(width: u32, height: u32) -> Engine {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let cx = Cx::new(Rc::clone(&runtime));
-    let factory = OverlayHost::boot_factory();
+    let factory = crate::reload::placeholder_factory();
     runtime.borrow_mut().begin_build_window();
     let root = cx.enter_keyed("root", || factory()).into_element();
     let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, width, height);
@@ -283,12 +268,3 @@ fn boot_size(runner: &dyn BuildRunner) -> (u32, u32) {
         });
     (info.width.max(1), info.height.max(1))
 }
-
-/// A layer surface as the handle pair the engine builds its swapchain from.
-///
-/// The guard takes a clone of each proxy, so the addresses the engine reads stay valid until the
-/// engine releases them — no `unsafe` here, and nothing for this function's caller to keep alive.
-fn surface_target(conn: &Connection, layer: &LayerSurface) -> ForeignSurface {
-    ForeignSurface::new(layer.wl_surface(), &conn.display())
-}
-

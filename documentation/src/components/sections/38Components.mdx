@@ -243,6 +243,70 @@ The macro enforces one rule about the pair: `Prop<T>` cannot be `Option<Prop<T>>
 `Prop<Option<T>>`, or give the argument a default with `#[prop(default = …)]`. Two layers of "maybe"
 leave the props record's builder unable to tell *absent* from *present and empty*.
 
+## What an argument's `#[prop(...)]` can say
+
+One attribute, five facts, and nothing is declared anywhere else. An argument is a plain prop by
+default; the rest of the vocabulary is opt-in and reads top to bottom:
+
+| Written | What it does |
+| :--- | :--- |
+| `#[prop(default)]` / `#[prop(default = expr)]` | the argument may be left out — `Default::default()` or the expression you name |
+| `#[prop(expand)]` | the whole record this argument holds is served as a namespace (`on:click`, `on:pointer-down`) |
+| `#[prop(expand, ns = "onv2")]` | the same record served under another name, for a spelling you are migrating |
+| `#[prop(ns = "on", name = "scroll")]` | this one prop is a member of a namespace: an `on:scroll` arm, no record needed |
+| `#[prop(grammar = acme::accent)]` | the value is a string resolved against a keyword table at build time |
+
+`name` belongs with `ns` — a member without a namespace has nowhere to be written — and the pair is
+the *light* route: one callback that needs one name does not cost a record, a `#[derive(Props)]`, and a
+manifest row. Reach for `expand` when the component accepts a vocabulary (several events, several
+paint slots), and for `ns` + `name` when it accepts one or two members of somebody else's.
+
+The member name is the argument's own name with the namespace and its underscore stripped:
+`#[prop(ns = "on")] on_scroll` is `on:scroll`. `name = "…"` exists for when the two differ.
+
+### The name is kebab, in all three places it is written
+
+A member is one word in kebab: `on:pointer-down`, never `on:pointer_down`. That is not a convention on
+the call site alone — the same rule is enforced wherever the name is declared, because a name one half
+of the build accepts and the other half cannot spell is worse than a refusal:
+
+| Written | Refused as |
+| :--- | :--- |
+| `<Chip on:pointer_down={…} />` | the attribute, by name, naming the kebab spelling |
+| `#[prop(ns = "on_off", name = "…")]` | the namespace, which is one word before a colon |
+| `#[prop(ns = "on", name = "pointer_down")]` | the member |
+| `#[props(default_ns = "on_off")]` | the record's namespace |
+
+Every one of those messages prints the spelling to write, not the one just refused, because a single
+translation table produces both — there is no second copy of the rule that could disagree with the
+call site.
+
+### Two routes into one namespace, and why they cannot disagree
+
+| Route | Declared on | Adds |
+| :--- | :--- | :--- |
+| `#[prop(expand)] on: Listener` | the *record*, once per member, plus `#[props(default_ns = "on")]` | a whole vocabulary, forwarded as one value |
+| `#[prop(ns = "on", name = "scroll")] on_scroll` | the *argument*, one member at a time | exactly one name |
+
+Both lower to the same arms, so nothing downstream can tell them apart — and neither can shadow the
+other, because the collision is refused where it is written:
+
+- two arguments serving one namespace is a compile error — "`on:` is served by two
+  `#[prop(expand)]` arguments — one namespace, one record";
+- a member the record declares and an argument claims is a compile error naming both — "one member,
+  one declaration".
+
+A component with no namespace at all still gets the arm that refuses one, so `<Text on:click>` says
+which namespaces exist instead of failing in the parser.
+
+### A painted slot on a component tag lands on its root
+
+`<Card shadow="0 8 24 #00000055" />` is not a prop the component declared, and it does not need to be:
+a **paint** attribute written on a component tag is lifted onto the component's root node, which is
+where a shadow means something. A plain prop the component does *not* declare is still refused by
+name, so the two cases are told apart rather than merged — and a conditional `if @hovered { shadow=… }`
+on a component tag re-evaluates on the paint lane against the root, not against the call site.
+
 ## A component can own a namespace
 
 The `on:` in `on:click` is not a keyword. An attribute name splits at its colon into a namespace and

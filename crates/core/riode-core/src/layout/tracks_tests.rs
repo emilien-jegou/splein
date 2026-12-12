@@ -1,23 +1,33 @@
 // Responsibility: The track resolve's table — the review's own numbers, the bound loop, and the
 // rules an indefinite axis follows.
 
+use super::super::intrinsics::Intrinsics;
 use super::*;
 
 fn tracks(input: &str) -> Vec<Track> {
     riode_grammar::track::parse(input).expect("parses")
 }
 
+/// The list a written value states, through the door its shape names: a bare count is the *literal*
+/// door (`cols=3`, `TrackList::from(u32)`) and anything else is the *expression* door
+/// (`cols="200 | fill"`). One number, two shapes, and this helper is the seam between them.
+fn list(input: &str) -> TrackList {
+    match input.parse::<u32>() {
+        Ok(count) => TrackList::from(count),
+        Err(_) => TrackList::new(tracks(input)),
+    }
+}
+
 /// Resolves a written list against an available extent, with every `fit` track reading `intrinsic`.
 fn resolve_with(input: &str, available: Option<f32>, gap: f32, intrinsic: &[f32]) -> Resolved {
-    let expanded = TrackList::new(tracks(input))
-        .expanded(available, gap);
+    let expanded = list(input).expanded(available, gap);
     resolve(
         &expanded,
         TrackInput {
             window: (1000.0, 800.0),
             available,
             gap,
-            intrinsic,
+            intrinsic: Intrinsics::new(None, intrinsic, None),
             distribution: Distribution::Start,
         },
     )
@@ -191,7 +201,7 @@ fn an_indefinite_axis_resolves_a_weighted_track_to_its_content() {
 #[test]
 fn a_declared_count_expands_without_any_space() {
     // The declared case is the one an indefinite axis can still answer.
-    let expanded = TrackList::new(tracks("3")).expanded(None, 0.0);
+    let expanded = list("3").expanded(None, 0.0);
     assert_eq!(expanded.len(), 3);
     let auto = TrackList::new(tracks("repeat(auto, 180)")).expanded(None, 0.0);
     assert_eq!(auto.len(), 1, "a derived count has no space to derive from");
@@ -207,7 +217,7 @@ fn the_stack_can_be_distributed_inside_its_space() {
                 window: (1000.0, 800.0),
                 available: Some(400.0),
                 gap: 8.0,
-                intrinsic: &[],
+                intrinsic: Intrinsics::new(None, &[], None),
                 distribution: mode,
             },
         )
@@ -241,7 +251,7 @@ fn an_empty_list_is_a_zero_stack_rather_than_a_panic() {
             window: (1000.0, 800.0),
             available: Some(300.0),
             gap: 8.0,
-            intrinsic: &[],
+            intrinsic: Intrinsics::new(None, &[], None),
             distribution: Distribution::Start,
         },
     );

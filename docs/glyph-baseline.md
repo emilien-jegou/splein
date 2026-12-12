@@ -21,7 +21,7 @@ above it. The font is the bundled variable Inter (`crates/core/riode-elements/as
 | large display type | `display`: 3 lines × 10 glyphs at 48 px | yes |
 | large / changing glyph set | `churn`: same volume, every pen position a new subpixel phase per frame | yes, to one page |
 | transformed text | a chunk with a rotation/skew placement | no — needs a placement arm, not yet written |
-| colour glyphs | — | no representation exists: `glyph/raster.rs` requests `Source::ColorOutline`/`ColorBitmap` and throws the non-mask payload away as an empty bitmap, and the atlas page is R8. There is nothing to measure until Phase 4 gives it a shape. |
+| colour glyphs | — | no representation exists: `glyph/raster.rs` requests `Source::ColorOutline`/`ColorBitmap` and throws the non-mask payload away as an empty bitmap, and the atlas page is R8. There is nothing to measure until Phase 4 gives it a shape — but the drop is no longer silent: `GlyphCounters::colour_glyphs` counts it, apart from the miss counters, so the first app to ship a colour face reports how many glyphs it is losing. |
 | text effects / shadow | a `DrawGlyphs` with a `GlyphShadow` | no — the shadow stage owns its targets and its own pool; a separate baseline |
 | low-capability GPU | — | not available: the only device reachable headlessly here is a software rasterizer |
 

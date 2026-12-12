@@ -8,6 +8,7 @@ use crate::input::event::{
     PointerButton, PointerEvent, PointerPhase, WheelInfo,
 };
 use crate::input::handlers::Propagation;
+use crate::input::clipboard_payload::ClipboardPayload;
 use crate::input::handler::Handler;
 use crate::input::hit::{hit_chain, HitNode, HitTest};
 use crate::input::keyboard::{KeyCode, KeyEvent};
@@ -51,7 +52,9 @@ pub struct PointerRouter {
     pub(crate) last_press: Option<(Option<Key>, NodeId)>,
     pub(crate) pending_press: Option<PendingPress>,
     pub(crate) key_goal_x: Option<f32>,
-    pub(crate) clipboard: Option<String>,
+    /// What the last copy put here. One payload: a copy of an image replaces copied text, the way
+    /// every platform clipboard does.
+    pub(crate) clipboard: Option<ClipboardPayload>,
     /// X11's PRIMARY: the last thing selected, kept after the band is gone. See [`Self::primary`].
     pub(crate) primary: Option<String>,
     /// A selection being dragged as text, once the drag is real. See [`Self::drag_source`].
@@ -170,13 +173,19 @@ impl PointerRouter {
     }
 
 
-    pub fn clipboard(&self) -> Option<&str> {
-        self.clipboard.as_deref()
+    /// The payload the last copy left, whatever kind it was.
+    pub fn clipboard(&self) -> Option<&ClipboardPayload> {
+        self.clipboard.as_ref()
+    }
+
+    /// The copied text, if the payload is text. What typed editing pastes.
+    pub fn clipboard_text(&self) -> Option<&str> {
+        self.clipboard.as_ref().and_then(ClipboardPayload::text)
     }
 
     /// Replaces the internal clipboard, the way an explicit copy path does.
-    pub fn set_clipboard(&mut self, text: String) {
-        self.clipboard = Some(text);
+    pub fn set_clipboard(&mut self, payload: impl Into<ClipboardPayload>) {
+        self.clipboard = Some(payload.into());
     }
 
     /// X11's PRIMARY selection: whatever was selected most recently, kept after the band is gone.
@@ -755,6 +764,10 @@ impl PointerRouter {
             position: event.position,
             click_count: click,
             contacts,
+            alt: event.alt,
+            shift: event.shift,
+            ctrl: event.ctrl,
+            meta: event.meta,
         };
         let clicked = click > 0 && self.typed_claims(&*arena, origin, &click_info);
         handled |= clicked;
@@ -773,6 +786,10 @@ impl PointerRouter {
                     position: event.position,
                     click_count: click,
                     contacts,
+                    alt: event.alt,
+                    shift: event.shift,
+                    ctrl: event.ctrl,
+                    meta: event.meta,
                 };
                 // Content clicks (span handlers, T5.3) fire innermost-first,
                 // before the node's own handler set — the DOM order.
@@ -1079,13 +1096,13 @@ impl PointerRouter {
             if key.ctrl {
                 if let Some(copied) = self.clipboard_content_for(arena) {
                     if !copied.is_empty() {
-                        self.clipboard = Some(copied);
+                        self.clipboard = Some(ClipboardPayload::Text(copied));
                     }
                 }
                 return true;
             }
             if key.shift {
-                let text = self.clipboard.clone().unwrap_or_default();
+                let text = self.clipboard_text().unwrap_or_default().to_string();
                 return self.dispatch_paste(arena, &text);
             }
         }
@@ -1100,7 +1117,7 @@ impl PointerRouter {
                         self.cut_focused(arena, node);
                     } else if let Some(copied) = self.clipboard_content_for(arena) {
                         if !copied.is_empty() {
-                            self.clipboard = Some(copied);
+                            self.clipboard = Some(ClipboardPayload::Text(copied));
                         }
                     }
                     return false;

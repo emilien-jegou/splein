@@ -48,6 +48,10 @@ pub(super) fn parse_size(syntax: SizeSyntax, input: &LitStr) -> syn::Result<Toke
             quote! { #ty::Vmax(#ratio) }
         }
         riode_grammar::sizing::Spec::Fit => quote! { #ty::Fit },
+        // The two ends of the same measurement: `fit(min)` is the narrowest the content can be and
+        // `fit(max)` the widest, both measured by the leaf rather than stated by the author.
+        riode_grammar::sizing::Spec::FitMin => quote! { #ty::FitMin },
+        riode_grammar::sizing::Spec::FitMax => quote! { #ty::FitMax },
         // The unstated size, spelled: `w="auto"` is a box giving its size back, which is how an arm
         // clears a stated one.
         riode_grammar::sizing::Spec::Auto => quote! { #ty::Auto },
@@ -106,6 +110,8 @@ fn render_plain(spec: riode_grammar::sizing::Spec) -> String {
         Spec::Vmin(ratio) => format!("{}vmin", ratio * 100.0),
         Spec::Vmax(ratio) => format!("{}vmax", ratio * 100.0),
         Spec::Fit => "fit".to_string(),
+        Spec::FitMin => "fit(min)".to_string(),
+        Spec::FitMax => "fit(max)".to_string(),
         Spec::Auto => "auto".to_string(),
         Spec::Fold => "fold".to_string(),
         Spec::Fill { weight } => format!("fill({weight})"),

@@ -139,7 +139,7 @@ macro_rules! items_prop {
             $property,
             $macro,
             $name,
-            "Use start/left, center, end/right, or stretch.",
+            "Use start/left, center, end/right, stretch, baseline, or baseline(last).",
             {
                 "start" => ::riode::foundation::Alignment::Start,
                 "left" => ::riode::foundation::Alignment::Start,
@@ -152,6 +152,10 @@ macro_rules! items_prop {
                 "bottom" => ::riode::foundation::Alignment::End,
                 "after" => ::riode::foundation::Alignment::End,
                 "stretch" => ::riode::foundation::Alignment::Stretch,
+                // The two typographic words: the type inside the box, not the box. `(last)` picks
+                // the trailing line for a run that wraps.
+                "baseline" => ::riode::foundation::Alignment::Baseline,
+                "baseline(last)" => ::riode::foundation::Alignment::BaselineLast,
             }
         );
     };
@@ -162,7 +166,7 @@ justify_prop!(justify, __riode_group_justify_prop, "justify");
 // `content=` is the same distribution vocabulary, applied to the wrapped line bands.
 justify_prop!(content, __riode_group_content_prop, "content");
 items_prop!(items, __riode_group_items_prop, "items");
-// The per-item override of `items=`: same four words, written on the child instead of the container,
+// The per-item override of `items=`: the same words, written on the child instead of the container,
 // so `self-align="end"` moves one box in a band the container centered. Sizing still wins — a box
 // that fills the band has nothing left to align against.
 items_prop!(self_align, __riode_group_self_align_prop, "self_align");

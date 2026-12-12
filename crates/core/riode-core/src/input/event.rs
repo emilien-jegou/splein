@@ -209,6 +209,19 @@ pub struct ClickInfo {
     pub position: Point,
     /// Number of clicks in the current burst, so a handler can react to a double click.
     pub click_count: u32,
+    /// Whether the platform reported Option/Alt on the press.
+    ///
+    /// A click's meaning is *modifiable*: the desktop convention is that one modifier inverts
+    /// whatever the app's setting says rather than naming a behaviour of its own (a viewport's
+    /// `track-click`, for one). `PointerEvent` already carries all four, so a click that dropped them
+    /// was throwing away a fact it was handed.
+    pub alt: bool,
+    /// Shift on the press: an extension of the gesture, chosen by the caller's own grammar.
+    pub shift: bool,
+    /// Control on the press.
+    pub ctrl: bool,
+    /// Meta (Command/Super) on the press.
+    pub meta: bool,
     /// How many fingers made this click: `1` for a mouse or a single touch, `2` for a
     /// two-finger tap, `3` for a three-finger one.
     ///

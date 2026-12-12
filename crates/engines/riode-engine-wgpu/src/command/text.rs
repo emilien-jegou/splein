@@ -17,6 +17,9 @@ pub(super) mod probe_support;
 #[cfg(test)]
 #[path = "text/fallback_tests.rs"]
 mod fallback_tests;
+#[cfg(test)]
+#[path = "text/colour_tests.rs"]
+mod colour_tests;
 
 use self::residency::{glyph_entry, GlyphRequest};
 

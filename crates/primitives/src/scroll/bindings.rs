@@ -5,8 +5,10 @@ use super::channel::ScrollAxisChannel;
 use super::clamp::ScrollGesture;
 use super::motion::{Regime, ScrollMotion, LAMBDA_KEYS, LAMBDA_WHEEL};
 use super::snap::ScrollSnap;
+use super::track_click::TrackClick;
 use super::*;
 use riode_core::dsl::element_ref::ElementRef;
+use riode_core::foundation::{Point, ResolvedRect};
 use riode_core::input::KeyCode;
 use riode_core::input::{ClickInfo, KeyEvent, Propagation, GesturePhase, WheelInfo};
 use riode_core::reactive::Signal;
@@ -21,6 +23,38 @@ const AIM_SPAN: f32 = 1.5;
 /// A page key moves this fraction of the viewport, so one line of the previous page stays visible.
 const PAGE_FRACTION: f32 = 0.9;
 
+/// Each channel's bar geometry: where its thumb sits along its lane, and how long it is.
+///
+/// Both halves are the clamp's own numbers, published once per channel, and they are the only thing
+/// a track click needs to know where the pointer is relative to the thumb.
+#[derive(Clone, Copy)]
+pub(crate) struct ScrollThumbs {
+    horizontal: (Signal<f32>, Signal<f32>),
+    vertical: (Signal<f32>, Signal<f32>),
+}
+
+impl ScrollThumbs {
+    /// Builds both pairs from the two channels' signals, whichever axis set the viewport moves.
+    pub(super) fn new(
+        horizontal: (Signal<f32>, Signal<f32>),
+        vertical: (Signal<f32>, Signal<f32>),
+    ) -> Self {
+        Self {
+            horizontal,
+            vertical,
+        }
+    }
+
+    /// One lane's `(position, size)`, in that lane's own axis.
+    fn of(&self, horizontal: bool) -> (Signal<f32>, Signal<f32>) {
+        if horizontal {
+            self.horizontal
+        } else {
+            self.vertical
+        }
+    }
+}
+
 pub(crate) struct ScrollBindings {
     pub(super) axes: ScrollAxes,
     pub(super) x: ScrollAxisChannel,
@@ -32,9 +66,14 @@ pub(crate) struct ScrollBindings {
     pub(super) content: ElementRef,
     pub(super) snap: ScrollSnap,
     pub(super) snap_offset: f32,
-    /// Track-click paging reads the leading channel's thumb, which the clamp publishes.
-    pub(super) thumb_pos: Signal<f32>,
-    pub(super) thumb_size: Signal<f32>,
+    /// What a click in the track does, before any modifier held over it inverts the answer.
+    pub(super) track_click: TrackClick,
+    /// Each channel's bar geometry, which its own clamp publishes.
+    ///
+    /// Per channel, because the bar a click lands on decides what it pages: a two-axis viewport has
+    /// one bar on the right and one at the bottom, and reading the *leading* channel's thumb under
+    /// the bottom bar paged the other axis.
+    pub(super) thumbs: ScrollThumbs,
     /// Whether the viewport builds a thumb track at all (`scrollbar != Hidden`).
     ///
     /// The pager needs it: with no track there is nothing to page toward, and the
@@ -261,40 +300,78 @@ impl ScrollBindings {
         if !self.track {
             return;
         }
-        let lead = self.lead();
-        let motion = lead.motion.borrow();
-        let max = motion.max;
-        drop(motion);
-        if max <= 0.0 {
-            return;
-        }
         let Some(v) = self.key_view.rect() else {
             return;
         };
-        let (edge, size, pos) = if lead.is_horizontal() {
-            (
-                info.position.y >= v.y + v.height - TRACK_ZONE,
-                v.width,
-                info.position.x - (v.x + self.thumb_pos.get()),
-            )
-        } else {
-            (
-                info.position.x >= v.x + v.width - TRACK_ZONE,
-                v.height,
-                info.position.y - (v.y + self.thumb_pos.get()),
-            )
+        let Some(channel) = self.clicked_channel(info.position, v) else {
+            return;
         };
-        if !edge {
+        let max = channel.motion.borrow().max;
+        if max <= 0.0 {
             return;
         }
-        let page = PAGE_FRACTION * size.max(1.0);
-        let step = if pos < self.thumb_size.get() * 0.5 {
-            -page
+        let horizontal = channel.is_horizontal();
+        // How far along *this* channel's lane the click landed, against the lane's length.
+        let along = if horizontal {
+            info.position.x - v.x
         } else {
-            page
+            info.position.y - v.y
         };
-        let span = self.aim_span(lead.is_horizontal());
-        lead.motion.borrow_mut().nudge(step, LAMBDA_KEYS, span);
+        let length = (if horizontal { v.width } else { v.height }).max(1.0);
+        let (thumb_pos, thumb_size) = self.thumbs.of(horizontal);
+        // The modifier inverts the preference rather than naming a behaviour, which is the desktop
+        // rule: someone who set "jump to the spot" gets one page out of it, and someone who left the
+        // default gets one jump.
+        let mode = if info.alt {
+            self.track_click.inverted()
+        } else {
+            self.track_click
+        };
+        match mode {
+            TrackClick::Page => {
+                // Toward the pointer, measured against the middle of the thumb: before it pages
+                // back, after it pages on. The thumb's own extent is what says where "before" stops.
+                let before = along < thumb_pos.get() + thumb_size.get() * 0.5;
+                let step = if before {
+                    -PAGE_FRACTION * length
+                } else {
+                    PAGE_FRACTION * length
+                };
+                let span = self.aim_span(horizontal);
+                channel.motion.borrow_mut().nudge(step, LAMBDA_KEYS, span);
+            }
+            TrackClick::Spot => {
+                // The inverse of what the clamp publishes (`thumb_pos = THUMB_EDGE + offset / max *
+                // travel`): put the thumb's middle where the pointer is, so the clicked place in the
+                // document comes to the pointer. `scroll_to`, not `animate_to`: "jump to the spot"
+                // jumps, and a glide would read as the pager it is not.
+                let travel = (length - 2.0 * THUMB_EDGE - thumb_size.get()).max(0.0);
+                let target = if travel <= 0.0 {
+                    0.0
+                } else {
+                    (along - THUMB_EDGE - thumb_size.get() * 0.5) / travel * max
+                };
+                channel.scroll_to(target);
+            }
+        }
+    }
+
+    /// Which channel a click at `point` pages, decided by the band it landed in.
+    ///
+    /// The band, not the axis order: a bar is a rectangle on one edge of the viewport, so the edge
+    /// names the channel. A click in neither band is a click on the content, and a band whose channel
+    /// the viewport does not move is not a bar at all.
+    ///
+    /// The corner belongs to the horizontal bar, because a tie has to break somewhere and the
+    /// horizontal lane is the one a corner-click in a two-axis pane is reaching for.
+    fn clicked_channel(&self, point: Point, v: ResolvedRect) -> Option<&ScrollAxisChannel> {
+        if point.y >= v.y + v.height - TRACK_ZONE && self.axes.x {
+            return Some(&self.x);
+        }
+        if point.x >= v.x + v.width - TRACK_ZONE && self.axes.y {
+            return Some(&self.y);
+        }
+        None
     }
 }
 
