@@ -19,4 +19,4 @@ let (w, h) = fit_within((orig_w, orig_h), (None, None));
 let registration = register_task(&asset, &ImageTask { width: w, height: h }, span)?;
 ```
 
-Licensed under OSL-3.0.
+Licensed under Apache-2.0.

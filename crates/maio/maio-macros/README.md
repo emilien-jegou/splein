@@ -23,4 +23,4 @@ calls at expansion time.
 The generated impl references `::maio_core::TaskSpec`, so the deriving crate
 must depend on `maio-core` under that name.
 
-Licensed under OSL-3.0.
+Licensed under Apache-2.0.

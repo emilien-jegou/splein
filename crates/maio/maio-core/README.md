@@ -21,4 +21,4 @@ Deliberately decoupled from file I/O and proc-macro machinery: every other
 crate in the `maio` suite — including the macro layer — depends on this one and
 nothing else.
 
-Licensed under OSL-3.0.
+Licensed under Apache-2.0.

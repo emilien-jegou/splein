@@ -16,6 +16,11 @@
 //! - **The description starts with `Internal — `** for every crate nobody is meant to install, and
 //!   then says what enables it. That line is what a developer sees in the manifest and in any
 //!   registry listing, and it is the only surface that can carry "reach me through a product".
+//!
+//! The README is checked too, and for a reason the manifest rule learned the hard way: the licence
+//! moved from `OSL-3.0` to `OSL-3.0` in every manifest and twenty-three READMEs went on saying the
+//! old one for two commits, because a `license` field is not the only place a crate states its
+//! licence. A claim that appears twice can disagree with itself, so both are read.
 
 use std::path::Path;
 
@@ -58,6 +63,11 @@ pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
                 violations.insert(("crate-license".into(), format!("{path}: {reason}")));
             }
         }
+        if let Some(expected) = license_for(&relative, &config.crate_license, config) {
+            if let Err(reason) = readme_license(&package.dir, expected) {
+                violations.insert(("readme-license".into(), format!("{path}: {reason}")));
+            }
+        }
         let product = is_product(&relative, config);
         if !product
             && !package
@@ -73,6 +83,35 @@ pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
         }
     }
     violations
+}
+
+/// Whether the crate's `README.md` agrees with `expected`.
+///
+/// Only lines that make the claim are read — `Licensed under <id>.` — because a README that says
+/// nothing is a missing sentence, not a claim. When it does say something, it has to say the same
+/// thing the manifest says: the reader who opens the README is not going to open the manifest to
+/// check.
+fn readme_license(dir: &Path, expected: &str) -> Result<(), String> {
+    let path = dir.join("README.md");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(());
+    };
+    for line in text.lines() {
+        let Some(rest) = line
+            .to_ascii_lowercase()
+            .strip_prefix("licensed under ")
+            .map(str::to_owned)
+        else {
+            continue;
+        };
+        let claimed = rest.trim_end_matches('.').trim().to_owned();
+        if claimed != expected.to_ascii_lowercase() {
+            return Err(format!(
+                "README.md says `Licensed under {claimed}`, the manifest says `{expected}`"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The licence a crate must state: its family's, else the workspace's.

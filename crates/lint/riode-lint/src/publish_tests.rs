@@ -128,3 +128,39 @@ fn no_configured_products_means_the_description_rule_is_off() {
     assert!(inspect(&root, &Config::default()).is_empty());
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn a_readme_that_claims_a_different_licence_is_refused() {
+    let root = tree(&[
+        (
+            "crates/riode/Cargo.toml",
+            "[package]\nname = \"riode\"\npublish = true\nlicense.workspace = true\ndescription = \"the app\"\n",
+        ),
+        (
+            "crates/riode/README.md",
+            "# riode\n\nLicensed under MIT.\n",
+        ),
+    ]);
+    let found: Vec<_> = inspect(&root, &config()).into_iter().collect();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "readme-license");
+    assert!(
+        found[0].1.contains("README.md says `Licensed under mit`"),
+        "the message quotes both claims: {}",
+        found[0].1
+    );
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_readme_that_agrees_or_says_nothing_passes() {
+    let root = tree(&[
+        (
+            "crates/riode/Cargo.toml",
+            "[package]\nname = \"riode\"\npublish = true\nlicense.workspace = true\ndescription = \"the app\"\n",
+        ),
+        ("crates/riode/README.md", "# riode\n\nLicensed under OSL-3.0.\n"),
+    ]);
+    assert!(inspect(&root, &config()).is_empty());
+    std::fs::remove_dir_all(&root).unwrap();
+}

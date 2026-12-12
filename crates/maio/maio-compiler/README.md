@@ -8,4 +8,4 @@ resamples (Lanczos3), premultiplies alpha and packs RGBA8, clamped to 2048
 pixels per edge. Artifacts carry a fixed-layout header (source content hash
 included) so freshness is checkable without deserialization.
 
-Licensed under OSL-3.0.
+Licensed under Apache-2.0.

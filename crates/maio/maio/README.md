@@ -40,4 +40,4 @@ has to sync the directory itself.
 | `maio-macro-support` | expansion-time resolution, probing, registration |
 | `maio-macros` | `#[derive(TaskSpec)]` |
 
-Licensed under OSL-3.0.
+Licensed under Apache-2.0.
