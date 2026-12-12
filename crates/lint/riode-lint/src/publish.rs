@@ -18,9 +18,9 @@
 //!   registry listing, and it is the only surface that can carry "reach me through a product".
 //!
 //! The README is checked too, and for a reason the manifest rule learned the hard way: the licence
-//! moved from `OSL-3.0` to `OSL-3.0` in every manifest and twenty-three READMEs went on saying the
-//! old one for two commits, because a `license` field is not the only place a crate states its
-//! licence. A claim that appears twice can disagree with itself, so both are read.
+//! changed in every manifest and twenty-three READMEs went on saying the old one for two commits,
+//! because a `license` field is not the only place a crate states its licence. A claim that appears
+//! twice can disagree with itself, so both are read.
 
 use std::path::Path;
 
