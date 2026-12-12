@@ -20,6 +20,7 @@ export type AppendixGroup = {
 type AppendixProps = {
   groups: AppendixGroup[];
   activeIndex: number;
+  activePeak: number;
   onJump: (event: MouseEvent<HTMLAnchorElement>, index: number) => void;
 };
 
@@ -28,29 +29,15 @@ type CSSVars = CSSProperties & Record<`--${string}`, string | number>;
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
-/** `--gap` is read from the live computed style so the pointer-to-tick mapping
- *  stays correct while the column animates; the flex row gap is the resolved
- *  length, and the formula is the fallback for an unresolved calc. */
-function currentGap(nav: HTMLElement, progress: number) {
-  const raw = getComputedStyle(nav).getPropertyValue("--gap").trim();
-  if (raw.endsWith("px")) {
-    const value = Number.parseFloat(raw);
-    if (Number.isFinite(value)) return value;
-  }
-  const list = nav.querySelector("ol");
-  const rowGap = list
-    ? Number.parseFloat(getComputedStyle(list).rowGap)
-    : Number.NaN;
-  return Number.isFinite(rowGap) ? rowGap : 8 - 2 * progress;
-}
-
 export default function Appendix({
   groups,
   activeIndex,
+  activePeak,
   onJump,
 }: AppendixProps) {
   const navRef = useRef<HTMLElement>(null);
   const [expanded, setExpanded] = useState(false);
+  const [hoveredGroup, setHoveredGroup] = useState(-1);
   const reducedMotion = useReducedMotion();
 
   // Motion's springs are the rAF loop: they write the two custom properties
@@ -72,7 +59,7 @@ export default function Appendix({
   const hovering = useRef(false);
   const focusInside = useRef(false);
   const focusedGroup = useRef(-1);
-  const active = useRef(activeIndex);
+  const idlePeak = useRef(activePeak);
   const hoverCapable = useRef(false);
 
   useEffect(() => {
@@ -80,11 +67,11 @@ export default function Appendix({
   }, []);
 
   useEffect(() => {
-    active.current = activeIndex;
+    idlePeak.current = activePeak;
     if (!hovering.current && !focusInside.current) {
-      peak.set(groups[activeIndex]?.firstTick ?? 0);
+      peak.set(activePeak);
     }
-  }, [activeIndex, groups, peak]);
+  }, [activePeak, peak]);
 
   useEffect(() => {
     progress.set(expanded ? 1 : 0);
@@ -98,34 +85,60 @@ export default function Appendix({
     [groups, lastTick, peak]
   );
 
+  const moveToIdlePeak = useCallback(() => {
+    peak.set(clamp(idlePeak.current, 0, lastTick));
+  }, [lastTick, peak]);
+
   const pointAt = useCallback(
     (clientY: number) => {
       const nav = navRef.current;
       if (!nav) return;
-      const gap = currentGap(nav, progress.get());
-      const top = nav.getBoundingClientRect().top;
-      peak.set(clamp((clientY - top) / (1 + gap), 0, lastTick));
+      const ticks = Array.from(nav.querySelectorAll<HTMLElement>(".tick"));
+      if (ticks.length === 0) return;
+      const centers = ticks.map((tick) => {
+        const rect = tick.getBoundingClientRect();
+        return { y: rect.top + rect.height / 2, index: Number(tick.dataset.tick) };
+      });
+      if (clientY <= centers[0].y) {
+        peak.set(centers[0].index);
+        return;
+      }
+      for (let index = 1; index < centers.length; index += 1) {
+        const before = centers[index - 1];
+        const after = centers[index];
+        if (clientY > after.y) continue;
+        const portion = (clientY - before.y) / (after.y - before.y);
+        peak.set(before.index + (after.index - before.index) * portion);
+        return;
+      }
+      peak.set(centers.at(-1)!.index);
     },
-    [lastTick, peak, progress]
+    [peak]
   );
 
   const enter = (event: PointerEvent<HTMLElement>) => {
     if (!hoverCapable.current) return;
     hovering.current = true;
     setExpanded(true);
+    const link = (event.target as HTMLElement).closest<HTMLElement>("[data-group]");
+    setHoveredGroup(link ? Number(link.dataset.group) : -1);
     pointAt(event.clientY);
   };
 
   const move = (event: PointerEvent<HTMLElement>) => {
-    if (hovering.current) pointAt(event.clientY);
+    if (!hovering.current) return;
+    const link = (event.target as HTMLElement).closest<HTMLElement>("[data-group]");
+    setHoveredGroup(link ? Number(link.dataset.group) : -1);
+    pointAt(event.clientY);
   };
 
   const leave = () => {
     if (!hovering.current) return;
     hovering.current = false;
+    setHoveredGroup(-1);
     if (!focusInside.current) {
       setExpanded(false);
-      moveTo(active.current);
+      moveToIdlePeak();
     } else {
       moveTo(focusedGroup.current);
     }
@@ -163,7 +176,7 @@ export default function Appendix({
     focusedGroup.current = -1;
     if (hovering.current) return;
     setExpanded(false);
-    moveTo(active.current);
+    moveToIdlePeak();
   };
 
   const jump = (event: MouseEvent<HTMLAnchorElement>, index: number) => {
@@ -187,7 +200,7 @@ export default function Appendix({
         "--peak": peak,
         "--sg": String(stagger),
       } as unknown as MotionStyle}
-      className="pointer-events-none fixed left-8 top-1/2 z-40 w-53.75 -translate-y-1/2 antialiased [font-synthesis:none] [--t:0] [--peak:0] [--min:calc(0.3_+_0.1_*_var(--t))] [--col:calc(56px_-_36px_*_var(--t))] [--gap:calc(8px_-_2px_*_var(--t))] [@media(max-width:900px)]:hidden"
+      className="pointer-events-none fixed left-0 top-1/2 z-40 w-53.75 -translate-y-1/2 antialiased [font-synthesis:none] [--t:0] [--peak:0] [--min:0.3] [--col:56px] [--gap:8px] [@media(max-width:900px)]:hidden"
     >
       {/* 1. Hit area. Retracted: just the tick column. Expanded: the full
              footprint plus blur padding, so moving toward a label never
@@ -212,6 +225,7 @@ export default function Appendix({
           <li
             key={group.id}
             data-item
+            data-pointer-hovered={hoveredGroup === index ? "true" : undefined}
             style={{ "--i": index } as CSSVars}
           >
             <a
@@ -229,6 +243,7 @@ export default function Appendix({
                   <i
                     key={offset}
                     className="tick"
+                    data-tick={group.firstTick + offset}
                     style={{ "--n": group.firstTick + offset } as CSSVars}
                   />
                 ))}
@@ -241,7 +256,7 @@ export default function Appendix({
                 className="absolute top-0 left-[calc(var(--col)_+_8px)] flex h-px items-center in-data-[expanded=false]:pointer-events-none [--lt:clamp(0,_calc(var(--t)_*_1.4_-_var(--i)_*_var(--sg)),_1)] opacity-(--lt) translate-x-[calc((1_-_var(--lt))_*_-8px)] motion-reduce:translate-x-0"
                 style={{ "--n": group.firstTick } as CSSVars}
               >
-                <span className="label-curve block max-w-[calc(215px_-_var(--col)_-_8px)] truncate whitespace-nowrap font-sans text-sm/[23.8px] tracking-[-0.176px]">
+                <span className="label-curve block max-w-[calc(215px_-_var(--col)_-_8px)] truncate whitespace-nowrap font-sans [font-size:var(--label-size)] leading-[23.8px] tracking-[-0.176px]">
                   {group.text}
                 </span>
               </span>

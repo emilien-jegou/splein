@@ -7,7 +7,7 @@
 // come from the component. What is ours is the content — the wordmark, the
 // search pill, the group/topic registry and the footer rows.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { typeClass } from "@/lib/type-scale";
 import {
@@ -23,7 +23,6 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import CommandPalette from "./CommandPalette";
-import RiodeLogo from "./RiodeLogo";
 import { SECTIONS, TOPICS } from "../sections";
 import {
   BookOpen02Icon,
@@ -54,12 +53,27 @@ const GROUP_ICONS: Record<string, typeof NotebookIcon> = {
 // on every page (no transition:persist, so the active row is the server's),
 // and this module-level set is what carries "you closed Basics" across.
 const closedGroups = new Set<string>();
+let navigationScrollTop = 0;
 
 export default function Sidebar({ pathname }: { pathname: string }) {
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const filterRef = useRef<HTMLInputElement>(null);
+
+  useLayoutEffect(() => {
+    const viewport = document.querySelector<HTMLElement>('[data-sidebar="content"]');
+    if (!viewport) return;
+    viewport.scrollTop = navigationScrollTop;
+    const rememberScroll = () => {
+      navigationScrollTop = viewport.scrollTop;
+    };
+    viewport.addEventListener("scroll", rememberScroll, { passive: true });
+    return () => {
+      navigationScrollTop = viewport.scrollTop;
+      viewport.removeEventListener("scroll", rememberScroll);
+    };
+  }, []);
 
   const filteredTopics = useMemo(() => {
     const query = filter.trim().toLocaleLowerCase();
@@ -105,11 +119,9 @@ export default function Sidebar({ pathname }: { pathname: string }) {
   };
 
   return (
-    <SidebarRoot side="left" variant="sidebar" bordered={false} className="h-full">
+      <SidebarRoot side="left" variant="sidebar" bordered={false} rail={false} className="h-full border-r border-[#28282A]">
       <SidebarHeader className="gap-3 pt-3.5 pr-2 pl-3.5">
-        <a href="/" className="flex w-fit items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-[20px] leading-[110%] font-bold text-white transition-colors duration-100 hover:bg-hover">
-          <RiodeLogo />
-        </a>
+        <div aria-hidden="true" className="h-6" />
         <label className="flex h-[34px] w-full items-center gap-2 rounded-xl bg-hover pr-2 pl-2.5 text-center">
           <Search01Icon size={16} className="shrink-0 text-[#878684]" />
           <input

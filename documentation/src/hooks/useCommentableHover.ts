@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { makeAnchorForElement } from "@/lib/comment-store";
+import { rememberPointerPoint } from "../lib/comment-pointer";
 
 const COMMENTABLE_BLOCKS =
   "[data-comment-text], p, li, blockquote, h1, h2, h3, h4, h5, h6, pre, td, th";
@@ -37,8 +38,34 @@ function findBlockAtPoint(article: HTMLElement, event: PointerEvent) {
     })[0] ?? null;
 }
 
+function findNearbyBlockStart(article: HTMLElement, x: number, y: number) {
+  return Array.from(article.querySelectorAll<HTMLElement>(COMMENTABLE_BLOCKS))
+    .filter((block) => !block.closest("table") && !!block.textContent?.trim())
+    .map((block) => {
+      const bounds = block.getBoundingClientRect();
+      return { block, distance: Math.hypot(x - bounds.left, y - bounds.top) };
+    })
+    .filter(({ distance }) => distance <= 100)
+    .sort((left, right) => left.distance - right.distance)[0]?.block ?? null;
+}
+
+function isNearTarget(target: HTMLElement, x: number, y: number) {
+  const bounds = target.getBoundingClientRect();
+  const icon = {
+    left: bounds.left - 44,
+    right: bounds.left - 8,
+    top: bounds.top,
+    bottom: bounds.top + 36,
+  };
+  return x >= icon.left - 100
+    && x <= icon.right + 100
+    && y >= icon.top - 100
+    && y <= icon.bottom + 100;
+}
+
 export function useCommentableHover(disabled: boolean) {
   const [target, setTarget] = useState<HTMLElement | null>(null);
+  const [targetKey, setTargetKey] = useState(0);
   const [previewActive, setPreviewActive] = useState(false);
   const targetRef = useRef<HTMLElement | null>(null);
   const previewRef = useRef(false);
@@ -48,6 +75,7 @@ export function useCommentableHover(disabled: boolean) {
     if (targetRef.current === next) return;
     targetRef.current = next;
     setTarget(next);
+    setTargetKey((key) => key + 1);
     if (previewRef.current) {
       previewRef.current = false;
       setPreviewActive(false);
@@ -95,14 +123,24 @@ export function useCommentableHover(disabled: boolean) {
     if (!article) return;
 
     const updateFromPointer = (event: PointerEvent) => {
+      rememberPointerPoint({ x: event.clientX, y: event.clientY });
       if (
         !(event.target instanceof Element)
         || event.target.closest("[data-comment-composer]")
         || event.buttons !== 0
       ) return;
-      const next = findBlockAtPoint(article, event);
-      if (!next) {
+      if (document.querySelector('[data-slot="command-menu"]')) {
         clearTarget();
+        return;
+      }
+      const next = findBlockAtPoint(article, event)
+        ?? findNearbyBlockStart(article, event.clientX, event.clientY);
+      if (!next) {
+        if (targetRef.current && isNearTarget(targetRef.current, event.clientX, event.clientY)) {
+          cancelExit();
+        } else {
+          clearTarget();
+        }
         return;
       }
       cancelExit();
@@ -126,6 +164,7 @@ export function useCommentableHover(disabled: boolean) {
     };
 
     const finishSelection = (event: PointerEvent) => {
+      rememberPointerPoint({ x: event.clientX, y: event.clientY });
       if (!document.getSelection()?.isCollapsed) return;
       const next = findBlockAtPoint(article, event);
       if (next) publishTarget(next);
@@ -136,8 +175,13 @@ export function useCommentableHover(disabled: boolean) {
     article.addEventListener("pointerover", updateFromPointer);
     article.addEventListener("pointerout", preserveHoverBridge);
     document.addEventListener("pointermove", updateFromPointer);
+    const menuObserver = new MutationObserver(() => {
+      if (document.querySelector('[data-slot="command-menu"]')) clearTarget();
+    });
+    menuObserver.observe(document.body, { childList: true, subtree: true });
     return () => {
       cancelExit();
+      menuObserver.disconnect();
       article.removeEventListener("pointerdown", beginSelection);
       article.removeEventListener("pointerup", finishSelection);
       article.removeEventListener("pointerover", updateFromPointer);
@@ -154,5 +198,5 @@ export function useCommentableHover(disabled: boolean) {
 
   if (!target) return null;
   const anchor = makeAnchorForElement(target);
-  return anchor ? { target, anchor, updatePreview } : null;
+  return anchor ? { target, anchor, updatePreview, key: targetKey } : null;
 }

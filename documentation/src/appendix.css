@@ -22,12 +22,24 @@
   font-variation-settings: "wght" calc(550 + 50 * var(--on));
 }
 
+[data-item][data-pointer-hovered="true"] .label-curve {
+  color: #ededed;
+  font-weight: 600;
+  font-variation-settings: "wght" 600;
+}
+
 /* The appendix sits at the reading surface's leading edge: beside the
    expanded sidebar, then at the workspace edge when that sidebar is closed. */
 [data-slot="sidebar-wrapper"]:has([data-slot="sidebar"][data-state="expanded"]) [data-appendix] {
   left: var(--sidebar-width);
+  --col: 20px;
+  --gap: 6px;
+  --label-size: 12px;
 }
 
 [data-slot="sidebar-wrapper"]:has([data-slot="sidebar"][data-state="collapsed"]) [data-appendix] {
   left: 0;
+  --col: 56px;
+  --gap: 8px;
+  --label-size: 14px;
 }

@@ -17,30 +17,19 @@ import CommentsPanel from "./CommentsPanel";
 export default function Comments({ pathname }: { pathname: string }) {
   const interaction = useCommentInteractions(pathname);
   const { editor, panel } = interaction;
+  const rememberOpener = editor.rememberOpener;
   const [selection, setSelection] = useArticleSelection(editor.draft !== null);
   const hovered = useCommentableHover(editor.draft !== null || selection !== null);
 
   useEffect(() => {
     const openFromTopBar = (event: Event) => {
       const opener = (event as CustomEvent<HTMLElement>).detail;
-      if (opener) editor.rememberOpener(opener);
+      if (opener) rememberOpener(opener);
       panel.open(true);
     };
     window.addEventListener("riode:open-comments", openFromTopBar);
     return () => window.removeEventListener("riode:open-comments", openFromTopBar);
-  }, [editor, panel.open]);
-
-  useEffect(() => {
-    if (!panel.isOpen) return;
-    const content = document.querySelector<HTMLElement>("[data-comment-content]");
-    if (!content) return;
-    const closeOnContentClick = (event: MouseEvent) => {
-      if (!(event.target instanceof Element) || event.target.closest("[data-comment-composer]")) return;
-      if (content.contains(event.target)) panel.close();
-    };
-    document.addEventListener("click", closeOnContentClick);
-    return () => document.removeEventListener("click", closeOnContentClick);
-  }, [panel.close, panel.isOpen]);
+  }, [panel.open, rememberOpener]);
 
   useEffect(() => {
     const article = document.querySelector<HTMLElement>("[data-comment-content]");
@@ -99,7 +88,7 @@ export default function Comments({ pathname }: { pathname: string }) {
       {!editor.draft && interaction.status === "ready" && !selection && hovered && (
         <AnimatePresence initial={false}>
           <CommentTrigger
-            key="hover-trigger"
+            key={`hover-trigger-${hovered.key}`}
             reference={hovered.target}
             anchor={hovered.anchor}
             variant="section"
@@ -119,8 +108,10 @@ export default function Comments({ pathname }: { pathname: string }) {
             reference={editor.reference}
             opener={editor.opener}
             body={editor.draft.body}
+            saveState={editor.saveState}
             onBodyChange={editor.updateBody}
-            onDismiss={() => void editor.close()}
+            onCancel={() => void editor.discard({ restoreFocus: true })}
+            onDismiss={() => void editor.close({ restoreFocus: true })}
           />
         )}
       </AnimatePresence>
@@ -142,18 +133,13 @@ export default function Comments({ pathname }: { pathname: string }) {
           />
         )}
 
-      {interaction.comments.length > 0 && (
-        <span className="pointer-events-none fixed right-[18px] top-[14px] z-30 grid h-4 min-w-4 place-items-center rounded-full border border-[#101011] bg-[#EBEAE6] px-1 text-[10px] text-[#101011]">
-          {interaction.comments.length}
-        </span>
-      )}
-
       <AnimatePresence>
         {panel.isOpen && (
           <CommentsPanel
             comments={interaction.comments}
             pathname={pathname}
             loadError={interaction.error !== null}
+            onClose={panel.close}
             onEdit={(comment, focus) => {
               editor.edit(comment, focus);
             }}

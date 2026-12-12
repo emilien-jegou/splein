@@ -19,7 +19,7 @@ function inlineMarkdown(text: string): ReactNode[] {
 export default function CommentMarkdown({ value }: { value: string }) {
   const blocks = value.split(/\n{2,}/);
   return (
-    <div className="space-y-2 break-words text-sm text-foreground">
+    <div className="space-y-0 break-words text-[11px] leading-[142.857%] text-[#EBEAE6] [&_p]:m-0">
       {blocks.map((block, index) => (
         <p key={index}>{block.split("\n").map((line, lineIndex) => (
           <span key={lineIndex}>{lineIndex > 0 && <br />}{inlineMarkdown(line)}</span>

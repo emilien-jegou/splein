@@ -58,6 +58,7 @@ function tickCount(index: number, total: number) {
 
 function TocList({ headings }: { headings: Heading[] }) {
   const [activeIndex, setActiveIndex] = useState(0);
+  const [activePeak, setActivePeak] = useState(0);
   const spyMuted = useRef(false);
   const spyToken = useRef(0);
   const measureRef = useRef<() => void>(() => {});
@@ -78,9 +79,8 @@ function TocList({ headings }: { headings: Heading[] }) {
     });
   }, [headings]);
 
-  // The active section is the last heading that has crossed the offset line.
-  // Measured against the card's own scroll position, so it stays correct while
-  // the doc root never moves.
+  // The peak moves through the section's tick interval as the reading marker
+  // travels from this heading to the next, rather than snapping at each heading.
   useEffect(() => {
     const root = scrollRoot();
     let frame = 0;
@@ -90,13 +90,22 @@ function TocList({ headings }: { headings: Heading[] }) {
       if (spyMuted.current) return;
       const top = (root ? root.getBoundingClientRect().top : 0) + ACTIVE_OFFSET;
       let current = 0;
+      const positions = headings.map(({ id }) =>
+        document.getElementById(id)?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY
+      );
       for (let i = 0; i < headings.length; i += 1) {
-        const el = document.getElementById(headings[i].id);
-        if (!el) continue;
-        if (el.getBoundingClientRect().top <= top) current = i;
+        if (positions[i] <= top) current = i;
         else break;
       }
       setActiveIndex(current);
+      const start = groups[current]?.firstTick ?? 0;
+      const end = groups[current + 1]?.firstTick ?? start;
+      const sectionStart = positions[current];
+      const nextHeading = positions[current + 1];
+      const progress = Number.isFinite(nextHeading) && nextHeading > sectionStart
+        ? Math.min(1, Math.max(0, (top - sectionStart) / (nextHeading - sectionStart)))
+        : 0;
+      setActivePeak(start + (end - start) * progress);
     };
 
     const schedule = () => {
@@ -114,7 +123,7 @@ function TocList({ headings }: { headings: Heading[] }) {
       window.removeEventListener("resize", schedule);
       measureRef.current = () => {};
     };
-  }, [headings]);
+  }, [groups, headings]);
 
   useEffect(() => () => {
     if (settleTimer.current !== undefined) {
@@ -136,6 +145,7 @@ function TocList({ headings }: { headings: Heading[] }) {
       const token = spyToken.current + 1;
       spyToken.current = token;
       setActiveIndex(index);
+      setActivePeak(groups[index]?.firstTick ?? 0);
 
       const top =
         el.getBoundingClientRect().top -
@@ -171,10 +181,10 @@ function TocList({ headings }: { headings: Heading[] }) {
         smooth ? SCROLL_SETTLE_MS : 0
       );
     },
-    [headings]
+    [groups, headings]
   );
 
   return (
-    <Appendix groups={groups} activeIndex={activeIndex} onJump={jump} />
+    <Appendix groups={groups} activeIndex={activeIndex} activePeak={activePeak} onJump={jump} />
   );
 }

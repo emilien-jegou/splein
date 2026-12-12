@@ -143,6 +143,11 @@ body {
   transition: background-color 90ms ease-out, outline-color 90ms ease-out;
 }
 
+body:has([data-slot="command-menu"]) [data-comment-section-marker] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 code,
 pre,
 kbd {
@@ -725,6 +730,13 @@ html.dark {
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--overlay) / 0.08) transparent;
   }
+  /* When the platform reserves a scrollbar gutter, reserve the matching one on
+     the leading edge too: the article stays centred on the card instead of
+     looking like it carries a right-hand padding. Overlay-scrollbar browsers
+     ignore this because their gutter is already zero. */
+  [data-scroll-root] {
+    scrollbar-gutter: stable both-edges;
+  }
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
@@ -737,14 +749,6 @@ html.dark {
     border: 3px solid transparent;
     background-clip: content-box;
     border-radius: 9999px;
-  }
-  ::-webkit-scrollbar-thumb:vertical {
-    border-left-width: 1px;
-    border-right-width: 5px;
-  }
-  ::-webkit-scrollbar-thumb:horizontal {
-    border-top-width: 1px;
-    border-bottom-width: 5px;
   }
   ::-webkit-scrollbar-thumb:hover {
     background-color: rgb(var(--overlay) / 0.12);

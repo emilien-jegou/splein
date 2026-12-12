@@ -20,11 +20,11 @@ const markdownHighlight = HighlightStyle.define([
 ]);
 
 const editorTheme = EditorView.theme({
-  "&": { backgroundColor: "transparent", color: "var(--color-fg)", fontSize: "0.875rem" },
+  "&": { backgroundColor: "transparent", color: "#EBEAE6", fontSize: "0.75rem" },
   "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { fontFamily: "inherit", lineHeight: "1.5", backgroundColor: "transparent" },
-  ".cm-content": { padding: "0.125rem 0.25rem", caretColor: "var(--color-fg)" },
-  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--color-fg)" },
+  ".cm-scroller": { fontFamily: "inherit", lineHeight: "1.4285714", backgroundColor: "transparent" },
+  ".cm-content": { padding: "0", caretColor: "#F7F8F8" },
+  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "#F7F8F8" },
   ".cm-line": { padding: "0" },
   ".cm-gutters": { display: "none", backgroundColor: "transparent", border: "0" },
   ".cm-selectionBackground": { backgroundColor: "color-mix(in oklab, var(--comment-highlight) 30%, transparent)" },

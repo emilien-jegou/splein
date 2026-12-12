@@ -79,9 +79,9 @@ export default function AppShell({
                 and dragging the rounded card's edges off-screen. */}
             <SidebarInset
               data-scroll-root
-              className="min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-2xl [box-shadow:#333335_0px_0px_0px_1px_inset]"
+              className="min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-2xl"
             >
-              <TopBar />
+              <TopBar pathname={pathname} />
               {children}
             </SidebarInset>
             <Comments pathname={pathname} />

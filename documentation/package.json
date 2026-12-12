@@ -8,7 +8,7 @@
     "start": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "test": "tsx --test lib/comment-editor.test.ts lib/comment-gesture.test.ts lib/comment-highlights.test.ts lib/indexed-db-store.test.ts src/hooks/useDialogFocus.test.ts"
+    "test": "tsx --test lib/comment-editor.test.ts lib/comment-export.test.ts lib/comment-gesture.test.ts lib/comment-highlights.test.ts lib/indexed-db-store.test.ts src/hooks/useDialogFocus.test.ts"
   },
   "dependencies": {
     "@astrojs/mdx": "^4.3.12",

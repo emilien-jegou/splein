@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, type CSSProperties } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { findAnchor, type DocComment } from "@/lib/comment-store";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import CommentCard from "./CommentCard";
 
 const backdropStyle: CSSProperties = {
@@ -18,6 +19,7 @@ export default function CommentsPanel({
   comments,
   pathname,
   loadError,
+  onClose,
   onEdit,
   onDelete,
   onGoTo,
@@ -25,6 +27,7 @@ export default function CommentsPanel({
   comments: DocComment[];
   pathname: string;
   loadError: boolean;
+  onClose: () => void;
   onEdit: (comment: DocComment, focus: HTMLElement) => void;
   onDelete: (id: string) => Promise<void>;
   onGoTo: (comment: DocComment) => void;
@@ -32,67 +35,110 @@ export default function CommentsPanel({
   const reduceMotion = useReducedMotion();
   const isPresent = useIsPresent();
   const panelRef = useRef<HTMLElement>(null);
-  const resolvedAnchors = useMemo(() => {
+  const commentContext = useMemo(() => {
     const root = document.querySelector("[data-comment-content]") ?? document;
-    return new Map(
-      comments
-        .filter((comment) => comment.page === pathname)
-        .map((comment) => [comment.id, findAnchor(comment.anchor, root)]),
-    );
+    const headings = Array.from(root.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6"));
+    return new Map(comments.map((comment) => {
+      const anchor = comment.page === pathname ? findAnchor(comment.anchor, root) : null;
+      const heading = anchor
+        ? headings.filter((candidate) =>
+          candidate === anchor
+          || !!(candidate.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING)
+        ).at(-1)
+        : undefined;
+      return [comment.id, { located: anchor !== null, sectionTitle: heading?.textContent?.trim() ?? "" }] as const;
+    }));
   }, [comments, pathname]);
 
   useEffect(() => {
     if (isPresent) panelRef.current?.querySelector<HTMLElement>("[data-comment-card]")?.focus();
   }, [isPresent]);
 
+  // Menus (the top bar's copy menu) portal to the body, under a fixed
+  // --z-popover. The drawer sits above that default, so lift the popups while
+  // it is open rather than letting a menu open behind the glass.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--z-popover", "78");
+    return () => {
+      root.style.removeProperty("--z-popover");
+    };
+  }, []);
+
   return (
     <>
       <motion.div
-        className="pointer-events-none fixed inset-y-0 right-0 z-[69] w-full max-w-[440px]"
+        className="fixed inset-0 z-[69] cursor-default"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: reduceMotion ? 0.12 : 0.2 }}
-        style={backdropStyle}
+        style={{ pointerEvents: isPresent ? "auto" : "none" }}
         aria-hidden="true"
+        onClick={onClose}
       />
       <motion.aside
         ref={panelRef}
         aria-label="Documentation comments"
-        className="fixed inset-y-0 right-0 z-[70] flex w-full max-w-[440px] flex-col overflow-hidden bg-transparent"
+        className="pointer-events-none fixed inset-y-0 right-0 z-[70] flex w-full max-w-[440px] items-start justify-end pt-9"
+        onClick={(event) => {
+          if (event.target instanceof Element && event.target.closest("[data-comment-card]")) return;
+          onClose();
+        }}
         initial={{ x: reduceMotion ? 0 : 24 }}
-        animate={{ x: 0 }}
-        exit={{ x: reduceMotion ? 0 : 24 }}
-        transition={{ duration: reduceMotion ? 0.12 : 0.24, ease: [0.16, 1, 0.3, 1] }}
+        animate={{ x: 0, opacity: 1 }}
+        exit={{ x: reduceMotion ? 0 : 24, opacity: 0 }}
+        transition={{ duration: reduceMotion ? 0.12 : 0.2, ease: [0.23, 1, 0.32, 1] }}
       >
-        {loadError && (
-          <p role="alert" className="m-4 text-sm text-destructive">
-            Comments could not be loaded or changed.
-          </p>
-        )}
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
-          {comments.length === 0 && !loadError && (
-            <p className="rounded-xl border border-[#28282A] bg-[#131314] p-4 text-sm text-[#878684]">
-              No comments yet. Select text or hover a section to leave one.
+        <div
+          className={`relative w-[354px] max-w-full ${isPresent ? "pointer-events-auto" : "pointer-events-none"}`}
+        >
+          {/* The glass is sized to the list, not the viewport: an empty panel is
+              a small card under the bar instead of a full-height strip, and the
+              blur fades with the panel rather than snapping on behind it. */}
+          <motion.div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 -left-[86px] right-0"
+            style={backdropStyle}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: reduceMotion ? 0.12 : 0.2, ease: [0.23, 1, 0.32, 1] }}
+          />
+          {loadError && (
+            <p role="alert" className="relative z-10 m-0 p-4 pb-0 text-sm text-destructive">
+              Comments could not be loaded or changed.
             </p>
           )}
-          <AnimatePresence initial={false}>
-            {comments.map((comment) => {
-              const isCurrent = comment.page === pathname;
-              const located = isCurrent && !!resolvedAnchors.get(comment.id);
-              return (
-                <CommentCard
-                  key={comment.id}
-                  comment={comment}
-                  located={located}
-                  isCurrent={isCurrent}
-                  onEdit={onEdit}
-                  onDelete={onDelete}
-                  onGoTo={onGoTo}
-                />
-              );
-            })}
-          </AnimatePresence>
+          <ScrollArea
+            className="relative z-10 min-h-0"
+            viewportClassName="max-h-[calc(100dvh-2.25rem)] overscroll-contain scroll-fade [&>div[style]]:!block [&>div[style]]:!min-w-0"
+          >
+            <div className="flex flex-col gap-4 p-4">
+              {comments.length === 0 && !loadError && (
+                <p className="m-0 pt-2 text-center text-[11px] leading-[120%] text-[#7B7B7B]">
+                  No comments yet
+                </p>
+              )}
+              <AnimatePresence initial={false}>
+                {comments.map((comment) => {
+                  const isCurrent = comment.page === pathname;
+                  const context = commentContext.get(comment.id);
+                  return (
+                    <CommentCard
+                      key={comment.id}
+                      comment={comment}
+                      located={isCurrent && (context?.located ?? false)}
+                      sectionTitle={isCurrent ? context?.sectionTitle ?? "" : ""}
+                      isCurrent={isCurrent}
+                      onEdit={onEdit}
+                      onDelete={onDelete}
+                      onGoTo={onGoTo}
+                    />
+                  );
+                })}
+              </AnimatePresence>
+            </div>
+          </ScrollArea>
         </div>
       </motion.aside>
     </>
