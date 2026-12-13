@@ -48,10 +48,10 @@ paints them back, so one pixel says whether it saw 24 or 0 — and the same prob
 paints, which is where a square silhouette and a rounded one disagree. Mutation-checked by putting the
 bare `Geo` back: both probes read `[0, 0, 0]`.
 
-What this does **not** cover: the overlay (`after_children`) phase shares `payload` and is therefore
-fixed by the same line, but no probe in this harness drives a pass from that phase — a bare
-`DrawSurface` with `after_children` paints nothing, so driving one needs a box with children. And the
-picture is still the developer's (`DESIGN.md`).
+Both phases are gated: `surface`, and `after_children` — the overlay is reached with its own command,
+`SceneCommand::DrawAfterChildren`, which is what the sink turns into an overlay stamp, so the probe does
+not have to invent a box with children. All three probes read `[0, 0, 0]` when the bare `Geo` goes back
+in. The picture is still the developer's (`DESIGN.md`).
 
 - [ ] 🐛 **The `Boundary` policy is evaluated at the pooled allocation, not at the rect the paint
   declared.** `prelude.rs:61` turns a device position into a uv of `geo.capture_*`, and those lanes are

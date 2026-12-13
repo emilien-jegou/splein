@@ -145,3 +145,43 @@ fn a_corner_arc_paints_inside_the_rounded_silhouette() {
         "the corner arc is painted by a pass that knows the radius: got {arc:?}"
     );
 }
+
+#[test]
+fn an_overlay_phase_pass_reads_the_same_corners() {
+    // `after_children` is the other phase that staged a bare `Geo`. Its own command drives it —
+    // `DrawAfterChildren` is what the sink turns into an overlay stamp, so a probe can reach the phase
+    // without inventing a box with children.
+    let (x, y, w, h) = BOX;
+    let boxed = ResolvedRect::new(x, y, w, h);
+    let layer = LayerPaint {
+        shape: Some(Shape::rounded(RADIUS)),
+        surface: Some(corner_reading()),
+        ..LayerPaint::default()
+    };
+    let overlay = LayerPaint {
+        shape: Some(Shape::rounded(RADIUS)),
+        after_children: Some(corner_reading()),
+        ..LayerPaint::default()
+    };
+    let mut scene = scene(layer);
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32),
+        riode_core::foundation::Point::ZERO,
+    );
+    chunk.push(SceneCommand::DrawAfterChildren {
+        rect: boxed,
+        extent: boxed,
+        paint: overlay,
+    });
+    scene.push_chunk(chunk);
+
+    let (mut renderer, mut readback) = renderer();
+    let frame = paint(&mut renderer, &mut readback, &scene, &full_damage());
+
+    let (cx, cy) = centre();
+    let centre_pixel = pixel(&frame, cx, cy);
+    assert!(
+        centre_pixel[0] > 200 && centre_pixel[1] > 200 && centre_pixel[2] > 200,
+        "the overlay pass was handed the corner radii too: got {centre_pixel:?}"
+    );
+}
