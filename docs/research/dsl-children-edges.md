@@ -326,142 +326,113 @@ fn Split(left: Vec<Element>, right: Vec<Element>) -> impl IntoElement { /* … *
 </Split>
 ```
 
-## The plan
+## The plan, revised after review (2026-12-22)
 
-### The diagnosis, in one sentence
+An architectural review rejected the first version of this plan, and it was right about four things I
+had asserted without probing them. This section replaces that plan; the ranking above stands except
+where noted.
 
-A child list is a **value** (`Vec<Element>` of `Rc<dyn ElementNode>`, moved once) sitting in a DSL whose
-dynamic positions are **recipes** (closures the engine runs again whenever the condition changes), and
-every one of #1, #2, #3, #5, #9 and #4 is that mismatch showing up somewhere different.
+### What the review got right, and what it costs me
 
-That framing rules out the cheap fixes. Making `{children}` clone automatically fixes #1 and nothing
-else: a clone is a second reference to *the same nodes*, which is #2 (duplicate keys) and #3 (one
-element in two parents) by construction. A child list cannot be both one identity and reusable.
+- **Expression hoisting was a bad idea.** My P0 proposed hoisting a `{expr}` child out of the closure
+  and cloning it per run. That moves evaluation out of the branch (so `{format!("{}", count.get())}`
+  runs while the branch is closed, collects its dependency in the wrong scope, and returns a stale
+  value), and it cannot work at all for a row-local value: `for item in items.get() { {render_item(item)} }`
+  has no `item` outside the body. Withdrawn.
+- **`Vec<Element>::clone()` is not one refcount bump.** It allocates a vector and bumps every element.
+  I wrote "one `Rc` bump" about a `Vec` clone; that is O(n). Corrected wherever it appears.
+- **A factory does not mint keys.** Keys come from the authored RSX (`with_key`), so
+  `Children::new(|| vec![row().with_key("a")])` taken twice yields `"a"` twice. My claim that "two
+  placements cannot collide" was false: identity has to be `(placement, key)`, and the placement is the
+  half that was missing.
+- **Rebuild is not remount.** I claimed a re-take restarts hooks. That is only true for an *anonymous*
+  scope. `reactive/scope_identity.rs` composes identity from `Named`, `Keyed`, `List` and
+  **`Position`** segments, and `Cx::enter`'s own doc says the rule: nested inside a keyed component the
+  identity is reproducible from the parent's, and `enter_keyed`'s comment names this exact case — "the
+  list is rebuilt by re-running its builder, and without a name the rebuild allocates fresh signals".
+  So a rebuild at a stable position already preserves state.
+- **A recipe does not collapse presence.** Two nested `AnimatedPanel`/`AnimatedContent` exits are two
+  removal contracts whatever the content type is. My "one contract per take" was unsupported.
 
-### The decision
+### What the code settles, that the review could not see
 
-**Content crosses a component boundary as a recipe, not a value.**
+- **Sharing one `Element` is safe by construction here.** `ElementNode::reconcile` takes `&self`, and
+  every piece of mount state lives outside it: nodes in the arena (`ctx.insert`), hooks in the
+  scope-keyed registry, context in a descent guard. An `Element` is a description, not an instance, so
+  finding #3 was over-ranked at CRITICAL. It is **LOW**, needing only a probe that two mounts run.
+- **Placement identity already exists.** The review's `ReconcileIdentity { parent, placement, key }` is
+  `ScopeIdentity`'s `Named`/`Keyed`/`List`/`Position` segments. So the phase order it prescribed
+  ("establish reconciliation boundaries before `Children`") is already half-done, and the real gap is
+  narrower: *a content recipe has no declared position of its own*. It inherits the placing
+  component's position, which is the wrong owner, or it lands in an anonymous scope, which loses state.
+- **The danger that remains is build-order dependence.** Because `Position(n)` comes from an incrementing
+  counter during a build, two placements are distinguished by *the order they were built in*. A
+  conditional placement that flips which one builds first swaps their state. That — not duplicated
+  keys — is the sharp consequence of placing a caller's content twice, and it is testable.
+
+### The corrected model
+
+Three identities, kept apart, because the review is right that one type cannot carry all three:
+
+| Identity | Lives in | Question it answers |
+| :--- | :--- | :--- |
+| Element (description) | `Element(Rc<dyn ElementNode>)` | what to build |
+| Placement | `ScopeIdentity` segments | which build slot this is, for state and diffing |
+| Mount (instance) | arena node + hook scope | when it starts and stops existing |
+
+**Content is a description or a recipe. Each placement establishes its own reconciliation identity,
+reactive scope and mount lifetime.** A placement is identified by its parent scope plus a stable
+segment — `Position` for a fixed slot, `Key` for a keyed one, `List` for a row — and never by build
+order alone.
+
+`Children` stays, but smaller and named honestly:
 
 ```rust
-// The one content type. Clone is a refcount bump, and taking it builds fresh nodes.
 #[derive(Clone)]
-pub struct Children(Rc<ChildrenInner>);
-
-struct ChildrenInner {
-    /// The scope the children were *written* in, so hooks inside them belong to the caller.
-    scope: ScopeIdentity,
-    /// Re-runs the caller's RSX. Cheap: it builds, it does not reconcile.
-    build: RefCell<Box<dyn FnMut() -> Vec<Element>>>,
-}
+pub struct Children(Rc<dyn Fn() -> Vec<Element>>);
 
 impl Children {
-    /// A fresh instance. Called once per position the component places them in.
-    pub fn take(&self) -> Vec<Element> { /* enter scope, run build */ }
-    pub fn is_empty(&self) -> bool { /* … */ }
+    pub fn new(build: impl Fn() -> Vec<Element> + 'static) -> Self { /* … */ }
+    /// Constructs descriptions. Does not reconcile and does not own a scope.
+    pub fn build(&self) -> Vec<Element> { (self.0)() }
 }
 ```
 
-The call site does not change:
+`Fn`, not `FnMut`: mutable construction makes the UI depend on invocation order and risks a
+`RefCell` borrow panic when a build runs during reconcile. `build()`, not `take()`: nothing is
+consumed. No `is_empty()`: emptiness is deferred and two different questions, so an optional slot is
+`Option<Children>` and rendered emptiness is read from the built list.
 
-```rust
-<Card>
-    <row key="a">"first"</row>
-</Card>
-```
+`{children}` keeps its explicit `.clone()` for now, and that is cheap once `Children` is the type
+(it is `Rc`, so one bump). The long-term goal is the original spelling, but that requires the macro to
+lower a content interpolation as a **placement operation** rather than a Rust move — which is a change
+to reconciliation, not to `Children`.
 
-but the macro emits a closure instead of an eager `Vec`, and the component says:
+Not doing: prohibiting `Vec<Element>` component arguments. A prebuilt list is legitimate data with
+different semantics; the review is right that it needs a rule, not a ban.
 
-```rust
-#[component]
-fn Gate(children: Children, open: Signal<bool>) -> impl IntoElement {
-    view! {
-        <col gap=8>
-            if open.get() {
-                {children.take()}          // legal: taking is not moving
-            }
-        </col>
-    }
-}
-```
+### Phases
 
-What each finding becomes:
-
-| # | Today | With a recipe |
+| Phase | Objective | Gate |
 | :--- | :--- | :--- |
-| 1 | `E0507`, workaround `.clone()` | `{children.take()}` is a method call; the `Fn` closure only clones the `Rc` |
-| 2 | duplicate keys from a clone | every take mints its own keys, so two placements cannot collide |
-| 3 | one `Element` in two parents | two takes are two subtrees; double-mounting stops being expressible |
-| 4 | presence inside presence, unverified | each take is a subtree the component places, so the leaver has one contract |
-| 5 | `for` multiplies one list | still legal, and now well-defined: N takes are N independent instances |
-| 6 | children cannot be re-rendered | the recipe can be taken in a `for`, in a branch, or on demand |
-| 7 | no named slots | a slot is the same type: `header: Children` |
-| 9 | empty list still wrapped | an empty take yields no children, and no presence wrapper is made for none |
-| 13 | which argument gets the nested RSX | unchanged by itself; #7's slots answer it |
+| P0 | Record the invariants the ranking assumed | Three probes: one `Element` mounted twice runs with independent state; duplicate keys in one list are diagnosed at materialise time; a rebuild at a stable position keeps a hook's value |
+| P1 | Give content a declared placement | A placement segment a recipe can name, so a take is not identified by build order. Probe: two placements whose build order flips do not swap state |
+| P2 | `Children` (`Fn`, `build()`) | Branch, re-take, two placements, empty, and `for` — five probes, `control_flow_edges_probe` unchanged |
+| P3 | Interpolate content as a placement op | `{children}` compiles without `.clone()` **and** a closed branch does not evaluate it |
+| P4 | Named slots | `Option<Children>` for optional, unknown slot refused at the tag, LSP learns the type |
+| P5 | Presence on mounted instances | nested exits, cancellation, disposal exactly once, reopening during exit |
+| P6 | Deprecate the value form | migration notes, doc snippets, compatibility probes |
 
-What it costs, stated plainly: **a re-take rebuilds**, so hooks inside children restart every time they
-are taken twice. That is already the truth of a branch (a branch mounts fresh state), so the recipe is
-the DSL being honest rather than a new limitation — but it does mean the pattern "keep a stateful
-subtree alive across a branch" needs a box that stays mounted, not a branch, and that is worth
-documenting next to `presence.md`.
+### The acceptance list this has to pass
 
-### What about element props?
+Identity: two placements independent; rebuild at a placement preserves state; duplicate keys in one
+placement diagnosed; identical keys across placements legal; keyed reorder preserves state.
+Reactivity: a closed branch evaluates nothing; a reactive change rebuilds the right content;
+branch-local and row-local expressions still work; context resolves through deferred content;
+disposing one placement leaves the other alone.
+Presence: nested exits complete; reopening during exit follows a stated contract; `Block` does not
+mount early; hooks and effects dispose exactly once; empty content creates no boundary.
 
-Same rule, one level out: **a prop is data; content is a recipe.** A `Vec<Element>` prop is neither,
-which is why #7 and #13 exist. So:
-
-- a component argument typed `Children` receives nested RSX (or a named `<slot>`);
-- a component argument typed `Prop<T>` / `Signal<T>` / a plain `Clone` value receives data;
-- a component argument typed `Vec<Element>` becomes a lint error naming the two right answers.
-
-Named slots ride on the same type, and are the answer to "which argument gets the nested RSX":
-
-```rust
-#[component]
-fn Card(header: Children, children: Children) -> impl IntoElement {
-    view! {
-        <col rounded=10 p=12 gap=8>
-            {header.take()}
-            {children.take()}
-        </col>
-    }
-}
-
-// caller — named content is named:
-<Card>
-    <slot name="header">
-        <text text:fs=15>"Title"</text>
-    </slot>
-    <text>"body"</text>
-</Card>
-```
-
-### Phases, each shippable and each gated
-
-- **P0 — make today's behaviour honest, no API change.** The macro hoists a `{expr}` child to a local
-  before the closure and emits a clone at the use site, so `{children}` compiles and means what it
-  says; a build-time duplicate-key check refuses two siblings with one key (#2); a lint refuses a
-  `Vec<Element>` argument that is not named `children` and a `{children}` used in two positions (#3 by
-  convention, until P1 makes it unrepresentable).
-  *Gate:* the `conditional_children` probe compiles without `.clone()`; a probe asserts two same-keyed
-  siblings are refused with a diagnostic naming both; a passing `use_exit`-on-children probe.
-- **P1 — `Children` exists and components take it.** `dsl/children_value.rs` (name TBD: `Children` is
-  free), the macro emitting a recipe, `Children::take`, `into_children` for the call site's nested RSX.
-  `children: Vec<Element>` still compiles through a deprecated `From<Children>` that takes once.
-  *Gate:* branch, re-take, two placements, `for`, and empty — five probes, plus the existing
-  `control_flow_edges_probe` suites unchanged.
-- **P2 — remove the value form.** Delete the deprecated conversion, delete the hoist from P0 (dead),
-  update every in-tree component and the docs snippets. This is the breaking release note.
-- **P3 — named slots** (`header: Children` + `<slot name=…>`), the compiler refusing an unknown slot
-  name at the tag, and the LSP vocabulary learning `Children` so `children: true` stops being a
-  convention.
-- **P4 — presence and lifetime audit.** `use_exit` on children under a branch, under `Block` mode, and
-  under a re-take; `docs/research/`'s four presence findings become probes. Plus one docs page:
-  *"a branch mounts fresh state; a box that stays mounted keeps it"*.
-
-### The one thing I would decide before P1 starts
-
-Whether the recipe is **session-scoped** (a take inside a branch reuses the node ids of the previous
-take, so state survives a close-and-reopen) or **fresh every take** (state restarts, keys are new).
-Fresh is simpler and matches a branch today. Session-scoped is what a user actually wants from a
-disclosure panel and would mean threading the take's position into the key path — a bigger change that
-belongs in its own item, not smuggled into P1.
+The one thing still unanswered is the review's question about who *owns* a hook when children are
+placed twice — lexical ownership by the caller is the current answer (`portal.rs`: children keep the
+declaring scope) and it is order-dependent in exactly the way P1 is meant to fix.
