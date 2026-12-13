@@ -170,7 +170,15 @@ fn a_dismissible_overlay_puts_a_backdrop_under_its_content() {
     assert_eq!(children.len(), 2, "the backdrop, then the content");
     let backdrop = arena.get(children[0]);
     assert_eq!(backdrop.style.position, Position::Fixed);
-    assert!(backdrop.style.is_overlay);
+    assert_eq!(
+        backdrop.style.z_index.level(),
+        -1,
+        "under its own menu: a `fixed` child paints after its parent's flow content otherwise"
+    );
+    assert!(
+        !backdrop.style.is_overlay,
+        "and `is_overlay` would lift it back over the content — `paint_layer` takes the max"
+    );
     assert_eq!(backdrop.style.width, Size::Fill { weight: 1 });
     assert_eq!(backdrop.style.height, Size::Fill { weight: 1 });
     assert_eq!(

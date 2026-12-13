@@ -38,16 +38,20 @@ pub(super) fn backdrop(dismiss: &Rc<dyn Fn()>) -> Element {
     Element::new(ContainerDef {
         // Behind its own menu, above the page. `z = -1` is not decoration: a `fixed` child paints
         // *after* its parent's flow content, whatever the document order says — the stacking walk
-        // splits children into above/flow/below and visits them in that order — so a backdrop left at
-        // `z = 0` covers the menu it belongs to. A negative level is the one word that says "under
-        // here", and it stays inside the popup's context, so the whole thing is still above the page.
+        // splits children into above/flow/below and visits them in that order — so a backdrop at
+        // `z = 0` covers the menu it belongs to, and a click on an item would dismiss the menu.
+        //
+        // `is_overlay` is deliberately **not** set, and that is the subtle half: `paint_layer` lifts an
+        // overlay node to `z.max(OVERLAY)`, so the flag would take this box straight back above the
+        // content and make the negative level a decoration. It does not need lifting — it is inside
+        // the popup's box, and *that* box is the overlay, so the whole context including this child
+        // still paints after the page.
         core: CoreProps {
             z: -1,
             ..CoreProps::ZERO
         },
         width: Some(fill),
         height: Some(fill),
-        is_overlay: true,
         handlers,
         placement: placement(Position::Fixed),
         ..ContainerDef::default()

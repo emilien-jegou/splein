@@ -254,5 +254,9 @@ mod retention;
 mod fixed_tests;
 
 #[cfg(test)]
+#[path = "overlay_order_tests.rs"]
+mod overlay_order_tests;
+
+#[cfg(test)]
 #[path = "scene_transaction_tests.rs"]
 mod scene_transaction_tests;
