@@ -107,6 +107,9 @@ mod snippet_05fillstrokeradius_f2 {
 mod snippet_05fillstrokeradius_f3 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/05fillstrokeradius.f3.rs"));
 }
+mod snippet_05fillstrokeradius_f4 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/05fillstrokeradius.f4.rs"));
+}
 mod snippet_06anchors {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/06anchors.rs"));
 }

@@ -20,7 +20,7 @@ pub use crate::GroupPaintProps;
 // the `shape=` slot's builder and a glob would put two `Shape`s in every file.
 pub use crate::paint::{
     ColorMatrix, Fill, Gradient, LightEnvironment, MaskBand, MaskBox, MaskEllipse, Paint, Shadow,
-    Stroke, LIGHT,
+    SideStroke, Sides, Stroke, LIGHT,
 };
 // A length with the unit it was written in. `stroke!` answers a `(Measure, Color)` pair and a
 // `Stroke` holds one, so an app that builds either by hand names this type.

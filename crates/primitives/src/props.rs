@@ -4,7 +4,7 @@
 //! Marker types are imported into scope and named by `view!`, e.g.
 //! `use riode_primitives::props::*;`.
 
-use crate::primitives::stroke::{OutsetStroke, Stroke};
+use crate::primitives::stroke::{OutsetStroke, SideStroke, Sides, Stroke};
 use crate::primitives::{Blend, Blur};
 use crate::primitives::effects::ColorMatrix;
 use crate::primitives::Fill;
@@ -98,6 +98,71 @@ impl StrokeProp {
 }
 
 impl_chain_group_prop!(StrokeProp, after_children);
+
+/// A rule on one edge, or on one axis: `stroke-t`, `stroke-x`, and their four siblings.
+///
+/// One pass for all six — the edges are a mask, so `stroke-x` is the same band asked for twice rather
+/// than a second kind of rule, and a corner shared by two spellings is painted once. Every one of
+/// them paints *inside* the box, which is what distinguishes them from `outline` and `stroke`: those
+/// straddle the edge and grow the box, these are separators.
+macro_rules! side_stroke_prop {
+    ($marker:ident, $ty:ident, $sides:expr, $doc:literal) => {
+        #[doc = $doc]
+        #[derive(Clone, ViewProps)]
+        #[prop(name = $marker, order = 901, ctor = stated, args = (Measure, Color))]
+        pub struct $ty(SideStroke);
+
+        impl $ty {
+            /// A band `width` points wide — the computed door.
+            pub fn new(width: f32, color: Color) -> Self {
+                Self(SideStroke::new($sides, width, color))
+            }
+
+            /// The door the attribute opens, which keeps the unit the author wrote.
+            pub fn stated(width: Measure, color: Color) -> Self {
+                Self(SideStroke {
+                    sides: $sides,
+                    width,
+                    color,
+                })
+            }
+        }
+
+        impl_chain_group_prop!($ty, after_children);
+    };
+}
+
+side_stroke_prop!(stroke_t, StrokeTopProp, Sides::TOP, "A rule along the top edge.");
+side_stroke_prop!(
+    stroke_r,
+    StrokeRightProp,
+    Sides::RIGHT,
+    "A rule along the right edge."
+);
+side_stroke_prop!(
+    stroke_b,
+    StrokeBottomProp,
+    Sides::BOTTOM,
+    "A rule along the bottom edge."
+);
+side_stroke_prop!(
+    stroke_l,
+    StrokeLeftProp,
+    Sides::LEFT,
+    "A rule along the left edge."
+);
+side_stroke_prop!(
+    stroke_x,
+    StrokeHorizontalProp,
+    Sides::VERTICAL,
+    "A rule on both vertical edges — a table's column separator."
+);
+side_stroke_prop!(
+    stroke_y,
+    StrokeVerticalProp,
+    Sides::HORIZONTAL,
+    "A rule on both horizontal edges — a row separator above and below."
+);
 
 /// A fill contribution with explicit alpha, exposed as `glass_tint`.
 #[derive(Clone, ViewProps)]

@@ -110,6 +110,41 @@ pub mod stroke {
     pub use __riode_group_stroke_prop as __prop;
 }
 
+// A rule on one edge, or on one axis: the same value grammar as `stroke`, because a rule that could
+// not state its width and colour the way a border does would be a second vocabulary for one idea.
+macro_rules! side_stroke_props {
+    ($($property:ident => $macro:ident : $name:literal),+ $(,)?) => {
+        $(
+            #[doc(hidden)]
+            #[macro_export]
+            macro_rules! $macro {
+                ($value:literal) => {
+                    $crate::__private::parse_prop! {
+                        stroke {
+                            $name,
+                            ;
+                            $value
+                        }
+                    }
+                };
+            }
+
+            pub mod $property {
+                pub use $macro as __prop;
+            }
+        )+
+    };
+}
+
+side_stroke_props!(
+    stroke_t => __riode_group_stroke_t_prop: "stroke_t",
+    stroke_r => __riode_group_stroke_r_prop: "stroke_r",
+    stroke_b => __riode_group_stroke_b_prop: "stroke_b",
+    stroke_l => __riode_group_stroke_l_prop: "stroke_l",
+    stroke_x => __riode_group_stroke_x_prop: "stroke_x",
+    stroke_y => __riode_group_stroke_y_prop: "stroke_y",
+);
+
 // `shape` is the clip-shape grammar: `rect`, `rounded r…`, `squircle r [exp]`,
 // lowered at macro expansion to a `Shape` constructor.
 #[doc(hidden)]

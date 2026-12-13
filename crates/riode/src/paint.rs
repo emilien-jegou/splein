@@ -32,6 +32,12 @@ pub use riode_primitives::primitives::fill::Paint;
 pub use riode_primitives::primitives::fill::{Fill, Gradient, GradientKind};
 /// The `stroke` stage and its outset twin (`outline=`).
 pub use riode_primitives::primitives::stroke::{OutsetStroke, Stroke};
+/// The rule on one edge — `stroke-t/r/b/l/x/y` — and the set naming which edges it covers.
+///
+/// A rule is cut inside the box, so it is not a narrower `Stroke`: that one straddles the outline and
+/// grows it. `SideStroke::new(Sides::BOTTOM, 1.0, colour)` is the separator a list row draws under
+/// itself, at the same path as the attributes.
+pub use riode_primitives::primitives::stroke::{SideStroke, Sides};
 /// The `shadow` stage, as layers.
 pub use riode_primitives::primitives::shadow::{Shadow, ShadowLayer};
 /// The `filter` stage: one composed colour matrix.

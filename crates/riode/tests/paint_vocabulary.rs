@@ -98,6 +98,22 @@ fn the_panel_poses_compile_as_attributes() {
 }
 
 #[test]
+fn a_rule_on_one_edge_compiles_as_an_attribute() {
+    // Six spellings, one value: `stroke-x` is the same band asked for twice, which is why the two
+    // edges of a corner never double up. The literal and the computed pair are the two doors, and
+    // both keep the unit the author wrote.
+    let row = view! {
+        <col>
+            <g stroke-b="1 #33333A" h=44>"a list row's separator"</g>
+            <g stroke-x="1px #33333A" h=44>"a column rule"</g>
+            <g stroke-t={(Measure::from(1.0), Color::BLACK)} h=44>"a table header's underline"</g>
+            <g stroke-b={(Measure::from(2.0), Color::WHITE)} h=44>"stated in code"</g>
+        </col>
+    };
+    let _ = row;
+}
+
+#[test]
 fn the_declared_light_compiles_as_the_page_spells_it() {
     // The spelling `27LightEnvironment.mdx` teaches, compiled so the page cannot drift from the tree:
     // a direction declared once, an inner declaration that wins, and elevation shadows that read it.

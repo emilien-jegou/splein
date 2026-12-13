@@ -5,8 +5,10 @@ mod imports {
 }
 
 mod outset;
+mod side;
 
 pub use outset::{OutsetStroke, OUTSET_STROKE_WGSL};
+pub use side::{SideStroke, Sides};
 
 use imports::{write_lane, write_lanes};
 use riode_core::foundation::{Chain, Color, Geo, Measure, Outsets, Pass, Reach};

@@ -52,6 +52,41 @@ A stop is a colour, or a colour with a position.
 
 **The width takes a unit, and a stroke is a painted property, so a bare number is pixels.** `stroke="1"` and `stroke="1px"` are one device pixel; `stroke="1pt"` is a point, which is one pixel at 1x and one and a half at 1.5x. Sizes take it the other way round — `w=8` and `w=8pt` are the same box on every display — because a box is laid out once and a rule is drawn on the grid. (`px` on a *size* is refused: it would make a box's size a function of the display.)
 
+### A rule on one edge
+
+`stroke` paints all four edges because that is what a border is. The line under a list row, or the one between two table columns, is not a border: it belongs to a single edge and it stays inside the box. Those are six attributes of their own:
+
+| Written | Where the rule sits |
+| :--- | :--- |
+| `stroke-t` / `stroke-b` | the top / bottom edge |
+| `stroke-l` / `stroke-r` | the left / right edge |
+| `stroke-x` | both vertical edges — left and right |
+| `stroke-y` | both horizontal edges — top and bottom |
+
+```rust
+use riode::paint::props::{stroke_b, stroke_x};
+use riode::{foundation::Measure, prelude::*};
+
+fn separated() -> impl IntoElement {
+    view! {
+        <col>
+            <g stroke-b="1 #33333A" h=44>"a row, with a rule under it"</g>
+            <g stroke-b={(Measure::from(1.0), Color::hex(0x33333A))} h=44>"the same rule"</g>
+            <row stroke-x="1 #33333A" gap=12>
+                <g w=120 h=44 />
+                <g w=120 h=44 />
+            </row>
+        </col>
+    }
+}
+```
+
+The width and the colour are written the way `stroke` writes them, and the width keeps its unit — a bare number is a pixel here too, for the same reason: a rule is a line on the grid, not a size.
+
+The difference from `stroke` is where the paint goes. A `stroke` straddles the outline: half of it lies outside the box, so a 1px border on a 100px box draws from 99.5 to 100.5 and the box's own edge is the middle of the line. A side rule is cut from the inside: it covers 0 to 1 inside the box and nothing outside. So it never grows the box, it never changes a layout, and a separator cannot push its neighbours apart.
+
+`stroke-x` is the same rule asked for on two edges, not a second kind of line — so a corner shared by two spellings is painted once, and the edges never double up where they meet. If you want a frame around a box, that is `stroke`.
+
 ### One colour vocabulary, in every paint prop
 
 A colour is written the same way wherever one is accepted — `fill`, `stroke`, `outline`, `shadow`, `tint`, and `Color::from("…")` in Rust. There is one list, so a spelling that works in one prop works in all of them:
@@ -160,6 +195,7 @@ A gradient stop takes **either order**: `0.2 red` reads like a hand-written stop
 | `fill` | `background` / `background-color` |
 | `shape="rounded 12"`, `rounded=12` | `border-radius` |
 | `stroke="1 #ffffff14"` | an inset `box-shadow`, or a `border` that does not grow the box |
+| `stroke-b="1 #33333A"` | `border-bottom`, minus the box it would grow |
 | `outline="2 #6366F1 2"` | `outline` + `outline-offset` |
 | `fill="linear-gradient(…)"` | `linear-gradient(…)` |
 | a `fill` under `@hovered` | a `:hover` rule, with no cascade around it |

@@ -217,6 +217,14 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("shape", LITERAL),
     property!("shadow", LITERAL),
     property!("stroke", LITERAL),
+    // A rule on one edge, or on one axis. One pass covers all six — the edges are a mask — and every
+    // one of them paints inside the box where `stroke` straddles its edge.
+    property!("stroke_b", LITERAL),
+    property!("stroke_l", LITERAL),
+    property!("stroke_r", LITERAL),
+    property!("stroke_t", LITERAL),
+    property!("stroke_x", LITERAL),
+    property!("stroke_y", LITERAL),
     property!("squircle", LITERAL),
     property!("transition", BUILTIN),
     property!("exit", BUILTIN),
