@@ -288,10 +288,10 @@ than over it.
     `fixed` overlay at the anchor, in the overlay layer, with its content as its children. `fixed`
     rather than `absolute` is the whole point (an ancestor's clip does not cut a menu in half), and
     the box is the author's stated `w=`/`h=` because nothing measures it first. It cannot cross the
-    window's edge and nothing dismisses it for the app — both are properties of having no
-    compositor, stated on `82Windows.mdx`. Gated by `dsl/popup_tests.rs`: the declining host gets the
-    overlay (placed per side, `fixed`, overlay layer, one child, no ask queued), and the four loop
-    probes still exercise the surface path because the fake host answers `true`.
+    window's edge — a compositor is also what slides a popup back into the view region — which is the
+    one limit `82Windows.mdx` states. Gated by `dsl/popup_overlay_tests.rs`: the declining host gets
+    the overlay (placed per side, `fixed`, overlay layer, no ask queued), and the four loop probes
+    still exercise the surface path because the fake host answers `true`.
   - The one design question the leaf has to answer, recorded so it is not rediscovered: **a popup's
     size is unknown until its content is laid out, and the surface has to exist before that.** Three
     answers, in the order they should be tried. (a) Ask with the size the app states — `<popup w=…

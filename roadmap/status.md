@@ -85,10 +85,11 @@ The four tiers, in the order they are decided:
    extensions did not. The registry
    is real (`WindowSlot` per declaration, events routed by surface), a view asks with
    `use_window().show(key)`, each window owns a runtime, and windows open lazily because `winit` hands
-   out the window target inside the loop and nowhere else. Left: `xdg_popup` past the native surface
-   (p2; the loop, the satellite engine and the `use_window().popup(…)` door are in, so what is missing
-   is the host and the `<popup>` leaf), and extensions that know which window they run for (p3, which
-   is also why a code swap reaches one window at a time).
+   out the window target inside the loop and nowhere else. The `<popup>` leaf is in as well, in both
+   of its shapes: a host that can make a surface gets the ask, and one that cannot gets the tag's own
+   `fixed` overlay with the grab written as a full-window box a press outside lands on. Left:
+   `xdg_popup` — the one thing that would let a menu cross the window's edge — and extensions that
+   know which window they run for (p3, which is also why a code swap reaches one window at a time).
 4. **`documentation.md`** — nothing queued from `wayland-outputs.md`: the layer-shell host has its page
    ("A dock, not a window", `81LayerShell.mdx`), which says what a layer surface is, the two surface
    policies, `ExclusiveZone` and its three answers, one surface per output, and the two limits (one GPU
