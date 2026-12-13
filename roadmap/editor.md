@@ -118,11 +118,11 @@ table.
       so there is one format. `workspace/didChangeWatchedFiles` rebuilds rather than merges, because an
       artifact can lose a component as easily as gain one. A missing or malformed file declares nothing
       and says nothing: opting in is the normal case to be absent from.
-  - Still open: **the write half.** Nothing in the tree writes that artifact for an app yet — this
-    repository's own components are written by a test, which is not a story an app can copy without
-    knowing which crate to call. One function that takes `[(tag, &[ComponentArg])]` and a path, exported
-    where an app already depends, closes it. Until then the editor completes the DSL and an app's
-    arguments only after a hand-written file.
+  - **The write half landed 2026-12-22**: `riode::dsl::vocabulary_artifact` — `render(&[Entry])`,
+    `write_to(path, &[Entry])` and `write(&[Entry])` for the server's default location. This
+    repository's own inventory test now renders through it, which is the proof the format has one
+    author rather than two renderings that happen to agree; the committed bytes did not change.
+    `80ComponentReference.mdx` teaches it as one call in the app's own build.
   - Gate: a workspace artifact completes its tag and its arguments and never the children slot
     (`server_tests.rs`); a percent-escaped root is decoded (`workspace_tests.rs`).
 

@@ -163,6 +163,33 @@ The same field, wrapping. Enter inserts a newline instead of reporting.
 | `p` | `Option<f32>` | — (optional) |
 | `rounded` | `Option<f32>` | — (optional) |
 
+## Your components in the editor
+
+The language server completes every tag and attribute the framework ships, because their tables are
+linked rather than copied. Your own `#[component]` arguments are a different problem: they live in
+your crate, so only your build can read them.
+
+One call closes it — write the artifact and the server picks your components up:
+
+```rust
+// norun: a fragment: an app's own build writes one file
+use riode::dsl::vocabulary_artifact::{write, Entry};
+
+write(&[Entry {
+    tag: "Spark",
+    krate: "my-app",
+    manifest: SparkProps::MANIFEST,
+}])?;
+```
+
+Called from a test or a small bin in your own crate, that writes
+`target/riode/vocabulary.json` — where the server looks by default. `write_to(path, …)` takes a path
+of your own, and `render(…)` hands back the JSON if something else should ship it.
+
+Two details worth knowing. The file is replaced whole, so deleting a component stops it completing
+rather than leaving a tag behind. And a missing file is silent: an editor with no artifact degrades to
+the framework's own vocabulary instead of marking your components as unknown.
+
 ## What is not here
 
 A button, a checkbox, a dialog, a menu, a dropdown, a table, a date picker, a virtualized list and a

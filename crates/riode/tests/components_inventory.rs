@@ -28,6 +28,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use riode::dsl::component_manifest::ComponentArg;
+use riode::dsl::vocabulary_artifact;
 
 /// One component the workspace ships: the tag an author writes, the crate that declares it, and the
 /// props type whose `MANIFEST` is its argument list.
@@ -81,72 +82,22 @@ fn repo_root() -> PathBuf {
         .expect("the repository root is reachable from the test crate")
 }
 
-/// A JSON string literal: the manifest's text is source text, so it can hold anything.
-fn quoted(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('"');
-    for ch in text.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\t' => out.push_str("\\t"),
-            other => out.push(other),
-        }
-    }
-    out.push('"');
-    out
-}
-
-/// One `ComponentArg` row, one line, keys in a fixed order.
-///
-/// The order is stated rather than derived: a document two tools read must be byte-identical for two
-/// equal inputs, and a `BTreeMap` would be an allocation per row to say the same thing.
-fn argument_row(argument: &ComponentArg) -> String {
-    let default = match argument.default {
-        Some(text) => quoted(text),
-        None => "null".to_string(),
-    };
-    let grammar = match argument.grammar {
-        Some(text) => quoted(text),
-        None => "null".to_string(),
-    };
-    // `MANIFEST` reports what the macro knows: no default, no children, no expand. An `Option<T>`
-    // argument is still one a call site may omit, so the document asks the one question an author
-    // asks — "must I write this?" — and the type text is the answer. The interpretation lives here,
-    // on the consuming side, which is the contract `ComponentArg` states for itself.
-    let required = argument.is_required() && !argument.ty.starts_with("Option<");
-    format!(
-        "        {{ \"name\": {}, \"type\": {}, \"default\": {}, \"required\": {}, \
-         \"children\": {}, \"expand\": {}, \"grammar\": {} }}",
-        quoted(argument.name),
-        quoted(argument.ty),
-        default,
-        required,
-        argument.children,
-        argument.expand,
-        grammar
-    )
-}
-
 /// The whole inventory, as one deterministic JSON document.
+///
+/// Rendered by the function an app calls for its own components
+/// (`riode::dsl::vocabulary_artifact::render`), deliberately: this file used to be the format's only
+/// author, so an app that wanted the artifact copied a rendering instead of calling one. One document,
+/// one author — which is also why the committed bytes did not change when the renderer moved.
 fn json() -> String {
-    let mut out = String::from("{\n  \"version\": 1,\n  \"components\": [\n");
-    let rows: Vec<String> = shipped()
+    let entries: Vec<vocabulary_artifact::Entry<'_>> = shipped()
         .iter()
-        .map(|entry| {
-            let arguments: Vec<String> = entry.manifest.iter().map(argument_row).collect();
-            format!(
-                "    {{\n      \"tag\": {},\n      \"crate\": {},\n      \"arguments\": [\n{}\n      ]\n    }}",
-                quoted(entry.tag),
-                quoted(entry.krate),
-                arguments.join(",\n")
-            )
+        .map(|entry| vocabulary_artifact::Entry {
+            tag: entry.tag,
+            krate: entry.krate,
+            manifest: entry.manifest,
         })
         .collect();
-    out.push_str(&rows.join(",\n"));
-    out.push_str("\n  ]\n}\n");
-    out
+    vocabulary_artifact::render(&entries)
 }
 
 /// The committed document is the rendered one.

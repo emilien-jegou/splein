@@ -73,7 +73,7 @@
     (include_str!("../src/components/sections/77Animation.mdx"), "77Animation.mdx", 2515854437351712636, 9179090332328121861),
     (include_str!("../src/components/sections/78Shipping.mdx"), "78Shipping.mdx", 0, 17457540245341386463),
     (include_str!("../src/components/sections/79Clipboard.mdx"), "79Clipboard.mdx", 9907894569912827390, 10486385026625753659),
-    (include_str!("../src/components/sections/80ComponentReference.mdx"), "80ComponentReference.mdx", 2586622077535350564, 8678584423635213608),
+    (include_str!("../src/components/sections/80ComponentReference.mdx"), "80ComponentReference.mdx", 2586622077535350564, 11764676594971518137),
     (include_str!("../src/components/sections/81LayerShell.mdx"), "81LayerShell.mdx", 4470585663546153932, 2690590443430035207),
     (include_str!("../src/components/sections/82Windows.mdx"), "82Windows.mdx", 17755350516662675003, 3908156150166362663),
     (include_str!("../src/components/sections/libs-index.mdx"), "libs-index.mdx", 260204254948002360, 0),
