@@ -175,6 +175,11 @@ window closing is not the app quitting.
   must not swallow the pointer it describes) and one with no `dismiss=` (the app never asked to hear
   about it, so a box that catches the press would swallow a click and do nothing with it).
 
+  The imperative door — `use_window().popup(request, || view! { … })` — is not the same story, and it
+  is worth knowing why: it answers `false` on a host with no popup path, because it is a request with
+  no tree to fall back into. The tag is the form that works everywhere; the door is for a popup opened
+  from code.
+
   One limit remains, and it is the reason this is the fallback rather than the design: the box is
   held inside the window instead of being slid back into the visible region, so a menu opened near
   the bottom edge hangs off it. Its height is also the `h=` you stated, not what its content turned

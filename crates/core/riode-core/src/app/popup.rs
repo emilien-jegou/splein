@@ -239,8 +239,11 @@ impl WindowHandle {
     /// The parent is this window's, whatever `request` said: a popup built into another window's
     /// signals is not a popup, it is a second app wearing a menu's clothes.
     ///
-    /// The answer is `false` when this runtime belongs to no window, which is a view painted by a test
-    /// or a tool with no event loop behind it.
+    /// The answer is `false` in the two cases where nothing will come of it, rather than a silent
+    /// no-op. One is a runtime no window owns — a view painted by a test or a tool with no event loop
+    /// behind it. The other is a host with no popup path: the ask would be drained and dropped, and
+    /// this door has no tree to fall back into the way a declarative `<popup>` does, so the honest
+    /// answer is that the popup did not open. Write the tag when it must work on every host.
     pub fn popup(&self, request: PopupRequest, content: impl Fn() -> crate::dsl::Element + 'static) -> bool {
         let Some(parent) = self.window_id() else {
             tracing::warn!(
@@ -248,8 +251,15 @@ impl WindowHandle {
             );
             return false;
         };
-        self.hub()
-            .request_popup(PopupAsk::new(PopupRequest { parent, ..request }, content));
+        let hub = self.hub();
+        if !hub.popup_surfaces() {
+            tracing::warn!(
+                "riode: this host makes no popup surfaces; an imperative popup cannot be drawn \
+                 inside the window the way `<popup>` can, so nothing opened"
+            );
+            return false;
+        }
+        hub.request_popup(PopupAsk::new(PopupRequest { parent, ..request }, content));
         true
     }
 }

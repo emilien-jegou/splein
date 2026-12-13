@@ -87,6 +87,9 @@ fn a_view_asks_for_a_popup_on_its_own_window() {
         WindowOptions::new("Settings", 480, 360),
         Rc::new(Element::empty),
     );
+    // A host that makes popup surfaces, because that is the path this probe is about — the other
+    // answer is its own probe below, and an imperative popup says no there.
+    windows.set_popup_surfaces(true);
     let windows = Rc::new(windows);
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let open = Signal::new(Rc::clone(&runtime), OpenWindows::default());
@@ -118,4 +121,37 @@ fn a_runtime_with_no_window_asks_for_nothing() {
         Element::empty,
     ));
     assert!(windows.take_popup_requests().is_empty());
+}
+
+#[test]
+fn an_imperative_popup_on_a_host_without_one_answers_no() {
+    // The tag can fall back into its own window; this door has no tree to fall back into, so the
+    // honest answer is "nothing opened" rather than an ask the loop will drop.
+    let mut windows = Windows::new();
+    windows.declare(
+        "main",
+        WindowOptions::new("Main", 800, 600),
+        Rc::new(Element::empty),
+    );
+    let windows = Rc::new(windows);
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let open = Signal::new(Rc::clone(&runtime), OpenWindows::default());
+    let handle = WindowHandle::new(Rc::clone(&windows), open, Some(WindowId::MAIN));
+
+    assert!(!handle.popup(
+        PopupRequest::against(WindowId::MAIN, trigger(), (180, 96)),
+        Element::empty,
+    ));
+    assert!(
+        windows.take_popup_requests().is_empty(),
+        "nothing was queued for a loop that would drop it"
+    );
+
+    // And the same call says yes the moment the host can make one.
+    windows.set_popup_surfaces(true);
+    assert!(handle.popup(
+        PopupRequest::against(WindowId::MAIN, trigger(), (180, 96)),
+        Element::empty,
+    ));
+    assert_eq!(windows.take_popup_requests().len(), 1);
 }
