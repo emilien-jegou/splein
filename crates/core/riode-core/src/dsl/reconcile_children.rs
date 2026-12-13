@@ -197,6 +197,31 @@ fn departure_base(arena: &TreeArena, id: NodeId) -> crate::dsl::presence_exit::B
     }
 }
 
+/// Files a placement incident for every key a child list uses twice.
+///
+/// A key is what the diff pairs by, so two children with one key is not a cosmetic mistake: the second
+/// adopts the first's identity or is dropped, and the app reads as "a row vanished". Nothing else in
+/// the tree notices, which is why it is filed here rather than left to the app to discover.
+///
+/// Reported per list rather than per child, and deduped by the incident registry, so a list that keeps
+/// its collision across frames files one entry rather than one per frame.
+fn report_duplicate_keys(parent: NodeId, keys: &[Option<crate::foundation::Key>]) {
+    let mut seen: std::collections::HashSet<&crate::foundation::Key> = std::collections::HashSet::new();
+    for key in keys.iter().flatten() {
+        if !seen.insert(key) {
+            super::imports::note(
+                super::imports::IncidentKind::Placement,
+                "reconcile_children",
+                format!(
+                    "node {} has two children keyed {key:?}: the diff pairs by key, so the second \
+                     adopts the first's identity",
+                    parent.packed()
+                ),
+            );
+        }
+    }
+}
+
 pub(crate) fn reconcile_children(
     runtime: &Rc<RefCell<ReactiveRuntime>>,
     arena: &mut TreeArena,
@@ -211,6 +236,7 @@ pub(crate) fn reconcile_children(
         .collect();
 
     let mut new_keys: Vec<Option<_>> = new_children.iter().map(|c| c.key()).collect();
+    report_duplicate_keys(parent, &new_keys);
     let initial_keys = new_keys.clone();
     let ops = diff_children(&old_specs, &new_keys);
 

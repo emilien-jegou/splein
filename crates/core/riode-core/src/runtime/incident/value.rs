@@ -86,6 +86,12 @@ pub enum IncidentKind {
     Parse,
     /// A unit of off-thread work failed.
     Task,
+    /// A child list carries two children with one key.
+    ///
+    /// Not a panic and not recoverable: the diff pairs by key, so the second child adopts the first's
+    /// identity — or is dropped — and the app looks like it lost a row. Filed because the alternative
+    /// is a list that is silently one item short, which no symptom names.
+    Placement,
     /// A frame pass could not settle: reactive bindings kept re-dirtying themselves.
     ///
     /// Not a panic and not a panic's symptom — the engine stopped the work at its own budget and
@@ -103,6 +109,7 @@ impl IncidentKind {
             Self::Io => "io",
             Self::Parse => "parse",
             Self::Task => "task",
+            Self::Placement => "placement",
             Self::Unstable => "unstable",
         }
     }

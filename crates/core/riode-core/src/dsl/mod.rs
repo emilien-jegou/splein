@@ -132,6 +132,9 @@ pub mod ref_target;
 pub mod prop;
 pub mod painted_arms;
 pub mod scroll_timeline;
+#[cfg(test)]
+#[path = "duplicate_key_tests.rs"]
+mod duplicate_key_tests;
 pub mod reconcile_children;
 pub mod reconcile_ctx;
 pub mod reconciler;
