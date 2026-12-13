@@ -199,17 +199,23 @@ impl<'a> MaterialRunner<'a> {
     ) -> Vec<f32> {
         let size = composed.total_uniform_size.max(16);
         let mut lanes = vec![0.0f32; size / 4];
+        // Resolved, not bare. A pass reads its params off this `Geo`, and the four corner radii are
+        // part of them: handing over a bare one gave every corner-reading pass authored in `surface`
+        // or `after_children` radius 0 and exponent 0, so a rim vanished in the corner arcs it exists
+        // for — the `baseline` backend clamps `radius * dpr` to 0 and the `verbatim` one folds the
+        // corners to 0 outright. The composite phase always resolved (`effect.rs`), which is why only
+        // a pass in these two phases ever saw it.
         let geo = draw
             .stage_geo
             .filter(|_| !instanced)
             .unwrap_or_else(|| {
                 let dpr = self.scale.max(f32::EPSILON);
-                riode_core::foundation::Geo::new(
+                draw.paint.resolve_shape_geo(riode_core::foundation::Geo::new(
                     placement.content.width / dpr,
                     placement.content.height / dpr,
                     [0.0; 4],
                     0.0,
-                )
+                ))
             });
         crate::compose::write_group_uniforms(
             draw.paint,

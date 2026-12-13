@@ -35,18 +35,23 @@ target and then the fix for that flattened every shadow; the landing blend addre
 the render target's origin; a split chain dropped its ancestor clip). What is left is below, most of it
 in the corners those four did not reach.
 
-- [ ] 🐛 **The surface and overlay phases hand passes an *unresolved* `Geo`.** `material_runner/surface.rs:130-139`
-  builds `Geo::new(content.w/dpr, content.h/dpr, [0.0; 4], 0.0)` and never calls
-  `paint.resolve_shape_geo(..)`; `effect.rs:172` does. `chain.rs:73` passes the resolved geo to the
-  *underlay* only, and both `chain.rs:87` and `mod.rs:699` pass `stage_geo: None`. So a corner-reading
-  pass authored in `surface`/`after_children` gets radius 0 on all four corners and exponent 0: the
-  `baseline` backend clamps `radius * dpr` to 0 (`figma_glass.wgsl:94`) and `glass_distance` — that
-  port's *silhouette coverage* — follows a square edge the clip then truncates, so the rim vanishes in
-  the four corner arcs; the `verbatim` backend's `geo.corners.fold(INFINITY, min)` is 0 outright.
-  - Where: `material_runner/surface.rs::stage_uniforms`, `scene_pass/chain.rs`, `scene_pass/mod.rs:699`.
-  - Gate: a probe with `surface=[glass]` on a `rounded=24` box, asserting the rim band in a corner arc.
-  - Why it is invisible today: every shipped glass probe puts the chain in `composite`, where the geo is
-    resolved. It is a trap for the first author who does not.
+**Fixed 2026-12-22: the surface phase handed passes an unresolved `Geo`.** `material_runner/surface.rs`
+built `Geo::new(content.w/dpr, content.h/dpr, [0.0; 4], 0.0)` and never resolved the shape, while
+`effect.rs` — the composite phase — has always called `resolve_shape_geo`. `chain.rs` passed a resolved
+geo to the *underlay* only, and both phase draws handed `stage_geo: None`, so a corner-reading pass
+authored in `surface` got radius 0 on all four corners and exponent 0: the `baseline` backend clamps
+`radius * dpr` to 0 and the `verbatim` one folds the corners to 0 outright, and a rim vanished in
+exactly the four arcs it exists for. The fallback in `payload` now resolves, which is one function
+covering every phase that stages through it. Gated by `crates/engines/riode-engine-wgpu/tests/
+surface_geo_resolution.rs`: a probe pass writes the radii it was handed into its uniform lanes and
+paints them back, so one pixel says whether it saw 24 or 0 — and the same probe asserts the corner arc
+paints, which is where a square silhouette and a rounded one disagree. Mutation-checked by putting the
+bare `Geo` back: both probes read `[0, 0, 0]`.
+
+What this does **not** cover: the overlay (`after_children`) phase shares `payload` and is therefore
+fixed by the same line, but no probe in this harness drives a pass from that phase — a bare
+`DrawSurface` with `after_children` paints nothing, so driving one needs a box with children. And the
+picture is still the developer's (`DESIGN.md`).
 
 - [ ] 🐛 **The `Boundary` policy is evaluated at the pooled allocation, not at the rect the paint
   declared.** `prelude.rs:61` turns a device position into a uv of `geo.capture_*`, and those lanes are

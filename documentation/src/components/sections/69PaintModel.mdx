@@ -52,6 +52,10 @@ The renderer draws the underlay as a **separate surface pass** — a `LayerPaint
 
 That is what makes the layering honest: a shadow is *behind* the fill in the same accumulation, so a translucent fill shows it through, and no shader has to decide whether it is painting a shadow or a surface. It is also why a shadow's `spread` and the fill's alpha cannot be mixed — they are not in one chain to mix.
 
+## Every phase is told the shape
+
+A paint reads the box as a set of numbers: its size, and the four corner radii your `rounded=` resolved to. Those numbers arrive the same way in every phase, wherever the pass was written — a rim that follows a corner arc gets the radius whether it paints under the content, over it, or in the final composite. A phase that handed over a bare size instead would paint a square silhouette that the clip then truncated, and the loss would show up only in the four arcs, which is the one place a rim exists for.
+
 ## When a box becomes a layer
 
 Isolation is forced, never assumed. A chain of shapes and premultiplied fills produces exactly the pixels a layer stamped over transparent would, so it paints straight into its parent's pass — no offscreen target, no composite step. Isolation is only what a pass *cannot do otherwise*:

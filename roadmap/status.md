@@ -15,7 +15,7 @@ their premise and are open again, and roughly forty claims that the tree now con
 corrected in place. Re-counted 2026-12-20 when `toolkit.md` left, and again 2026-12-21 when
 `own-elements.md` and `table.md` joined — which is also when the totals were brought back into
 agreement with the rows they sum. Re-counted 2026-12-21 when `video.md` joined, when `inline-flow.md` became
-`rich-text.md`, and when five rows had drifted from their files. The ledger is 38 files: **102 open, 7
+`rich-text.md`, and when five rows had drifted from their files. The ledger is 38 files: **101 open, 7
 unverified, 92 deferred**, and every row is now the count of its own file rather than of what the session
 remembered.
 The long per-row history this table used to carry is `git log -p roadmap/status.md` — a ledger that
@@ -148,7 +148,7 @@ The four tiers, in the order they are decided:
 
 | P | File | What it is | Open | `[?]` | `[!]` | Now |
 | :-: | :--- | :--- | --: | --: | --: | :--- |
-| P1 | `glass-renderer.md` | the effect execution model — capture, the ordered pass chain, damage | 29 | 4 | 5 | the plan and the executor still disagree in a dozen places, and the picture is the only witness; plus the atlas and ring paths |
+| P1 | `glass-renderer.md` | the effect execution model — capture, the ordered pass chain, damage | 28 | 4 | 5 | the plan and the executor still disagree in a dozen places, and the picture is the only witness; plus the atlas and ring paths |
 | P1 | `layout-dsl.md` | the flexbox/grid/masonry vocabulary on `row`/`col` | 0 | 0 | 1 | the vocabulary is complete (`fit(min)`/`fit(max)` landed 2026-12-20 on both axes). The stated-size question was answered 2026-12-21: a stated pixel size is a **basis**, not a guarantee — CSS's own rule for a `width` on a flex item — so nothing shrinks *past* its floor and `min-w` is how a box refuses. `02Group.mdx` teaches it; `distribute_shrink` already said so in code. One `[PENDING]` left: named regions |
 | P1 | `documentation.md` | the end-user site, and the queue features feed page work into | 0 | 0 | 0 | nothing written today, two queued: **"A table is a `<row>`"** (write it now — every shape in it already works, and a reader arriving from CSS Grid looks for `<table>`), and "Playing a clip", deferred because `video.md` p1 is not code yet. The layer-shell host got its page on 2026-12-21 ("A dock, not a window"); seven pages closed on 2026-12-20 (tracks, the child-side alignment props, how a prop is declared, the viewport's bar/keys/wheel, one-draw batching, what publishes the a11y tree, the `shape` row) | nothing queued: the layer-shell host got its page on 2026-12-21 ("A dock, not a window"). Seven pages closed on 2026-12-20 (tracks, the child-side alignment props, how a prop is declared, the viewport's bar/keys/wheel, one-draw batching, what publishes the a11y tree, the `shape` row). The file keeps its audits as prose |
 | P1 | `frame-integrity.md` | what a repaint must cover, and the two shapes it fails in (hole, ghost) | 0 | 0 | 0 | nothing open: the `fixed` box inside a scrolled clip is damaged by right on every shifted frame (2026-12-20, `damage_tests.rs`) |
@@ -186,7 +186,7 @@ The four tiers, in the order they are decided:
 | — | `dsl.md` | the view macro, prop grammar and inventory | 0 | 0 | 2 | nothing open |
 | — | `axes.md` | a component's reactive output — the axes DSL | 0 | 0 | 1 | nothing open |
 | — | `gestures.md` | the named gesture — pinch, swipe, cancel, press-and-hold | 0 | 0 | 1 | nothing open |
-| | **38 files** | | **102** | **7** | **92** | |
+| | **38 files** | | **101** | **7** | **92** | |
 
 ## The lint debt, recorded 2026-12-21
 
