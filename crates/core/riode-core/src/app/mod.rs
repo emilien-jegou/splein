@@ -4,6 +4,8 @@ pub mod config;
 pub mod extension;
 #[cfg(feature = "desktop")]
 pub mod host;
+#[cfg(feature = "desktop")]
+pub mod input;
 pub mod motion;
 pub mod painter;
 #[cfg(feature = "desktop")]
@@ -16,7 +18,9 @@ pub mod window;
 pub use config::AppConfig;
 pub use extension::{AppExtension, OverlayCaps, StartupPhase};
 #[cfg(feature = "desktop")]
-pub use host::{Host, HostEvent, HostLoop, Waker};
+pub use host::{EventSink, Host, HostEvent, HostLoop, Waker};
+#[cfg(feature = "desktop")]
+pub use input::{Button, InputEvent, WheelDelta};
 pub use painter::OverlayPainter;
 pub use runner::FpsLimit;
 pub use surface::{Surface, SurfaceId};
@@ -33,6 +37,8 @@ mod imports {
     #[cfg(feature = "desktop")]
     pub(super) use super::host::HostLoop;
     #[cfg(feature = "desktop")]
+    pub(super) use super::input::InputEvent;
+    #[cfg(feature = "desktop")]
     pub(super) use super::runner::{Session, WinitHost};
     #[cfg(feature = "desktop")]
     pub(super) use super::surface::{Surface, SurfaceId};
@@ -47,11 +53,15 @@ mod imports {
     #[cfg(feature = "desktop")]
     pub(super) use std::rc::Rc;
     #[cfg(feature = "desktop")]
+    pub(super) use crate::foundation::Point;
+    #[cfg(feature = "desktop")]
+    pub(super) use crate::input::{Composition, GesturePhase, KeyCode, Mods, PointerButton};
+    #[cfg(feature = "desktop")]
+    pub(super) use std::path::PathBuf;
+    #[cfg(feature = "desktop")]
     pub(super) use std::sync::Arc;
     #[cfg(feature = "desktop")]
     pub(super) use std::time::Instant;
-    #[cfg(feature = "desktop")]
-    pub(super) use winit::event::WindowEvent;
 }
 
 pub struct App;

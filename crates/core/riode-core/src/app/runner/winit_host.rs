@@ -5,10 +5,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
-use super::imports::{EventSink, Host, HostEvent, HostLoop, Surface, SurfaceId, Waker, WindowOptions};
+use super::imports::{
+    EventSink, Host, HostEvent, HostLoop, InputEvent, Surface, SurfaceId, Waker, WindowOptions,
+};
+use super::winit_input::WinitInput;
 use super::winit_surface::WinitSurface;
-use winit::event::{Event, StartCause, WindowEvent};
-use winit::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
+use winit::event::{Event, StartCause};
+use winit::event_loop::{
+    ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget,
+};
 use winit::window::{WindowBuilder, WindowId as PlatformWindowId};
 
 /// winit's event loop, wearing the [`HostLoop`] the runner drives.
@@ -53,9 +58,10 @@ impl HostLoop for WinitHost {
             routes: RefCell::new(HashMap::new()),
             proxy: event_loop.create_proxy(),
         };
+        let mut input = WinitInput::default();
         event_loop
             .run(move |event, elwt| {
-                let Some(event) = translate(event, &shared) else {
+                let Some(event) = translate(event, &shared, &mut input) else {
                     return;
                 };
                 let mut view = WinitView {
@@ -126,23 +132,19 @@ fn waker_from(proxy: EventLoopProxy<()>) -> Waker {
 ///
 /// An event naming a surface core does not know is dropped here rather than upstream: it belongs to
 /// a window opened by somebody else in the process, and the loop is not the right place to guess.
-fn translate(event: Event<()>, shared: &Shared) -> Option<HostEvent> {
+fn translate(event: Event<()>, shared: &Shared, input: &mut WinitInput) -> Option<HostEvent> {
     match event {
         // The one moment a surface may be made: winit hands the loop target here and nowhere else,
         // which is why the main window is opened by the loop rather than before it.
         Event::NewEvents(StartCause::Init) => Some(HostEvent::Ready),
         Event::WindowEvent { window_id, event } => {
             let surface = *shared.routes.borrow().get(&window_id)?;
-            Some(match event {
-                WindowEvent::Destroyed => {
-                    shared.routes.borrow_mut().remove(&window_id);
-                    HostEvent::Gone { surface }
-                }
-                event => HostEvent::Input {
-                    surface,
-                    event: Box::new(event),
-                },
-            })
+            if matches!(event, winit::event::WindowEvent::Destroyed) {
+                shared.routes.borrow_mut().remove(&window_id);
+                return Some(HostEvent::Gone { surface });
+            }
+            let event: InputEvent = input.translate(&event)?;
+            Some(HostEvent::Input { surface, event })
         }
         Event::UserEvent(()) => Some(HostEvent::Wake),
         Event::AboutToWait => Some(HostEvent::AboutToWait),

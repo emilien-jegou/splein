@@ -1,22 +1,20 @@
 // Responsibility: Proof that both wheel deltas reach the engine in logical px, the space it lays out
 // in — which one needs a conversion, and which needs the roll's rate on top of it.
 
+use super::super::imports::WheelDelta;
 use super::super::wheel_accel::MAX_GAIN;
 use super::{
     precise_gain, PointerBridge, GAIN_CEIL, GAIN_FLOOR, GAIN_MAX, LINES_TO_PX,
 };
-use winit::dpi::PhysicalPosition;
-use winit::event::MouseScrollDelta;
 
-/// A trackpad reports *physical* pixels — winit's own type is `PhysicalPosition`, and both backends
-/// build it by scaling a logical delta up. The engine lays out in logical px, so this divides, exactly
+/// A trackpad reports *physical* pixels — a host builds the delta by scaling a logical one up. The engine lays out in logical px, so this divides, exactly
 /// as every cursor position in this file does. Invisible at 1×, which is why it survived uncaught; at
 /// 2× the content was moving twice the distance of the finger.
 #[test]
 fn a_precise_delta_is_physical_and_converted() {
     let mut bridge = PointerBridge::new();
     let (dx, dy) = bridge.wheel_px(
-        MouseScrollDelta::PixelDelta(PhysicalPosition::new(14.0, -46.0)),
+        &WheelDelta::Pixels(14.0, -46.0),
         2.0,
         None,
     );
@@ -24,7 +22,7 @@ fn a_precise_delta_is_physical_and_converted() {
     // At 1× the two readings are the same, which is the only case a plain unit test can see.
     let mut bridge = PointerBridge::new();
     let (dx, dy) = bridge.wheel_px(
-        MouseScrollDelta::PixelDelta(PhysicalPosition::new(7.0, -23.0)),
+        &WheelDelta::Pixels(7.0, -23.0),
         1.0,
         None,
     );
@@ -35,7 +33,7 @@ fn a_precise_delta_is_physical_and_converted() {
 #[test]
 fn a_line_delta_becomes_three_sixteen_px_lines() {
     let (dx, dy) =
-        PointerBridge::new().wheel_px(MouseScrollDelta::LineDelta(1.0, -2.0), 1.0, None);
+        PointerBridge::new().wheel_px(&WheelDelta::Lines(1.0, -2.0), 1.0, None);
     assert_eq!((dx, dy), (LINES_TO_PX, -2.0 * LINES_TO_PX));
     assert_eq!(LINES_TO_PX, 48.0);
 }
@@ -49,19 +47,19 @@ fn the_wheel_gain_reaches_lines_only() {
     let mut fast = 0.0;
     for _ in 0..3 {
         fast = bridge
-            .wheel_px(MouseScrollDelta::LineDelta(1.0, 0.0), 1.0, Some(0.02))
+            .wheel_px(&WheelDelta::Lines(1.0, 0.0), 1.0, Some(0.02))
             .0;
     }
     assert_eq!(fast, LINES_TO_PX * MAX_GAIN, "a fast roll was not accelerated");
     let (dx, _) = bridge.wheel_px(
-        MouseScrollDelta::PixelDelta(PhysicalPosition::new(5.0, 0.0)),
+        &WheelDelta::Pixels(5.0, 0.0),
         1.0,
         None,
     );
     assert_eq!(dx, 5.0, "a precise delta was amplified by the wheel's gain");
     // The bridge passes `None` for the notch that follows a precise delta, because the arm above
     // cleared the clock: one notch, worth itself, whatever the wheel was doing before.
-    let (dx, _) = bridge.wheel_px(MouseScrollDelta::LineDelta(1.0, 0.0), 1.0, None);
+    let (dx, _) = bridge.wheel_px(&WheelDelta::Lines(1.0, 0.0), 1.0, None);
     assert_eq!(
         dx, LINES_TO_PX,
         "a notch after a trackpad gesture inherited a rate"
@@ -73,7 +71,7 @@ fn the_wheel_gain_reaches_lines_only() {
 #[test]
 fn an_empty_delta_is_still_a_delta() {
     let (dx, dy) =
-        PointerBridge::new().wheel_px(MouseScrollDelta::LineDelta(0.0, 0.0), 1.0, None);
+        PointerBridge::new().wheel_px(&WheelDelta::Lines(0.0, 0.0), 1.0, None);
     assert_eq!((dx, dy), (0.0, 0.0));
 }
 
@@ -107,7 +105,7 @@ fn the_precise_gain_ramps_without_a_step() {
 fn a_slow_precise_delta_is_passed_through_and_a_fast_one_is_gained() {
     let page = |bridge: &mut PointerBridge, px: f32| {
         let (dx, dy) = bridge.wheel_px(
-            MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, f64::from(px))),
+            &WheelDelta::Pixels(0.0, px),
             1.0,
             Some(0.008),
         );

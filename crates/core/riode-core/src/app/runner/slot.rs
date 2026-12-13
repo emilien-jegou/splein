@@ -3,9 +3,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use winit::event::WindowEvent;
-
 use super::clipboard::OsClipboardSync;
+use super::imports::InputEvent;
 use super::cursor::sync_cursor_icon;
 use super::frame_flow::{drive_frame, FrameOutcome};
 use super::pacing::{compute_jit_wake, compute_target_interval};
@@ -137,7 +136,7 @@ impl WindowSlot {
     /// Folds one window event in: input, the clipboard chords, the file drag, then the window's verdict.
     pub(crate) fn event(
         &mut self,
-        win_event: &WindowEvent,
+        input: &InputEvent,
         extensions: &mut Vec<Box<dyn AppExtension>>,
     ) -> SlotEvent {
         self.last_activity = Instant::now();
@@ -148,25 +147,25 @@ impl WindowSlot {
             &mut self.clipboard,
             extensions,
         );
-        if handle_window_input(&mut inputs, &mut self.drag, win_event) {
+        if handle_window_input(&mut inputs, &mut self.drag, input) {
             self.redraw_pending = true;
         }
         self.refuse_drag_out();
         self.cursor = sync_cursor_icon(self.surface.as_ref(), &self.engine, self.cursor);
-        match win_event {
-            WindowEvent::CloseRequested => SlotEvent::Close,
-            WindowEvent::Resized(size) => {
-                self.pending_resize = Some((size.width.max(1), size.height.max(1)));
+        match input {
+            InputEvent::Close => SlotEvent::Close,
+            InputEvent::Resized { width, height } => {
+                self.pending_resize = Some(((*width).max(1), (*height).max(1)));
                 SlotEvent::Wants
             }
             // The physical size may be unchanged while the ratio moves (a drag between two monitors
             // of the same resolution), so the logical viewport is recomputed and a frame is forced.
-            WindowEvent::ScaleFactorChanged { .. } => {
+            InputEvent::Rescale => {
                 let size = self.surface.size();
                 self.pending_resize = Some((size.0.max(1), size.1.max(1)));
                 SlotEvent::Wants
             }
-            WindowEvent::RedrawRequested => SlotEvent::Present,
+            InputEvent::Redraw => SlotEvent::Present,
             _ => SlotEvent::Quiet,
         }
     }

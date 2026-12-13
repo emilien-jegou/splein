@@ -41,13 +41,7 @@ impl Session {
             }
             HostEvent::AboutToWait => settle(&mut self.around, &mut self.slots, host),
             HostEvent::Input { surface, event } => {
-                route(
-                    &mut self.around,
-                    &mut self.slots,
-                    host,
-                    surface,
-                    event.as_ref(),
-                );
+                route(&mut self.around, &mut self.slots, host, surface, &event);
             }
             // A surface the loop knows is closed the way a close request is; one it never opened
             // (a window somebody else made in this process) is not the loop's to close.

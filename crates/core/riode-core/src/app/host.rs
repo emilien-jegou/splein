@@ -47,8 +47,8 @@ pub enum HostEvent {
     Input {
         /// The surface the event names.
         surface: SurfaceId,
-        /// The event itself.
-        event: Box<WindowEvent>,
+        /// The event itself, in riode's words.
+        event: InputEvent,
     },
     /// A surface is gone: the user closed it, or the OS withdrew it.
     Gone {

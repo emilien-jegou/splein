@@ -1,11 +1,9 @@
 // Responsibility: Delivering platform events to the window they name, and keeping the open set published.
 
-use winit::event::WindowEvent;
-
 use super::boot::WindowBoot;
 use super::console_input::{self, ConsoleInput};
 use super::slot::SlotEvent;
-use super::imports::{Host, SurfaceId, Waker};
+use super::imports::{Host, InputEvent, SurfaceId, Waker};
 use super::slots::Slots;
 use super::FpsLimit;
 use super::Runner;
@@ -60,7 +58,7 @@ pub(crate) fn route(
     slots: &mut Slots,
     host: &mut dyn Host,
     surface: SurfaceId,
-    event: &WindowEvent,
+    event: &InputEvent,
 ) {
     let Some(id) = slots.resolve(surface) else {
         return;

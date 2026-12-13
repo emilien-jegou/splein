@@ -112,31 +112,23 @@ takes `Arc<dyn Surface>`, so nothing above `boot.rs` names a window.
 **The pump.** `app::Host` is the four things core cannot know (`open`, `waker`, `exit`, `wake_after`);
 `HostEvent` is the loop's vocabulary (`Ready`, `Resumed`, `Wake`, `AboutToWait`, `Input`, `Gone`,
 `Exiting`); `HostLoop` is the loop a host owns, and `Waker` is the one call that wakes it.
+
+**The input.** `app::InputEvent` is what `HostEvent::Input` carries: pointer moved / button / left,
+wheel in lines or physical px, modifiers, a key, composing text, focus, a file drag, resize, rescale,
+redraw, close. `runner/winit_input.rs` is the only file that translates a platform event into it, and
+`pointer.rs`, `window_input.rs`, `slot.rs` and `AppExtension::on_event` stopped naming winit the same
+day. The vocabulary gained one member the engine had been dropping — `KeyCode::Function(n)` — because
+the inspector's F12 was reaching the extension and not the keyboard.
 `AppConfig::run_on(root, host)` runs the app on a loop core does not own, and `run` is that call with
 the winit host. `Slots` routes by `SurfaceId`, the loop's skeleton is `runner::Session`, and
 `runner/winit_host.rs` is the only file that translates a platform event. The gate is
 `runner/host_fake_tests.rs`: two surfaces opened, one resized, both closed, the loop ended — no window,
 no device.
 
-What has not landed is the two items below: the input a host hands core is still winit's, and the
-layer-shell host is still written beside the seam rather than over it.
+What has not landed is the item below: the layer-shell host is still written beside the seam rather
+than over it.
 
 ## p1
-
-- [ ] 🧱 **The input a host hands core is core's too** — `HostEvent::Input` carries a
-      `winit::event::WindowEvent`, so every host that is not winit must link winit to say "the pointer
-      moved". The vocabulary a host actually has to produce is eleven variants read off
-      `runner/window_input.rs` and `pointer.rs`: pointer moved, pointer button, pointer left, wheel,
-      modifiers, key, IME, focus, and the file drag; `winit_host.rs` translates into them the way it
-      already translates a surface into the eight calls.
-  - Why: this is the same seam one layer down, and the layer-shell rewrite below is the first host
-    that would prove it — a proof that only holds because the second host linked winit is not a proof.
-    `docs/research/android-seam.md` is where the count came from.
-  - Where: `app/host.rs` (`HostEvent::Input`), a new `app/input_event.rs`, `runner/winit_host.rs`,
-    `runner/{window_input,pointer,slot}.rs`.
-  - Gate: the fake host in `runner/host_fake_tests.rs` moves a pointer, presses and types without
-    naming a winit type; the desktop demos still click and type.
-  - Needs: nothing. It is smaller than the surface seam and it is what the item below waits on.
 
 - [ ] 🧱 **The layer-shell host is written over the seam, not beside it** —
       `overlay_run`/`HostBoot`/`EngineFactory`/`reload.rs`/`poll.rs` are replaced by a `Host` impl plus
@@ -147,10 +139,9 @@ layer-shell host is still written beside the seam rather than over it.
   - Where: `crates/platforms/riode-platform-wayland/src/{runner,host,open,session,reload,poll}.rs`.
   - Gate: the overlay and the dock run through `riode::app::run` as two configurations of one app; the
     crate links `riode-core` + `riode-engine-wgpu` and no longer depends on `riode-devkit`.
-  - Needs: the input vocabulary above (a layer surface receives pointer and keyboard events, and
-    today saying so means depending on winit), and the crate in the workspace (the item below) — a
-    host written against a seam `cargo lint` cannot see is a host nobody checks. The pump half landed
-    2026-12-22, so nothing else in core blocks this.
+  - Needs: the crate in the workspace (the item below) — a host written against a seam `cargo lint`
+    cannot see is a host nobody checks. Both halves of the seam landed 2026-12-22, surface and input,
+    so nothing in core blocks this.
 
 - [ ] 🐛 **The wayland crate joins the workspace** — add `crates/platforms/*` to `members` (keeping
       the four empty ones out until they hold something), inherit the workspace's `smithay-client-toolkit` /

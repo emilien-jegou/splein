@@ -40,7 +40,7 @@ impl AppConfig {
     fn setup_hot_reload(
         &mut self,
         dev_console: DevConsole,
-    ) -> (bool, Option<&'static str>, Option<std::path::PathBuf>) {
+    ) -> (bool, Option<&'static str>, Option<PathBuf>) {
         let hot_reload = self.hot_reload_override.unwrap_or_else(|| {
             cfg!(debug_assertions) && !std::env::args().any(|arg| arg == "--no-hot")
         });
@@ -78,7 +78,7 @@ impl AppConfig {
     fn setup_hot_reload(
         &mut self,
         _dev_console: DevConsole,
-    ) -> (bool, Option<&'static str>, Option<std::path::PathBuf>) {
+    ) -> (bool, Option<&'static str>, Option<PathBuf>) {
         (false, None, None)
     }
 

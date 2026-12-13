@@ -110,11 +110,11 @@ fn clamps_the_label_inside_the_viewport() {
 #[cfg(feature = "desktop")]
 mod toggle {
     use crate::toggle::inspector_toggle;
-    use winit::keyboard::{Key, NamedKey};
+    use riode_core::input::KeyCode;
 
     #[test]
     fn the_chord_toggles_on_command_i() {
-        let i = Key::Character("i".into());
+        let i = KeyCode::Char('i');
         assert!(inspector_toggle(&i, true));
         // Unmodified `i` is text, not a chord.
         assert!(!inspector_toggle(&i, false));
@@ -122,14 +122,15 @@ mod toggle {
 
     #[test]
     fn f12_toggles_without_a_character() {
-        assert!(inspector_toggle(&Key::Named(NamedKey::F12), true));
+        assert!(inspector_toggle(&KeyCode::Function(12), true));
+        assert!(inspector_toggle(&KeyCode::Function(12), false));
     }
 
     #[test]
     fn other_keys_do_not_toggle() {
-        let v = Key::Character("v".into());
+        let v = KeyCode::Char('v');
         assert!(!inspector_toggle(&v, true));
-        assert!(!inspector_toggle(&Key::Named(NamedKey::Escape), true));
+        assert!(!inspector_toggle(&KeyCode::Escape, true));
     }
 }
 

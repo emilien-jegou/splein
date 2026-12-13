@@ -4,11 +4,18 @@
 mod imports {
     pub(super) use crate::app::extension::AppExtension;
     pub(super) use crate::input::{ClipboardPayload, CursorIcon, FileDrop};
+    #[cfg(feature = "desktop")]
+    pub(super) use crate::input::{Composition, GesturePhase, KeyCode, Mods};
     pub(super) use crate::runtime::Engine;
     pub(super) use crate::foundation::narrow::{self, Rounding};
     // The host seam: a child of this folder asks a trait, not an event loop.
     #[cfg(feature = "desktop")]
     pub(super) use crate::app::host::{EventSink, Host, HostEvent, HostLoop, Waker};
+    // The input seam: a child of this folder asks the loop's vocabulary, not a windowing system's.
+    #[cfg(feature = "desktop")]
+    pub(super) use crate::app::input::{Button, InputEvent, WheelDelta};
+    #[cfg(feature = "desktop")]
+    pub(super) use crate::foundation::Point;
     // The surface seam: a child of this folder asks a trait, not a window.
     #[cfg(feature = "desktop")]
     pub(super) use crate::app::surface::{Surface, SurfaceId};
@@ -67,6 +74,8 @@ pub mod wheel_accel;
 pub mod window_input;
 #[cfg(feature = "desktop")]
 mod winit_host;
+#[cfg(feature = "desktop")]
+mod winit_input;
 #[cfg(feature = "desktop")]
 mod winit_surface;
 

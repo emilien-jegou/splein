@@ -1,10 +1,9 @@
-// Responsibility: Delivering one window event to the input bridge, the clipboard chords, the file drag, and the extensions.
+// Responsibility: Delivering one input event to the bridge, the clipboard chords, the file drag, and the extensions.
 
 use super::clipboard::{ClipboardEdit, OsClipboardSync};
 use super::imports::*;
 use super::pointer::PointerBridge;
 use std::path::PathBuf;
-use winit::event::WindowEvent;
 
 /// The drag state a window event can change, and the drops waiting for the next frame.
 ///
@@ -23,11 +22,11 @@ pub(crate) struct DragState {
 
 impl DragState {
     /// Folds one window event in, returning whether anything changed.
-    pub(crate) fn absorb(&mut self, win_event: &WindowEvent) -> bool {
-        match win_event {
-            WindowEvent::HoveredFile(path) => self.shown.hover_over(path.clone()),
-            WindowEvent::HoveredFileCancelled => self.shown.leave(),
-            WindowEvent::DroppedFile(path) => {
+    pub(crate) fn absorb(&mut self, input: &InputEvent) -> bool {
+        match input {
+            InputEvent::FileHover(Some(path)) => self.shown.hover_over(path.clone()),
+            InputEvent::FileHover(None) => self.shown.leave(),
+            InputEvent::FileDrop(path) => {
                 self.landing.push(path.clone());
                 self.shown.leave();
             }
@@ -97,16 +96,16 @@ impl<'a> LoopInputs<'a> {
 pub(crate) fn handle_window_input(
     inputs: &mut LoopInputs<'_>,
     drag: &mut DragState,
-    win_event: &WindowEvent,
+    input: &InputEvent,
 ) -> bool {
     let mut redraw = false;
     // A drag is folded in first: it is the only event whose whole gesture spans several of them, so
     // it is also the only one whose state a later event can invalidate.
-    if drag.absorb(win_event) {
+    if drag.absorb(input) {
         redraw = true;
     }
-    if let WindowEvent::KeyboardInput { event, .. } = win_event {
-        match inputs.pointer.clipboard_edit(event) {
+    if let InputEvent::Key { .. } = input {
+        match inputs.pointer.clipboard_edit(input) {
             Some(ClipboardEdit::Paste) => redraw = paste(inputs),
             Some(ClipboardEdit::Cut) => {
                 // Copy first: a cut that lost the text it removed is data loss. A cut is always a
@@ -122,10 +121,10 @@ pub(crate) fn handle_window_input(
     // Input is forwarded before the extension hook so a demo's own handler and the engine's hit
     // testing see events in the order they happened.
     let scale = inputs.surface.scale_factor();
-    if inputs.pointer.dispatch(win_event, inputs.engine, scale) {
+    if inputs.pointer.dispatch(input, inputs.engine, scale) {
         redraw = true;
     }
-    if inputs.extensions.iter_mut().any(|ext| ext.on_event(win_event)) {
+    if inputs.extensions.iter_mut().any(|ext| ext.on_event(input)) {
         redraw = true;
     }
     redraw
@@ -180,19 +179,19 @@ fn paste(inputs: &mut LoopInputs<'_>) -> bool {
 
 #[cfg(test)]
 mod drag_tests {
+    use super::super::imports::InputEvent;
     use super::DragState;
     use std::path::PathBuf;
-    use winit::event::WindowEvent;
 
     #[test]
     fn a_hover_is_reported_and_a_drop_ends_it() {
         let mut drag = DragState::default();
-        assert!(drag.absorb(&WindowEvent::HoveredFile(PathBuf::from("/tmp/a.png"))));
+        assert!(drag.absorb(&InputEvent::FileHover(Some(PathBuf::from("/tmp/a.png")))));
         let hover = drag.take_change().expect("a hover is a change");
         assert!(hover.is_hovering());
         assert!(hover.dropped().is_empty());
 
-        drag.absorb(&WindowEvent::DroppedFile(PathBuf::from("/tmp/a.png")));
+        drag.absorb(&InputEvent::FileDrop(PathBuf::from("/tmp/a.png")));
         let landed = drag.take_change().expect("a drop is a change");
         assert!(!landed.is_hovering(), "the drag is over when the file lands");
         assert_eq!(landed.dropped(), [PathBuf::from("/tmp/a.png")]);
@@ -203,8 +202,8 @@ mod drag_tests {
         // winit reports a multi-file drop as one event per path with no terminator; the frame is
         // where the gesture is known to be over, so that is where they are folded.
         let mut drag = DragState::default();
-        drag.absorb(&WindowEvent::DroppedFile(PathBuf::from("/tmp/a.png")));
-        drag.absorb(&WindowEvent::DroppedFile(PathBuf::from("/tmp/b.png")));
+        drag.absorb(&InputEvent::FileDrop(PathBuf::from("/tmp/a.png")));
+        drag.absorb(&InputEvent::FileDrop(PathBuf::from("/tmp/b.png")));
         let landed = drag.take_change().expect("two drops are one change");
         assert_eq!(landed.dropped().len(), 2);
     }
@@ -213,7 +212,7 @@ mod drag_tests {
     fn a_quiet_window_publishes_nothing() {
         let mut drag = DragState::default();
         assert!(drag.take_change().is_none());
-        drag.absorb(&WindowEvent::HoveredFile(PathBuf::from("/tmp/a.png")));
+        drag.absorb(&InputEvent::FileHover(Some(PathBuf::from("/tmp/a.png"))));
         assert!(drag.take_change().is_some());
         assert!(
             drag.take_change().is_none(),
@@ -224,7 +223,7 @@ mod drag_tests {
     #[test]
     fn an_unrelated_event_changes_nothing() {
         let mut drag = DragState::default();
-        assert!(!drag.absorb(&WindowEvent::Focused(true)));
+        assert!(!drag.absorb(&InputEvent::Focus(true)));
         assert!(drag.take_change().is_none());
     }
 }

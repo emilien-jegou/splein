@@ -95,6 +95,12 @@ riode stays the boss in both cases. The host answers four questions and nothing 
 and your loop calls back with one event at a time: `Ready` (surfaces may be made now), `Resumed`,
 `Wake`, `AboutToWait`, `Input { surface, event }`, `Gone { surface }` and `Exiting`.
 
+The `event` in `Input` is riode's own `InputEvent`, not a windowing system's: a pointer move, a
+button, a scroll in lines or physical pixels, modifiers, a key, composing text, focus, a file drag, a
+resize, a redraw request and a close request. That is the whole list, and mapping onto it is the only
+input work a host has — which is what keeps a second shell from having to link the first one's
+library to say "the pointer moved".
+
 The rule that keeps this honest is the same one as the layout seam: **do not decide what an event
 means.** Which window a frame belongs to, what a close does, when the next frame is due — all of that
 lives above the trait, so a second host inherits the behaviour instead of copying it. A host that

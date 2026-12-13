@@ -8,7 +8,7 @@ use crate::runtime::{Engine, FrameDiagnostics};
 use std::time::Duration;
 
 #[cfg(feature = "desktop")]
-use winit::event::WindowEvent;
+use crate::app::input::InputEvent;
 
 /// Presentation capabilities an overlay must adapt itself to.
 #[derive(Copy, Clone, Debug)]
@@ -42,7 +42,7 @@ pub trait AppExtension {
     /// Handles native window input events; returns true if redraw requested.
     /// Desktop-only: headless embedders drive `Engine` directly.
     #[cfg(feature = "desktop")]
-    fn on_event(&mut self, _event: &WindowEvent) -> bool {
+    fn on_event(&mut self, _event: &InputEvent) -> bool {
         false
     }
     /// Runs before each frame with engine access; returns true if redraw requested.

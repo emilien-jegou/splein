@@ -13,8 +13,6 @@ use super::{
 };
 use super::boot::WindowBoot;
 use super::surface_fake_tests::FakeSurface;
-use winit::dpi::PhysicalSize;
-use winit::event::WindowEvent;
 
 /// Frames the fake rasterizer was handed. A `static` because a backend factory is a plain `fn` and
 /// a value has nowhere to live: one test process, one counter.
@@ -65,6 +63,8 @@ enum Step {
     Resize(usize),
     /// The platform saying a frame is owed, which is what a redraw request is.
     Draw(usize),
+    /// A pointer move, a press and a release, and a typed character — the input seam itself.
+    Type(usize),
     /// The surface opened at this index went away.
     Gone(usize),
     /// The quiet moment between frames.
@@ -143,7 +143,10 @@ impl HostLoop for FakeHost {
                     };
                     HostEvent::Input {
                         surface,
-                        event: Box::new(WindowEvent::Resized(PhysicalSize::new(640, 480))),
+                        event: InputEvent::Resized {
+                            width: 640,
+                            height: 480,
+                        },
                     }
                 }
                 Step::Draw(index) => {
@@ -152,8 +155,36 @@ impl HostLoop for FakeHost {
                     };
                     HostEvent::Input {
                         surface,
-                        event: Box::new(WindowEvent::RedrawRequested),
+                        event: InputEvent::Redraw,
                     }
+                }
+                Step::Type(index) => {
+                    let Some(surface) = host.opened.borrow().get(index).copied() else {
+                        continue;
+                    };
+                    for event in [
+                        InputEvent::PointerMoved(Point::new(120.0, 60.0)),
+                        InputEvent::PointerButton {
+                            button: Button::Primary,
+                            down: true,
+                        },
+                        InputEvent::PointerButton {
+                            button: Button::Primary,
+                            down: false,
+                        },
+                        InputEvent::Mods(Mods::default()),
+                        InputEvent::Key {
+                            code: KeyCode::Char('a'),
+                            down: true,
+                            repeat: false,
+                        },
+                    ] {
+                        on_event(&mut host, HostEvent::Input { surface, event });
+                        if host.exited.load(Ordering::Relaxed) {
+                            return;
+                        }
+                    }
+                    continue;
                 }
                 Step::Gone(index) => {
                     let Some(surface) = host.opened.borrow().get(index).copied() else {
@@ -219,6 +250,7 @@ fn a_second_host_drives_the_loop_without_a_window() {
             Step::Resize(1),
             Step::Draw(0),
             Step::Draw(1),
+            Step::Type(0),
             Step::AboutToWait,
             Step::Gone(0),
             Step::Gone(1),
@@ -236,24 +268,11 @@ fn a_second_host_drives_the_loop_without_a_window() {
     host.run(Box::new(move |host, event| session.event(host, event)));
 
     let opened = opened.borrow().clone();
-    assert_eq!(
-        opened.len(),
-        2,
-        "the main window and the one a view asked for, both from the host's own `open`"
-    );
+    assert_eq!(opened.len(), 2, "main, and the one a view asked for");
     assert_ne!(opened[0], opened[1], "each window routes by its own surface");
-    assert!(
-        windows.decl(WindowId::MAIN).is_some(),
-        "the declarations are still the app's, not the host's"
-    );
-    assert!(
-        PRESENTED.load(Ordering::Relaxed) > 0,
-        "a frame reached the backend the boot built"
-    );
-    assert!(
-        !slept.borrow().is_empty(),
-        "the quiet moment asked the host when to wake"
-    );
+    assert!(windows.decl(WindowId::MAIN).is_some(), "the host did not own the set");
+    assert!(PRESENTED.load(Ordering::Relaxed) > 0, "a frame was presented");
+    assert!(!slept.borrow().is_empty(), "the quiet moment asked when to wake");
     // The handle the loop took from the host is the one a worker would keep: calling it has to reach
     // the host's own channel, or a signal written off the loop thread would never draw.
     let waker = handed.borrow().clone().expect("the loop asked for a wake handle");
@@ -265,10 +284,10 @@ fn a_second_host_drives_the_loop_without_a_window() {
     );
     assert!(
         exited.load(Ordering::Relaxed),
-        "the last window closing ends the loop through the host, not through winit"
+        "the last close ends the loop through the host"
     );
     assert!(
         windows.open_keys().is_empty(),
-        "every window the loop opened is recorded as closed, so the set is a fact"
+        "every window it opened is recorded as closed"
     );
 }

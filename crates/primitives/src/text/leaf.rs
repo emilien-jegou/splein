@@ -787,7 +787,8 @@ fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
         | KeyCode::Backspace
         | KeyCode::Delete
         | KeyCode::Insert
-        | KeyCode::Tab => return Some((None, false)),
+        | KeyCode::Tab
+        | KeyCode::Function(_) => return Some((None, false)),
     };
     if !keep_goal {
         return Some((next, false));

@@ -11,10 +11,9 @@
 // conversion at all: `arboard` writes it as `text/uri-list` and reads it back as paths, and what a
 // path means is the app's business.
 
-use crate::input::ClipboardPayload;
+use crate::input::{ClipboardPayload, KeyCode};
 use crate::runtime::Engine;
 #[cfg(feature = "desktop")]
-use winit::keyboard::Key;
 #[cfg(feature = "os-clipboard")]
 use crate::scene::image::ImageSource;
 
@@ -33,14 +32,14 @@ pub enum ClipboardEdit {
 /// testable without a window — winit's `KeyEvent` carries crate-private platform data and no test
 /// can construct one.
 #[cfg(feature = "desktop")]
-pub fn clipboard_chord(key: &Key, command: bool) -> Option<ClipboardEdit> {
+pub fn clipboard_chord(key: &KeyCode, command: bool) -> Option<ClipboardEdit> {
     if !command {
         return None;
     }
-    let Key::Character(character) = key else {
+    let KeyCode::Char(character) = key else {
         return None;
     };
-    match character.to_lowercase().as_str() {
+    match character.to_lowercase().collect::<String>().as_str() {
         "v" => Some(ClipboardEdit::Paste),
         "x" => Some(ClipboardEdit::Cut),
         _ => None,
@@ -206,10 +205,10 @@ impl Default for OsClipboardSync {
 #[cfg(all(test, feature = "desktop"))]
 mod tests {
     use super::{clipboard_chord, ClipboardEdit};
-    use winit::keyboard::{Key, NamedKey};
+    use crate::input::KeyCode;
 
-    fn ch(c: &str) -> Key {
-        Key::Character(c.into())
+    fn ch(c: &str) -> KeyCode {
+        KeyCode::Char(c.chars().next().unwrap_or(' '))
     }
 
     #[test]
@@ -233,6 +232,6 @@ mod tests {
     #[test]
     fn copy_is_not_here_because_the_engine_already_owns_it() {
         assert_eq!(clipboard_chord(&ch("c"), true), None);
-        assert_eq!(clipboard_chord(&Key::Named(NamedKey::Enter), true), None);
+        assert_eq!(clipboard_chord(&KeyCode::Enter, true), None);
     }
 }

@@ -51,7 +51,7 @@ Every hook is a default no-op, so an extension implements only what it needs.
 | `on_backend_startup(&BackendStartupInfo)` | when the presentation backend is up | — |
 | `on_backend_startup_phase(BackendStartupPhaseTiming)` | optional subphase timings of the above | — |
 | `on_console_reload()` | a rebuild was asked for by the console | `true` when handled |
-| `on_event(&WindowEvent)` | desktop window input (**`desktop` feature**) | `true` if redraw requested |
+| `on_event(&InputEvent)` | desktop input, in riode's vocabulary (**`desktop` feature**) | `true` if redraw requested |
 | `on_window(&dyn Surface, &mut Engine)` | every frame, with the live surface (**`desktop` feature**) | — |
 | `on_update(&mut Engine)` | before each frame | `true` requests a redraw |
 | `on_frame(&FrameDiagnostics)` | after the frame, telemetry | — |

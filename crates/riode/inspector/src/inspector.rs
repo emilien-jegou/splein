@@ -168,28 +168,23 @@ impl AppExtension for Inspector {
     }
 
     #[cfg(feature = "desktop")]
-    fn on_event(&mut self, event: &winit::event::WindowEvent) -> bool {
-        use winit::event::ElementState::Pressed;
-        use winit::event::WindowEvent;
-        fn down(state: winit::keyboard::ModifiersKeyState) -> bool {
-            state == winit::keyboard::ModifiersKeyState::Pressed
-        }
+    fn on_event(&mut self, event: &riode_core::app::InputEvent) -> bool {
+        use riode_core::app::InputEvent;
         match event {
-            WindowEvent::CursorMoved { position, .. } => {
-                self.cursor_physical = Some((position.x, position.y));
+            InputEvent::PointerMoved(position) => {
+                self.cursor_physical = Some((f64::from(position.x), f64::from(position.y)));
                 self.enabled
             }
-            WindowEvent::ModifiersChanged(state) => {
-                self.command_held = down(state.lcontrol_state())
-                    || down(state.rcontrol_state())
-                    || down(state.lsuper_state())
-                    || down(state.rsuper_state());
+            InputEvent::Mods(mods) => {
+                self.command_held = mods.ctrl || mods.meta;
                 false
             }
-            WindowEvent::KeyboardInput { event, .. } => {
-                let toggles = event.state == Pressed
-                    && !event.repeat
-                    && inspector_toggle(&event.logical_key, self.command_held);
+            InputEvent::Key {
+                code,
+                down: true,
+                repeat: false,
+            } => {
+                let toggles = inspector_toggle(code, self.command_held);
                 if toggles {
                     self.enabled = !self.enabled;
                 }
