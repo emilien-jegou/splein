@@ -204,13 +204,20 @@ than over it.
           </g>
       }
       ```
-      `if` is chosen over a `when=` attribute because `if` between children already *is* presence: the
-      macro lifts it to the same `IfNode` the retired `<if>` tag built (`engine/child_if.rs`,
-      `ChildSegment::Dynamic`, `PresenceMode::Wait`) and emits a literal Rust `if cond`, so the
-      condition reads `menu.open.get()` and re-evaluates because the enclosing `#[component]` body
-      re-runs on a tracked read — the reason `examples/portal_demo/view.rs:129` can already write
-      `if open.get() { <portal on={menu}> … }`. Mounting builds the engine and asks the host for the
-      surface; unmounting closes it, and every dismissal path is then one assignment.
+      Presence is the DSL's own control flow, which is Rust syntax between children: `if` / `else if` /
+      `else`, `match`, and the keyed `for`. There is no `<if>` tag to compare against — the flow tags
+      were retired and are refused by name with the Rust form offered instead (`engine/ast.rs`,
+      `retired_flow_tag`). The condition is any Rust expression, so it reads `menu.open.get()` and
+      re-evaluates because the enclosing `#[component]` body re-runs on a tracked read; that is the
+      reason `examples/portal_demo/view.rs:129` can already write `if open.get() { <portal on={menu}> … }`.
+      A branch mounts and unmounts, and each branch keeps its own state, which is precisely the popup's
+      contract: mounting builds the engine and asks the host for the surface, unmounting closes it, and
+      every dismissal path is one assignment to the signal the branch reads.
+
+      A `when=` attribute was the alternative and is rejected: it would be a second spelling of
+      presence, sitting beside the one the DSL already has, with its own remount rules to document.
+      The prop-switch form (`if @open { … }` inside an opening tag) does not apply — a popup is not a
+      box that stays mounted with a different look.
 
       **This option already ships, as `<portal>`.** `dsl/portal.rs` routes declarative content into an
       anchor elsewhere in the tree: it positions in the anchor's coordinate space, paints in its layer,
