@@ -436,3 +436,134 @@ mount early; hooks and effects dispose exactly once; empty content creates no bo
 The one thing still unanswered is the review's question about who *owns* a hook when children are
 placed twice — lexical ownership by the caller is the current answer (`portal.rs`: children keep the
 declaring scope) and it is order-dependent in exactly the way P1 is meant to fix.
+
+## The placement design, agreed after the second review (2026-12-22)
+
+A second review raised the assessment of this plan and made two corrections that the code confirms.
+Both are about *placement*, and neither needs a new identity model.
+
+### Confirmed: identity currently follows execution order
+
+`Cx::enter` allocates a scope from a per-scope counter:
+
+```rust
+// reactive/hooks.rs
+let n = parent.children.get();
+parent.children.set(n + 1);
+(parent.instance.with_position(n), true)
+```
+
+So the nth scope entered under a parent is `Position(n)`, whatever it built. With one content site that
+is fine; with two, the second inherits or loses the first's state as soon as the first is conditional:
+
+```rust
+<col>
+    if show_first.get() { {children.build()} }   // Position 0 when present, absent otherwise
+    {children.build()}                           // Position 1, or 0
+</col>
+```
+
+The review's table is right, and it is a property of `Position`, not of `Children`.
+
+### The framework already has the answer, and states it
+
+`Cx::enter_keyed`'s own doc is the invariant this whole file is missing:
+
+> `key` must identify the *instance*, not its position — a list that reorders must key by item
+> identity, or a component would inherit the state of whichever item took its index.
+
+Identity from a keyed scope is `Key` qualified by the parent when the parent is stable, and by the
+list owner when it is not. So a content site should be a keyed scope with a **structural key**, the way
+a row is. The review's conceptual tree —
+
+```
+Component scope
+  └── Keyed("row-42")
+       └── Placement("content-1")
+            └── Child key("button")
+```
+
+— is `enter_keyed(parent)` → `enter_keyed(site)` → the child's own key, which is three existing calls.
+
+### The shape: build is immediate, placement is an element
+
+```rust
+/// Built now, in this execution context. Ordinary Rust semantics, ordinary ordering.
+{children.build()}
+
+/// A deferred content node. Its reconcile establishes the placement scope, then builds.
+{children}
+```
+
+```rust
+pub struct ContentElement {
+    children: Children,
+    /// The interpolation site, from the macro: stable across builds, unique within its parent.
+    site: &'static str,
+}
+
+impl ElementNode for ContentElement {
+    fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId {
+        // `ReconcileCtx` exposes the runtime, not a `Cx`; a scope is entered through one.
+        let cx = Cx::new(Rc::clone(ctx.runtime()));
+        cx.enter_keyed(self.site, || {
+            let built = self.children.build();
+            let id = existing.unwrap_or_else(|| ctx.insert(LayoutNode::default()));
+            ctx.reconcile_children(id, built);
+            id
+        })
+    }
+}
+```
+
+This is why the review's §3 is better than what I proposed: the macro does **not** need to know the
+type of an arbitrary expression (so ordinary `{expr}` interpolation keeps its exact evaluation
+semantics — no hoisting, ever), and it does not need to reach into reconciliation. It numbers the
+interpolation site, which it already does for control-flow placeholders, and the runtime does the rest.
+
+### The ownership contract
+
+| Resource | Owner |
+| :--- | :--- |
+| A signal the caller captured in the recipe | the caller (it is an `Rc` in the closure) |
+| Hooks a mounted child creates | that placement's keyed scope |
+| Dependencies the recipe's evaluation collects | that placement |
+| Effects the mounted children file | that placement's mount |
+| The recipe allocation itself | shared (`Children` is an `Rc`) |
+
+> Lexical ownership says what content can *access*. Placement ownership says what content *creates and
+> disposes*.
+
+And the portal rule stops being a precedent here: a portal **preserves** logical identity while changing
+physical parent (`portal.rs`: children keep the declaring scope). A placement **establishes** identity.
+Same machinery, opposite answer, so `portal.rs` is not a model for this.
+
+### Probes, in the order they unblock the API
+
+Ten, from the review, and I would run the first six before writing `ContentElement`:
+
+1. Conditional first placement — the second retains state.
+2. Two simultaneous placements — local hooks independent.
+3. Captured caller signal — both placements observe it.
+4. Repeated rebuild — a retained mount initialises its hooks once.
+5. Keyed loop reorder — state follows the key.
+6. Remove one placement — only its resources are disposed.
+7. Remove the caller during exit — the retained content has a stated lifetime.
+8. Nested content recipes — placements compose without collision.
+9. Same key across placements — valid, independently reconciled.
+10. Same key within a placement — an explicit duplicate-key diagnostic.
+
+4 and 6 are the ones I would not skip: 4 is what "a rebuild is not a remount" means in practice, and 6
+is where the caller-owned-scope rule would leak (a scope filed under the caller would survive its own
+placement).
+
+### What changes in the phases
+
+P1 stops being "invent a placement segment" and becomes "make a content site a keyed scope", which is
+`ContentElement` plus a site number from the macro. P3 (interpolation without `.clone()`) becomes the
+same element reached by the sugar path. Nothing in `reconcile_children` has to move.
+
+One correction to my own evidence, accepted: `ElementNode::reconcile` taking `&self` is not proof of
+independent mounts, because interior mutability is legal. The real evidence is that mount state lives in
+arena nodes, scope-keyed hooks and context descent — and the independent-mount probe stays, as the
+review says, because it guards an invariant against future `ElementNode` implementations.
