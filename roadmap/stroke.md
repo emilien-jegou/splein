@@ -111,6 +111,20 @@ DSL lowers what a fragment stage cannot express.**
     carries); a squircle's flattened boundary is within a tolerance of the analytic SDF it came from.
   - Needs: the owner's answer on `edges` (below) before the superellipse half is worth writing.
 
+- [ ] 🧱 **Two side spellings on one corner are blended twice.** The six `stroke-t/r/b/l/x/y` props each
+      contribute their own `SideStroke` pass, so `stroke-b` + `stroke-x` paint the bottom-left corner
+      twice: invisible for an opaque rule, one shade darker for a translucent one. One spelling is
+      already one band (`Sides` is a mask, so its own edges never overlap), so what is missing is a
+      *merge*: two side passes of the same width and colour combining into one mask before the group
+      compiles. `Chain` has no merge today, and that is the design work — a `Pass` that can fold into
+      another changes the ABI, so it waits for `render-contract.md`'s pass boundary rather than growing
+      a special case for this one family.
+  - Why: a separator is usually drawn with alpha (`#ffffff14`), which is exactly the case that darkens.
+  - Where: `primitives/src/primitives/stroke/side.rs` (`Sides::and` is already the fold), the chain that
+    collects the six props (`primitives/src/props.rs`), `core/riode-core/src/dsl/prop.rs` (`Chain`).
+  - Gate: a group with `stroke-b` and `stroke-x` of the same width and colour compiles to one pass whose
+    mask is both bits; a probe composites a translucent corner and reads one application, not two.
+
 ## Gates a person owns
 
 Whether a 4/2 dash at 1pt reads as a dashed rule or as a dotted one at @2x, and whether a dashed 1px

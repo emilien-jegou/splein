@@ -81,6 +81,8 @@ fn popup() -> (TreeArena, NodeId, NodeId, NodeId) {
         style.height = Size::Fill { weight: 1 };
         style.insets.left = Some(Coord::stated(0.0));
         style.insets.top = Some(Coord::stated(0.0));
+        // Under its own menu, above the page — see `popup_overlay::backdrop`.
+        style.z_index = ZIndex::new(-1);
     });
     let content = node(|style| {
         style.width = Size::Fill { weight: 1 };
@@ -149,5 +151,75 @@ fn the_backdrop_fills_the_window_rather_than_the_popup() {
         arena.get(backdrop).resolved_rect,
         ResolvedRect::new(-40.0, -44.0, WINDOW.0, WINDOW.1),
         "parent-relative, which is why the absolute rect is the number every reader uses"
+    );
+}
+
+/// The tree the two hit probes share: one popup, laid out, plus its root.
+struct Mounted {
+    arena: TreeArena,
+    root: NodeId,
+    marker: NodeId,
+    backdrop: NodeId,
+    content: NodeId,
+}
+
+fn mounted() -> Mounted {
+    let (arena, marker, backdrop, content) = popup();
+    let root = arena.parent(marker).expect("the popup sits in the root");
+    Mounted {
+        arena,
+        root,
+        marker,
+        backdrop,
+        content,
+    }
+}
+
+impl Mounted {
+    /// The chain at a point, topmost first — what the router turns into a press target by walking
+    /// until it reaches a node that absorbs (`absorbs`): the backdrop declares a handler, so it does.
+    fn chain_at(&self, point: Point) -> Vec<NodeId> {
+        hit_chain(&self.arena, self.root, point)
+            .into_iter()
+            .map(|hit| hit.id)
+            .collect()
+    }
+}
+
+/// A press that misses the menu has to *land* on the backdrop — the handler existing is not the claim,
+/// being under the pointer is. This is the one thing the overlay's dismissal depends on that no style
+/// probe can answer.
+#[test]
+fn a_press_outside_the_menu_lands_on_the_backdrop() {
+    let page = mounted();
+    // Well outside the popup's 40..280 × 44..224 box, inside the window.
+    let chain = page.chain_at(Point::new(350.0, 250.0));
+    assert_eq!(
+        chain.first(),
+        Some(&page.backdrop),
+        "the topmost thing under a press that misses the menu is the box that dismisses it"
+    );
+    assert!(!chain.contains(&page.marker), "and not the popup's own box");
+}
+
+/// A press *on* the menu reaches the menu: the content is painted over the backdrop, so it is tested
+/// first and the dismissal never runs there. Without the ordering the two would fight.
+#[test]
+fn a_press_on_the_menu_reaches_the_menu_first() {
+    let page = mounted();
+    let chain = page.chain_at(Point::new(60.0, 60.0));
+    assert_eq!(
+        chain.first(),
+        Some(&page.content),
+        "the content is above the backdrop"
+    );
+    // Not merely later in the chain: absent from it. The chain is the path to the *topmost* hit, so a
+    // backdrop under the content is not on it — which is exactly the contract, because a target is read
+    // off the head of the chain. Under-order rather than document order is what makes this true; the
+    // previous version of this box sat in the stacking walk's `above` bucket and swallowed the press,
+    // so clicking a menu item dismissed the menu instead of activating it.
+    assert!(
+        !chain.contains(&page.backdrop),
+        "a press on the menu must not reach the box that dismisses it"
     );
 }

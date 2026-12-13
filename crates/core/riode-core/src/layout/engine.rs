@@ -97,7 +97,13 @@ pub(crate) fn place_child(arena: &mut TreeArena, child: NodeId, rect: ResolvedRe
 /// placed against the *window*, and stored as `slot - parent_abs` so the field keeps that promise
 /// (`place_absolute`); the origin its caller hands down is therefore already its own. Adding its rect
 /// to that again is how a fixed box came to report an absolute rect twice as far from the corner as
-/// it was drawn, and hit testing, damage, `Boundary::Box` and the inspector all read this one number.
+/// it was drawn.
+///
+/// The readers of `absolute_rect` are the ones that cannot walk: the accessibility tree's bounds, the
+/// inspector's row, the layout report's subtrees, and `engine.absolute_rect(key)` in a probe. Hit
+/// testing, damage and everything that reads *another* box's rect go through
+/// `node_absolute_layout_rect`, which accumulates transforms and was always right — which is why this
+/// went unnoticed while every click still landed.
 fn absolute_origin(node: &LayoutNode, parent_abs: Point) -> Point {
     if node.style.position == Position::Fixed {
         return parent_abs;

@@ -85,7 +85,7 @@ The width and the colour are written the way `stroke` writes them, and the width
 
 The difference from `stroke` is where the paint goes. A `stroke` straddles the outline: half of it lies outside the box, so a 1px border on a 100px box draws from 99.5 to 100.5 and the box's own edge is the middle of the line. A side rule is cut from the inside: it covers 0 to 1 inside the box and nothing outside. So it never grows the box, it never changes a layout, and a separator cannot push its neighbours apart.
 
-`stroke-x` is the same rule asked for on two edges, not a second kind of line — so a corner shared by two spellings is painted once, and the edges never double up where they meet. If you want a frame around a box, that is `stroke`.
+`stroke-x` is the same rule asked for on two edges, not a second kind of line: one spelling is one band, so its own two edges never overlap. Two spellings *do* overlap where they share a corner — `stroke-b` and `stroke-x` both cover the bottom-left — and each is painted over the other, which is invisible for an opaque rule and slightly darker for a translucent one. Say one spelling per corner when the rule has alpha in it.
 
 ### One colour vocabulary, in every paint prop
 

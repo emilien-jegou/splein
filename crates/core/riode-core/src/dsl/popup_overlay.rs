@@ -8,6 +8,7 @@
 
 use super::super::app::popup::PopupSide;
 use super::container_def::ContainerDef;
+use super::core_props::CoreProps;
 use super::element::Element;
 use super::imports::*;
 use super::placement::Placement;
@@ -35,6 +36,15 @@ pub(super) fn backdrop(dismiss: &Rc<dyn Fn()>) -> Element {
     };
     let fill = Sizing::of(Size::fill());
     Element::new(ContainerDef {
+        // Behind its own menu, above the page. `z = -1` is not decoration: a `fixed` child paints
+        // *after* its parent's flow content, whatever the document order says — the stacking walk
+        // splits children into above/flow/below and visits them in that order — so a backdrop left at
+        // `z = 0` covers the menu it belongs to. A negative level is the one word that says "under
+        // here", and it stays inside the popup's context, so the whole thing is still above the page.
+        core: CoreProps {
+            z: -1,
+            ..CoreProps::ZERO
+        },
         width: Some(fill),
         height: Some(fill),
         is_overlay: true,

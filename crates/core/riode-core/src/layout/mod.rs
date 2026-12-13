@@ -86,6 +86,10 @@ mod imports {
     pub(super) use crate::tree::NodeKind;
     #[cfg(test)]
     pub(super) use crate::dsl::place::Coord;
+    #[cfg(test)]
+    pub(super) use crate::input::hit::hit_chain;
+    #[cfg(test)]
+    pub(super) use crate::foundation::ZIndex;
 }
 
 pub(crate) mod allocate_absolute;
