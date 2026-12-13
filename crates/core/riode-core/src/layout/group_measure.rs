@@ -169,6 +169,26 @@ pub(crate) fn measure_group_intrinsic(
     if children.is_empty() {
         return IntrinsicSize::of(Px::from(pad.horizontal()), Px::from(pad.vertical()));
     }
+    // An arrangement the app owns replaces the flow here for the same reason it replaces it in the
+    // layout pass: `gap`, `wrap` and the tracks are not its vocabulary, so measuring this container as
+    // if they were would size the box for a layout nobody is going to draw.
+    if let Some(arranger) = arena.get(group_id).style.layout.arranger.clone() {
+        return super::custom::measure(
+            arena,
+            super::custom::CustomMeasure {
+                arranger: &arranger,
+                children: &children,
+                constraints,
+                pad,
+                outer: (outer_max_width, outer_max_height),
+                probe: if for_height {
+                    super::custom::Probe::Height
+                } else {
+                    super::custom::Probe::Width
+                },
+            },
+        );
+    }
 
     let ref_w = constraints
         .max_width

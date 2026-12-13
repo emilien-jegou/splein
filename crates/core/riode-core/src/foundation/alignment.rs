@@ -165,6 +165,13 @@ pub struct LayoutConfig {
     /// axis when the container is taller than its bands — CSS `align-content`
     /// (T3.6). `None` — bands stack from the cross start.
     pub content: Option<Distribution>,
+    /// An arrangement the **app** owns, which replaces the flow entirely.
+    ///
+    /// `Some` means every field above is ignored for placement — the rule decides where each child
+    /// goes, and the container's own sizing, padding, clipping and paint still apply
+    /// ([`Arranger`](super::arranger::Arranger)). Static only: an arranger is compared by identity, so
+    /// a different rule is a different layout and there is nothing for a live prop to re-read.
+    pub arranger: Option<super::arranger::ArrangerRef>,
 }
 
 impl LayoutConfig {
@@ -206,6 +213,7 @@ impl LayoutConfig {
             auto_rows: None,
             pack: Pack::Sequential,
             content: None,
+            arranger: None,
         }
     }
 

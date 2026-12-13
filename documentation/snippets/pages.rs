@@ -65,7 +65,7 @@
     (include_str!("../src/components/sections/69PaintModel.mdx"), "69PaintModel.mdx", 15250847158458053455, 0),
     (include_str!("../src/components/sections/70EditableText.mdx"), "70EditableText.mdx", 13909952428361986359, 578824186375185614),
     (include_str!("../src/components/sections/71Overview.mdx"), "71Overview.mdx", 14195584336605670165, 1284469178834065217),
-    (include_str!("../src/components/sections/72Primitives.mdx"), "72Primitives.mdx", 16642040775052778284, 16736416225926358418),
+    (include_str!("../src/components/sections/72Primitives.mdx"), "72Primitives.mdx", 16642040775052778284, 11771975413158785753),
     (include_str!("../src/components/sections/73State.mdx"), "73State.mdx", 4055462538179724546, 3067835288277700380),
     (include_str!("../src/components/sections/74Styling.mdx"), "74Styling.mdx", 9814538976011888115, 14972982326516105963),
     (include_str!("../src/components/sections/75Lifecycle.mdx"), "75Lifecycle.mdx", 10990140246732812067, 1474885224704443907),

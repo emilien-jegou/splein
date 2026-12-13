@@ -23,20 +23,34 @@ What that door is *not* is a layout door. Three facts bound it, and they are the
 
 ## p1
 
-- [ ] 🧭 **A children-layout hook** — the missing node kind: a container that measures and arranges
-      its children by a rule the *app* supplies, so a radial menu, a tree view or a canvas of
-      positioned elements is expressible as a layout and not as one big leaf that draws everything.
-  - Why: every app-defined layout in `missing-features.md` §4 is this one absence. Today the
-    workaround is a leaf that re-implements text, interaction and accessibility for its children,
-    which is not a workaround but a second UI toolkit.
-  - Where: a trait beside `LayoutRule` in `crates/core/riode-core/src/layout/` — `fn arrange(children:
-    &[SolvedBox], area: ResolvedRect) -> Vec<ResolvedRect>` plus `fn measure(...) -> IntrinsicSize` —
-    and a `Primitive` variant that carries it. The arranger is the app's; the solver still owns the
-    passes, the dependency order and the diagnostics.
-  - Gate: a probe in `crates/riode/tests/` arranges three children on a circle and asserts their
-    resolved rects; a second arranges them at coordinates it computes from their intrinsic sizes.
-  - Needs: a decision on whether the hook is a fifth `LayoutRule` variant or a `Box<dyn>` on the node,
-    because `Primitive` is `PartialEq` and a boxed trait is not.
+- [x] 🧭 **A children-layout hook** — done 2026-12-22. A container that measures and arranges its
+      children by a rule the **app** supplies: `Arranger` in `foundation/arranger.rs`, stated on a box
+      with `arrange={rule}`, executed by `layout/custom.rs`. A radial menu, a tree view or a canvas of
+      positioned elements is now a layout rather than one leaf drawing everything itself.
+  - The decision the item asked for: neither a fifth `LayoutRule` variant nor a `Box<dyn>` on the
+    `Primitive` node, but a field on `LayoutConfig` (`arranger: Option<ArrangerRef>`). That is the
+    container's own flow record, so it travels exactly as `gap` and `cols` do — through the style, the
+    dynamic-layout fold and the reconcile comparison — and the node kind stays untouched. `ArrangerRef`
+    is a newtype over `Arc<dyn Arranger>` compared by **identity**, which is the right answer anyway: a
+    different rule *is* a different arrangement, and a value comparison would freeze a stateful one.
+  - What the app is handed: `Room` (the content box, `INFINITY` where unbounded) and `ChildBox` per
+    child (its measured size, margins excluded, plus the margins). What it answers: `arrange` (one rect
+    per child) and `measure` (the size the container asks for when its author stated none; the default
+    is the children's bounding box).
+  - Three questions the pass had to answer, and the answers it gives: children are measured under the
+    *offer* rather than a rect the rule has not chosen yet, so a `fill` child reports what it would
+    take; a returned rect is a slot, so `w`/`h`/`min-*`/`max-*` still clamp the child; and a short rect
+    list places the unnamed children empty rather than panicking, which is how a rule shows a subset.
+  - Two rules that follow from ownership: `arrange=` **replaces** the flow vocabulary on that box
+    (`gap`, `justify`, `items`, `cols`, `rows`, `auto-*`, `pack` have no rule to state), and the
+    container's content floor becomes the widest/tallest child rather than a sum, because an arrangement
+    may overlap (`layout/min_size.rs`).
+  - Gate: `crates/riode/tests/custom_layout_probe.rs`, from outside the crates — six probes. Three
+    children on a circle land at the trigonometry's coordinates; `Stair` places children at their
+    siblings' *measured* widths (so an empty `ChildBox` would stack them all at 0); a `<row>` with
+    `gap=100` and `justify="end"` still puts the children where the rule said; a container with no
+    stated size takes the room its rule asks for; a rule naming one child of two leaves the other empty;
+    and padding shifts the arrangement once rather than into its arithmetic.
 
 - [ ] 🧱 **The derive's ergonomics** — `build()` becomes an associated function (`SparkElement::build()`
       or `Spark::build()`), and the generated child-element fields get fluent setters the way the

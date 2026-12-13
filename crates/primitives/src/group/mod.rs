@@ -1093,6 +1093,26 @@ impl GroupElement {
     /// each item into the lane that is currently shortest, which is what makes a gallery of
     /// unequal-height cards interlock instead of leaving holes; `sequential` — the default — fills the
     /// cells in order.
+    /// An arrangement this box's **children** follow, instead of the flow: a rule the app supplies.
+    ///
+    /// ```ignore
+    /// <g w=320 h=320 arrange={Circle { radius: 120.0 }}>{{items}}</g>
+    /// ```
+    ///
+    /// The rule is called with its children's measured sizes and answers one rect each
+    /// ([`Arranger`]), so a radial menu, a tree or a canvas is a
+    /// layout rather than one leaf drawing everything itself. Stating it **replaces** the flow
+    /// vocabulary on this box — `gap`, `justify`, `items`, `cols`, `rows`, `auto-*` and `pack` have no
+    /// rule to state — while sizing, padding, `clip`, scrolling and every paint prop still apply.
+    ///
+    /// Compared by identity: a different rule is a different arrangement, so a box whose rule changed
+    /// re-lays-out. That is also why this is a plain value and not a `Prop` — there is nothing for a
+    /// frame to re-read.
+    pub fn arrange(mut self, rule: impl Into<ArrangerRef>) -> Self {
+        self.layout.arranger = Some(rule.into());
+        self
+    }
+
     pub fn pack(mut self, p: impl IntoProp<Pack>) -> Self {
         let base = self.layout.pack;
         let current = self.flow.pack.take();

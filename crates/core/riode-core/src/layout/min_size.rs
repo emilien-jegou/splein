@@ -101,7 +101,11 @@ fn min_group_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
         widest = widest.max(item);
     }
 
-    if own_dir != axis || (own_dir == axis && wrapping) {
+    // An app-arranged container has no main axis to stack along, so its floor is the widest child on
+    // each axis rather than a sum the arrangement may well overlap: a circle of four children is as
+    // small as its widest one, not as four in a row.
+    let custom = arena.get(id).style.layout.arranger.is_some();
+    if custom || own_dir != axis || (own_dir == axis && wrapping) {
         let pad = arena.get(id).style.padding;
         return widest
             + match axis {

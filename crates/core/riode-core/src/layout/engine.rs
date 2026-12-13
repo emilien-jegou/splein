@@ -948,11 +948,28 @@ fn perform_node_layout_inner(
     // placement. It needs lanes — a stated track list — and a sense: a `<row>` grows its columns
     // down the page, a `<col>` grows its rows across it, and the placement is one function either
     // way (`masonry::Sense`).
+    // An arrangement the app owns: one call for the rects, and everything after it is the engine's
+    // own placement. It replaces the whole branch chain below, because `gap`, `justify`, `items`,
+    // `cols`, `rows` and `pack` are the flow's vocabulary and this box has no flow.
+    let custom = arena.get(node_id).style.layout.arranger.clone();
     let masonry_lanes = match (pack, partition.as_ref()) {
         (Pack::Masonry, Some(partition)) if wrapped_h || wrapped_v => Some(partition),
         _ => None,
     };
-    let flow_end = if let Some(partition) = masonry_lanes {
+    let flow_end = if let Some(arranger) = custom {
+        super::custom::arrange(
+            arena,
+            super::custom::CustomArrange {
+                arranger: &arranger,
+                normal: &normal,
+                content: (content_w, content_h),
+                pad,
+                dir,
+                node_abs,
+            },
+            result,
+        )
+    } else if let Some(partition) = masonry_lanes {
         let sense = Sense::of(dir);
         masonry::place(
             arena,

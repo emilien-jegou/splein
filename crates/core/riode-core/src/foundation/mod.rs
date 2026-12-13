@@ -7,6 +7,7 @@
 //! types. The DSL and runtime modules own tree and frame behavior.
 
 pub mod alignment;
+pub mod arranger;
 pub mod available;
 pub mod platform;
 pub mod blend;
@@ -52,6 +53,7 @@ pub mod viewport;
 pub mod z_index;
 
 pub use alignment::*;
+pub use arranger::{Arranger, ArrangerRef, ChildBox, Room};
 pub use available::*;
 pub use blend::*;
 pub use boundary::*;

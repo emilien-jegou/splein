@@ -233,9 +233,76 @@ Four things are worth knowing before you write one:
   it the derive names an internal one and the leaf only compiles inside the crates that define it.
 - **The derive emits a free `build()` function**, so one module holds one leaf (two would collide).
   That is a wart, recorded in `roadmap/own-elements.md`.
-- **A leaf has no children.** It draws; it does not lay anything out. Free-form *layout* — placing child
-  elements at coordinates you compute — is not expressible today; what you get is a canvas that draws
-  its own shapes, which is what a chart, a graph or a game surface actually needs.
+- **A leaf has no children.** It draws; it does not lay anything out. When you need to *place* child
+  elements at coordinates you compute, that is the next section — and it is a container, not a leaf.
+
+## Your own layout
+
+A leaf draws. Sometimes the thing you are drawing is other elements — a radial menu, a tree, a diagram,
+a canvas with a handful of real buttons on it. Writing that as one leaf means re-implementing text,
+hit-testing, focus and accessibility for its children, so instead the box asks **your** rule where its
+children go.
+
+```rust
+// norun: a fragment; the full program is `crates/riode/tests/custom_layout_probe.rs`
+use riode::foundation::{Arranger, ChildBox, ResolvedRect, Room};
+use riode::prelude::*;
+
+/// Three slots around a circle.
+struct Circle { radius: f32 }
+
+impl Arranger for Circle {
+    fn name(&self) -> &'static str { "circle" }
+
+    fn arrange(&self, room: Room, children: &[ChildBox]) -> Vec<ResolvedRect> {
+        let (cx, cy) = (room.width * 0.5, room.height * 0.5);
+        let step = std::f32::consts::TAU / children.len().max(1) as f32;
+        children.iter().enumerate().map(|(index, child)| {
+            let angle = -std::f32::consts::FRAC_PI_2 + index as f32 * step;
+            let outer = child.outer();               // its measured size plus its margins
+            ResolvedRect::new(
+                cx + self.radius * angle.cos() - outer.width * 0.5,
+                cy + self.radius * angle.sin() - outer.height * 0.5,
+                outer.width,
+                outer.height,
+            )
+        }).collect()
+    }
+}
+```
+
+Then state it on a box:
+
+```rust
+// norun: a fragment: the rule stated on a box, with the `Circle` above in scope
+view! {
+    <g w=300.0 h=300.0 arrange={Circle { radius: 100.0 }}>
+        <Button>"Cut"</Button>
+        <Button>"Copy"</Button>
+        <Button>"Paste"</Button>
+    </g>
+}
+```
+
+Four things to know:
+
+- **The rule is called with measured children.** `ChildBox` is the size each child measured to and the
+  margins it declared, so a layout that depends on its content works without measuring anything yourself,
+  and a `fill` child reports what it would take rather than a wish.
+- **The rects you return are what gets drawn.** The engine places each child, applies its own `w`/`h`
+  and bounds, lays it out inside the slot, and keeps the hit-testing, the accessibility tree and the
+  damage rects. A short list is not an error: a child you do not name is placed empty, which is how a
+  rule shows a subset.
+- **`arrange=` replaces the flow on that box.** `gap`, `justify`, `items`, `cols`, `rows` and `pack` have
+  no rule to state once a box has an arranger; sizing, padding, `clip`, scrolling and every paint prop
+  still apply. On a box with no `w`/`h` the container takes the size your `measure` asks for, which
+  defaults to the bounding box of its children.
+- **Compared by identity.** A different rule is a different arrangement, so a box whose rule changed
+  re-lays-out. That is also why it is a plain value and not a signal — there is nothing for a frame to
+  re-read.
+
+Reach for this when the relationship between the children is the *picture* — angles, a graph, absolute
+coordinates. When it is a line, a column, a grid or a wrap, the containers below already say it.
 
 ## Which one do I reach for
 
@@ -245,7 +312,8 @@ Four things are worth knowing before you write one:
 4. Words that need a handle, a selection, or their own type: **`<text>`**.
 5. A picture: **`<img>`**.
 6. Content bigger than its frame: **`<scroll>`**.
-7. Anything reusable, or with state: **a component** — [components](/docs/components).
+7. Children placed by a rule you compute: **`arrange=`** on any box.
+8. Anything reusable, or with state: **a component** — [components](/docs/components).
 
 ## In React terms
 

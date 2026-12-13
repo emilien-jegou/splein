@@ -156,6 +156,10 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     // Where the next item goes: `sequential` (default) fills the cells in order, `masonry` drops each
     // item into the shortest lane. Placement, not sizing — the lanes are the same tracks either way.
     property!("pack", BUILTIN | LITERAL | FLOW | GATED),
+    // An arrangement the app owns, which replaces the flow on this box: the children's measured sizes
+    // in, one rect each out. Not `FLOW`: it is legal on a plain `<g>`, which is exactly where a canvas
+    // or a radial menu lives, and it is the *alternative* to every flow row.
+    property!("arrange", BUILTIN),
     property!("gap", BUILTIN | LITERAL | FLOW | GATED),
     property!("gap_x", BUILTIN | LITERAL | FLOW | GATED),
     property!("gap_y", BUILTIN | LITERAL | FLOW | GATED),

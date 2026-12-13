@@ -66,9 +66,10 @@ mod imports {
     // (`Size::Fill { weight }`), and nothing in the layout pass names the type now that the `fit`
     // promotion is gone — only `NodeStyle::flex` returns one, one module over.
     pub(super) use crate::foundation::{
-        Alignment, Anchor, Available, Bound, Constraints, DesiredSize, Direction, Distribution,
-        Floor, Intrinsic, IntrinsicSize, LayoutPresence, Margin, Pack, Padding, Point, Position, Px,
-        ResolvedRect, Sharing, Size, Slot, Track, TrackList, Wrap,
+        Alignment, Anchor, ArrangerRef, Available, Bound, ChildBox, Constraints,
+        DesiredSize, Direction, Distribution, Floor, Intrinsic, IntrinsicSize, LayoutPresence,
+        Margin, Pack, Padding, Point, Position, Px, ResolvedRect, Room, Sharing, Size, Slot, Track,
+        TrackList, Wrap,
     };
     pub(super) use crate::tree::kind::MeasureCtx;
     pub(super) use crate::tree::{DirtyFlags, LayoutCache, LayoutNode, NodeId, NodeStyle, TreeArena};
@@ -92,6 +93,7 @@ pub(crate) mod allocate_main;
 pub(crate) mod bands;
 pub(crate) mod buckets;
 pub(crate) mod cross;
+pub(crate) mod custom;
 pub(crate) mod desired;
 pub(crate) mod engine;
 pub(crate) mod grid;
