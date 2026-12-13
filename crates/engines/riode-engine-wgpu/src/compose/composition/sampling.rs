@@ -26,7 +26,17 @@ const CAPTURE_SIGMA: f32 = {sigma};
 /// frost would come out as a 40 px one.
 fn blur_lod(sigma_px: f32) -> f32 {{
     let sigma_texels = max(sigma_px, 0.001) * max(geo.capture_ratio, 1e-6);
-    return max(0.0, 1.0 + log2(sigma_texels / CAPTURE_SIGMA));
+    // The level is chosen so the *seen* blur equals the asked one, not so the chain's own sigma
+    // does. Two variances add: the chain realises `CAPTURE_SIGMA * 2^(k-1)` at level `k`, and the
+    // reader's bilinear tap is a tent one texel wide -- `2^k` level-0 texels -- so it contributes
+    // `2^(2k) / 6` of variance. Solving for `u = 2^k`:
+    //
+    //     sigma^2 = C^2 u^2 / 4 + u^2 / 6   =>   u = sigma / sqrt(C^2 / 4 + 1/6)
+    //
+    // Ignoring the second term is what over-blurred the widest radius by 5.7 %: the tent grows
+    // with the level, so it is largest exactly where the chain is coarsest.
+    let variance = CAPTURE_SIGMA * CAPTURE_SIGMA * 0.25 + (1.0 / 6.0);
+    return max(0.0, log2(sigma_texels / sqrt(variance)));
 }}
 
 /// The level an *anisotropic* footprint reads at: the minor extent decides.

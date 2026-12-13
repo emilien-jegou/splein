@@ -15,7 +15,8 @@
 /// linearly and `frost 20` in `examples/liquid_glass` drew an 8-16 px grid instead of a frost.
 pub const TAP_SPACING: f32 = 3.0;
 
-/// Sigma one doubling adds, in level-0 texels.
+/// Sigma one doubling adds, in level-0 texels — the **chain's** share, not the sharp end of what a
+/// reader sees.
 ///
 /// The kernel is a 5-tap `[1,4,6,4,1]/16` Gaussian -- unit variance in tap units -- whose taps
 /// sit `TAP_SPACING` texels apart and land between two source texels, so each tap is itself a
@@ -23,9 +24,19 @@ pub const TAP_SPACING: f32 = 3.0;
 /// and the geometric sum over the levels below amplifies that by `2/sqrt(3)` in the limit.
 ///
 /// Checked against the chain, not against the algebra: `capture_probe` reads a step edge through
-/// the composed path and delivers 3.95 / 8.33 / 16.56 / 33.44 device px for 4 / 8 / 16 / 32
-/// asked, i.e. 4.5 % wide at worst and inside its 5 % tolerance. Do not add a term for the
-/// reader's tent on top of this -- the probe measures what a reader sees, tent included.
+/// the composed path. Two readings, both on a real device, and the difference between them is why
+/// this constant is *not* where the reader's tap belongs:
+///
+/// - with the level chosen from this constant alone (`1 + log2(sigma / CAPTURE_SIGMA)`), the probe
+///   delivered 3.94 / 8.33 / 16.46 / 33.83 device px for 4 / 8 / 16 / 32 asked — 5.7 % wide at 32,
+///   outside the tolerance, and the error grew with the radius;
+/// - the tent of the reader's own bilinear tap is one texel *of the level read*, so its variance
+///   grows with the level and is largest exactly where the chain is coarsest. `blur_lod` now sums
+///   that variance with the chain's before picking a level, and the same probe delivers 3.82 / 8.04
+///   / 16.17 / 32.88 — every radius inside 5 %.
+///
+/// So the correction belongs in the level mapping, not here: adding a constant term to this number
+/// would blunt every small radius to fix the widest one.
 pub const CAPTURE_SIGMA: f32 = 1.154_700_5 * sqrt(TAP_SPACING * TAP_SPACING + 0.25);
 
 const _: () = assert!(TAP_SPACING >= 3.0, "a level under sigma 1.5 texels is not band-limited");

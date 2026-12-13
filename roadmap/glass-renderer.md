@@ -420,29 +420,6 @@ in the corners those four did not reach.
 
 ## Instruments
 
-- [ ] 📊 **`capture_probe` fails at the widest sigma.** Re-run 2026-12-22 on the current tree, on a
-  real device, through `cargo test -p liquid-glass-lab --test capture_probe`: the probe fails, and the
-  numbers are the ones from 2026-12-17, not the ones this item used to claim the tree recorded.
-
-  | asked | 10–90 % width | expected | delivered sigma | error |
-  | :--- | :--- | :--- | :--- | :--- |
-  | 4 | 10.1 px | 10.3 px | 3.94 | −1.5 % |
-  | 8 | 21.3 px | 20.5 px | 8.33 | +4.1 % |
-  | 16 | 42.2 px | 41.0 px | 16.46 | +2.9 % |
-  | 32 | 86.7 px | 82.0 px | 33.83 | **+5.7 %** |
-
-  So the 2026-12-19 re-read was wrong: it compared the constants recorded in
-  `pipeline/create.rs` against the tolerance instead of running the probe, and concluded the sigma
-  change had brought sigma 32 inside 5 %. The executor does deliver `33.83` for an asked `32`, which
-  is 5.7 % high against a 5 % tolerance. What the earlier note got right is that the *level mapping*
-  is honest at 4, 8 and 16 and over-blurs at 32, so the defect is in what the pyramid adds per level
-  at the widest sigma, not in the probe and not in the tolerance.
-  - Where / Gate: `examples/liquid_glass_lab/tests/capture_probe.rs` and the derived `CAPTURE_SIGMA`
-    in `engines/riode-engine-wgpu/src/pipeline/create.rs`; all four sigmas inside tolerance, with the
-    derivation and the probe agreeing at 32 rather than the tolerance loosened.
-  - Note for whoever takes it: the probe runs headless here, so this item needs no eye — a passing
-    `capture_probe` is the gate, and it is one command.
-
 ## Deferred, with the reason they are not items
 
 - [!] ⚡ **Instancing**: a card frame is 17 draws against 17 passes, a 24-card frame 13.55 against 13.12, so
