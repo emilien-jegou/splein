@@ -80,3 +80,18 @@ erroring. `child_control_flow_probe::the_match_tag_form_builds_the_same_arms` an
   change key semantics while changing syntax.
 - A closed enum of control constructs stays closed: diagnostics for missing bodies, malformed arms and
   bad keys are part of the contract, not an afterthought.
+
+- [ ] 🧩 **A child value survives a dynamic position** — `{children}` inside a branch, an arm or a row
+      body is `E0507` today: the body is a re-runnable closure, so it may not consume a moved
+      `Vec<Element>`. The author's fix is `.clone()`, which is the framework's requirement leaking into
+      the call site. `docs/research/dsl-children-edges.md` is the sweep (13 findings, three CRITICAL);
+      this item is the fix, and the recommended shape is the macro hoisting a `{expr}` child to a
+      local before the closure and cloning at the use site — zero API change, one `Rc` bump per run,
+      and the same thing `Provider` already does by hand (`self.children.clone()`).
+  - Ranked alongside it by that record: duplicate keys from a clone in one list (silent), mounting one
+    `Element` twice (undefined), children under `for` multiplying a subtree, and presence/`use_exit`
+    composed with a component's children.
+  - Gate: `mod conditional_children`'s probe written as plain `{children}` (no `.clone()`) compiles and
+    still reports zero children closed, one open; a second probe asserts a cloned keyed child is
+    refused or re-keyed rather than silently collapsing; a third covers `use_exit` on children that
+    leave with a branch.
