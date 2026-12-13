@@ -15,7 +15,7 @@ their premise and are open again, and roughly forty claims that the tree now con
 corrected in place. Re-counted 2026-12-20 when `toolkit.md` left, and again 2026-12-21 when
 `own-elements.md` and `table.md` joined — which is also when the totals were brought back into
 agreement with the rows they sum. Re-counted 2026-12-21 when `video.md` joined, when `inline-flow.md` became
-`rich-text.md`, and when five rows had drifted from their files. The ledger is 38 files: **101 open, 7
+`rich-text.md`, and when five rows had drifted from their files. The ledger is 38 files: **102 open, 7
 unverified, 92 deferred**, and every row is now the count of its own file rather than of what the session
 remembered.
 The long per-row history this table used to carry is `git log -p roadmap/status.md` — a ledger that
@@ -173,7 +173,7 @@ The four tiers, in the order they are decided:
 | P3 | `rich-text.md` | the cursor tools are the framework's, the document is a toolkit's | 3 | 0 | 0 | **re-scoped 2026-12-21 on the owner's word**: rich text is a toolkit built on the primitives, and the framework half is already public — shaping, per-glyph geometry, `draw_glyphs`, point→byte, caret and word motion, blink, IME, clipboard, and a leaf that owns its paint (`custom_leaf_probe.rs`). The file is now a table of those doors with their file, so "can a toolkit be written" has an answer instead of an opinion. Left: the toolkit crate itself (p1), hover on a clickable span (the leaf hit-tests already), and a span's accessibility identity. An element inside a paragraph is no longer a framework item — it is `own-elements.md` p1 |
 | P4 | `justify.md` | fast-justify-backed text alignment through `<text word-align>` | 0 | 0 | 0 | no flags, and live: the prop does not exist and `TextAlign::Justify` still only redistributes slack. The file is the plan |
 | P4 | `crate.md` | the crate ladder — what each crate is, and what may extend it | 0 | 0 | 0 | one `[PENDING]`: two repo directories are unclassified |
-| P4 | `dsl-control-flow.md` | Rust-style control flow as expressions | 2 | 0 | 0 | the grammar is done; left are a person's eye on the refusals in situ, and the one structural gap the children sweep found — a `{expr}` child cannot appear in a dynamic body because the body is a re-runnable closure (`E0507`), with duplicate keys from a clone and double-mounting of one `Element` ranked beside it (`docs/research/dsl-children-edges.md`) |
+| P4 | `dsl-control-flow.md` | Rust-style control flow as expressions | 3 | 0 | 0 | the grammar is done; left are a person's eye on the refusals in situ, and the one structural gap the children sweep found — a `{expr}` child cannot appear in a dynamic body because the body is a re-runnable closure (`E0507`), with duplicate keys from a clone and double-mounting of one `Element` ranked beside it (`docs/research/dsl-children-edges.md`). Third: a branch lost its *mode* — `Wait` survives (a leaver stays mounted until its `use_exit` lands) but `Pop` is unmintable now that the tag is gone |
 | — | `dsl-deferred.md` | parked DSL surface, each with its reason | 0 | 0 | 19 | nothing open; re-check the reason before picking one up (one left on 2026-12-20: `tab_index` is honoured by the tab walk) |
 | — | `odds-deferred.md` | the odds audit below the triage line | 0 | 0 | 22 | nothing open; each entry names what would reopen it |
 | — | `animation.md` | the motion API — springs, transitions, phases, presence | 0 | 0 | 7 | nothing open |
@@ -184,7 +184,7 @@ The four tiers, in the order they are decided:
 | — | `dsl.md` | the view macro, prop grammar and inventory | 0 | 0 | 2 | nothing open |
 | — | `axes.md` | a component's reactive output — the axes DSL | 0 | 0 | 1 | nothing open |
 | — | `gestures.md` | the named gesture — pinch, swipe, cancel, press-and-hold | 0 | 0 | 1 | nothing open |
-| | **38 files** | | **101** | **7** | **92** | |
+| | **38 files** | | **102** | **7** | **92** | |
 
 ## The lint debt, recorded 2026-12-21
 

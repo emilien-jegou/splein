@@ -95,3 +95,21 @@ erroring. `child_control_flow_probe::the_match_tag_form_builds_the_same_arms` an
     still reports zero children closed, one open; a second probe asserts a cloned keyed child is
     refused or re-keyed rather than silently collapsing; a third covers `use_exit` on children that
     leave with a branch.
+
+- [ ] 🕳️ **A branch can no longer choose how its leaver leaves** — the behaviour is intact: `if` and
+      `match` wrap every branch child in `presence_wrap(e, PresenceMode::Wait)`, the `Remove` arm calls
+      `start_departure` (which is inherited down the removed subtree, so a `use_exit` anywhere inside
+      holds the whole subtree on screen), keeps the leaver in the parent's child order and purges it
+      when the run lands — pinned by `a_departing_component_keeps_its_state_until_its_run_lands`
+      (state survives the logical removal; the purge is where the hooks go). What is gone is the *mode*:
+      `if_node` and `match_node` hardcode `Wait`, so nothing in the DSL mints
+      `presence_wrap(e, Pop)` any more and the `ChildOp::Remove` arm that handles `Pop` is unreachable
+      from an author's keyboard. "Siblings reflow immediately while the leaver animates as a ghost" has
+      no spelling. `use_exit_block` still expresses the incoming-waits case, through the departure's
+      `blocks` flag rather than through `PresenceMode::Block`, so that one survived.
+  - Where: `if_node::expand` / `match_node::expand` take a mode from somewhere an author can name — a
+    `presence="pop"` child prop read by `ElementNode::presence_mode`, which is the door that already
+    exists for `PresenceWrapped` — rather than a hardcoded constant.
+  - Gate: a probe flips a branch and asserts the leaver's siblings reflow on the removal frame under
+    `Pop`, and do not reflow until the run lands under `Wait`; a second asserts the default is still
+    `Wait`, so nothing changes for an author who says nothing.
