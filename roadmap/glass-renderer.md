@@ -420,19 +420,28 @@ in the corners those four did not reach.
 
 ## Instruments
 
-- [ ] 📊 **`capture_probe` fails at the widest sigma.** `the_pyramid_blurs_by_a_gaussian_width` holds a 5 %
-  tolerance and delivers 8.33 / 16.46 / 33.83 for 8 / 16 / 32 — re-measured 2026-12-17, when sigma 32
-  read 86.7 px against an expected 82.0, i.e. 5.7 % high against a 5 % tolerance. **Re-read
-  2026-12-19: the tree's recorded measurement contradicts that.** `compose/composition/capture.rs`
-  records 3.95 / 8.33 / 16.56 / 33.44 device px for 4 / 8 / 16 / 32 asked — 4.5 % wide at worst,
-  inside the 5 % tolerance — and `CAPTURE_SIGMA` now carries the per-tap bilinear term
-  (`1.1547 · sqrt(TAP_SPACING² + 0.25)`). What the item is worth now is the *run* that would confirm
-  it: this has not been re-measured since the sigma changed. The level mapping
-  is honest at 8 and 16 and over-blurs by ~1.8 px at 32, which is what the item is for: it is the probe
-  standing between the effect model and "a pass states a radius and gets it".
-  - Where / Gate: `examples/liquid_glass_lab/tests/capture_probe.rs` and the derived `CAPTURE_SIGMA` in
-    `primitives/foundation/composition/capture.rs`; all four sigmas inside tolerance, with the derivation
-    and the probe agreeing at 32 rather than the tolerance loosened.
+- [ ] 📊 **`capture_probe` fails at the widest sigma.** Re-run 2026-12-22 on the current tree, on a
+  real device, through `cargo test -p liquid-glass-lab --test capture_probe`: the probe fails, and the
+  numbers are the ones from 2026-12-17, not the ones this item used to claim the tree recorded.
+
+  | asked | 10–90 % width | expected | delivered sigma | error |
+  | :--- | :--- | :--- | :--- | :--- |
+  | 4 | 10.1 px | 10.3 px | 3.94 | −1.5 % |
+  | 8 | 21.3 px | 20.5 px | 8.33 | +4.1 % |
+  | 16 | 42.2 px | 41.0 px | 16.46 | +2.9 % |
+  | 32 | 86.7 px | 82.0 px | 33.83 | **+5.7 %** |
+
+  So the 2026-12-19 re-read was wrong: it compared the constants recorded in
+  `pipeline/create.rs` against the tolerance instead of running the probe, and concluded the sigma
+  change had brought sigma 32 inside 5 %. The executor does deliver `33.83` for an asked `32`, which
+  is 5.7 % high against a 5 % tolerance. What the earlier note got right is that the *level mapping*
+  is honest at 4, 8 and 16 and over-blurs at 32, so the defect is in what the pyramid adds per level
+  at the widest sigma, not in the probe and not in the tolerance.
+  - Where / Gate: `examples/liquid_glass_lab/tests/capture_probe.rs` and the derived `CAPTURE_SIGMA`
+    in `engines/riode-engine-wgpu/src/pipeline/create.rs`; all four sigmas inside tolerance, with the
+    derivation and the probe agreeing at 32 rather than the tolerance loosened.
+  - Note for whoever takes it: the probe runs headless here, so this item needs no eye — a passing
+    `capture_probe` is the gate, and it is one command.
 
 ## Deferred, with the reason they are not items
 
