@@ -175,6 +175,35 @@ let picture = use_async(move || {
 
 **The socket belongs to the app crate, not the vocabulary.** `riode-primitives` decodes bytes and links no transport, so a peer crate that takes the vocabulary to ship its own tags cannot inherit a network by accident. The fetch sits in `riode` behind `features = ["image-remote"]`: the feature decides whether `riode::image::fetch_image` exists, not how the bytes are decoded.
 
+## A picture that moves
+
+A GIF, an APNG or an animated WebP is a *list* of pictures, and it draws through the same leaf a still does — so the layout, `fit`, `tint` and a `rounded` crop all work unchanged. Two calls, one tag:
+
+```rust
+// norun: a fragment: the two calls an animated picture needs
+use riode::image::{decode_animation, ImageLimits};
+
+// what the file holds, as frames and their delays
+let frames = decode_animation(bytes, ImageLimits::default())?;
+// one player: a playhead, and the pixels
+let sticker = use_animation(frames);
+
+view! { <img src={sticker} w=96 h=96 /> }
+```
+
+`decode_animation` never fails on a still: a PNG or a JPEG arrives as a list of one, so an app can run whatever bytes it was handed through the same door. The pixel cap is a **budget for the whole animation**, not for one frame — a small header claiming many frames is the shape a hostile file takes.
+
+The player draws into one image slot rather than allocating a picture per frame, which is the difference between a sticker and a texture leak:
+
+| | a still per frame | one player |
+| :--- | :--- | :--- |
+| a 30 fps sticker | a new texture and a fresh CPU mip chain every frame | one texture, one write per due frame |
+| a paused sticker | still uploads | asks for no frames at all |
+
+Playback is the handle, not a prop: `sticker.play()`, `pause()`, `toggle()`, `seek(seconds)`, and `position()` / `duration()` / `frame_index()` when a scrubber wants to follow. `use_animation` is a hook, so it is called from a component body, and the player it returns is remembered across re-renders — the same handle, so a rebuild does not restart the picture.
+
+**The delay rules are the browser's.** A frame whose stated delay is under 20 ms is read as 100 ms, because encoders write `0` for "as fast as possible" and honouring that literally asks for a thousand frames a second. A list that repeats wraps to its first frame; a `.once()` list holds its last one, since a finished clip that flicked back would read as a restart.
+
 ## The one that bites
 
 **A shape on a `<img>` crops the picture; a shape on a wrapping `<g>` does not.** You move `rounded=12` from the wrapper onto the picture expecting the same result, and the picture is cut along the silhouette instead — right for an avatar, wrong if you were painting a frame.

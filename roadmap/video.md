@@ -110,9 +110,17 @@ view! {
     counter that makes the second claim measurable is new: `RendererCounters::images_uploaded`.
   - Named: `SceneImage` was chosen over `ImageHandle` — it names what it is (a place in the scene, not
     bytes), and `ImageHandle` would suggest the bytes still travel with it.
-  - **Still open, and it is the DSL half:** `<image src=…>` and `<video src=…>` take an `ImageSource`
-    today, so an app can only reach a handle through a leaf that accepts one. The step is one prop type
-    (a still *or* a live handle) on the image element, which is a DSL decision rather than engine work.
+  - **The DSL half closed 2026-12-22** with `ImageData`: `<image src=…>` takes a still *or* a live
+    handle under one prop, the leaf draws a still as `DrawImage` (keyed by pixels, free to repeat) and
+    a handle as `DrawSceneImage` (keyed by id, one texture for its life), and an unwritten handle no
+    longer pins a zero size. `live_image_probe` reads the command *kind* back through the real engine,
+    because a leaf that quietly snapshotted a handle would upload a texture every frame and look
+    identical in a still.
+  - The same primitive closed **animated images** (`missing-features.md`, High): a frame list decodes
+    to `Animation`, `use_animation` owns a player, and the player is a `Ticker`, so `<image src={sticker} />`
+    is the whole DSL surface. `animated_image_probe` proves the frame that reaches the screen, not the
+    frame that reached the handle — the chunk that draws a handle only misses when the build dirties it,
+    which is what the player's counter signal is for.
 
 - [ ] 🧱 **A decoder seam and one backend** — a trait in a component crate (`riode-media`), the
       GStreamer implementation beside it (`riode-media-gst`), audio in the same seam.
