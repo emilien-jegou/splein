@@ -20,6 +20,14 @@ in {
     devLauncher
     #blazePkg
     pkgs.bacon
+    # Flatpak packaging: `flatpak-builder` builds the manifest, `flatpak` supplies the runtimes,
+    # the portal and `appstreamcli`, so a bundle is buildable and lintable inside the devshell
+    # rather than on a machine nobody can reproduce.
+    pkgs.flatpak-builder
+    pkgs.flatpak
+    pkgs.appstream
+    pkgs.ostree
+    pkgs.bubblewrap
     pkgs.bun
     pkgs.nodejs_22
     pkgs.wtype
