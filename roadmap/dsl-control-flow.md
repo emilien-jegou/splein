@@ -96,11 +96,20 @@ erroring. `child_control_flow_probe::the_match_tag_form_builds_the_same_arms` an
     the caller's own moves — `Data::held(inner)` inside nested RSX becomes an `FnOnce` capture — so it
     breaks call sites that have nothing to do with children. Children stay built inline, and the recipe
     is opt-in.
-  - **Still owed:** the sugar (`{content}` lowering to a placement, which needs the macro to number the
-    interpolation site, since a placement with no name cannot be paired by the diff); the `(2, 1)`
-    defect itself — one `Element` reconciled into two parents still shares one hook scope, because
-    `component_scope` seats the scope at construction (`cx.enter`), and the probe that shows it is
-    `#[ignore]`d until that changes; and the presence/`use_exit` audit over placements.
+  - **Presence over a placement landed 2026-12-22:** a component inside placed content that declares
+    `use_exit` holds the box past its site's removal and is purged when the run lands
+    (`placement_presence_probe`, validated by taking the departure out and watching the hold assertion
+    fail).
+  - **Declined:** the `{content}` sugar. A `Children` is not an `IntoElement`, so a site-aware
+    `IntoSplice` twin is *possible* without a coherence conflict (checked), but it would double every
+    existing child impl for a parameter they ignore, and a source-position site is unavailable on stable
+    (no `span-locations`, `Span::start()` is `0:0`). `place("header")` names the placement where it
+    happens, which is the better spelling anyway.
+  - **Still owed:** the `(2, 1)` defect itself — one `Element` reconciled into two parents shares one
+    hook scope, because `component_scope` seats the scope at construction (`cx.enter`), and repairing it
+    means deferring component bodies, which is the same `FnOnce` problem that killed deferred children.
+    It is diagnosed now (`NamedComponentBoundary` names the component and both nodes) and the probe that
+    shows it stays `#[ignore]`d.
   - Gate: the two `#[ignore]`d probes go green, a `{content}`-in-a-branch probe compiles, and a
     `use_exit` probe shows a placed subtree leaving on its own departure.
 - [ ] 🕳️ **A branch can no longer choose how its leaver leaves** — the behaviour is intact: `if` and

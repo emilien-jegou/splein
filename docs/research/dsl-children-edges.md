@@ -720,3 +720,37 @@ Two knock-on decisions, both made rather than discovered later:
 - **`From<Vec<Element>> for Children` is gone.** It was a one-line convenience that would hand two
   placements the same descriptions — the `(2, 1)` defect through the front door. Filling a `Children`
   argument is now only possible with a recipe, so the trap is unrepresentable rather than documented.
+
+### The `{content}` sugar, evaluated and declined
+
+A `Children` in a child position still needs `.place("site")`. Making `{content}` enough was tried two
+ways and both are worse than the explicit call.
+
+**Type-driven lowering.** `IntoSplice` is the trait every child position goes through, and it has a
+blanket `impl<T: IntoElement>` beside its text impls. A site-aware twin would work — `Children` is
+deliberately not an `IntoElement`, so `impl<T: IntoElement> IntoSpliceAt for T` beside
+`impl IntoSpliceAt for Children` does *not* conflict (checked, not assumed) — but every existing child
+type would need a second impl for a parameter it ignores, twice over.
+
+**The site as a source position.** Which needs `proc-macro2`'s `span-locations`, and on stable a real
+proc-macro span carries no location anyway, so `Span::start()` answers `0:0` for every site — one
+placement for all of them. The alternative is threading a structural path down through
+`expand_children_vec` → `children_vec` → `child_expr` and into every control-flow node's lowering, so
+that a branch body's index cannot collide with its parent list's.
+
+Both exist to remove one string per placement, and the string is the thing that makes a placement
+readable: `place("header")` says which placement it is at the point it is placed. The sugar is declined,
+not pending.
+
+### Where the item stands
+
+| Piece | State |
+| :--- | :--- |
+| `Children` (recipe) | landed, six probes |
+| `Children::place(site)` + `ContentElement` | landed, site is the key |
+| `Children` as a component argument | landed, `content: Children` at the call site |
+| duplicate keys in one list | diagnosed (`IncidentKind::Placement`) |
+| one description mounted twice | diagnosed, not repaired |
+| presence through a placement | landed, `use_exit` holds and purges |
+| `{content}` sugar | declined, with the two evaluations above |
+| deferred component bodies | not attempted: it is the same `FnOnce` problem as deferred children |
