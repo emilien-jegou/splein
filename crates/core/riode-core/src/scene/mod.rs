@@ -89,5 +89,8 @@ pub use sink::{
     SinkDiagnostics,
 };
 pub use snap::GLYPH_QUANTA_Y;
-pub use snap::{has_scale_or_skew, integerize_damage, quantize_quarter, quantize_y};
+pub use snap::{
+    align_device_rect, align_to_device, has_scale_or_skew, integerize_damage, quantize_quarter,
+    quantize_y,
+};
 pub use stack::SceneStack;

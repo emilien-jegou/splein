@@ -46,6 +46,10 @@ struct WgpuSink<'a> {
 
 /// Transforms a rect's four corners and returns their device-space bounding
 /// box — the layer region used by both `begin_layer` and `end_layer`.
+///
+/// The box is then aligned to the device grid (`scene::snap::align_device_rect`): this is the rect a
+/// box's paint is stamped into, so it is the one place snapping belongs. Layout is untouched — the
+/// `ResolvedRect` a view resolved, its glyphs and its hit tests are all still continuous.
 fn transform_region(t: Transform, rect: &ResolvedRect) -> ResolvedRect {
     let mut x0 = f32::INFINITY;
     let mut y0 = f32::INFINITY;
@@ -63,7 +67,7 @@ fn transform_region(t: Transform, rect: &ResolvedRect) -> ResolvedRect {
         x1 = x1.max(p.x);
         y1 = y1.max(p.y);
     }
-    ResolvedRect::new(x0, y0, x1 - x0, y1 - y0)
+    riode_core::scene::align_device_rect(&ResolvedRect::new(x0, y0, x1 - x0, y1 - y0))
 }
 
 impl SceneSink for WgpuSink<'_> {
