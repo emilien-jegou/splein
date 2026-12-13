@@ -179,6 +179,15 @@ in the corners those four did not reach.
   - Where: `renderer/scene/frame_setup.rs`, `command/draw.rs`, `command/batch.rs`.
   - Gate: `FrameCoverage` extended to compare the fill set against the union of the replay clips, over
     the `scene_fuzz` corpus; plus one probe at a clamped scale.
+  - First read, 2026-12-22, before starting: the two halves are not equally bad, and the *second* one
+    is likely not the visible one. `batch.set_scale` **clamps** `[0.5, 4.0]` (`batch.rs:147-149`) and
+    `frame_setup.rs:129` passes the renderer's own unclamped `self.scale` to `emit_damage_base`, which
+    multiplies the logical damage rect by it (`draw.rs:105-106`). A clamp only ever shrinks, so the
+    fill's factor is always the larger of the two: the base quads *over*-cover their damage rect rather
+    than under-cover it. What that costs is decided by the scissor the base op carries, which is the
+    thing to check first — if the scissor is in the clamped units the over-cover is clipped back and
+    the real defect is only the gap between chunk bounds, which is this item's first half and its
+    gate. Do not start by "fixing" the clamp until the scissor says it matters.
 
 - [ ] 🐛 **Two of the four rings are still fixed, so a miss costs a draw.** Re-read 2026-12-19: the
   geo and uniform rings **grow between frames from a per-frame reservation**
