@@ -1,5 +1,5 @@
 // Responsibility: The geometry grammars' tests — the three shapes, the transform fold's inputs, the
-// `px` suffix, and the two refusals that used to be a panic and a silent zero.
+// `pt` suffix, and the two refusals that used to be a panic and a silent zero.
 
 use super::{parse_shape, parse_transform, Shape, TransformOp, SQUIRCLE_EXPONENT};
 
@@ -30,16 +30,22 @@ fn every_shape_word_parses() {
     );
 }
 
+/// A radius and an offset are laid out, so `pt` is the only suffix — and a device unit is refused
+/// rather than converted, which is the one rule no grammar words differently.
 #[test]
-fn a_px_suffix_is_accepted_on_every_length() {
+fn a_pt_suffix_reads_and_a_px_is_refused() {
     assert_eq!(
-        parse_shape("rounded 8px").expect("a suffixed radius"),
+        parse_shape("rounded 8pt").expect("a stated radius"),
         Shape::Rounded([8.0; 4])
     );
     assert_eq!(
-        parse_transform("translate 4px 8px").expect("suffixed offsets"),
+        parse_transform("translate 4pt 8pt").expect("stated offsets"),
         vec![TransformOp::Translate { x: 4.0, y: 8.0 }]
     );
+    let radius = parse_shape("rounded 8px").expect_err("a radius is laid out");
+    assert!(radius.message().contains("device unit"), "{radius}");
+    let offset = parse_transform("translate 4px 8px").expect_err("an offset is laid out");
+    assert!(offset.message().contains("device unit"), "{offset}");
 }
 
 /// `transform="translate 4"` used to index a second number that was not there and panic the proc

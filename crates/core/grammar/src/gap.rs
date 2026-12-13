@@ -9,15 +9,18 @@
 //! `Gap::from` split on exactly one space, accepted `px` only on the
 //! single-value form, and *panicked* on anything else — so `gap="8px 16px"`
 //! compiled and took the app down at startup.
+//!
+//! A gap is *laid out*, so each token is a length in points: `8` and `8pt` are the same gap and
+//! `8px` is refused, for the reason [`length::layout`] states.
 
 use super::error::{Error, Result};
+use super::length;
 use super::text;
-use super::Finite;
 
 /// A parsed gap: one value for both axes, or CSS's pair.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Spec {
-    /// The gap between rows, in logical px.
+    /// The gap between rows, in logical points.
     pub vertical: f32,
     /// The gap between columns; `None` means "the same as vertical", the one-value form.
     pub horizontal: Option<f32>,
@@ -25,15 +28,12 @@ pub struct Spec {
 
 /// Parses one gap value.
 ///
-/// A `px` suffix is accepted on *each* token, which is the shape the px grammar
-/// allowed before `gap` had a vocabulary of its own.
+/// Each token goes through the one length grammar, so the two consumers cannot accept different
+/// units either.
 pub fn parse(input: &str) -> Result<Spec> {
     let tokens = text::tokens(input, &[]);
     let number = |at: usize, token: &str| -> Result<f32> {
-        let bare = token.strip_suffix("px").unwrap_or(token);
-        text::number(bare)
-            .map(Finite::get)
-            .ok_or_else(|| Error::new(at, format!("`{token}` is not a number of pixels")))
+        length::layout(token, "a gap").map_err(|error| Error::new(at, error.message().to_owned()))
     };
     let Some((first_at, first)) = tokens.first().copied() else {
         return Err(Error::new(

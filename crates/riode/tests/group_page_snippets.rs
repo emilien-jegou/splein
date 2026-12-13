@@ -167,7 +167,7 @@ mod snippets {
     #[component]
     pub fn HorizontalViewport() -> impl IntoElement {
         view! {
-            <scroll axis="horizontal" w="fill" h={120} gap={8} overscroll="12px">
+            <scroll axis="horizontal" w="fill" h={120} gap={8} overscroll="12">
                 "a" "b" "c"
             </scroll>
         }
@@ -177,7 +177,7 @@ mod snippets {
     #[component]
     pub fn TwoAxisViewport() -> impl IntoElement {
         view! {
-            <scroll axis="both" w="fill" h={300} overscroll="24px">
+            <scroll axis="both" w="fill" h={300} overscroll="24">
                 <col gap={8}>
                     <text fs={13}>"a page that also pans sideways"</text>
                 </col>

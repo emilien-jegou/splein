@@ -32,25 +32,21 @@ pub(super) fn finite_number(
     Ok(quote! { #literal })
 }
 
-pub(super) fn parse_px(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
+/// A laid-out length — the door every scalar length property reads through.
+///
+/// The property is *arranged*, not painted, so a bare number is points, `pt` says so out loud, and
+/// `px` is refused: a box that grows because the display did is a box authored against one machine.
+/// The sentence comes from the length grammar, which is also what a stroke reads for the other half
+/// of the rule, so there is one spelling of it in the tree rather than two.
+pub(super) fn parse_length(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
-    let value = raw
-        .trim()
-        .strip_suffix("px")
-        .unwrap_or(raw.trim())
-        .trim()
-        .parse::<f32>()
-        .map_err(|_| {
-            syn::Error::new(
-                input.span(),
-                format!(
-                    "invalid value for `{}`: `{}`. Expected a number with optional `px`.",
-                    prop.value(),
-                    raw
-                ),
-            )
-        })?;
-    finite_number(value, input.span(), prop, input)
+    let points = riode_grammar::length::layout(&raw, "a length").map_err(|error| {
+        syn::Error::new(
+            input.span(),
+            format!("invalid value for `{}`: {}", prop.value(), error.message()),
+        )
+    })?;
+    finite_number(points, input.span(), prop, input)
 }
 
 pub(super) fn parse_number(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {

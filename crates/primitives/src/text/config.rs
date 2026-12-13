@@ -124,7 +124,11 @@ impl From<u32> for LineHeight {
 }
 
 impl From<&str> for LineHeight {
-    /// Parses `"120%"` (multiple), `"24px"` (absolute), or `"1.5"` (multiple).
+    /// Parses `"120%"` (multiple), `"24pt"` (absolute), or `"1.5"` (multiple).
+    ///
+    /// The absolute form is a *laid out* length, so it is written in points; `px` is not a length
+    /// here, and an unreadable value settles on the default rather than on zero — a line height of
+    /// zero is a paragraph that cannot be read.
     fn from(s: &str) -> Self {
         let t = s.trim();
         if let Some(pct) = t.strip_suffix('%') {
@@ -132,13 +136,17 @@ impl From<&str> for LineHeight {
                 return LineHeight::Multiple(v / 100.0);
             }
         }
-        if let Some(px) = t.strip_suffix("px") {
-            if let Ok(v) = px.trim().parse::<f32>() {
-                return LineHeight::Absolute(v);
+        if !t.ends_with("px") {
+            if let Ok(points) = riode_core::foundation::length::laid_out(t) {
+                // A bare number stays a *multiplier* — CSS's `line-height: 1.5` — so only a stated
+                // unit is an absolute height.
+                if t.ends_with("pt") {
+                    return LineHeight::Absolute(points);
+                }
+                if let Ok(v) = t.parse::<f32>() {
+                    return LineHeight::Multiple(v);
+                }
             }
-        }
-        if let Ok(v) = t.parse::<f32>() {
-            return LineHeight::Multiple(v);
         }
         LineHeight::Multiple(1.2)
     }
@@ -459,7 +467,7 @@ impl Default for TextConfig {
             variations: Vec::new(),
             features: None,
             line_height: LineHeight::Multiple(1.2),
-            letter_spacing: LetterSpacing::Px(0.0),
+            letter_spacing: LetterSpacing::Absolute(0.0),
             align: TextAlign::Start,
             wrap: TextWrap::Wrap,
             decoration: TextDecoration::NONE,

@@ -10,8 +10,8 @@
 //! shadow="0 2 4 #00000033, 0 8 24"          // a stack
 //! ```
 //!
-//! A layer is `x y blur [spread] [color]` — three to five whitespace-separated tokens, `px`
-//! optional on every length. A fourth token is a *spread* when it reads as a length and the
+//! A layer is `x y blur [spread] [color]` — three to five whitespace-separated tokens, `pt`
+//! optional on every length (a shadow is laid out, so `px` is refused). A fourth token is a *spread* when it reads as a length and the
 //! *colour* when it does not, which is the only ambiguity CSS itself has, resolved the same way.
 //! `inset` may lead any layer and may be written once.
 //!
@@ -31,7 +31,7 @@ use riode_grammar::Finite;
 /// One layer of a shadow stack, as written.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layer {
-    /// Horizontal offset in logical px.
+    /// Horizontal offset in logical points.
     pub x: f32,
     /// Vertical offset.
     pub y: f32,
@@ -175,15 +175,19 @@ fn parse_layer(tokens: &[(usize, &str)], at: usize, index: usize) -> Result<Laye
     Ok(layer)
 }
 
-/// A length token: a number, `px` optional.
+/// A length token: an offset, a blur, a spread — all laid out, so `pt` or a bare number, and a
+/// device unit refused with the same sentence every layout grammar gives.
 fn length((offset, token): (usize, &str)) -> Result<f32> {
-    let bare = token.strip_suffix("px").unwrap_or(token).trim();
-    text::number(bare).map(Finite::get).ok_or_else(|| {
-        Error::new(
+    match riode_grammar::length::laid_out(token) {
+        Ok(points) => Ok(points),
+        Err(error @ riode_grammar::length::MeasureError::DeviceUnitOnLayout) => {
+            Err(riode_grammar::length::refusal(error, token, "a shadow offset"))
+        }
+        Err(_) => Err(Error::new(
             offset,
-            format!("`{token}` is not a length: write pixels, e.g. `8` or `8px`"),
-        )
-    })
+            format!("`{token}` is not a length: write points, e.g. `8` or `8pt`"),
+        )),
+    }
 }
 
 /// A colour token, validated by the colour grammar in this same crate and carried verbatim.

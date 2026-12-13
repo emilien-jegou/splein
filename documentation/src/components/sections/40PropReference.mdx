@@ -79,8 +79,9 @@ single size story per axis. A weight is a size, not a prop beside it: `w="fill(2
 | :--- | :--- | :--- |
 | `position`, `absolute` | `flow`, `absolute` or `fixed`; `absolute` is the flag spelling of the same field. Default `flow` | Positioning |
 | `anchor` | `"center"`, `"top-left"`, … — places the box and takes it out of the flow. Default `top-left` | Positioning |
-| `x` / `y` | a px offset. Default `0` | Positioning |
-| `left`, `right`, `top`, `bottom` | an edge as a **position in the parent's frame**, not an inward gap: `left=10 right=90` is a box 80 wide. Takes a px number or another box's edge (`left={start.right}`) | Anchors |
+| `arrange` | an arrangement the app owns, which replaces the flow on this box: your rule takes the children's measured boxes and answers one rect each — a radial menu, a canvas, a tree map. Default none, i.e. the flow | Primitives |
+| `x` / `y` | an offset in points. Default `0` | Positioning |
+| `left`, `right`, `top`, `bottom` | an edge as a **position in the parent's frame**, not an inward gap: `left=10 right=90` is a box 80 wide. Takes a number of points or another box's edge (`left={start.right}`) | Anchors |
 | `center-x`, `center-y` | the box's centre on one axis, as a position | Anchors |
 | `within` | the region a placed box is kept inside: `window`, or a handle's rect. Refuses nothing; the pass clamps to it | Anchors |
 | `z` | an integer paint order. Default `0` | Stacking |
@@ -112,8 +113,8 @@ chooses its own.
 | `self-place` | either vocabulary on one child, both axes | Alignment |
 | `span` | how many tracks a **child** covers: `span=(2, 1)` is two columns and one row | Auto grid |
 | `share-rows` / `share-cols` | a group name: the parent makes every member's corresponding bands one size, so three cards' titles line up (`<col share-rows="product">`) | Alignment |
-| `gap` | px, or a pair `"8 16"` — rows first, then columns, in every container. Default `0` | Spacing |
-| `gap-x`, `gap-y` | px on the physical axis. Default `0` | Spacing |
+| `gap` | points, or a pair `"8 16"` — rows first, then columns, in every container. Default `0` | Spacing |
+| `gap-x`, `gap-y` | points on the physical axis. Default `0` | Spacing |
 | `cols`, `rows` | a count (`cols=3`), a track list (`"200 \| fill"`), a derived count (`"repeat(auto, 180)"`), or a bound between two lengths (`"min(25%, 280) \| fill"`) | Auto grid |
 | `auto-rows`, `auto-cols` | one track (`160`, `"fit"`, `"clamp(100, fill, 240)"`) for every track past the stated list. Default content-sized | Auto grid |
 | `content` | the `justify` vocabulary, for the line bands within the box (`align-content`) | Auto grid |
@@ -165,7 +166,7 @@ namespace exists because `color` and `fill` on a box already mean paint. See
 | Prop | What it does | Page |
 | :--- | :--- | :--- |
 | `fill` | the surface: a colour string, `Color`, a gradient, or a producer of a `Paint` (`fill={move \|\| Paint::from(c.get())}`) | Fills & shapes |
-| `rounded` | a px radius — one number; four corners are `shape="rounded a b c d"` | Fills & shapes |
+| `rounded` | a radius in points — one number; four corners are `shape="rounded a b c d"` | Fills & shapes |
 | `squircle` | a px radius at exponent `4.0`; any other exponent is `superellipse` or `shape="squircle r e"` | Fills & shapes |
 | `superellipse` | a `(radius, exponent)` pair — `2.0` is a circle, larger is flatter | Fills & shapes |
 | `shape` | the fourth spelling of the same field: `"rounded a b c d"`, `"squircle r e"` or `"rect"`, or a `Shape` built in Rust (`shape=Shape::corners(4.0, 8.0, 16.0, 8.0)`, `Shape::squircle(12.0)`). `Shape` lives at `riode::paint`, and the prop takes a `ShapeContainer` | Fills & shapes |
@@ -262,7 +263,7 @@ there are refused everywhere else.
 | `overscroll` | px of preload band kept encoded beyond each edge, over the scroll default | Scroll |
 | `scrollbar` | which bar to draw: `"auto"`, `"always"`, `"hidden"` | Scroll |
 | `snap` | where a release settles: one word naming the snap vocabulary | Scroll |
-| `snap-offset` | px added to every snap stop | Scroll |
+| `snap-offset` | points added to every snap stop | Scroll |
 | `thumb-fill` | the bar's thumb paint, the same chain `fill` takes | Scroll |
 | `handle` | the `ScrollHandle` this viewport drives, when the app owns the offset | Scroll |
 | `offset` / `offsets` | the offset signal(s) the viewport reads, one per axis | Scroll |

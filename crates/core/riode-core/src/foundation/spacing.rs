@@ -367,15 +367,17 @@ mod box_spacing_tests;
 mod gap_grammar_tests {
     use super::*;
 
-    /// The inputs both entry points must read the same way. `"8px 16px"` is the
-    /// one that used to compile and then panic: the compiler path stripped the
-    /// suffix off both tokens, this one only off the single value. There is one
-    /// parser now, so the fixture is short — but it is the fixture that proves
-    /// the divergence is gone.
+    /// The inputs both entry points must read the same way. `"8pt 16pt"` is the
+    /// pair form the compiler path used to strip and this one used to refuse: one
+    /// parser now, so the fixture is short — but it still proves the divergence is
+    /// gone, and `"8px"` proves the device unit is refused on both paths.
     #[test]
     fn the_run_time_twin_reads_what_the_attribute_reads() {
         assert_eq!(Gap::from("8"), Gap::both(8.0));
-        assert_eq!(Gap::from("8px"), Gap::both(8.0));
+        assert_eq!(Gap::from("8pt"), Gap::both(8.0));
+        // A gap is laid out, so a device unit is refused rather than converted, and this path
+        // degrades to the closed gap instead of panicking.
+        assert_eq!(Gap::from("8px"), Gap::default());
         assert_eq!(
             Gap::from("8 16"),
             Gap::Split {
@@ -384,14 +386,14 @@ mod gap_grammar_tests {
         }
         );
         assert_eq!(
-            Gap::from("8px 16px"),
+            Gap::from("8pt 16pt"),
             Gap::Split {
             vertical: Px::from(8.0),
             horizontal: Px::from(16.0),
         }
         );
         assert_eq!(
-            Gap::from("8 16px"),
+            Gap::from("8 16pt"),
             Gap::Split {
             vertical: Px::from(8.0),
             horizontal: Px::from(16.0),

@@ -154,8 +154,8 @@ fn radial(body: &str, at: usize) -> Result<Material> {
             at,
             format!(
                 "`{header}` is not a radial header: write `circle <radius> at <x> <y>` — the \
-                 `circle` keyword is optional, the radius is logical px, the centre is box \
-                 fractions (`0.5` or `50%`). Ellipses and `farthest-*` sizings are not drawn yet"
+                 `circle` keyword is optional, the radius is a length in `pt` (`32`), the centre is \
+                 box fractions (`0.5` or `50%`). Ellipses and `farthest-*` sizings are not drawn yet"
             ),
         )
     })?;
@@ -275,10 +275,11 @@ fn fraction(token: &str) -> Option<f32> {
         .filter(|value| (0.0..=1.0).contains(value))
 }
 
-/// A radius in logical px, `px` optional.
+/// A radius in logical points — a *laid out* length, so `32` and `32pt` are the same radius and a
+/// `px` is not one. `None` lets the caller report the whole header, which is where the vocabulary
+/// (`circle <radius> at <x> <y>`) is stated.
 fn length(token: &str) -> Option<f32> {
-    let token = token.trim();
-    riode_grammar::text::number(token.strip_suffix("px").unwrap_or(token).trim()).map(Finite::get)
+    riode_grammar::length::laid_out(token).ok()
 }
 
 /// Splits on commas that sit outside any parenthesis, so `rgba(…, …, …, …)` stays one segment.

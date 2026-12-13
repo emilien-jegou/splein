@@ -74,8 +74,8 @@ mod tests {
     }
 
     #[test]
-    fn units_are_stripped_rather_than_read_as_zero() {
-        let shadow: Shadow = "0 8px 24px 0 #00000040".parse().expect("valid shadow");
+    fn a_stated_unit_is_read_rather_than_ignored() {
+        let shadow: Shadow = "0 8pt 24pt 0 #00000040".parse().expect("valid shadow");
         assert_eq!(shadow.max_softness(), web(0.0, 8.0, 24.0, 0.0));
         assert!(shadow.max_softness() > 0.0, "the blur must survive its unit");
         let unitless: Shadow = "0 8 24 0 #00000040".parse().expect("valid shadow");
@@ -89,10 +89,17 @@ mod tests {
         assert!(error.contains("not a length"), "{error}");
     }
 
+    /// A shadow is laid out, so a device unit is refused where it used to be stripped.
+    #[test]
+    fn a_device_unit_is_refused() {
+        let error = "0 8px 24px 0 #00000040".parse::<Shadow>().unwrap_err();
+        assert!(error.contains("device unit"), "{error}");
+    }
+
     #[test]
     fn the_fourth_token_is_a_spread_or_a_colour() {
-        let spread: Shadow = "0 4px 12px 2px".parse().expect("valid shadow");
-        let colored: Shadow = "0 4px 12px black".parse().expect("valid shadow");
+        let spread: Shadow = "0 4pt 12pt 2pt".parse().expect("valid shadow");
+        let colored: Shadow = "0 4pt 12pt black".parse().expect("valid shadow");
         assert_eq!(spread.max_softness(), web(0.0, 4.0, 12.0, 2.0));
         assert_eq!(colored.max_softness(), web(0.0, 4.0, 12.0, 0.0));
         assert_eq!(spread.spread, 2.0, "the spread is a spread, not a colour");
@@ -109,7 +116,7 @@ mod tests {
 
     #[test]
     fn inset_still_prefixes() {
-        let shadow: Shadow = "inset 0 1px 2px 0 #00000033".parse().expect("valid shadow");
+        let shadow: Shadow = "inset 0 1pt 2pt 0 #00000033".parse().expect("valid shadow");
         assert_eq!(shadow.max_softness(), web(0.0, 1.0, 2.0, 0.0));
     }
 }

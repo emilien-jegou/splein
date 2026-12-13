@@ -1,5 +1,5 @@
-// Responsibility: Tests for the box-spacing grammar — the four CSS arities, the `px` suffix, and
-// the arity each one reports.
+// Responsibility: Tests for the box-spacing grammar — the four CSS arities, the unit each token may
+// carry, and the arity each one reports.
 
 use super::*;
 
@@ -16,7 +16,7 @@ fn all(value: f32) -> Spec {
 #[test]
 fn one_value_is_every_side() {
     assert_eq!(parse("12"), Ok(all(12.0)));
-    assert_eq!(parse("12px"), Ok(all(12.0)));
+    assert_eq!(parse("12pt"), Ok(all(12.0)));
 }
 
 #[test]
@@ -50,7 +50,7 @@ fn three_values_name_the_bottom_and_share_the_horizontal() {
 #[test]
 fn four_values_run_clockwise_from_the_top() {
     assert_eq!(
-        parse("4px 8px 4px 8px"),
+        parse("4pt 8pt 4pt 8pt"),
         Ok(Spec {
             top: 4.0,
             right: 8.0,
@@ -61,10 +61,16 @@ fn four_values_run_clockwise_from_the_top() {
     );
 }
 
+/// A padding and a margin are laid out, so the only suffix is `pt` — the same value as a bare
+/// number — and a `px` is refused rather than converted.
 #[test]
-fn the_suffix_is_optional_per_token() {
-    let mixed = parse("4px 8").expect("parses");
+fn the_suffix_is_pt_and_a_px_is_refused() {
+    let mixed = parse("4pt 8").expect("parses");
     assert_eq!((mixed.top, mixed.right, mixed.bottom, mixed.left), (4.0, 8.0, 4.0, 8.0));
+    for input in ["4px", "4px 8", "4 8 4 8px"] {
+        let error = parse(input).expect_err(input);
+        assert!(error.message().contains("device unit"), "`{input}`: got `{error}`");
+    }
 }
 
 #[test]
@@ -88,8 +94,8 @@ fn a_fifth_value_is_one_too_many() {
 }
 
 #[test]
-fn a_word_is_not_a_number_of_pixels() {
+fn a_word_is_not_a_length() {
     let error = parse("10 wide").unwrap_err();
-    assert!(error.message().contains("not a number of pixels"), "{error}");
+    assert!(error.message().contains("not a padding"), "{error}");
     assert_eq!(error.at(), 3);
 }

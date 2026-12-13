@@ -19,7 +19,7 @@ pub(super) enum Grammar {
         ty: Path,
         value: LitStr,
     },
-    Px {
+    Length {
         prop: LitStr,
         value: LitStr,
     },

@@ -128,31 +128,54 @@ impl Measure {
     }
 }
 
+/// A laid-out length in points, or the unit-level reason it is not one.
+///
+/// The door for a grammar that has its own sentence about what a length *is* in its vocabulary — `a
+/// track`, `a shadow offset` — and therefore cannot use [`layout`]'s generic wording. What it does
+/// not get a say in is the one rule: a device unit is refused here, before the grammar sees it,
+/// because these properties are arranged rather than painted.
+pub fn laid_out(token: &str) -> core::result::Result<f32, MeasureError> {
+    match Measure::parse(token, Bare::Layout)? {
+        Measure::Points(points) => Ok(points.get()),
+        Measure::Pixels(_) => Err(MeasureError::DeviceUnitOnLayout),
+    }
+}
+
+/// The sentence a length refusal becomes, in the author's words.
+///
+/// One spelling so that every grammar refusing a device unit says the same thing — a reader who
+/// meets this message once has met it everywhere.
+pub fn refusal(error: MeasureError, token: &str, what: &str) -> Error {
+    let token = token.trim();
+    match error {
+        MeasureError::NotALength => Error::new(
+            0,
+            format!("`{token}` is not {what}: expected a number, e.g. `8`"),
+        ),
+        MeasureError::UnknownUnit => Error::new(
+            0,
+            format!(
+                "`{token}` is not {what}: the units are `pt` (points, laid out) and `px` (device \
+                 pixels, painted)"
+            ),
+        ),
+        MeasureError::DeviceUnitOnLayout => Error::new(
+            0,
+            format!(
+                "`{token}` is a device unit and {what} is laid out: write it in `pt` (`8pt`, or \
+                 `8`), because a size here would follow the display. `px` belongs to what is \
+                 painted, such as a stroke's width"
+            ),
+        ),
+    }
+}
+
 /// One token as a length, as a value grammar reads it, with a sentence when it is not one.
 ///
 /// `what` names the thing in the author's words (`a width`, `a padding`) so the message can say which
 /// property was wrong without this module knowing any property's name.
 pub fn parse(token: &str, bare: Bare, what: &str) -> Result<Measure> {
-    Measure::parse(token, bare).map_err(|error| match error {
-        MeasureError::NotALength => Error::new(
-            0,
-            format!("`{}` is not {what}: expected a number, e.g. `8`", token.trim()),
-        ),
-        MeasureError::UnknownUnit => Error::new(
-            0,
-            format!(
-                "`{}` is not {what}: the units are `pt` (points, laid out) and `px` (device pixels, \
-                 painted)",
-                token.trim()
-            ),
-        ),
-        // Unreachable through this door — `Bare` is what makes a bare number legal, and `layout` is
-        // the door that refuses a device unit. Reported as the same sentence rather than a panic.
-        MeasureError::DeviceUnitOnLayout => Error::new(
-            0,
-            format!("`{}` is a device unit where {what} is laid out", token.trim()),
-        ),
-    })
+    Measure::parse(token, bare).map_err(|error| refusal(error, token, what))
 }
 
 /// A laid-out length in points — the door every layout grammar reads through.
@@ -162,19 +185,7 @@ pub fn parse(token: &str, bare: Bare, what: &str) -> Result<Measure> {
 /// converting silently, because a converted `8px` is a box that is wrong on exactly the machines its
 /// author owns.
 pub fn layout(token: &str, what: &str) -> Result<f32> {
-    let measure = parse(token, Bare::Layout, what)?;
-    match measure.laid_out() {
-        Some(points) => Ok(points.get()),
-        None => Err(Error::new(
-            0,
-            format!(
-                "`{}` is a device unit and {what} is laid out: write it in `pt` (`8pt`, or `8`), \
-                 because a size here would follow the display. `px` belongs to what is painted, \
-                 such as a stroke's width",
-                token.trim()
-            ),
-        )),
-    }
+    laid_out(token).map_err(|error| refusal(error, token, what))
 }
 
 /// Splits `"12px"` into `("12", "px")` without a regex, keeping the suffix case-sensitive.

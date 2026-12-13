@@ -30,7 +30,7 @@ Think of `style={{ padding: 16 }}`: the value lives on the element, so nothing e
 
 ## The box form
 
-`m` and `p` take one to four logical-px values, expanded clockwise from the top exactly as the CSS shorthand is:
+`m` and `p` take one to four lengths in points, expanded clockwise from the top exactly as the CSS shorthand is:
 
 | Written | Top | Right | Bottom | Left |
 | :--- | --: | --: | --: | --: |
@@ -39,7 +39,7 @@ Think of `style={{ padding: 16 }}`: the value lives on the element, so nothing e
 | `m="8 16 24"` | 8 | 16 | 24 | 16 |
 | `m="8 16 24 32"` | 8 | 16 | 24 | 32 |
 
-A `px` suffix on a value is accepted and ignored, per value: `m="16px 8px"` is `m="16 8"` — a padding is a layout length in points, so on a *padding* the suffix is a spelling, not a unit. On a **size** (`w=`, `h=`) it is refused instead, because a box's size that followed the display would be a different layout on every monitor; see `roadmap/units.md` — vertical first, horizontal second, the order the table reads. Five values, or a bare word, is a compile error that quotes the form the prop accepts. The grammar is read while compiling, so `m="8 x 24"` never reaches the app.
+A bare number is points, and writing `pt` says the same thing out loud — `m="16pt 8pt"` is `m="16 8"`. A `px` suffix is **refused**, on a padding and on every other property that is laid out (a margin, a gap, a size): a padding that followed the display would be a different layout on every monitor, and one view is authored once. The error says so and names the fix, so `m="16px 8px"` fails while compiling rather than quietly meaning something else. The two are read as they are written — vertical first, horizontal second, the order the table reads — so five values, or a bare word, is also a compile error that quotes the form the prop accepts. The grammar is read while compiling, so `m="8 x 24"` never reaches the app.
 
 ## One field, written in parts
 
@@ -108,6 +108,6 @@ The symptom is a box that keeps padding you tried to switch off, or ignores the 
 | `mx` / `my` | `margin-inline` / `margin-block` |
 | sides beat axes beat box | last-write-wins, replaced by a fixed rank |
 | `m=16` on one box | one element's inline style — no rule shared across the tree |
-| logical px | CSS px at 1× — no other unit exists |
+| points (`pt`) | CSS px at 1×; a bare number is points, and `px` is refused because a padding is laid out |
 
 </SectionShell>

@@ -24,7 +24,7 @@
 //!
 //! **`fill` carries no content floor.** A track of weight 1 does not grow to fit its widest item:
 //! CSS's automatic minimum sizing is the behaviour this vocabulary deliberately does not reproduce,
-//! and an author who wants a floor writes `clamp(fit, fill, <max>)` or `clamp(<px>, fill, <max>)`.
+//! and an author who wants a floor writes `clamp(fit, fill, <max>)` or `clamp(<pt>, fill, <max>)`.
 //! `fit` is exactly the content size.
 //!
 //! **`fold` is not a track.** It stays the item-side ceiling (`w="fold"`); a track that wants one
@@ -33,8 +33,8 @@
 //!
 //! **The literal is a count; a string is an expression.** `cols=3` is three `fill` tracks of weight 1,
 //! because an unquoted number is the one thing no track expression can mean: a bare number inside an
-//! expression is a length in px, so `cols="200 | fill"` is a 200px track beside a weighted one, and
-//! `cols="200"` is **one** 200px track. `cols="3"` is a 3px track, which is a silly layout but a
+//! expression is a length in points, so `cols="200 | fill"` is a 200pt track beside a weighted one,
+//! and `cols="200"` is **one** 200pt track. `cols="3"` is a 3pt track, which is a silly layout but a
 //! consistent one — and consistency is the point: the meaning of a number does not change with the
 //! shape of the value it sits in.
 //!
@@ -48,13 +48,13 @@
 //! because a count derived from available space has one width to divide.
 
 use super::error::{Error, Result};
+use super::length::{self, MeasureError};
 use super::text;
-use super::Finite;
 
 /// One track: how it allocates the space it is given.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Track {
-    /// Exactly this many logical px.
+    /// Exactly this many logical points.
     Fixed(f32),
     /// A ratio of the container's extent on this axis, stored as a ratio (`50%` is `0.5`).
     Percent(f32),
@@ -84,13 +84,13 @@ pub enum Track {
         min: Floor,
         /// The allocation weight inside the bounds.
         weight: u16,
-        /// The ceiling in logical px.
+        /// The ceiling in logical points.
         max: f32,
     },
     /// The smaller of two lengths: `min(25%, 280)` — a sidebar that is a quarter of the space or
-    /// 280 px, whichever is less.
+    /// 280 pt, whichever is less.
     ///
-    /// Both operands are **lengths** (a px, a percentage, a viewport unit, or another `min`/`max` of
+    /// Both operands are **lengths** (points, a percentage, a viewport unit, or another `min`/`max` of
     /// those), never `fill`/`fit`/`clamp`: a bound that read the content would make the track's size
     /// depend on the very thing it bounds, which is what `clamp` separates into a floor and a ceiling
     /// and what `fit` already states on its own.
@@ -113,7 +113,7 @@ pub enum Track {
 /// collision a shared vocabulary exists to avoid.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Floor {
-    /// A number of logical px.
+    /// A number of logical points.
     Px(f32),
     /// The content's size.
     Fit,
@@ -147,9 +147,9 @@ const UNITS: [Unit; 4] = [
 
 /// Parses a `cols=`/`rows=` **expression** into its tracks.
 ///
-/// A quoted value is a list of tracks, and every bare number in it is a length in px. There is no
+/// A quoted value is a list of tracks, and every bare number in it is a length in points. There is
 /// count form here: a count is what the unquoted literal means (`cols=3`, `From<u32>`), so
-/// `cols="3"` is one 3px track rather than three columns. One number, one meaning, decided by
+/// no `px`: `cols="3"` is one 3pt track rather than three columns. One number, one meaning, by
 /// whether it was quoted.
 pub fn parse(input: &str) -> Result<Vec<Track>> {
     let raw = input.trim();
@@ -278,7 +278,7 @@ fn clamped(argument: &str, at: usize) -> Result<Track> {
     let (max_at, max) = parts[2];
     let min = match text::normalize(min).as_str() {
         "fit" => Floor::Fit,
-        _ => Floor::Px(px(min, at + min_at)?),
+        _ => Floor::Px(points(min, at + min_at)?),
     };
     let weight = match text::normalize(middle).as_str() {
         "fill" => 1,
@@ -292,7 +292,7 @@ fn clamped(argument: &str, at: usize) -> Result<Track> {
             }
         },
     };
-    let max = px(max, at + max_at)?;
+    let max = points(max, at + max_at)?;
     if matches!(min, Floor::Px(floor) if floor > max) {
         return Err(Error::new(
             at + min_at,
@@ -333,7 +333,7 @@ fn lesser(argument: &str, at: usize, which: Smaller) -> Result<Track> {
         if !is_length(side) {
             return Err(Error::new(
                 at + span,
-                "`min`/`max` bound one length by another: both sides are px, percentages or viewport \
+                "`min`/`max` bound one length by another: both sides are pt, percentages or viewport \
                  units — `fill` and `fit` already state a size, and `clamp` states a floor and a \
                  ceiling",
             ));
@@ -455,7 +455,7 @@ fn states_a_minimum(track: &Track) -> bool {
     }
 }
 
-/// A length: px, a percentage of the container, or a viewport unit.
+/// A length: points, a percentage of the container, or a viewport unit.
 fn length(token: &str, at: usize) -> Result<Track> {
     let lower = token.to_lowercase();
     for (suffix, build) in UNITS {
@@ -466,21 +466,37 @@ fn length(token: &str, at: usize) -> Result<Track> {
     if let Some(number) = lower.strip_suffix('%') {
         return Ok(Track::Percent(ratio(number, at)?));
     }
-    Ok(Track::Fixed(px(token, at)?))
+    Ok(Track::Fixed(points(token, at)?))
 }
 
 /// A ratio from a percentage-shaped number (`50` in `50%`, `20` in `20vw`).
 fn ratio(number: &str, at: usize) -> Result<f32> {
-    Ok(px(number, at)? / 100.0)
+    Ok(points(number, at)? / 100.0)
 }
 
-/// A non-negative finite length in logical px, with an optional `px` suffix.
-fn px(token: &str, at: usize) -> Result<f32> {
+/// A non-negative finite length in points, with an optional `pt` suffix.
+///
+/// A track is **laid out**, so this is the same door every other layout length reads: `200` and
+/// `200pt` are the same track, and `200px` is refused rather than converted. The vocabulary sentence
+/// is this grammar's own — a track also takes a percentage, a viewport unit, `fit` and `fill` — but
+/// the device-unit refusal is not, because no grammar may word that one differently.
+fn points(token: &str, at: usize) -> Result<f32> {
     let raw = token.trim();
-    let digits = raw.strip_suffix("px").unwrap_or(raw);
-    let value = text::number(digits).map(Finite::get).ok_or_else(|| {
-        Error::new(at, format!("`{raw}` is not a length: write px, a percentage, a viewport unit, `fit`, or `fill`"))
-    })?;
+    let value = match length::laid_out(raw) {
+        Ok(value) => value,
+        Err(error @ MeasureError::DeviceUnitOnLayout) => {
+            return Err(length::refusal(error, raw, "a track"))
+        }
+        Err(_) => {
+            return Err(Error::new(
+                at,
+                format!(
+                    "`{raw}` is not a length: write `pt`, a percentage, a viewport unit, `fit`, or \
+                     `fill`"
+                ),
+            ))
+        }
+    };
     if value < 0.0 {
         return Err(Error::new(at, format!("`{raw}` is negative: a track is a size")));
     }

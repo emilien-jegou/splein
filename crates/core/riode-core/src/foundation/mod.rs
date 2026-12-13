@@ -82,6 +82,9 @@ pub use resample::*;
 pub use shape::*;
 pub use sharing::*;
 pub use solid::*;
+// The length module itself, not only its three names: a type-level door (`LetterSpacing::from`,
+// `LineHeight::from`) needs `laid_out`, and core is the crate they may link.
+pub use riode_grammar::length;
 pub use riode_grammar::length::{Bare, Measure, MeasureError};
 pub use sizing::*;
 pub use slot::*;

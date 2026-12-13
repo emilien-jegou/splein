@@ -252,9 +252,9 @@ The axis is the *tag*: `<col>` is the vertical main axis, `<row>` the horizontal
 | Prop | Values | Flex equivalent |
 | :--- | :--- | :--- |
 | `<col>` / `<row>` | the tag itself | `flex-direction: column` / `row` |
-| `gap` | px, or a pair `"8 16"` | CSS's `gap` — one value on both axes, or **rows first, then columns** |
-| `gap_x` | px | **physical horizontal** gap → `column-gap`, whatever the flow |
-| `gap_y` | px | **physical vertical** gap → `row-gap`, whatever the flow |
+| `gap` | pt, or a pair `"8 16"` | CSS's `gap` — one value on both axes, or **rows first, then columns** |
+| `gap_x` | pt | **physical horizontal** gap → `column-gap`, whatever the flow |
+| `gap_y` | pt | **physical vertical** gap → `row-gap`, whatever the flow |
 | `justify` | `start` `center` `end` `between` `around` `evenly` | **main** distribution = `justify-content` |
 | `items` | `start` `center` `end` `stretch` `baseline` `baseline(last)` | **cross** alignment = `align-items` |
 | `self-align` | the same words | one item's cross alignment = `align-self` |
@@ -414,8 +414,8 @@ The floor is the node's min-content size:
 | **any node with `clip`** | **0 — it can be squeezed to nothing** |
 | `fold` | 0 |
 
-The overflow is taken **in proportion to size**: a 300 px box gives three times what a
-100 px box gives, which is CSS's own rule once `flex-shrink` has left the model. There
+The overflow is taken **in proportion to size**: a 300 pt box gives three times what a
+100 pt box gives, which is CSS's own rule once `flex-shrink` has left the model. There
 is no factor to write — `shrink=` is refused with the floor named — because how much
 overflow a box takes is decided by how big it is.
 
@@ -451,7 +451,7 @@ whole thing".
 ### 3.6 `aspect_ratio`
 
 One-directional: it derives **height from width**, never width from height. It
-applies only when **height is `fit`** and the width is known: a fixed px, a
+applies only when **height is `fit`** and the width is known: a fixed pt, a
 percentage, a `fill`, or a `fit` width *inside a track cell* — a cell hands its
 child an exact width, and inside one "as wide as the content" and "as wide as
 the cell" are the same width. If both sides are set, it is ignored.
@@ -652,11 +652,11 @@ lays out as one line. The prop says *how many*, on the axis the tag flows.
 | :--- | :--- |
 | `cols=3` | three equal tracks (`fill`, weight 1) |
 | `cols="200 \| fill"` | two cells per band |
-| `cols="repeat(auto, 180)"` | as many 180px tracks as the content box holds |
-| `cols="min(25%, 280) \| fill"` | the smaller of a quarter and 280 px, then the rest |
+| `cols="repeat(auto, 180)"` | as many 180pt tracks as the content box holds |
+| `cols="min(25%, 280) \| fill"` | the smaller of a quarter and 280 pt, then the rest |
 
 The list states the cells, not just how many. `cols=3` is three equal columns
-whatever the children measure; `cols="200 | fill"` is a 200px column beside one
+whatever the children measure; `cols="200 | fill"` is a 200pt column beside one
 that takes the rest; `fill(2)` takes two shares; `clamp(100, fill, 150)` stops
 growing at 150 and the leftover goes to the tracks that can still move. A
 weighted track has **no content floor** — a child wider than its track overflows
@@ -681,9 +681,9 @@ no re-mount — the layout drain re-resolves the tracks. `content` and `rows` ta
 the same way.
 
 The *other* axis takes the same list, and it sizes the bands: `rows` on a `<row>` (and `cols` on a
-`<col>`) is resolved against the container's cross extent, so `rows="240px"` gives every band one
+`<col>`) is resolved against the container's cross extent, so `rows="240pt"` gives every band one
 height and `h="fill"` inside a band reads *that* rather than the container. A band past the last
-stated track is implicit and content-sized — `rows="40px"` over three bands sizes one. (The
+stated track is implicit and content-sized — `rows="40pt"` over three bands sizes one. (The
 **literal** is the count and a **string** is an expression: `rows=3` is three tracks, `rows="240"` is
 one 240 px track — the same reading `w="240"` has, because a bare number inside a track expression is
 a length. The two forms are two doors: `TrackList::from(u32)` and `TrackList::from_str`.)

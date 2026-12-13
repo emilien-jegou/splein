@@ -55,13 +55,17 @@ fn a_fourth_number_is_a_spread() {
     );
 }
 
+/// A shadow is laid out, so `pt` is the same length as the bare number and a `px` is refused rather
+/// than read as anything.
 #[test]
 fn units_are_optional_and_never_read_as_zero() {
     let plain = parse("0 8 24").expect("valid");
-    let with_units = parse("0px 8px 24px").expect("valid");
+    let with_units = parse("0pt 8pt 24pt").expect("valid");
     assert_eq!(plain, with_units);
     let error = parse("0 8 wide").unwrap_err();
     assert!(error.message().contains("not a length"), "{error}");
+    let device = parse("0px 8px 24px").unwrap_err();
+    assert!(device.message().contains("device unit"), "{device}");
 }
 
 #[test]

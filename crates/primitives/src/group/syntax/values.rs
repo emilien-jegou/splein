@@ -64,7 +64,7 @@ crate::__riode_define_literal_prop!(
 // spec assembled from live data (`drag={spec}`) still reaches the setter.
 crate::__riode_define_literal_prop!(drag, __riode_group_drag_prop, drag { "drag", });
 
-px_props!(
+length_props!(
     x => __riode_group_x_prop: "x",
     y => __riode_group_y_prop: "y",
     scroll_offset_x => __riode_group_scroll_offset_x_prop: "scroll_offset_x",

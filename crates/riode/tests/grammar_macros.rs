@@ -107,8 +107,9 @@ fn the_box_spacing_grammar_lowers_every_arity() {
     let four: Padding = riode::group::syntax::p::__prop!("1 2 3 4");
     assert_eq!(four.to_array(), [1.0, 2.0, 3.0, 4.0]);
 
-    // The unit suffix still reads, and `m` is the same grammar one type over.
-    let suffixed: Padding = riode::group::syntax::p::__prop!("8px");
+    // The `pt` suffix is the same inset as the bare number, and `m` is the same grammar one type
+    // over.
+    let suffixed: Padding = riode::group::syntax::p::__prop!("8pt");
     assert_eq!(suffixed.to_array(), [8.0; 4]);
     let margin: Margin = riode::group::syntax::m::__prop!("10 20");
     assert_eq!(margin.to_array(), [10.0, 20.0, 10.0, 20.0]);
@@ -155,7 +156,7 @@ fn the_size_macro_is_the_from_str_twin() {
     // Literals, never variables: that is the macro's contract — a `&str` is what `Size::from_str` is
     // for. Both read `riode-grammar::sizing`, so this asserts the *rendering*, not two parsers'
     // agreement: the case that used to split them is `"100px"`, which the attribute accepted and the
-    // run-time reader refused.
+    // run-time reader refused — and which neither takes now, because a size is laid out.
     let cases: [(&str, Size); 10] = [
         ("fill", Size::fill()),
         ("stretch", Size::fill()),
@@ -165,7 +166,7 @@ fn the_size_macro_is_the_from_str_twin() {
         ("fill-min", Size::Fold),
         ("50%", Size::Percent(0.5)),
         ("240", Size::Fixed(240.0)),
-        ("240px", Size::Fixed(240.0)),
+        ("240pt", Size::Fixed(240.0)),
         ("100vw", Size::Vw(1.0)),
     ];
     let built: [Size; 10] = [
@@ -177,7 +178,7 @@ fn the_size_macro_is_the_from_str_twin() {
         sizing!("fill-min"),
         sizing!("50%"),
         sizing!("240"),
-        sizing!("240px"),
+        sizing!("240pt"),
         sizing!("100vw"),
     ];
     for ((literal, expected), built) in cases.into_iter().zip(built) {
@@ -188,6 +189,10 @@ fn the_size_macro_is_the_from_str_twin() {
     assert_eq!(Size::from_str("80vmin").expect("vmin"), Size::Vmin(0.8));
     assert_eq!(Size::from_str("50vmax").expect("vmax"), Size::Vmax(0.5));
     assert_eq!(sizing!("80vmin"), Size::Vmin(0.8));
+    // A size is laid out, so the device unit is refused rather than converted — and the sentence
+    // says why, in both doors.
+    let device = Size::from_str("240px").expect_err("a size cannot be a device unit");
+    assert!(device.contains("device unit"), "{device}");
     // A refusal is a sentence naming the vocabulary, in both doors.
     let error = Size::from_str("wide").expect_err("not a size");
     assert!(error.contains("fill"), "{error}");
@@ -227,18 +232,18 @@ fn the_phase_grammar_is_checked_while_compiling() {
     assert_eq!(scaled.targets.opacity, Some(0.0));
 }
 
-/// A one-number `translate` is CSS's `translate(tx)`, and a `px` suffix is
-/// accepted where any other length in the DSL accepts one.
+/// A one-number `translate` is CSS's `translate(tx)`, and a `pt` suffix is
+/// accepted where any other laid-out length in the DSL accepts one.
 ///
 /// The grammar used to index the second number unconditionally, so
 /// `transform="translate 4"` panicked the compiler instead of compiling or
 /// explaining itself — the worst of the three outcomes.
 #[test]
-fn a_transform_takes_one_number_and_a_px_suffix() {
+fn a_transform_takes_one_number_and_a_pt_suffix() {
     let x_only: Transform = transform!("translate 4");
     assert_eq!(x_only, Transform::from_translation(4.0, 0.0));
 
-    let suffixed: Transform = transform!("translate 4px 8px");
+    let suffixed: Transform = transform!("translate 4pt 8pt");
     assert_eq!(suffixed, Transform::from_translation(4.0, 8.0));
 
     // A following op is not mistaken for the missing y.
@@ -253,8 +258,8 @@ fn a_transform_takes_one_number_and_a_px_suffix() {
 
     // The shape grammar reads the same numbers, suffix and all — it shares the
     // token reader, so it cannot drift from the transform list.
-    let squared = shape!("rounded 8px");
-    let from_text = riode::__primitives::primitives::shapes::Shape::parse("rounded 8px");
+    let squared = shape!("rounded 8pt");
+    let from_text = riode::__primitives::primitives::shapes::Shape::parse("rounded 8pt");
     assert_eq!(squared.passes.len(), from_text.passes.len());
 }
 
@@ -320,7 +325,7 @@ fn the_shadow_grammar_agrees_with_its_runtime_twin() {
         "4",
         "0 8 24 #00000060",
         "inset 0 1 1 #ffffff1a",
-        "0 8px 24px 2 #00000060",
+        "0 8pt 24pt 2 #00000060",
         "0 2 4 #00000033, 0 8 24",
     );
 }

@@ -130,7 +130,7 @@ fn the_scanners_read_the_shape_they_claim_to() {
     let namespaces = json.lines().filter(|line| line.contains("\"members\"")).count();
     assert_eq!(
         (tag_names(&json).len(), property_names(&json).len(), namespaces),
-        (11, 131, 2),
+        (13, 132, 2),
         "the vocabulary's size changed: document the new name (the probes above already demand it) \
          and update these counts"
     );

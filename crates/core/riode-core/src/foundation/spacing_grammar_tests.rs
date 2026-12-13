@@ -5,7 +5,7 @@ use super::{Margin, Padding};
 
 /// The inputs both paths must read the same way. `"10 20"` is the one that used to compile and then
 /// lose its inset: the attribute took four values, the `&str` twin one.
-const INPUTS: [&str; 6] = ["12", "12px", "10 20", "10 20 30", "4px 8px 4px 8px", "0"];
+const INPUTS: [&str; 6] = ["12", "12pt", "10 20", "10 20 30", "4pt 8pt 4pt 8pt", "0"];
 
 #[test]
 fn the_run_time_twin_reads_what_the_attribute_reads() {
@@ -22,6 +22,14 @@ fn the_run_time_twin_reads_what_the_attribute_reads() {
             "margin disagreed on `{input}`"
         );
     }
+}
+
+/// A padding is laid out, so a device unit is refused on both paths — and the run-time twin
+/// degrades to no inset rather than panicking.
+#[test]
+fn a_device_unit_is_refused() {
+    assert_eq!(Padding::from("12px"), Padding::ZERO);
+    assert_eq!(Margin::from("4px 8"), Margin::ZERO);
 }
 
 #[test]

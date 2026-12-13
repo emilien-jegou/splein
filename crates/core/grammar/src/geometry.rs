@@ -32,6 +32,7 @@
 //! what keeps it from silently parsing as something else.
 
 use super::error::{Error, Result};
+use super::length::{self, MeasureError};
 use super::text;
 use super::Finite;
 
@@ -151,10 +152,16 @@ pub fn parse_transform(input: &str) -> Result<Vec<TransformOp>> {
     while let Some(&(at, name)) = rest.first() {
         rest = &rest[1..];
         let word = text::normalize(name);
-        // Numbers are taken greedily, so `scale 1.2 0.8` is `sx sy` and `scale 1.2` is uniform.
+        // Operands are taken greedily, so `scale 1.2 0.8` is `sx sy` and `scale 1.2` is uniform. The
+        // count is *shaped* rather than parsed, so a token whose unit is wrong is reported by the door
+        // that knows why instead of reading as a missing operand.
         let arity = match word.as_str() {
             "rotate" => 1,
-            "translate" | "scale" => rest.iter().take(2).take_while(|(_, token)| number(token).is_some()).count(),
+            "translate" | "scale" => rest
+                .iter()
+                .take(2)
+                .take_while(|(_, token)| numeric_shaped(token))
+                .count(),
             "skew" => {
                 return Err(Error::new(
                     at,
@@ -176,15 +183,20 @@ pub fn parse_transform(input: &str) -> Result<Vec<TransformOp>> {
         let value = |(offset, token): &(usize, &str)| -> Result<f32> {
             number(token).ok_or_else(|| Error::new(*offset, format!("`{token}` is not a number")))
         };
+        let offset = |(offset, token): &(usize, &str)| -> Result<f32> {
+            length((*offset, token), "an offset")
+        };
         ops.push(match word.as_str() {
             "rotate" => TransformOp::Rotate {
                 degrees: value(&numbers[0])?,
             },
+            // A translation is a *length* — it moves a box in the layout's own space — while a scale
+            // factor and an angle are not, so only these two operands read the length door.
             "translate" => TransformOp::Translate {
-                x: value(&numbers[0])?,
+                x: offset(&numbers[0])?,
                 // CSS's one-number `translate(tx)`: the y is zero, never an index past the end.
                 y: match numbers.get(1) {
-                    Some(y) => value(y)?,
+                    Some(y) => offset(y)?,
                     None => 0.0,
                 },
             },
@@ -206,17 +218,31 @@ fn words(raw: &str) -> Vec<(usize, &str)> {
     text::tokens(raw, &[','])
 }
 
-/// A number token, with the `px` suffix every other length in the DSL also takes.
+/// A length token: a radius, an offset. Laid out, so `pt` or a bare number — and `px` refused.
 fn length(token: (usize, &str), expected: &str) -> Result<f32> {
     let (at, token) = token;
-    let bare = token.strip_suffix("px").unwrap_or(token).trim();
-    number(bare).ok_or_else(|| Error::new(at, format!("`{token}` is not {expected}")))
+    match length::laid_out(token) {
+        Ok(points) => Ok(points),
+        Err(error @ MeasureError::DeviceUnitOnLayout) => {
+            Err(length::refusal(error, token, expected))
+        }
+        Err(_) => Err(Error::new(at, format!("`{token}` is not {expected}"))),
+    }
 }
 
-/// A finite number, or `None`. The `px` suffix is allowed — see [`length`].
+/// Whether a token is *shaped* like a number — a leading digit or sign. The arity count before any
+/// unit is judged.
+fn numeric_shaped(token: &str) -> bool {
+    token
+        .chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_digit() || matches!(first, '-' | '+' | '.'))
+}
+
+/// A finite number, or `None` — the door for what is *not* a length: a scale factor, an exponent, an
+/// angle. A unit here is a mistake, not a length in disguise, so the suffix is not stripped.
 fn number(token: &str) -> Option<f32> {
-    let bare = token.strip_suffix("px").unwrap_or(token).trim();
-    text::number(bare).map(Finite::get)
+    text::number(token.trim()).map(Finite::get)
 }
 
 #[cfg(test)]

@@ -9,7 +9,14 @@ That is the precedent for how a unit that needs context should resolve: late, ag
 local.) What is wanted
 is macOS's split — **`pt` is a layout unit, `px` is a device unit** — plus the snapping that makes a
 one-pixel line actually one pixel. This file is the investigation: what the tree does today, where a
-unit would have to be carried, and what breaks if it is carried badly. **No code has been changed.**
+unit would have to be carried, and what breaks if it is carried badly.
+
+**Where the tree is now.** The unit is carried: `riode_grammar::length` holds `Measure`, `Bare`,
+`Measure::parse`, `laid_out`, `refusal` and the `layout` door, core re-exports the module, and every
+value grammar in the DSL reads through it — the size, track, spacing, gap, geometry, shadow, paint,
+stroke and type grammars, and the macro's former `px` grammar, which is now spelled `length`. A device
+unit on any of them is **refused** with one sentence, and the only place that accepts it is the stroke
+family, which resolves it at paint time. What remains is p2 and p3 below.
 
 ## What is true today
 
@@ -181,33 +188,13 @@ The inventory gate (`dsl-inventory.json`) is unaffected: a unit is a value, not 
 
 ## Staged plan
 
-- [ ] 🧭 **p1 — every value grammar reads a length, not a bare `f32`.** The type and the door are in:
-      `riode_grammar::length` holds `Measure::{Points, Pixels}`, `Bare::{Layout, Paint}`,
-      `Measure::parse` and the two resolutions, `parse(token, bare, what)` for a grammar's message and
-      `layout(token, what)` as the refusal door; core re-exports the three names, so
-      `riode_core::foundation::Measure` is the same type. It lives in the grammar crate because it is a
-      *spelling* — a number and the unit it was written in — and the crate below core is the only one
-      every grammar can link. Gated by `length_tests.rs`, 9 probes.
-      What remains is the wiring, one grammar at a time; the stroke family is done
-      (`stroke=`/`outline=` carry a `Measure` and prove `1pt` ≠ `1` at the parse), and these are not:
-      - the macro's scalar door (`p`, `m`, `gap`, `rounded`, `overscroll`) is still `parse_px`, which
-        strips the suffix: `p="8px"` is silently eight points. It is the widest door and the last one
-        left in the attribute layer, so the `px` refusal there lands with migrating every padding,
-        gap and radius in `examples/demo1/view.rs` and the site.
-      - the track grammar (`cols`/`rows`/`auto-*`), `shadow`'s offset/blur/spread, gradient stops, and
-        `ls`/`lh` — each reads a bare `f32` today.
-      - the two resolutions currently collapse at `dsf = 1` (the stroke's `FromStr` doors and the macro's
-        render step), which is exact at `@1x` and is what p2 replaces with the surface's scale.
-  - Gate: `w="8"` and `w="8pt"` lower to the same value, `stroke="1"` and `stroke="1px"` are one
-    painted band while `stroke="1pt"` is a different value, and `w="8px"` is an error naming the
-    reason — the stroke half is met today, the sizing half is not.
 - [ ] 🎨 **p2 — the sink resolves `px` and aligns what it paints.** `align_to_device` in core, used by
       the sink for stroke quads and rect geometry; damage rounded with the same function.
   - Gate: a probe paints a 1px bottom rule at dsf 1, 1.5 and 2 and asserts the device quad is exactly one
     surface pixel tall and centred on a half pixel; a second asserts the damage rect covers it; a third
     asserts that two boxes flush against each other share one device edge with no background between.
   - Only a person can judge the picture (`DESIGN.md` owns that).
-- [ ] 🧭 **p3 — the per-side spellings**, `stroke-t/r/b/l/x/y`, once p1 and p2 exist: the grammar accepts
+- [ ] 🧭 **p3 — the per-side spellings**, `stroke-t/r/b/l/x/y`, once p2 exists: the grammar accepts
     them with `stroke`'s own value grammar, and the p2 alignment is proven on a single-side rule as well
     as on a full outline. The only spelling, since no `separator`/`border` property was wanted.
 

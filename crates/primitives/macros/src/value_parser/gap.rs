@@ -7,10 +7,9 @@ use syn::LitStr;
 /// `gap="8"` sets both axes; `gap="8 16"` is CSS's pair — rows first, then columns.
 ///
 /// Parsed in `riode-grammar`, by the *same* function `Gap::from` calls. The two
-/// paths used to disagree — the compiler stripped a `px` suffix off both tokens
-/// and the run-time parser only off the first, so `gap="8px 16px"` compiled and
-/// then panicked at startup. One spec, two renderers: tokens here, a value
-/// there.
+/// paths used to disagree — the compiler accepted a suffix the run-time parser
+/// refused on the pair form — so one gap compiled and then panicked at startup.
+/// One spec, two renderers: tokens here, a value there.
 pub(super) fn parse_gap(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
     let spec = riode_grammar::gap::parse(&raw).map_err(|error| {
@@ -55,9 +54,18 @@ mod gap_tests {
             "::riode::foundation::Gap::Split{vertical:::riode::foundation::Px::from(8f32),horizontal:::riode::foundation::Px::from(16f32)}"
         );
         assert_eq!(
-            gap("8px 16px").expect("a pair parses"),
+            gap("8pt 16pt").expect("a stated pair parses"),
             "::riode::foundation::Gap::Split{vertical:::riode::foundation::Px::from(8f32),horizontal:::riode::foundation::Px::from(16f32)}"
         );
+    }
+
+    /// A gap is laid out, so a device unit is refused here rather than converted — the failure
+    /// names the reason, and the prop the author wrote.
+    #[test]
+    fn a_device_unit_is_refused_by_name() {
+        let error = gap("8px").expect_err("a gap is laid out");
+        assert!(error.to_string().contains("`gap`"), "{error}");
+        assert!(error.to_string().contains("device unit"), "{error}");
     }
 
     /// The vocabulary lives in `riode-grammar`, which tests it exhaustively; what

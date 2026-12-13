@@ -1,9 +1,12 @@
-// Responsibility: The box-spacing grammar — one to four pixel values for `p`/`m` and their axes —
-// parsed once for the attribute path and for `Padding::from`/`Margin::from`.
+// Responsibility: The box-spacing grammar — one to four lengths for `p`/`m` and their axes — parsed
+// once for the attribute path and for `Padding::from`/`Margin::from`.
 
 //! CSS's four-sided shorthand, unchanged: `"12"` sets every side, `"10 20"` is vertical then
 //! horizontal, `"10 20 30"` is top, horizontal, bottom, and `"10 20 30 40"` runs clockwise from the
-//! top. A `px` suffix is accepted on each token.
+//! top.
+//!
+//! A padding and a margin are *laid out*, so each token is a length in points: `12` and `12pt` are
+//! the same inset and `12px` is refused, for the reason [`length::layout`] states.
 //!
 //! Two implementations used to disagree here: the attribute path took one to four values and the
 //! Rust path one, so `p="10 20"` compiled and `Padding::from("10 20")` answered `ZERO`.
@@ -15,8 +18,8 @@
 //! form.
 
 use super::error::{Error, Result};
+use super::length;
 use super::text;
-use super::Finite;
 
 /// Which spellings the declaration used — the precedence rank it carries.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -32,7 +35,7 @@ pub enum Arity {
 /// A parsed box spacing, in CSS order.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Spec {
-    /// Top inset, in logical px.
+    /// Top inset, in logical points.
     pub top: f32,
     /// Right inset.
     pub right: f32,
@@ -50,7 +53,7 @@ pub fn parse(input: &str) -> Result<Spec> {
     if tokens.is_empty() {
         return Err(Error::new(
             0,
-            "a box spacing needs one to four pixel values, e.g. `10` or `10 20`",
+            "a box spacing needs one to four lengths, e.g. `10` or `10 20`",
         ));
     }
     if tokens.len() > 4 {
@@ -61,10 +64,8 @@ pub fn parse(input: &str) -> Result<Spec> {
     }
     let mut values = [0.0f32; 4];
     for (at, (offset, token)) in tokens.iter().enumerate() {
-        let bare = token.strip_suffix("px").unwrap_or(token);
-        values[at] = text::number(bare).map(Finite::get).ok_or_else(|| {
-            Error::new(*offset, format!("`{token}` is not a number of pixels"))
-        })?;
+        values[at] = length::layout(token, "a padding")
+            .map_err(|error| Error::new(*offset, error.message().to_owned()))?;
     }
     Ok(match tokens.len() {
         1 => Spec {

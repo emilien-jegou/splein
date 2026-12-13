@@ -1,10 +1,10 @@
 // Responsibility: Provides shared declaration macros for group literal props.
 
-/// Declares a family of `px`-valued group props from one table: the table is the whole
+/// Declares a family of laid-out length group props from one table: the table is the whole
 /// spelling, `define_literal_prop` is the whole expansion.
-macro_rules! px_props {
+macro_rules! length_props {
     ($($property:ident => $macro:ident : $name:literal),+ $(,)?) => {
-        $(crate::__riode_define_literal_prop!($property, $macro, px { $name, });)+
+        $(crate::__riode_define_literal_prop!($property, $macro, length { $name, });)+
     };
 }
 

@@ -25,14 +25,23 @@ fn a_bare_number_in_a_string_is_a_length() {
 }
 
 #[test]
-fn a_list_is_pipe_separated_and_a_bare_number_in_it_is_px() {
+fn a_list_is_pipe_separated_and_a_bare_number_in_it_is_points() {
     assert_eq!(
         tracks("200 | fill | 120"),
         vec![Track::Fixed(200.0), fill(1), Track::Fixed(120.0)]
     );
-    // the suffix is optional: a bare number is the same length
+    // a bare number is the same length, and `pt` is the only suffix a track takes
     assert_eq!(tracks("200"), vec![Track::Fixed(200.0)]);
-    assert_eq!(tracks("200px"), vec![Track::Fixed(200.0)]);
+    assert_eq!(tracks("200pt"), vec![Track::Fixed(200.0)]);
+}
+
+/// A track is laid out, so a device unit is refused — the same sentence every layout grammar gives —
+/// and `pt` is how a stated track says so.
+#[test]
+fn a_device_unit_is_refused() {
+    let error = parse_one("200px").expect_err("a track is laid out");
+    assert!(error.message().contains("device unit"), "{error}");
+    assert_eq!(parse_one("200pt").expect("a stated track"), Track::Fixed(200.0));
 }
 
 #[test]
@@ -228,7 +237,7 @@ fn an_empty_track_or_a_stray_separator_is_refused() {
 
 #[test]
 fn a_negative_length_is_refused() {
-    assert!(refused("-5px").contains("is negative"));
+    assert!(refused("-5pt").contains("is negative"));
 }
 
 #[test]
@@ -241,7 +250,7 @@ fn a_bare_word_is_not_a_length() {
 /// grammar accepts reads here unchanged — and the two shapes that state a *structure* are refused.
 #[test]
 fn an_implicit_track_is_one_token_of_the_same_vocabulary() {
-    assert_eq!(parse_one("160px").expect("a length parses"), Track::Fixed(160.0));
+    assert_eq!(parse_one("160pt").expect("a length parses"), Track::Fixed(160.0));
     // A bare number is a length, exactly as it is in the list grammar.
     assert_eq!(parse_one("160").expect("a bare number parses"), Track::Fixed(160.0));
     assert_eq!(parse_one("fit").expect("fit parses"), Track::Fit);

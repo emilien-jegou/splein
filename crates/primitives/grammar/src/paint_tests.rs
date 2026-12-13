@@ -104,8 +104,9 @@ fn a_radial_gradient_takes_a_radius_and_a_centre() {
             ],
         }
     );
-    // The `circle` keyword is optional, `px` too, and `50%` is the same fraction as `0.5`.
-    let value = one("radial-gradient(32px at 50% 0.25, black, white)");
+    // The `circle` keyword is optional, `32pt` is the same radius as `32`, and `50%` is the same
+    // fraction as `0.5`.
+    let value = one("radial-gradient(32pt at 50% 0.25, black, white)");
     let Material::Radial {
         radius, centre, ..
     } = value

@@ -103,7 +103,8 @@ fn bounded_inner(
 fn render_plain(spec: riode_grammar::sizing::Spec) -> String {
     use riode_grammar::sizing::Spec;
     match spec {
-        Spec::Fixed(px) => format!("{px}px"),
+        // A size is laid out, so it renders back as points: the bare number the grammar reads.
+        Spec::Fixed(points) => format!("{points}"),
         Spec::Percent(ratio) => format!("{}%", ratio * 100.0),
         Spec::Vw(ratio) => format!("{}vw", ratio * 100.0),
         Spec::Vh(ratio) => format!("{}vh", ratio * 100.0),

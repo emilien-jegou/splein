@@ -93,7 +93,7 @@ mod shape_grammar_tests {
     fn the_twin_agrees_with_the_constructors() {
         let passes = |container: riode_core::foundation::ShapeContainer| container.passes.len();
         assert_eq!(passes(Shape::parse("rounded 8")), passes(Shape::rounded(8.0)));
-        assert_eq!(passes(Shape::parse("rounded 8px")), passes(Shape::rounded(8.0)));
+        assert_eq!(passes(Shape::parse("rounded 8pt")), passes(Shape::rounded(8.0)));
         assert_eq!(passes(Shape::parse("squircle 12")), passes(Shape::squircle(12.0)));
         assert_eq!(
             passes(Shape::parse("squircle 12 5")),

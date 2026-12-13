@@ -1,4 +1,4 @@
-// Responsibility: The gap grammar's tests — the arities, the per-token `px` suffix, and the
+// Responsibility: The gap grammar's tests — the arities, the unit each token may carry, and the
 // inputs that used to compile in one path and panic in the other.
 
 use super::parse;
@@ -15,18 +15,21 @@ fn two_values_are_rows_then_columns() {
     assert_eq!((spec.vertical, spec.horizontal), (8.0, Some(16.0)));
 }
 
-/// `8px 16px` is the input that used to compile and then panic: the compiler
-/// path stripped the suffix off both tokens, the run-time one only off the
-/// single-value form.
+/// `8pt` is the same gap as `8`, and a `px` is refused on every token: a gap is laid out, so it
+/// cannot follow the display.
 #[test]
-fn a_px_suffix_is_accepted_on_each_value() {
-    let single = parse("8px").expect("one suffixed value");
-    assert_eq!((single.vertical, single.horizontal), (8.0, None));
-    let pair = parse("8px 16px").expect("a suffixed pair");
+fn a_pt_suffix_is_the_same_gap_and_a_px_is_refused() {
+    assert_eq!(parse("8pt"), Ok(super::Spec { vertical: 8.0, horizontal: None }));
+    let pair = parse("8pt 16pt").expect("a stated pair");
     assert_eq!((pair.vertical, pair.horizontal), (8.0, Some(16.0)));
     // Mixed is the same grammar, not a third case.
-    let mixed = parse("8 16px").expect("half suffixed");
+    let mixed = parse("8 16pt").expect("half stated");
     assert_eq!((mixed.vertical, mixed.horizontal), (8.0, Some(16.0)));
+    // The suffix the old grammar stripped off both tokens, refused on both tokens.
+    for input in ["8px", "8px 16px", "8 16px"] {
+        let error = parse(input).expect_err(input);
+        assert!(error.message().contains("device unit"), "`{input}`: got `{error}`");
+    }
 }
 
 #[test]
@@ -40,8 +43,8 @@ fn a_negative_gap_parses() {
 fn a_wrong_value_names_the_grammar() {
     for (input, expected) in [
         ("", "needs a value"),
-        ("wide", "is not a number"),
-        ("8 wide", "is not a number"),
+        ("wide", "is not a gap"),
+        ("8 wide", "is not a gap"),
         ("8 16 24", "one value or two"),
     ] {
         let error = parse(input).expect_err(input);

@@ -27,7 +27,7 @@
 //! that reads as a layout bug rather than as a typo.
 
 use super::error::{Error, Result};
-use super::length;
+use super::length::{self, MeasureError};
 use super::text;
 use super::Finite;
 
@@ -162,9 +162,12 @@ pub fn parse(input: &str) -> Result<Spec> {
     }
     // A bare number or a stated point — and `px` is refused with its reason, which is the one place a
     // grammar says no to a unit the rest of the DSL takes.
-    match length::layout(raw, "a size") {
+    match length::laid_out(raw) {
         Ok(points) => Ok(Spec::Fixed(points)),
-        Err(error) if error.message().contains("device unit") => Err(error),
+        // The refusal no grammar may word differently, passed through as the length module says it.
+        Err(error @ MeasureError::DeviceUnitOnLayout) => {
+            Err(length::refusal(error, raw, "a size"))
+        }
         Err(_) => Err(Error::new(
             0,
             format!(

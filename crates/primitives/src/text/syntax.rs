@@ -8,11 +8,11 @@ macro_rules! line_height_property {
             $name,
             numeric_unit {
                 $property,
-                "Use a multiplier or a pixel value.",
+                "Use a multiplier, or a length in points (`24pt`).",
                 ::riode_primitives::text::LineHeight::Multiple,
                 1.0,
                 "%" => ::riode_primitives::text::LineHeight::Multiple, 0.01,
-                "px" => ::riode_primitives::text::LineHeight::Absolute, 1.0,
+                "pt" => ::riode_primitives::text::LineHeight::Absolute, 1.0,
             }
         );
     };
@@ -108,7 +108,7 @@ crate::__riode_define_prop_macro!(
     }
 );
 
-crate::__riode_define_prop_macro!(__riode_text_fs_prop, px { "fs", });
+crate::__riode_define_prop_macro!(__riode_text_fs_prop, length { "fs", });
 crate::__riode_define_prop_macro!(
     __riode_text_margin_prop,
     box_spacing { "margin", ::riode::foundation::Margin, }
@@ -180,11 +180,11 @@ crate::__riode_define_prop_macro!(
     __riode_text_ls_prop,
     numeric_unit {
         "ls",
-        "Use pixels, or `em` for a gap that scales with the type size.",
-        ::riode_primitives::text::LetterSpacing::Px,
+        "Use a length in points, or `em` for a gap that scales with the type size.",
+        ::riode_primitives::text::LetterSpacing::Absolute,
         1.0,
         "em" => ::riode_primitives::text::LetterSpacing::Em, 1.0,
-        "px" => ::riode_primitives::text::LetterSpacing::Px, 1.0,
+        "pt" => ::riode_primitives::text::LetterSpacing::Absolute, 1.0,
     }
 );
 
@@ -236,11 +236,11 @@ mod tests {
             LetterSpacing::Em(0.05),
             "`em` is a fraction of the type size"
         );
-        assert_eq!(__riode_text_ls_prop!("1.5px"), LetterSpacing::Px(1.5));
+        assert_eq!(__riode_text_ls_prop!("1.5pt"), LetterSpacing::Absolute(1.5));
         assert_eq!(
             __riode_text_ls_prop!("1.5"),
-            LetterSpacing::Px(1.5),
-            "a bare number is pixels, like every other length in the DSL"
+            LetterSpacing::Absolute(1.5),
+            "a bare number is points, like every other laid-out length in the DSL"
         );
         assert!(__riode_text_italic_prop!("true"));
         // The list grammars are the shaper's, so they hand the string over untouched.

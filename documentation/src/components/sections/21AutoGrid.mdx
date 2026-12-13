@@ -28,12 +28,12 @@ measure anything, and you do not write a breakpoint.
 | Written | Meaning |
 | :--- | :--- |
 | `cols=3` | a fixed three-column row |
-| `cols="repeat(auto, 180)"` | as many 180px columns as fit; the rest wrap |
-| `cols="200 \| fill"` | a fixed 200px column beside one that takes the rest |
+| `cols="repeat(auto, 180)"` | as many 180pt columns as fit; the rest wrap |
+| `cols="200 \| fill"` | a fixed 200pt column beside one that takes the rest |
 
 **A number without quotes is a count; a number inside a string is a length.** `cols=3` is three
-columns. `cols="200"` is *one* 200 px column — the same reading `w="200"` has — because inside a track
-expression a bare number is always a distance. `cols="3"` is therefore one 3 px column: a silly thing
+columns. `cols="200"` is *one* 200pt column — the same reading `w="200"` has — because inside a track
+expression a bare number is always a distance. `cols="3"` is therefore one 3pt column: a silly thing
 to write, and the honest answer, because a number never changes meaning with the shape of the value
 around it.
 
@@ -110,7 +110,7 @@ Each entry of the list is one of these:
 | Written | The track is |
 | :--- | :--- |
 | `cols=3` | three equal tracks — a bare number is a **count** |
-| `cols="200 \| fill"` | 200 px, then everything left — a number in the list is a **length** |
+| `cols="200 \| fill"` | 200pt, then everything left — a number in the list is a **length** |
 | `fill` | an equal share of what the explicit tracks left |
 | `fill(2)` | two shares against a plain `fill` |
 | `fit` | exactly as big as what lands in it |
@@ -243,7 +243,7 @@ other one has — sizes, gaps, alignment, placement, `pack` — for no answer th
 ## Spanning a cell, and saying where
 
 The `fill` tracks share what the explicit ones leave, so `<row cols=3>` is three
-equal columns whatever the children measure, and `cols="200 | fill"` is a 200px
+equal columns whatever the children measure, and `cols="200 | fill"` is a 200pt
 column beside one that takes the rest.
 
 Two props place a child in that structure, and both are **physical** — a column is
@@ -330,7 +330,7 @@ behind the grid it is trying to steer. Declare `cols` and let the row count.
 | `cols=3` | `grid-template-columns: repeat(3, 1fr)` |
 | `cols="fit(max) \| fill"` | `grid-template-columns: max-content 1fr` |
 | `clamp(180, fill, 320)` | `minmax(180px, 1fr)` with a ceiling |
-| `auto-rows=160` | `grid-auto-rows: 160px` |
+| `auto-rows=160` | `grid-auto-rows: 160px` — 160pt in riode |
 | `<col rows=2>` | the same grid, transposed |
 | `wrap="auto"` | `flex-wrap: wrap`, without the `align-content` guesswork |
 | `span=(2, 1)` | `grid-column: span 2` (but physical, not flow-relative) |

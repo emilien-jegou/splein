@@ -35,17 +35,17 @@ fn width(configure: impl FnOnce(&mut TextConfig)) -> f32 {
 #[test]
 fn tracking_widens_the_run() {
     let plain = width(|_| {});
-    let tracked = width(|config| config.letter_spacing = LetterSpacing::Px(2.0));
+    let tracked = width(|config| config.letter_spacing = LetterSpacing::Absolute(2.0));
     assert!(
         tracked > plain,
-        "2px of tracking between 20 glyphs has to widen the run: {tracked} vs {plain}"
+        "2pt of tracking between 20 glyphs has to widen the run: {tracked} vs {plain}"
     );
 }
 
-/// The whole point of the two variants: at `s=20`, `0.1em` is 2px, and at `s=40` it is 4px, while
-/// `2px` stays 2px. A single `f32` field could not state the first.
+/// The whole point of the two variants: at `s=20`, `0.1em` is 2pt, and at `s=40` it is 4pt, while a
+/// stated `2pt` stays 2pt. A single `f32` field could not state the first.
 #[test]
-fn em_scales_with_the_size_and_px_does_not() {
+fn em_scales_with_the_size_and_a_stated_length_does_not() {
     let em_at_20 = width(|config| config.letter_spacing = LetterSpacing::Em(0.1));
     let em_at_40 = {
         let config = TextConfig {
@@ -60,17 +60,17 @@ fn em_scales_with_the_size_and_px_does_not() {
         em_at_40 > em_at_20 * 1.5,
         "a relative gap grows with the type size: {em_at_40} vs {em_at_20}"
     );
-    let px_at_20 = width(|config| config.letter_spacing = LetterSpacing::Px(2.0));
-    let px_at_40 = width(|config| {
+    let stated_at_20 = width(|config| config.letter_spacing = LetterSpacing::Absolute(2.0));
+    let stated_at_40 = width(|config| {
         config.size = 40.0;
-        config.letter_spacing = LetterSpacing::Px(2.0);
+        config.letter_spacing = LetterSpacing::Absolute(2.0);
     });
     // Absolute tracking adds the same 20 gaps at both sizes, so the growth is the font's own.
-    let growth = px_at_40 - px_at_20;
+    let growth = stated_at_40 - stated_at_20;
     let relative_growth = em_at_40 - em_at_20;
     assert!(
         relative_growth > growth,
-        "an `em` gap widens with the size where a `px` one does not: {relative_growth} vs {growth}"
+        "an `em` gap widens with the size where a stated one does not: {relative_growth} vs {growth}"
     );
 }
 
