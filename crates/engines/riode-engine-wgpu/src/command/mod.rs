@@ -11,7 +11,7 @@ mod imports {
     pub(super) use crate::texel::{self, Rounding};
     pub(super) use riode_core::foundation::{Color, ImageCut, LayerPaint, Point, ResolvedRect, Transform};
     pub(super) use riode_core::foundation::path::{
-        fill_triangles, stroke_triangles, stroke_triangles_dashed, FillRule,
+        fill_triangles, stroke_triangles, stroke_triangles_dashed, FillRule, Ribbon,
     };
     pub(super) use riode_core::scene::command::SceneCommand;
     pub(super) use riode_core::scene::{

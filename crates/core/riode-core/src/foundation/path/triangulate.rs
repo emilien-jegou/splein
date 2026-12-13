@@ -1,7 +1,51 @@
 // Responsibility: Stroke tessellation — a polyline ribbon with mitred
 // joints, and the dashed variant of the same walk.
 
-use super::PathData;
+use super::{Cap, PathData};
+
+/// How many triangles a round cap's half-disc is cut into. Six is the number a door does not need
+/// more of: at a stroke's width the segments are under a pixel apart, and the fan is built once per
+/// painted frame.
+const CAP_SEGMENTS: usize = 6;
+
+/// How a ribbon is drawn — the four knobs the tessellator has, as one value.
+///
+/// A value rather than four arguments because the two entry points share three of them and a caller
+/// that adds a fifth (a join style, a miter limit) must not have to thread it through every call site
+/// to reach the one that wants it.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Ribbon {
+    /// How finely curves are flattened, in path units: the error the polyline may have.
+    pub tolerance: f32,
+    /// The ribbon's full width, in path units.
+    pub width: f32,
+    /// How the ends of an open subpath finish.
+    pub cap: Cap,
+    /// Where a dash pattern starts, as a distance into it.
+    pub offset: f32,
+}
+
+impl Ribbon {
+    /// A solid, butt-capped ribbon of `width`.
+    pub fn new(tolerance: f32, width: f32) -> Self {
+        Self {
+            tolerance,
+            width,
+            cap: Cap::Butt,
+            offset: 0.0,
+        }
+    }
+
+    pub fn capped(mut self, cap: Cap) -> Self {
+        self.cap = cap;
+        self
+    }
+
+    pub fn phased(mut self, offset: f32) -> Self {
+        self.offset = if offset.is_finite() { offset } else { 0.0 };
+        self
+    }
+}
 
 /// Stroke triangles: a ribbon of `width` px along every subpath's polyline.
 ///
@@ -10,13 +54,14 @@ use super::PathData;
 /// mitre-limit ratio of 4 (≈ 29° half-angle) the join falls back to a bevel
 /// (a straight cut), where a mitre's tip would spike. Inner-side overlap is
 /// left to the raster: the ribbon is one colour and blending collapses it.
-pub fn stroke_triangles(path: &PathData, tolerance: f32, width: f32) -> Vec<[f32; 2]> {
+pub fn stroke_triangles(path: &PathData, ribbon: Ribbon) -> Vec<[f32; 2]> {
     let mut out = Vec::new();
-    if width <= 0.0 {
+    if ribbon.width <= 0.0 {
         return out;
     }
-    let half = width * 0.5;
-    for contour in path.flatten(tolerance) {
+    let half = ribbon.width * 0.5;
+    for contour in path.flatten(ribbon.tolerance) {
+        cap_ends(&contour, half, ribbon.cap, &mut out);
         for pair in contour.windows(2) {
             let (ax, ay) = pair[0];
             let (bx, by) = pair[1];
@@ -80,6 +125,83 @@ fn join_contour(pts: &[(f32, f32)], half: f32, out: &mut Vec<[f32; 2]>) {
     }
 }
 
+/// The two ends of an **open** subpath, finished the way the stroke says.
+///
+/// A closed contour has no ends — `flatten` repeats the first point to close it — so a cap is ignored
+/// there, which is what SVG does and why a rectangle looks the same with any cap.
+///
+/// The cap is geometry of its own: a `round` end is a half-disc *past* the endpoint, so a 1-unit rule
+/// with `dash(1 2) cap(round)` is a row of round dots half a unit across rather than a row of squares.
+/// It therefore paints outside the path's own bounds by half a width — which
+/// [`PathStroke::ink_reach`](super::PathStroke::ink_reach) already covers, because a mitre reaches
+/// four times further still.
+fn cap_ends(contour: &[(f32, f32)], half: f32, cap: Cap, out: &mut Vec<[f32; 2]>) {
+    if cap == Cap::Butt || contour.len() < 2 || contour.first() == contour.last() {
+        return;
+    }
+    let last = contour.len() - 1;
+    cap_one(contour[0], outward(contour[0], contour[1]), half, cap, out);
+    cap_one(
+        contour[last],
+        outward(contour[last], contour[last - 1]),
+        half,
+        cap,
+        out,
+    );
+}
+
+/// Which way is *off* the contour at `point`, given the neighbour inside it.
+fn outward(point: (f32, f32), inside: (f32, f32)) -> (f32, f32) {
+    let (dx, dy) = (point.0 - inside.0, point.1 - inside.1);
+    let len = (dx * dx + dy * dy).sqrt();
+    if len <= f32::EPSILON {
+        (0.0, 0.0)
+    } else {
+        (dx / len, dy / len)
+    }
+}
+
+fn cap_one(point: (f32, f32), dir: (f32, f32), half: f32, cap: Cap, out: &mut Vec<[f32; 2]>) {
+    if dir == (0.0, 0.0) {
+        return;
+    }
+    // The ribbon's own normal, at half-width, and the tip a cap reaches.
+    let normal = (-dir.1 * half, dir.0 * half);
+    let (left, right) = (
+        (point.0 + normal.0, point.1 + normal.1),
+        (point.0 - normal.0, point.1 - normal.1),
+    );
+    if cap == Cap::Square {
+        let (tl, tr) = (
+            (left.0 + dir.0 * half, left.1 + dir.1 * half),
+            (right.0 + dir.0 * half, right.1 + dir.1 * half),
+        );
+        out.extend_from_slice(&[
+            [left.0, left.1],
+            [tl.0, tl.1],
+            [right.0, right.1],
+            [right.0, right.1],
+            [tl.0, tl.1],
+            [tr.0, tr.1],
+        ]);
+        return;
+    }
+    // A half-disc from one ribbon edge, through the tip, to the other — a fan around the endpoint.
+    let arc = |step: usize| -> [f32; 2] {
+        let angle = core::f32::consts::PI * step as f32 / CAP_SEGMENTS as f32;
+        let (sin, cos) = (angle.sin(), angle.cos());
+        [
+            point.0 + half * (cos * -dir.1 + sin * dir.0),
+            point.1 + half * (cos * dir.0 + sin * dir.1),
+        ]
+    };
+    for step in 0..CAP_SEGMENTS {
+        out.push([point.0, point.1]);
+        out.push(arc(step));
+        out.push(arc(step + 1));
+    }
+}
+
 fn left_normal(d: (f32, f32)) -> (f32, f32) {
     let len = (d.0 * d.0 + d.1 * d.1).sqrt();
     (-d.1 / len, d.0 / len)
@@ -94,23 +216,23 @@ fn left_normal(d: (f32, f32)) -> (f32, f32) {
 /// boundary it crosses, and each on-span is a ribbon quad — so a dash ends
 /// mid-segment exactly where the length says, which is what makes a
 /// stroke-dashoffset reveal (DrawSVG) animate from this same geometry.
-pub fn stroke_triangles_dashed(
-    path: &PathData,
-    tolerance: f32,
-    width: f32,
-    pattern: &[f32],
-) -> Vec<[f32; 2]> {
+pub fn stroke_triangles_dashed(path: &PathData, ribbon: Ribbon, pattern: &[f32]) -> Vec<[f32; 2]> {
     let mut out = Vec::new();
-    if width <= 0.0 || pattern.is_empty() {
+    if ribbon.width <= 0.0 || pattern.is_empty() {
         return out;
     }
-    let half = width * 0.5;
+    let half = ribbon.width * 0.5;
     let period: f32 = pattern.iter().sum();
     if period <= 0.0 {
         return out;
     }
-    for contour in path.flatten(tolerance) {
-        let mut walked = 0.0_f32;
+    for contour in path.flatten(ribbon.tolerance) {
+        // Caps sit on the contour's ends, not on each dash: a dash's ends are cut square by the
+        // pattern, which is what makes `dash(1 2) cap(round)` a line of dots rather than a line of
+        // slivers.
+        cap_ends(&contour, half, ribbon.cap, &mut out);
+        // The phase is stated once for the whole subpath, so a pattern starts `offset` units in.
+        let mut walked = ribbon.offset;
         for pair in contour.windows(2) {
             let (ax, ay) = pair[0];
             let (bx, by) = pair[1];

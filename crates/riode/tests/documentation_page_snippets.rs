@@ -110,6 +110,9 @@ mod snippet_05fillstrokeradius_f3 {
 mod snippet_05fillstrokeradius_f4 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/05fillstrokeradius.f4.rs"));
 }
+mod snippet_05fillstrokeradius_f5 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/05fillstrokeradius.f5.rs"));
+}
 mod snippet_06anchors {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/06anchors.rs"));
 }
@@ -361,6 +364,9 @@ mod snippet_23vectorgraphic_f1 {
 }
 mod snippet_23vectorgraphic_f2 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/23vectorgraphic.f2.rs"));
+}
+mod snippet_23vectorgraphic_f3 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/23vectorgraphic.f3.rs"));
 }
 mod snippet_24overlay {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/24overlay.rs"));

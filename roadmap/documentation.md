@@ -1248,6 +1248,25 @@ signal through the compiled scene, a `None` stroke removes it, and a static leaf
   (margin rank precedence, no cascade, signal identity) the page says so in one sentence. A page never
   teaches React.
 
+## The stroke clauses, 2026-12-22
+
+Two pages, because the feature is one sentence with two halves and each half belongs where a reader
+meets it.
+
+- **`23VectorGraphic.mdx` §"Dashes, phases and caps"** — the spelling. A table of the three clauses with
+  their SVG names (`stroke-dasharray`, `stroke-dashoffset`, `stroke-linecap`), one compiled fence with a
+  solid, a dashed, a phased and a dotted run, and the three sentences that are the actual teaching:
+  there is no `dotted` keyword (the cap *is* the dot's diameter, and a span of exactly zero is refused
+  because it paints nothing), a cap only exists on an open path, and a box cannot dash. The props table's
+  `stroke` row said "a dash pattern has no attribute" — that is now the opposite of the truth, so it is
+  corrected in place.
+- **`05FillStrokeRadius.mdx` §"A dash is a path's, not a border's"** — the *why*, on the page about
+  borders, because the question arrives there: a box's stroke is a signed distance field, a distance has
+  no length to walk, and the compile error names `<vec>` rather than failing silently. Two React-terms
+  rows added (a dashed border, `stroke-dashoffset`).
+- Both fences compiled (`python3 scripts/doc-snippets.py`, 102 pages / 194 here) and
+  `-p riode --test documentation_page_snippets` passes. Nothing on either page was confirmed by eye.
+
 ## The table page, 2026-12-22
 
 The queue's last item, written. `missing-features.md` stopped calling a data grid a gap on 2026-12-21 —

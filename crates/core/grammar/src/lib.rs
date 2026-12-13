@@ -37,6 +37,7 @@ pub mod gap;
 pub mod geometry;
 pub mod length;
 pub mod namespace;
+pub mod path_stroke;
 pub mod place;
 pub mod phases;
 pub mod sizing;

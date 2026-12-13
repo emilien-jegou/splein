@@ -3,16 +3,15 @@ use riode::prelude::*;
 use riode::paint::props::*;
 
 #[component]
-pub fn Pg23_F2_Page() -> impl IntoElement {
-    let d = "M 0 12 L 4 16 L 12 6 L 8 2 Z";
+pub fn Pg23_F2_Icon() -> impl IntoElement {
+    let accent = use_signal(Color::hex(0x2563EB));
+    let edge = use_signal(Some(PathStroke::new(2.0, Color::WHITE)));
 
     view! {
-        <row gap=12 items="center">
-            // no w or h: the element is exactly the path
-            <vec d=d fill=Color::hex(0x2563EB) />
-            // a box scales it, so one path covers every size an app needs
-            <vec d=d fill=Color::hex(0x2563EB) w=48 h=48 />
-            <vec d=d fill=Color::hex(0xE4E4E7) w=96 h=96 />
-        </row>
+        <col gap=8>
+            <vec d="M 0 20 C 10 0 30 0 40 20 Z" fill={accent} />   // a Signal<Color>
+            <vec d="M 0 0 L 40 40 Z" stroke={edge} />              // a Signal<Option<PathStroke>>
+            <vec d="M 0 0 L 40 40 Z" stroke="2 #111111" />         // or the grammar
+        </col>
     }
 }

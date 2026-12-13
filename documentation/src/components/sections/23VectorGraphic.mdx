@@ -27,7 +27,7 @@ pub fn Page() -> impl IntoElement {
 | :--- | :--- |
 | `d` | the SVG path grammar, parsed at build |
 | `fill` | one colour for the whole path |
-| `stroke` | one value: the width then the colour — `stroke="2 #ff0000"` in a view, `(2.0, color)` or `PathStroke::new(…)` in code. A dash pattern has no attribute: `.dash(&[4.0, 2.0])` on the builder |
+| `stroke` | one value: the width, the colour, then any clauses — `stroke="2 #ff0000"`, `stroke="1 #fff dash(4 2) cap(round)"`. In code: `(2.0, color)` or a `PathStroke` chain |
 
 ## A string or a value
 
@@ -42,7 +42,44 @@ Every value on this leaf takes a string literal *or* the Rust value it parses to
 
 - **The string literal** is for a static look pasted from a design: `stroke="2 #ff0000"`.
 - **The Rust value** is for when either half is computed — a width from a signal, a theme colour: `stroke={(width, accent)}`.
-- **A dash pattern is builder-only**, because it is not one value: `vec::build().d(…).stroke((2.0, colour)).dash(&[4.0, 2.0])`.
+- **The clauses are part of the value**, so a dash is a spelling rather than a builder call — the section below.
+
+## Dashes, phases and caps
+
+`<vec>` is the one element whose stroke can be more than a solid band, because it is drawn as a
+**ribbon along the path** rather than as a distance field. Three clauses say the rest:
+
+| Clause | What it asks for | SVG's name |
+| :--- | :--- | :--- |
+| `dash(4 2)` | four painted, two skipped — up to four lengths, alternating | `stroke-dasharray` |
+| `offset(2)` | where the pattern starts, as a distance into it | `stroke-dashoffset` |
+| `cap(round)` | how the two ends of an **open** path finish: `butt` (default), `round`, `square` | `stroke-linecap` |
+
+```rust
+let spark = "M 0 12 L 20 4 L 40 16 L 60 2 L 80 12";
+
+view! {
+    <col gap=8>
+        <vec d={spark} stroke="2 #60A5FA" />                                  // solid
+        <vec d={spark} stroke="2 #60A5FA dash(4 2)" />                        // dashed
+        <vec d={spark} stroke="2 #60A5FA dash(4 2) offset(3)" />              // the dashes march
+        <vec d={spark} stroke="3 #F472B6 dash(0.1 6) cap(round)" />           // a dotted line
+    </col>
+}
+```
+
+**There is no `dotted`.** A dot is a zero-length on-span with a round cap, which is why the last row
+writes `dash(0.1 6) cap(round)`: the cap is the dot's diameter, and a keyword could not say it. (A span
+of exactly `0` is refused, because that pattern paints nothing — "almost nothing" is what a dot is.)
+
+**A cap only exists on an open path.** A closed contour has no ends, so `cap(round)` on a `… Z` path
+changes nothing; SVG draws it the same way.
+
+**A box cannot dash, and says so.** The border on a `<g>` is painted from the shape's signed distance
+field — "how far is this pixel from the edge" — and a distance is not a length you can walk, so a dash
+has no meaning there. Writing `stroke="1 #fff dash(4 2)"` on a `<g>` is a compile error whose message
+names `<vec>`; a dashed rule or a dashed ring is a path, and `edges(b)` is the spelling the roadmap has
+for "this one edge of me" once the boundary work lands.
 
 ## The colour can move; the shape cannot
 

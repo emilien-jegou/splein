@@ -16,6 +16,10 @@
 
 use super::geometry::ResolvedRect;
 
+/// How the ends of an open subpath finish — the grammar's own enum, so the spellings `cap(round)`
+/// accepts and the values the tessellator reads can never be two vocabularies.
+pub use riode_grammar::path_stroke::Cap;
+
 /// One path instruction in absolute coordinates. `Point` is (x, y).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Segment {
@@ -36,6 +40,11 @@ pub enum Segment {
 /// alternating on/off lengths in path units, held inline (four spans) so the
 /// stroke stays `Copy` across the scene — a longer pattern is authoring
 /// noise, and the reveal (DrawSVG) animates one growing on-span anyway.
+///
+/// `offset` is the phase the pattern starts at (SVG's `stroke-dashoffset`) and `cap` is how the two
+/// ends of an **open** subpath finish. Both are honoured by the ribbon tessellator
+/// ([`stroke_triangles`](super::stroke_triangles)), which is why they live here and not on the box
+/// stroke: a distance field has no length to walk, so a border can be neither dashed nor capped.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PathStroke {
     pub width: f32,
@@ -44,6 +53,10 @@ pub struct PathStroke {
     pub dash: [f32; 4],
     /// How many of `dash`'s spans are live; zero is a solid stroke.
     pub dash_len: u8,
+    /// Where the pattern starts, as a distance into it, in path units.
+    pub offset: f32,
+    /// The end of an open subpath.
+    pub cap: Cap,
 }
 
 impl PathStroke {
@@ -53,6 +66,8 @@ impl PathStroke {
             color,
             dash: [0.0; 4],
             dash_len: 0,
+            offset: 0.0,
+            cap: Cap::Butt,
         }
     }
 
@@ -73,6 +88,18 @@ impl PathStroke {
             *slot = *len;
         }
         self.dash_len = u8::try_from(pattern.len().min(4)).unwrap_or(4);
+    }
+
+    /// Sets the phase the pattern starts at.
+    pub fn dash_offset(mut self, offset: f32) -> Self {
+        self.offset = if offset.is_finite() { offset } else { 0.0 };
+        self
+    }
+
+    /// Sets how the ends of an open subpath finish.
+    pub fn capped(mut self, cap: Cap) -> Self {
+        self.cap = cap;
+        self
     }
 
     /// How far this stroke's ribbon paints outside its own path, in logical px.
@@ -104,20 +131,36 @@ impl From<(f32, crate::foundation::color::Color)> for PathStroke {
 }
 
 impl From<&str> for PathStroke {
-    /// `"2 #ff0000"` — a width in logical px and one colour, which is everything a stroke is.
+    /// `"2 #ff0000"`, `"1 #fff dash(4 2)"`, `"1 #fff dash(1 2) cap(round)"` — the attribute's
+    /// spelling, read by **the same grammar** the box's `stroke=` reads
+    /// (`riode_grammar::path_stroke`), which is the point: this door used to be a hand-rolled
+    /// two-word splitter, so a dash written in a view was silently dropped and a `<vec>` could not
+    /// dash even though the geometry for it has existed all along.
     ///
     /// A malformed string is refused by name in debug and degrades to a hairline in release, the same
     /// policy the `d=` grammar keeps: a typo must not kill a build, but it must be seen.
     fn from(text: &str) -> Self {
-        let mut words = text.split_whitespace();
-        let width = words.next().and_then(|w| w.parse::<f32>().ok());
-        let color = words.next().map(crate::foundation::color::Color::from);
-        match (width, color) {
-            (Some(width), Some(color)) => Self::new(width, color),
-            _ => {
+        match riode_grammar::path_stroke::parse(text) {
+            Ok(spec) => {
+                // A path stroke's lengths are in the path's own units, so a unit suffix is a spelling
+                // rather than a scale: `1px` and `1pt` are both one path unit here, and the ribbon is
+                // what turns them into device pixels.
+                let mut stroke = Self::new(
+                    spec.width.points(1.0),
+                    crate::foundation::Color::from_spec(spec.colour),
+                );
+                stroke.dash = spec.dash;
+                stroke.dash_len = spec.dash_len;
+                stroke.offset = spec.offset.points(1.0);
+                stroke.cap = spec.cap;
+                stroke
+            }
+            Err(error) => {
                 debug_assert!(
                     false,
-                    "vec stroke= expects \"<width> <colour>\", e.g. \"2 #ff0000\"; got {text:?}"
+                    "vec stroke= expects `<width> [colour] [clauses]`, e.g. \"2 #ff0000\" or \
+                     \"1 #fff dash(4 2)\"; got {text:?}: {}",
+                    error.message()
                 );
                 Self::new(1.0, crate::foundation::color::Color::BLACK)
             }
@@ -277,7 +320,7 @@ pub use parse::PathError;
 pub use morph::{morph, same_shape};
 pub use motion::{length, sample, Sample};
 pub use fill::{fill_triangles, FillRule};
-pub use triangulate::{stroke_triangles, stroke_triangles_dashed};
+pub use triangulate::{stroke_triangles, stroke_triangles_dashed, Ribbon};
 
 #[cfg(test)]
 #[path = "path_tests.rs"]

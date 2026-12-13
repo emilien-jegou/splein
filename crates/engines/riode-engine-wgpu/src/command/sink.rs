@@ -241,15 +241,16 @@ impl SceneSink for WgpuSink<'_> {
         if let Some(stroke) = p.stroke {
             // A dash pattern cuts the ribbon by length; a solid stroke is the
             // same walk with one unbroken on-span.
+            // The width, the phase and the cap are all in the path's own units here: the transform
+            // below is what turns them into device pixels, so a dashed rule is as crisp at 2x as a
+            // solid one.
+            let ribbon = Ribbon::new(tolerance, stroke.width)
+                .capped(stroke.cap)
+                .phased(stroke.offset);
             let stamped = if stroke.dash_len == 0 {
-                stroke_triangles(p.path.as_ref(), tolerance, stroke.width)
+                stroke_triangles(p.path.as_ref(), ribbon)
             } else {
-                stroke_triangles_dashed(
-                    p.path.as_ref(),
-                    tolerance,
-                    stroke.width,
-                    stroke.pattern(),
-                )
+                stroke_triangles_dashed(p.path.as_ref(), ribbon, stroke.pattern())
             };
             for v in stamped {
                 tris.push(to_vertex(v, stroke.color));

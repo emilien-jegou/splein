@@ -87,6 +87,22 @@ The difference from `stroke` is where the paint goes. A `stroke` straddles the o
 
 `stroke-x` is the same rule asked for on two edges, not a second kind of line: one spelling is one band, so its own two edges never overlap. Two spellings *do* overlap where they share a corner — `stroke-b` and `stroke-x` both cover the bottom-left — and each is painted over the other, which is invisible for an opaque rule and slightly darker for a translucent one. Say one spelling per corner when the rule has alpha in it.
 
+### A dash is a path's, not a border's
+
+A `stroke` on a box cannot be dashed, and the reason is structural rather than a missing feature: the
+border is painted from the shape's **signed distance field** — "how far is this pixel from the edge" —
+and a distance is not a length you can walk. `stroke="1 #fff dash(4 2)"` on a `<g>` is a compile error
+whose message names the tag that can draw it, and that tag is `23VectorGraphic`'s:
+
+```rust
+<vec d="M 0 0 L 120 0" stroke="1 #ffffff30 dash(4 2)" />   // a dashed rule
+<vec d="M 0 0 L 120 0" stroke="1 #ffffff30 dash(1 4) cap(round)" />   // a dotted one
+```
+
+So there is no `border-style`, no `dashed`/`dotted`/`double` keyword, and nothing to convert: a dashed
+separator, a dashed ring and a dashed focus outline are each a path with the same clause, drawn on the
+ribbon tessellator that also caps and phases it.
+
 ### One colour vocabulary, in every paint prop
 
 A colour is written the same way wherever one is accepted — `fill`, `stroke`, `outline`, `shadow`, `tint`, and `Color::from("…")` in Rust. There is one list, so a spelling that works in one prop works in all of them:
@@ -196,6 +212,8 @@ A gradient stop takes **either order**: `0.2 red` reads like a hand-written stop
 | `shape="rounded 12"`, `rounded=12` | `border-radius` |
 | `stroke="1 #ffffff14"` | an inset `box-shadow`, or a `border` that does not grow the box |
 | `stroke-b="1 #33333A"` | `border-bottom`, minus the box it would grow |
+| a dashed or dotted border | a `<vec>` with `dash(…) cap(…)` — a border has no length to walk |
+| `stroke-dashoffset` | `dash(…) offset(…)` on the same `stroke=` |
 | `outline="2 #6366F1 2"` | `outline` + `outline-offset` |
 | `fill="linear-gradient(…)"` | `linear-gradient(…)` |
 | a `fill` under `@hovered` | a `:hover` rule, with no cascade around it |

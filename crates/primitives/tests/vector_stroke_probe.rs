@@ -84,3 +84,23 @@ fn a_builder_stroke_still_takes_the_pair() {
     assert_eq!(stroke.width, 2.0);
     assert_eq!(stroke.color, Color::BLACK);
 }
+
+/// A dash written in a view reaches the scene, which is the fact `roadmap/stroke.md` called the
+/// sharpest gap in the family: the geometry existed, and no `stroke=` value could ask for it.
+///
+/// The phase and the cap travel with it, because they are clauses of the same value rather than three
+/// properties four grammars would have to agree about.
+#[test]
+fn a_dash_written_in_a_view_reaches_the_scene() {
+    let engine = mounted(|| {
+        view! {
+            <vec d="M 0 0 L 100 0" stroke="1 #fff dash(4 2) offset(1) cap(round)" />
+        }
+        .into_element()
+    });
+    let stroke = drawn_stroke(&engine).expect("the view's stroke reached the scene");
+    assert_eq!(stroke.pattern(), &[4.0, 2.0], "the dashes are the geometry's");
+    assert_eq!(stroke.offset, 1.0, "and the phase starts a unit in");
+    assert_eq!(stroke.cap, riode_core::foundation::Cap::Round, "with round ends");
+    assert_eq!(stroke.color, Color::WHITE);
+}

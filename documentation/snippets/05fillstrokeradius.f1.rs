@@ -5,9 +5,8 @@ use riode::paint::props::*;
 fn example() -> impl IntoElement {
     view! {
         <g>
-            <g stroke="1 white" />                  // a word, in a prop that takes a colour *after* a width
-            <g shadow="0 2 4 #00000033, 0 8 24" />  // a hex colour, in a shadow layer
-            <g fill="transparent" />                // the absence of paint
+            <vec d="M 0 0 L 120 0" stroke="1 #ffffff30 dash(4 2)" />   // a dashed rule
+            <vec d="M 0 0 L 120 0" stroke="1 #ffffff30 dash(1 4) cap(round)" />   // a dotted one
         </g>
     }
 }

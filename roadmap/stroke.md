@@ -84,21 +84,38 @@ DSL lowers what a fragment stage cannot express.**
 
 ## p1
 
-- [ ] 🧭 **The grammar and the types.** `PathStroke` gains `offset`, `cap`, `join`; `stroke.rs` gains the
-      clause tail and a refusal listing it; the two `FromStr` doors stay in step because they share one
-      parser.
-  - Why: dashes are unreachable from the DSL today even where the geometry already exists.
-  - Where: `crates/primitives/grammar/src/stroke.rs:33`, `foundation/path/mod.rs:40`,
-    `primitives/src/primitives/stroke/mod.rs`.
-  - Gate: `stroke="1 #fff dash(4 2) offset(1) cap(round)"` lowers to the same `PathStroke` the typed
-    builder makes; `stroke="1 #fff dotted"` is refused naming the clauses that exist.
+- [x] 🧭 **The grammar and the types** — landed 2026-12-22 as one module,
+      `riode_grammar::path_stroke`: `Spec { width, colour, dash[4], dash_len, offset, cap }`, the clause
+      tail `dash(…) offset(…) cap(…)`, and `CLAUSES`/`clause()`/`find_clause()`/`refusal()` so the list a
+      parser accepts and the list an error names cannot drift.
+  - **The drift was the bug.** `<vec stroke="1 #fff dash(4 2)">` was parsed by a hand-rolled
+    `split_whitespace` pair in `foundation/path/mod.rs` that read two words and dropped the rest, so the
+    clause compiled and painted a solid line. `PathStroke::from(&str)` now reads the same grammar the
+    box's `stroke=` reads, and the phase and the cap travel as fields of the value (`offset`, `cap`).
+  - **The box half refuses by name**, over every token and *before* the arity check — a clause is a
+    different kind of word, not a fourth one — with a sentence that says a distance field has no length
+    to walk and points at `<vec>`. Both entry points share it, so `outline` gets the same answer.
+  - Probes: 9 in `path_stroke_tests.rs` (the pattern, the phase's unit, the dotted recipe, order-free
+    clauses, four refusals, the clause list, colour words), 1 in `stroke_tests.rs` (the box refusal, for
+    both properties), and `vector_stroke_probe.rs::a_dash_written_in_a_view_reaches_the_scene` — the
+    end-to-end one, which reads the `PathStroke` the scene was stamped with.
+  - Not done, and why: `join(…)` is **not** in the vocabulary. Joins already behave (mitre with a 4×
+    bevel fallback, tested), so a clause that selects between two styles that already agree would be
+    surface without a decision; it lands when a round join does. `edges(…)` waits on the owner's answer
+    below.
 
-- [ ] 🧱 **Caps, joins and the dash offset in the tessellator.** `stroke_triangles` gains cap styles,
-      `stroke_triangles_dashed` gains the offset and the caps. Joins already behave and are tested; do not
-      touch them beyond the style selection.
-  - Where: `foundation/path/triangulate.rs:13,98`, tests beside `triangulate_tests.rs:156`.
-  - Gate: a round cap extends the run by half a width at each end; an offset of 2 starts the pattern two
-    units in; the existing mitre/bevel cases still pass.
+- [x] 🧱 **Caps and the dash phase in the tessellator** — landed 2026-12-22. `Ribbon` is the four knobs
+      as one value (`tolerance`, `width`, `cap`, `offset`), because the two entry points share three and a
+      sixth argument tripped `too_many_arguments`; `stroke_triangles(path, ribbon)` and
+      `stroke_triangles_dashed(path, ribbon, pattern)`. A cap exists only on an **open** contour — a
+      closed one has no ends, which `flatten` states by repeating the start point — and a round cap is a
+      six-segment half-disc fan past the endpoint.
+  - Why the cap is not per dash: a dash's ends are cut square by the pattern, which is exactly what makes
+    `dash(1 2) cap(round)` a row of dots rather than a row of slivers.
+  - Probes: `a_cap_extends_an_open_run_by_half_a_width` (butt stops at the end, round reaches past it and
+    stops half a width on, square fills its corners), `a_closed_contour_ignores_the_cap`,
+    `an_offset_starts_the_pattern_further_in`; the five existing ribbon probes and the three dash probes
+    still pass with the style threaded through.
 
 - [ ] 🧭 **`BoundaryStroke`: the shape's boundary as a path.** Rect and rounded-rect first (lines plus
       corner arcs), then superellipse flattening for `squircle`, then `ellipse` and `band`. `edges`

@@ -86,10 +86,10 @@ fn a_shape_mismatch_holds_an_endpoint() {
 
 #[test]
 fn a_dash_pattern_cuts_the_ribbon_by_length() {
-    use super::stroke_triangles_dashed;
+    use super::{stroke_triangles_dashed, Ribbon};
     // A 40-unit line, dashed on 4 / off 4: five on-spans, ten triangles.
     let line = PathData::parse("M 0 0 L 40 0").expect("line");
-    let tris = stroke_triangles_dashed(&line, 0.1, 2.0, &[4.0, 4.0]);
+    let tris = stroke_triangles_dashed(&line, Ribbon::new(0.1, 2.0), &[4.0, 4.0]);
     assert_eq!(tris.len(), 10 * 3, "five dashes, two triangles each");
     // The first dash spans x in [0, 4]: a vertex at 0 and one at 4, none inside (0, 4).
     let xs: Vec<f32> = tris.iter().map(|v| v[0]).collect();
@@ -112,10 +112,10 @@ fn a_dash_pattern_cuts_the_ribbon_by_length() {
 
 #[test]
 fn an_odd_pattern_continues_from_its_start() {
-    use super::stroke_triangles_dashed;
+    use super::{stroke_triangles_dashed, Ribbon};
     // on 4, off 2, on 4 — the SVG rule: an odd pattern wraps.
     let line = PathData::parse("M 0 0 L 30 0").expect("line");
-    let tris = stroke_triangles_dashed(&line, 0.1, 1.0, &[4.0, 2.0, 4.0]);
+    let tris = stroke_triangles_dashed(&line, Ribbon::new(0.1, 1.0), &[4.0, 2.0, 4.0]);
     // Period 10: on [0,4], off [4,6], on [6,10] — so [0,30) is all painted
     // except two 2-unit gaps at [4,6) and [14,16) and [24,26): 30 - 6 = 24
     // units of paint over period boundaries.
@@ -138,12 +138,12 @@ fn an_odd_pattern_continues_from_its_start() {
 
 #[test]
 fn a_dash_phase_boundary_mid_segment_is_honoured() {
-    use super::stroke_triangles_dashed;
+    use super::{stroke_triangles_dashed, Ribbon};
     // on 3 / off 3, period 6, over one 10-unit polyline segment: the dashes
     // paint [0,3) and [6,9) — both boundaries are mid-segment, which is what
     // the phase walk must honour inside a single segment's quad.
     let line = PathData::parse("M 0 0 L 10 0").expect("line");
-    let tris = stroke_triangles_dashed(&line, 0.1, 1.0, &[3.0, 3.0]);
+    let tris = stroke_triangles_dashed(&line, Ribbon::new(0.1, 1.0), &[3.0, 3.0]);
     let xs: Vec<f32> = tris.iter().map(|v| v[0]).collect();
     for boundary in [0.0, 3.0, 6.0, 9.0] {
         assert!(

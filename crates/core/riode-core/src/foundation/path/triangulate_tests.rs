@@ -1,6 +1,6 @@
 // Responsibility: The tessellation contract: what fills, what strokes, what degrades.
 
-use super::{fill_triangles, stroke_triangles, FillRule, PathData};
+use super::{fill_triangles, stroke_triangles, Cap, FillRule, PathData, Ribbon};
 
 fn square() -> PathData {
     PathData::parse("M 0 0 L 10 0 L 10 10 L 0 10 Z").expect("square")
@@ -57,7 +57,7 @@ fn two_subpaths_fill_independently() {
 
 #[test]
 fn a_stroke_ribbon_is_two_triangles_per_segment() {
-    let tris = stroke_triangles(&square(), 0.1, 2.0);
+    let tris = stroke_triangles(&square(), Ribbon::new(0.1, 2.0));
     // 4 segments x 2 triangles, plus 3 interior corners x 2 join triangles
     // (the polyline is open — flatten keeps the closure point, so the wrap
     // corner is an endpoint, not a joint).
@@ -77,8 +77,8 @@ fn a_stroke_ribbon_is_two_triangles_per_segment() {
 
 #[test]
 fn a_zero_or_negative_width_strokes_nothing() {
-    assert!(stroke_triangles(&square(), 0.1, 0.0).is_empty());
-    assert!(stroke_triangles(&square(), 0.1, -1.0).is_empty());
+    assert!(stroke_triangles(&square(), Ribbon::new(0.1, 0.0)).is_empty());
+    assert!(stroke_triangles(&square(), Ribbon::new(0.1, -1.0)).is_empty());
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn an_island_inside_a_hole_fills_again() {
 #[test]
 fn a_corner_joint_closes_the_outer_wedge() {
     // The old ribbon left an open notch just outside a 90-degree corner.
-    let tris = stroke_triangles(&square(), 0.1, 2.0);
+    let tris = stroke_triangles(&square(), Ribbon::new(0.1, 2.0));
     assert!(covered(&tris, [10.4, 10.4]), "the outer wedge is filled");
     // A right angle mitres to the square's own corner (reach 1.414·half,
     // well under the limit of 4) — and stops exactly there.
@@ -168,7 +168,69 @@ fn a_clockwise_corner_joins_the_same_way() {
     // The mirror of the square test: right turns must fill their outer
     // wedge too, or a reversed polyline sprouts notches.
     let cw = PathData::parse("M 0 10 L 10 10 L 10 0 L 0 0 Z").expect("cw square");
-    let tris = stroke_triangles(&cw, 0.1, 2.0);
+    let tris = stroke_triangles(&cw, Ribbon::new(0.1, 2.0));
     assert!(covered(&tris, [-0.6, 9.4]), "the outer wedge of a right turn is filled");
     assert!(!covered(&tris, [11.5, 11.5]), "nothing paints beyond the mitre tip");
+}
+
+/// One open horizontal run, so the two ends are the only thing a cap can be about.
+fn line() -> PathData {
+    PathData::parse("M 0 0 L 20 0").expect("line")
+}
+
+/// A butt cap stops at the endpoint, a round one reaches half a width past it, and a square one
+/// reaches as far with corners.
+///
+/// This is the whole difference between `stroke="1 #fff"` and `stroke="1 #fff cap(round)"`, and it is
+/// a pixel the eye notices on a rounded button's edge.
+#[test]
+fn a_cap_extends_an_open_run_by_half_a_width() {
+    let butt = stroke_triangles(&line(), Ribbon::new(0.1, 4.0));
+    assert!(!covered(&butt, [21.0, 0.0]), "a butt cap stops at the end");
+
+    let round = stroke_triangles(&line(), Ribbon::new(0.1, 4.0).capped(Cap::Round));
+    assert!(covered(&round, [21.0, 0.0]), "a round cap reaches past it");
+    assert!(!covered(&round, [22.5, 0.0]), "and stops half a width on");
+    // Both ends, so the left is symmetric.
+    assert!(covered(&round, [-1.0, 0.0]));
+
+    let square = stroke_triangles(&line(), Ribbon::new(0.1, 4.0).capped(Cap::Square));
+    assert!(covered(&square, [21.0, 1.9]), "a square cap fills its corners");
+    assert!(!covered(&square, [21.0, 2.5]), "and is still a width tall");
+}
+
+/// A closed contour has no ends, so every cap paints the same outline — which is what keeps a border
+/// from growing a bump when the style is set on it.
+#[test]
+fn a_closed_contour_ignores_the_cap() {
+    let butt = stroke_triangles(&square(), Ribbon::new(0.1, 2.0));
+    for cap in [Cap::Round, Cap::Square] {
+        assert_eq!(
+            stroke_triangles(&square(), Ribbon::new(0.1, 2.0).capped(cap)),
+            butt,
+            "{cap:?} moved a closed contour"
+        );
+    }
+}
+
+/// The phase starts the pattern somewhere other than its beginning.
+///
+/// `dash(4 2) offset(2)` paints from two units into the first on-span, so the first painted run is
+/// shorter by two — the geometry SVG calls `stroke-dashoffset`, and what a marching-ants animation
+/// moves.
+#[test]
+fn an_offset_starts_the_pattern_further_in() {
+    use super::stroke_triangles_dashed;
+
+    let run = PathData::parse("M 0 0 L 40 0").expect("a long line");
+    let aligned = stroke_triangles_dashed(&run, Ribbon::new(0.1, 1.0), &[4.0, 4.0]);
+    let shifted = stroke_triangles_dashed(&run, Ribbon::new(0.1, 1.0).phased(2.0), &[4.0, 4.0]);
+    // Two units in is still inside the first on-span, so the first dash is shorter, not gone.
+    assert!(covered(&aligned, [0.5, 0.0]), "the aligned pattern starts painted");
+    assert!(covered(&shifted, [0.5, 0.0]), "and so does the shifted one");
+    // The boundary moved: the aligned pattern stops at 4, the shifted one at 2.
+    assert!(covered(&aligned, [3.5, 0.0]));
+    assert!(!covered(&shifted, [3.5, 0.0]), "the shifted boundary is at 2");
+    // Both are painted two units apart from each other, never overlapping the whole run.
+    assert!(!covered(&aligned, [4.5, 0.0]));
 }

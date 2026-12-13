@@ -103,3 +103,21 @@ fn a_stated_point_is_not_a_bare_pixel() {
     assert_eq!(inset("1").width, px(1.0));
     assert_ne!(inset("1pt").width, inset("1").width);
 }
+
+/// A dash on a box is refused by **name**, with the sentence naming the tag that can draw it.
+///
+/// The alternative — silently ignoring the clause — is what the `<vec>` door did before both read one
+/// grammar: `stroke="1 #fff dash(4 2)"` in a view compiled and painted a solid line.
+#[test]
+fn a_box_stroke_refuses_the_path_clauses() {
+    for written in ["1 #fff dash(4 2)", "1 cap(round)", "1 #fff dash(4 2) offset(2)"] {
+        let error = parse(written).expect_err("a box's stroke cannot dash");
+        assert!(error.message().contains("`<vec>`"), "{written}: {error}");
+        assert!(error.message().contains("dash(4 2)"), "{written}: {error}");
+    }
+    let error = parse_outset("1 #fff dash(4 2)").expect_err("a ring cannot dash either");
+    assert!(error.message().contains("`<vec>`"), "{error}");
+    // A word this grammar owns still gets its own sentence, not the path one.
+    let error = parse("1 white 2").expect_err("a stroke has no gap");
+    assert!(error.message().contains("outline"), "{error}");
+}

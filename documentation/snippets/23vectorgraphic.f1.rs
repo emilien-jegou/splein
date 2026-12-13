@@ -2,16 +2,15 @@
 use riode::prelude::*;
 use riode::paint::props::*;
 
-#[component]
-pub fn Pg23_F1_Icon() -> impl IntoElement {
-    let accent = use_signal(Color::hex(0x2563EB));
-    let edge = use_signal(Some(PathStroke::new(2.0, Color::WHITE)));
+fn example() -> impl IntoElement {
+    let spark = "M 0 12 L 20 4 L 40 16 L 60 2 L 80 12";
 
     view! {
         <col gap=8>
-            <vec d="M 0 20 C 10 0 30 0 40 20 Z" fill={accent} />   // a Signal<Color>
-            <vec d="M 0 0 L 40 40 Z" stroke={edge} />              // a Signal<Option<PathStroke>>
-            <vec d="M 0 0 L 40 40 Z" stroke="2 #111111" />         // or the grammar
+            <vec d={spark} stroke="2 #60A5FA" />                                  // solid
+            <vec d={spark} stroke="2 #60A5FA dash(4 2)" />                        // dashed
+            <vec d={spark} stroke="2 #60A5FA dash(4 2) offset(3)" />              // the dashes march
+            <vec d={spark} stroke="3 #F472B6 dash(0.1 6) cap(round)" />           // a dotted line
         </col>
     }
 }
