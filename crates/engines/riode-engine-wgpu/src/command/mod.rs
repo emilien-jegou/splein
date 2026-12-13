@@ -16,6 +16,7 @@ mod imports {
     pub(super) use riode_core::scene::command::SceneCommand;
     pub(super) use riode_core::scene::{
         quantize_quarter, PlacedClip, PlacedGlyphs, PlacedImage, PlacedLayer, PlacedMaterial,
+        PlacedSceneImage,
         PlacedPath, SceneSink,
     };
     pub(super) use riode_core::scene::glyph_shadow::GlyphShadow;

@@ -94,6 +94,14 @@ pub struct RendererCounters {
     pub rect_vertices: Option<u64>,
     pub glyph_vertices: Option<u64>,
     pub image_vertices: Option<u64>,
+    /// Raster images uploaded to the GPU this frame — a still whose bytes were new, and a frame
+    /// written into a mutable handle.
+    ///
+    /// The number a stream is judged by: a clip played through one `SceneImage` is one upload per
+    /// frame and one texture for its life, where the same clip drawn as a fresh `ImageSource` per
+    /// frame would be one upload *and* one texture each. Read it beside `gpu_bytes`, which should stay
+    /// flat while this keeps counting.
+    pub images_uploaded: Option<u64>,
     /// Engine-reported live GPU bytes for the process. Optional: only backends
     /// that account for their allocations can report it, and the value covers
     /// the whole process rather than this frame.

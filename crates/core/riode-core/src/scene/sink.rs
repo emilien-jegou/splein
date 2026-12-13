@@ -75,6 +75,40 @@ pub struct PlacedImage<'a> {
     pub cut: Option<ImageCut>,
 }
 
+/// A raster whose pixels are replaced in place, fully placed.
+///
+/// The handle rides whole rather than as a borrowed source: its pixels are read by the backend at draw
+/// time, and the generation in it is what says "this is a newer frame than the texture I hold".
+#[derive(Clone, Debug)]
+pub struct PlacedSceneImage<'a> {
+    pub rect: ResolvedRect,
+    pub image: &'a crate::scene::scene_image::SceneImage,
+    pub transform: Transform,
+    /// The colour the frame is modulated by; white paints it as it is.
+    pub tint: Color,
+    /// The shape the frame's own pixels are cut to, when its paint states one.
+    pub cut: Option<ImageCut>,
+}
+
+/// A placed [`SceneImage`](crate::scene::scene_image::SceneImage) command's payload.
+///
+/// `(tint, cut)` travels as a pair because they are always read together and both are copies: a
+/// position-only signature would be four arguments long for no gain in clarity.
+fn placed_scene_image<'a>(
+    rect: ResolvedRect,
+    image: &'a crate::scene::scene_image::SceneImage,
+    transform: Transform,
+    paint: (Color, Option<ImageCut>),
+) -> PlacedSceneImage<'a> {
+    PlacedSceneImage {
+        rect,
+        image,
+        transform,
+        tint: paint.0,
+        cut: paint.1,
+    }
+}
+
 /// A vector path, fully placed: local segments, the node's box, fill and
 /// optional stroke, under the chunk's transform.
 #[derive(Clone, Debug)]
@@ -172,6 +206,21 @@ pub trait SceneSink {
     fn image(&mut self, _i: &PlacedImage) {
         static WARNED: AtomicBool = AtomicBool::new(false);
         warn_ignored("image", &WARNED, &IGNORED_IMAGE);
+    }
+    /// Paints a raster whose pixels are replaced in place.
+    ///
+    /// The default hands the *current frame* to [`Self::image`], which is what an engine did before
+    /// this command existed: correct, and it re-uploads every frame because the frame's identity is
+    /// its bytes. An engine that keeps a texture per handle overrides this and writes in place.
+    fn scene_image(&mut self, s: &PlacedSceneImage) {
+        let frame = s.image.frame();
+        self.image(&PlacedImage {
+            rect: s.rect,
+            image: &frame,
+            transform: s.transform,
+            tint: s.tint,
+            cut: s.cut,
+        });
     }
     /// Paints a placed vector path. The default warns once and skips, like
     /// glyphs: an engine without a path stage degrades visibly rather than
@@ -288,6 +337,12 @@ pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl 
                 tint: *tint,
                 cut: *cut,
             }),
+            SceneCommand::DrawSceneImage {
+                rect,
+                image,
+                tint,
+                cut,
+            } => sink.scene_image(&placed_scene_image(*rect, image, stack.transform(), (*tint, *cut))),
             SceneCommand::DrawSurface { rect, extent, paint } => {
                 sink.material(&PlacedMaterial {
                     rect: *rect,

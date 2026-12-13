@@ -190,6 +190,20 @@ impl SceneSink for WgpuSink<'_> {
         }
     }
 
+    /// A mutable handle: the texture is keyed by the handle, and only a newer frame is uploaded.
+    ///
+    /// This override is the difference the type exists for. The trait's default would hand the current
+    /// frame to `image()`, whose identity is its bytes — a new texture, a new bind group and a mip
+    /// chain per frame. Here the texture is created once and every later frame is one
+    /// `write_texture` into it.
+    fn scene_image(&mut self, s: &PlacedSceneImage) {
+        if let Some(gpu) = self.images.scene(self.device, self.queue, s.image) {
+            let t = self.batch.device_tx(&s.transform);
+            self.batch
+                .emit_image_quad(&s.rect, gpu, t, s.tint, s.cut.as_ref());
+        }
+    }
+
     fn path(&mut self, p: &PlacedPath) {
         // Tessellate in path coordinates, transform to device px, stamp as
         // one op. Fill first, then the stroke ribbon on top: a path with both

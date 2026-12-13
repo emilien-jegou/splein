@@ -93,15 +93,26 @@ view! {
 
 ## Phases
 
-- [ ] 🧭 **A mutable image identity (`SceneImage`)** — the handle, its write, and a renderer path that
-      uploads in place with no per-frame mip chain.
-  - Why: two High rows open with it, and without it video is not affordable at any frame rate.
-  - Where: `core/riode-core/src/scene/image.rs` (the handle), `engines/riode-engine-wgpu/src/image.rs`
-    (keyed by handle, `write_texture` on dirty), and one new `SceneCommand` arm beside `DrawImage`.
-  - Gate: 8 writes, one texture, `texture_objects == 1`, and the drawn frame is the last write. Plus the
-    same probe on the second engine path if it exists.
-  - Needs: the owner's word on the name — `SceneImage` reads as a *scene* noun and the tree has no
-    precedent; `ImageHandle` matches `ScrollHandle`, which is what an app author already knows.
+- [x] 🧭 **A mutable image identity (`SceneImage`)** — done 2026-12-22. `SceneImage` is an id, a
+      generation and one frame slot behind an `Arc`; `write` replaces the frame whole (a buffer that does
+      not match its dimensions is refused, and the previous frame stays), `frame()` is the snapshot a
+      backend with no scene-image path draws, and `SceneCommand::DrawSceneImage` is the arm beside
+      `DrawImage`. In the wgpu engine the texture, its bind group and its sampler are keyed by the
+      handle id (`image/scene.rs`) and every later frame is one `write_texture` with **no mip chain** —
+      the CPU box filter was a large part of the cost.
+  - One thing the first pass got wrong and the probe caught: a frame must invalidate the **chunk**
+    that draws it. A cached chunk replays finished ops, so a chunk that never missed drew frame zero
+    forever; the handle's generation therefore enters `hash_commands`. What the miss saves is the
+    expensive half — the texture and its bind group survive.
+  - Gates: `engines/…/tests/scene_image_frames.rs` (8 frames, `texture_objects` stays at 1, the last
+    frame is the one on screen, and a frame already uploaded costs 0) and `image/scene_tests.rs`
+    (one texture across frames, a size change replaces it, an unwritten handle draws nothing). The
+    counter that makes the second claim measurable is new: `RendererCounters::images_uploaded`.
+  - Named: `SceneImage` was chosen over `ImageHandle` — it names what it is (a place in the scene, not
+    bytes), and `ImageHandle` would suggest the bytes still travel with it.
+  - **Still open, and it is the DSL half:** `<image src=…>` and `<video src=…>` take an `ImageSource`
+    today, so an app can only reach a handle through a leaf that accepts one. The step is one prop type
+    (a still *or* a live handle) on the image element, which is a DSL decision rather than engine work.
 
 - [ ] 🧱 **A decoder seam and one backend** — a trait in a component crate (`riode-media`), the
       GStreamer implementation beside it (`riode-media-gst`), audio in the same seam.

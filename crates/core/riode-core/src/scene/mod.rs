@@ -65,6 +65,7 @@ pub mod context;
 pub mod glyph;
 pub mod glyph_shadow;
 pub mod image;
+pub mod scene_image;
 #[allow(clippy::module_inception)]
 pub mod scene;
 pub mod settle;
@@ -79,11 +80,13 @@ pub use command::{LayerId, SceneCommand};
 pub use context::PaintContext;
 pub use glyph::{FontData, FontRef, FontVariation, GlyphLine, GlyphPoint, GlyphRun};
 pub use image::ImageSource;
+pub use scene_image::{SceneImage, SceneImageId};
 pub use scene::Scene;
 pub use settle::RectSettle;
 pub use sink::{
     chunk_base, lower_chunk, sink_ignored_counts, GlyphRaster, PlacedClip, PlacedGlyphs,
-    PlacedImage, PlacedPath, PlacedLayer, PlacedMaterial, SceneSink, SinkDiagnostics,
+    PlacedImage, PlacedPath, PlacedLayer, PlacedMaterial, PlacedSceneImage, SceneSink,
+    SinkDiagnostics,
 };
 pub use snap::GLYPH_QUANTA_Y;
 pub use snap::{has_scale_or_skew, integerize_damage, quantize_quarter, quantize_y};

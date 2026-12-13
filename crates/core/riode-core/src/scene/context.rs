@@ -94,6 +94,26 @@ impl<'a> PaintContext<'a> {
         });
     }
 
+    /// Appends a raster whose pixels are replaced in place.
+    ///
+    /// The twin of [`Self::draw_image`] with one difference that is the whole feature: the identity is
+    /// the handle, so a renderer keeps one texture for the life of the handle and writes each frame
+    /// into it. `cut` is the node's shape, resolved against its box, exactly as it is for a still.
+    pub fn draw_scene_image(
+        &mut self,
+        rect: ResolvedRect,
+        image: crate::scene::scene_image::SceneImage,
+        tint: Color,
+        cut: Option<ImageCut>,
+    ) {
+        self.chunk.push(SceneCommand::DrawSceneImage {
+            rect,
+            image,
+            tint,
+            cut,
+        });
+    }
+
     /// Appends a shaped glyph-run command. `shadow` is the run's resolved
     /// shadow (T1.18) or `None`; a shadow paints under the run.
     pub fn draw_glyphs(

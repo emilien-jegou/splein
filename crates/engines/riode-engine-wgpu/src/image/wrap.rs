@@ -30,12 +30,13 @@ impl ImageGpu {
             bind,
         } = rendered;
         Arc::new(Self {
-            _texture: texture,
-            _source: Arc::new(Vec::new()),
+            texture,
+            _source: None,
             bind,
             w,
             h,
             key,
+            generation: std::sync::atomic::AtomicU64::new(0),
             _gpu: crate::report::GpuAllocation::texture(
                 meter,
                 crate::report::texture_bytes(w, h, wgpu::TextureFormat::Rgba8Unorm),

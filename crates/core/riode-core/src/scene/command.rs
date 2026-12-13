@@ -71,6 +71,19 @@ pub enum SceneCommand {
         /// replaced content, so it cannot be painted round: the quad is cut instead.
         cut: Option<ImageCut>,
     },
+    /// A raster whose pixels are replaced in place, named by a handle rather than by its bytes.
+    ///
+    /// The command list does not change when a frame arrives: the handle is the identity, and a
+    /// backend that keeps a texture per handle writes the new pixels into the one it already has. A
+    /// backend with no scene-image path draws [`SceneImage::frame`] and re-uploads per frame — the
+    /// behaviour every engine had before this existed.
+    DrawSceneImage {
+        rect: ResolvedRect,
+        image: crate::scene::scene_image::SceneImage,
+        tint: Color,
+        /// The shape the frame's own pixels are cut to, exactly as [`Self::DrawImage`]'s `cut`.
+        cut: Option<ImageCut>,
+    },
     /// A surface chain stamped as one direct draw (no isolation needed —
     /// see [`LayerPaint::requires_isolation`]). Isolation chains keep
     /// `BeginLayer`/`EndLayer`.
@@ -146,6 +159,27 @@ impl SceneCommand {
 /// alone: `resolution`, `boundary` and `mask` are how the bundle *lands*, so a
 /// key that stopped at the chains would replay an encode built for a different
 /// target size, a different out-of-capture read, or no coverage.
+/// [`SceneCommand::DrawSceneImage`]'s contribution to a chunk's content hash.
+///
+/// The handle **and** the frame it holds. Re-hashing on a new frame is what makes the engine look at
+/// the handle again: a cached chunk replays finished ops, so a chunk that never missed would draw
+/// frame zero forever. What the miss saves is the expensive half — the texture, its bind group and its
+/// mip chain are keyed by the handle and survive — while the rebuild itself is one command, one quad.
+fn hash_scene_image(
+    h: &mut rustc_hash::FxHasher,
+    rect: &ResolvedRect,
+    image: &crate::scene::scene_image::SceneImage,
+    tint: &Color,
+    cut: &Option<ImageCut>,
+) {
+    17u8.hash(h);
+    rect_bits(rect).hash(h);
+    image.id().get().hash(h);
+    image.generation().hash(h);
+    cut.map(cut_bits).hash(h);
+    color_bits(tint).hash(h);
+}
+
 pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
     let mut h = rustc_hash::FxHasher::default();
     commands.len().hash(&mut h);
@@ -214,6 +248,12 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 // apart or a re-tint would reuse the frame the untinted one encoded.
                 color_bits(tint).hash(&mut h);
             }
+            SceneCommand::DrawSceneImage {
+                rect,
+                image,
+                tint,
+                cut,
+            } => hash_scene_image(&mut h, rect, image, tint, cut),
             SceneCommand::DrawPath {
                 rect,
                 path,
