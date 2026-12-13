@@ -93,6 +93,39 @@ pub fn Page() -> impl IntoElement {
 
 `<svg>` bakes its markup to pixels at build time and cannot be recoloured per path. `<vec>` stays a path, so `fill` and `stroke` follow a signal, and its stroke dashes and morphs. For an icon that ships once, `<svg>` is cheaper; for anything the theme or a signal touches, `<vec>`.
 
+## An icon that arrives at run time
+
+`<svg>` is compiled: the markup you write is parsed and rasterized while the crate builds, and the
+pixels go into the binary. That is wrong for an icon an API served, or a logo a user uploaded — those
+are not known when the crate compiles.
+
+For those, `riode-toolkit-svg` rasterizes markup the app already has:
+
+```rust
+// norun: needs the toolkit crate
+use riode_toolkit_svg::rasterize;
+
+let mark = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="10" fill="#4ade80"/>
+</svg>"#;
+let logo = rasterize(mark, (48, 48)).expect("well-formed markup");
+// then: <image src={logo} w=24 h=24 fit="contain" />
+```
+
+It returns an `ImageSource`, which is what `<image>` takes, so nothing new enters the language: a
+run-time SVG is a picture, and a picture is `<image>`. Three facts worth knowing:
+
+- **You state the size.** The markup is scaled to fill it exactly; letterboxing is `fit="contain"` on
+  the box, which is one rule instead of two.
+- **The caps are checked before anything is allocated.** Markup is input from outside the process, and
+  a three-hundred-byte file can declare a 40000² canvas; `SvgLimits` refuses that without touching the
+  allocator.
+- **Bad markup is an error, not a panic.** `Err(SvgError::… )` — draw a placeholder, log it, show the
+  initials, whatever your app does with a missing icon.
+
+It is a separate crate because it costs `resvg` and `tiny-skia` in your binary, and most apps never
+need it. An app that only bakes icons at build time links neither.
+
 ## The one that bites
 
 **There is one fill rule, and it is non-zero.** The engine triangulates every `<vec>` with `riode::foundation::path::FillRule::NonZero`, so a copied `.svg` keeps its holes only where the inner contour winds the other way.

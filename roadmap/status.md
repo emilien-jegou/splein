@@ -15,7 +15,7 @@ their premise and are open again, and roughly forty claims that the tree now con
 corrected in place. Re-counted 2026-12-20 when `toolkit.md` left, and again 2026-12-21 when
 `own-elements.md` and `table.md` joined — which is also when the totals were brought back into
 agreement with the rows they sum. Re-counted 2026-12-21 when `video.md` joined, when `inline-flow.md` became
-`rich-text.md`, and when five rows had drifted from their files. The ledger is 37 files: **104 open, 7
+`rich-text.md`, and when five rows had drifted from their files. The ledger is 37 files: **101 open, 7
 unverified, 88 deferred**, and every row is now the count of its own file rather than of what the session
 remembered.
 The long per-row history this table used to carry is `git log -p roadmap/status.md` — a ledger that

@@ -4689,6 +4689,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "riode-toolkit-svg"
+version = "0.1.0"
+dependencies = [
+ "resvg",
+ "riode-core",
+ "thiserror 2.0.21",
+ "tiny-skia",
+]
+
+[[package]]
 name = "riode-toolkit-system"
 version = "0.1.0"
 dependencies = [

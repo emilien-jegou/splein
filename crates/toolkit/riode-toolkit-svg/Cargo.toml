@@ -1,0 +1,19 @@
+[package]
+name = "riode-toolkit-svg"
+version = "0.1.0"
+edition = "2021"
+publish = true
+description = "Vector images from data an app received at run time: SVG markup rasterized into an ImageSource <image> takes"
+license.workspace = true
+
+[dependencies]
+# The payload type: rasterizing produces what the scene and `<image>` already speak.
+riode-core = { path = "../../core/riode-core", version = "0.2.0" }
+# The rasterizer. Build-time `<svg>` keeps its own copy inside the macro crate, so an app that only
+# bakes icons at compile time links neither of these.
+resvg = "0.42"
+tiny-skia = "0.11"
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
