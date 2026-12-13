@@ -6,6 +6,15 @@ mod imports {
     pub(super) use crate::input::{ClipboardPayload, CursorIcon, FileDrop};
     pub(super) use crate::runtime::Engine;
     pub(super) use crate::foundation::narrow::{self, Rounding};
+    // The surface seam: a child of this folder asks a trait, not a window.
+    #[cfg(feature = "desktop")]
+    pub(super) use crate::app::surface::{Surface, SurfaceId};
+    #[cfg(feature = "desktop")]
+    pub(super) use raw_window_handle::{
+        DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
+    };
+    #[cfg(feature = "desktop")]
+    pub(super) use winit::window::Window;
 }
 
 pub mod backend;
@@ -34,6 +43,12 @@ pub mod pointer;
 pub mod wheel_accel;
 #[cfg(feature = "desktop")]
 pub mod window_input;
+#[cfg(feature = "desktop")]
+mod winit_surface;
+
+#[cfg(all(test, feature = "desktop"))]
+#[path = "surface_fake_tests.rs"]
+mod surface_fake_tests;
 #[cfg(feature = "desktop")]
 pub(crate) mod windows;
 

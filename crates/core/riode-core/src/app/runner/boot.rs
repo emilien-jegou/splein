@@ -6,9 +6,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use winit::event_loop::{EventLoopProxy, EventLoopWindowTarget};
-use winit::window::{Window, WindowBuilder};
+use winit::window::WindowBuilder;
 
 use super::backend::BackendFactory;
+use super::imports::*;
+use super::winit_surface::WinitSurface;
 use super::slot::OpenedWindow;
 use crate::app::window::{Windows, WindowId};
 use crate::foundation::narrow::{self, Rounding};
@@ -103,7 +105,12 @@ impl WindowBoot {
             ..BootTiming::default()
         };
 
-        let ((pw, ph), (lw, lh), scale) = logical_size(&window);
+        let native = Arc::new(WinitSurface::new(window));
+        // The platform's own handle, read before the surface is erased to the trait: routing an event
+        // is the one thing the loop does with it.
+        let platform = native.platform();
+        let surface: Arc<dyn Surface> = native;
+        let ((pw, ph), (lw, lh), scale) = logical_size(surface.as_ref());
         let phase = Instant::now();
         let engine = self.engine(id, (lw, lh), scale, proxy);
         let timing = BootTiming {
@@ -112,7 +119,7 @@ impl WindowBoot {
         };
 
         let phase = Instant::now();
-        let backend = (self.backend_factory)(Arc::clone(&window), pw, ph).unwrap_or_else(|error| {
+        let backend = (self.backend_factory)(Arc::clone(&surface), pw, ph).unwrap_or_else(|error| {
             panic!("riode: backend init failed for window {:?}: {error:?}", decl.key)
         });
         let timing = BootTiming {
@@ -127,7 +134,8 @@ impl WindowBoot {
         Some((
             OpenedWindow {
                 id,
-                window,
+                surface,
+                platform,
                 engine,
                 backend,
                 hidden: !options.visible,
@@ -189,11 +197,11 @@ impl WindowBoot {
     }
 }
 
-/// The physical size, the logical size and the device-pixel ratio of a window.
-fn logical_size(window: &Window) -> ((u32, u32), (u32, u32), f64) {
-    let physical = window.inner_size();
-    let (pw, ph) = (physical.width.max(1), physical.height.max(1));
-    let scale = window.scale_factor();
+/// The physical size, the logical size and the device-pixel ratio of a surface.
+fn logical_size(surface: &dyn Surface) -> ((u32, u32), (u32, u32), f64) {
+    let (width, height) = surface.size();
+    let (pw, ph) = (width.max(1), height.max(1));
+    let scale = surface.scale_factor();
     let scale = if scale.is_finite() && scale > 0.0 {
         scale
     } else {

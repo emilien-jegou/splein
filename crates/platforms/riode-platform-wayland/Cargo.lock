@@ -2912,7 +2912,6 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "riode-grammar",
  "syn 2.0.119",
 ]
 
@@ -2925,6 +2924,14 @@ dependencies = [
  "quote",
  "riode-grammar",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "riode-media"
+version = "0.2.0"
+dependencies = [
+ "riode-core",
+ "tracing",
 ]
 
 [[package]]
@@ -2959,6 +2966,7 @@ dependencies = [
  "riode-core",
  "riode-grammar",
  "riode-macros",
+ "riode-media",
  "riode-primitives-grammar",
  "riode-primitives-image-task",
  "riode-primitives-macros",
@@ -2999,6 +3007,7 @@ dependencies = [
  "riode-primitives-grammar",
  "riode-primitives-image-task",
  "riode-rsx",
+ "riode-vocabulary",
  "syn 2.0.119",
  "tiny-skia",
 ]
@@ -3014,6 +3023,13 @@ dependencies = [
  "syn 2.0.119",
  "syn_derive",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "riode-vocabulary"
+version = "0.2.0"
+dependencies = [
+ "riode-grammar",
 ]
 
 [[package]]

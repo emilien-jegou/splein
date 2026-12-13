@@ -4,7 +4,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use winit::event::WindowEvent;
-use winit::window::Window;
 
 use super::clipboard::OsClipboardSync;
 use super::cursor::sync_cursor_icon;
@@ -16,6 +15,7 @@ use super::window_input::{handle_window_input, DragState, LoopInputs};
 use super::Backend;
 use super::FpsLimit;
 use crate::app::extension::AppExtension;
+use crate::app::surface::Surface;
 use crate::app::window::WindowId;
 use crate::input::CursorIcon;
 use crate::runtime::Engine;
@@ -64,7 +64,9 @@ pub(crate) struct OpenedWindow {
     /// Which declaration it is.
     pub(crate) id: WindowId,
     /// The native surface.
-    pub(crate) window: Arc<Window>,
+    pub(crate) surface: Arc<dyn Surface>,
+    /// The platform's own handle for it, which is what an event names.
+    pub(crate) platform: winit::window::WindowId,
     /// The engine laying out into it, with its own runtime.
     pub(crate) engine: Engine,
     /// The rasterizer presenting into it.
@@ -82,7 +84,9 @@ pub(crate) struct OpenedWindow {
 /// surface, and a frame clock that mixed two windows would pace neither.
 pub(crate) struct WindowSlot {
     /// The native surface.
-    pub(crate) window: Arc<Window>,
+    pub(crate) surface: Arc<dyn Surface>,
+    /// The platform's own handle for it, which is what an event names.
+    pub(crate) platform: winit::window::WindowId,
     /// The engine laying out into it, with its own runtime.
     pub(crate) engine: Engine,
     /// The rasterizer presenting into it.
@@ -111,11 +115,12 @@ impl WindowSlot {
     /// Attaches the loop's per-window state to a window the boot built.
     #[must_use]
     pub(crate) fn new(opened: OpenedWindow, fps_limit: FpsLimit) -> Self {
-        let interval = compute_target_interval(fps_limit, &opened.window);
-        opened.window.request_redraw();
+        let interval = compute_target_interval(fps_limit, opened.surface.as_ref());
+        opened.surface.request_redraw();
         Self {
             id: opened.id,
-            window: opened.window,
+            surface: opened.surface,
+            platform: opened.platform,
             engine: opened.engine,
             backend: opened.backend,
             pointer: PointerBridge::new(),
@@ -144,7 +149,7 @@ impl WindowSlot {
         let mut inputs = LoopInputs::new(
             &mut self.pointer,
             &mut self.engine,
-            &self.window,
+            self.surface.as_ref(),
             &mut self.clipboard,
             extensions,
         );
@@ -152,7 +157,7 @@ impl WindowSlot {
             self.redraw_pending = true;
         }
         self.refuse_drag_out();
-        self.cursor = sync_cursor_icon(&self.window, &self.engine, self.cursor);
+        self.cursor = sync_cursor_icon(self.surface.as_ref(), &self.engine, self.cursor);
         match win_event {
             WindowEvent::CloseRequested => SlotEvent::Close,
             WindowEvent::Resized(size) => {
@@ -162,8 +167,8 @@ impl WindowSlot {
             // The physical size may be unchanged while the ratio moves (a drag between two monitors
             // of the same resolution), so the logical viewport is recomputed and a frame is forced.
             WindowEvent::ScaleFactorChanged { .. } => {
-                let size = self.window.inner_size();
-                self.pending_resize = Some((size.width.max(1), size.height.max(1)));
+                let size = self.surface.size();
+                self.pending_resize = Some((size.0.max(1), size.1.max(1)));
                 SlotEvent::Wants
             }
             WindowEvent::RedrawRequested => SlotEvent::Present,
@@ -176,7 +181,7 @@ impl WindowSlot {
         // Before the frame, so a drop is handled by the view in the frame it landed.
         self.drag.publish(&self.engine);
         let frame = drive_frame(
-            &self.window,
+            self.surface.as_ref(),
             &mut self.engine,
             &mut *self.backend,
             extensions,
@@ -184,9 +189,9 @@ impl WindowSlot {
         );
         self.avg_compute = self.avg_compute.mul_f32(0.8) + frame.compute.mul_f32(0.2);
         // Layout may have moved content under the pointer this frame.
-        self.cursor = sync_cursor_icon(&self.window, &self.engine, self.cursor);
+        self.cursor = sync_cursor_icon(self.surface.as_ref(), &self.engine, self.cursor);
         (self.ime_allowed, self.ime_area) =
-            sync_text_input(&self.window, &self.engine, self.ime_allowed, self.ime_area);
+            sync_text_input(self.surface.as_ref(), &self.engine, self.ime_allowed, self.ime_area);
         self.last_present = Instant::now();
         self.redraw_pending = frame.wants_redraw || self.engine.has_active_motion();
         // Key events dispatched inside this frame may have set the internal clipboard (Ctrl+C):
@@ -195,7 +200,7 @@ impl WindowSlot {
         // A window declared `visible: false` exists for the API's sake until this moment, which is
         // the first one where there is content to show.
         if std::mem::take(&mut self.hidden) {
-            self.window.set_visible(true);
+            self.surface.set_visible(true);
         }
         frame
     }
@@ -207,12 +212,12 @@ impl WindowSlot {
     pub(crate) fn pace(&mut self, now: Instant) -> Pace {
         if self.redraw_pending {
             let Some(interval) = self.interval else {
-                self.window.request_redraw();
+                self.surface.request_redraw();
                 return Pace::Due;
             };
             let wake = compute_jit_wake(self.last_present, interval, self.avg_compute);
             if now >= wake {
-                self.window.request_redraw();
+                self.surface.request_redraw();
                 Pace::Due
             } else {
                 Pace::Wake(wake)
@@ -257,6 +262,6 @@ impl WindowSlot {
 
     /// Asks the window for a frame.
     pub(crate) fn request_redraw(&self) {
-        self.window.request_redraw();
+        self.surface.request_redraw();
     }
 }

@@ -1,10 +1,7 @@
 // Single responsibility: Backend presentation contract and shared per-frame parameters.
 
-#[cfg(feature = "desktop")]
 use std::sync::Arc;
 use std::time::Duration;
-#[cfg(feature = "desktop")]
-use winit::window::Window;
 
 use crate::foundation::{Color, ResolvedRect};
 use crate::render::DamageRegion;
@@ -169,13 +166,18 @@ pub trait Backend {
     fn present(&mut self, frame: Present<'_>) -> Result<PresentOutcome, BackendError>;
 }
 
-/// Constructs a presentation backend for a window, implemented by backend crates.
+/// Constructs a presentation backend for a surface, implemented by backend crates.
 ///
 /// `riode` owns this contract but never implements it: `riode-engine-wgpu`
 /// provides `create_backend`. The factory is handed to
 /// [`AppConfig::backend_factory`](crate::app::AppConfig::backend_factory) so the
 /// engine crate never names a concrete rasterizer.
 ///
-/// Desktop-only: headless embedders implement [`Backend`] directly without windows.
+/// The surface arrives as a trait object, not as a window: a layer surface, an Android
+/// `ANativeWindow` and a `winit` window are one thing to everything above this line, and the two
+/// handles a rasterizer needs ride on [`Surface`](crate::app::surface::Surface)'s supertraits.
+///
+/// Desktop-only: headless embedders implement [`Backend`] directly without surfaces.
 #[cfg(feature = "desktop")]
-pub type BackendFactory = fn(Arc<Window>, u32, u32) -> Result<Box<dyn Backend>, BackendError>;
+pub type BackendFactory =
+    fn(Arc<dyn crate::app::surface::Surface>, u32, u32) -> Result<Box<dyn Backend>, BackendError>;

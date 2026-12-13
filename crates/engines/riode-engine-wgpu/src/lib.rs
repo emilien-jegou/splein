@@ -95,11 +95,11 @@ use std::sync::Arc;
 
 /// Constructs a raw wgpu presentation backend for a window.
 pub fn create_backend(
-    window: Arc<winit::window::Window>,
+    surface: Arc<dyn riode_core::app::surface::Surface>,
     width: u32,
     height: u32,
 ) -> Result<Box<dyn riode_core::app::runner::backend::Backend>, BackendError> {
-    create_backend_with(window, Extent::new(width, height), RenderOptions::from_env())
+    create_backend_with(surface, Extent::new(width, height), RenderOptions::from_env())
 }
 
 /// The same, with the dials stated instead of taken from the environment.
@@ -109,9 +109,9 @@ pub fn create_backend(
 /// rendering two arms, an app rendering into two windows — passes its own [`RenderOptions`] here
 /// and never touches the process's environment.
 pub fn create_backend_with(
-    window: Arc<winit::window::Window>,
+    surface: Arc<dyn riode_core::app::surface::Surface>,
     extent: Extent,
     options: RenderOptions,
 ) -> Result<Box<dyn riode_core::app::runner::backend::Backend>, BackendError> {
-    Ok(Box::new(WgpuBackend::with_options(window, extent, options)?))
+    Ok(Box::new(WgpuBackend::with_options(surface, extent, options)?))
 }

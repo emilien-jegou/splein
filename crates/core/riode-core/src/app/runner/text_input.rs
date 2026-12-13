@@ -1,7 +1,6 @@
 // Single responsibility: Telling the platform whether this window takes typed text, and where its caret is.
 
 use super::imports::*;
-use winit::window::Window;
 
 /// Pushes "this window accepts typed text" and the caret area to the platform.
 ///
@@ -11,14 +10,14 @@ use winit::window::Window;
 /// view, eating every key. The caret area is refreshed only when it moves, because the platform
 /// re-lays out its candidate window on every call.
 pub fn sync_text_input(
-    window: &Window,
+    surface: &dyn Surface,
     engine: &Engine,
     allowed: bool,
     area: Option<[f32; 4]>,
 ) -> (bool, Option<[f32; 4]>) {
     let wants = engine.wants_text_input();
     if wants != allowed {
-        window.set_ime_allowed(wants);
+        surface.set_ime_allowed(wants);
     }
     if !wants {
         return (wants, None);
@@ -30,11 +29,8 @@ pub fn sync_text_input(
     if area == Some(next) {
         return (wants, area);
     }
-    // Logical coordinates: the engine's rects already are, and winit scales them for the surface.
-    window.set_ime_cursor_area(
-        winit::dpi::LogicalPosition::new(next[0] as f64, next[1] as f64),
-        winit::dpi::LogicalSize::new(next[2] as f64, next[3] as f64),
-    );
+    // Logical coordinates: the engine's rects already are, and the surface scales them.
+    surface.set_ime_area(next);
     (wants, Some(next))
 }
 

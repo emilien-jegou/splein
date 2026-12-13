@@ -5,7 +5,6 @@ use super::imports::*;
 use super::pointer::PointerBridge;
 use std::path::PathBuf;
 use winit::event::WindowEvent;
-use winit::window::Window;
 
 /// The drag state a window event can change, and the drops waiting for the next frame.
 ///
@@ -67,7 +66,7 @@ impl DragState {
 pub(crate) struct LoopInputs<'a> {
     pointer: &'a mut PointerBridge,
     engine: &'a mut Engine,
-    window: &'a Window,
+    surface: &'a dyn Surface,
     clipboard: &'a mut OsClipboardSync,
     extensions: &'a mut Vec<Box<dyn AppExtension>>,
 }
@@ -76,14 +75,14 @@ impl<'a> LoopInputs<'a> {
     pub(crate) fn new(
         pointer: &'a mut PointerBridge,
         engine: &'a mut Engine,
-        window: &'a Window,
+        surface: &'a dyn Surface,
         clipboard: &'a mut OsClipboardSync,
         extensions: &'a mut Vec<Box<dyn AppExtension>>,
     ) -> Self {
         Self {
             pointer,
             engine,
-            window,
+            surface,
             clipboard,
             extensions,
         }
@@ -122,7 +121,7 @@ pub(crate) fn handle_window_input(
     }
     // Input is forwarded before the extension hook so a demo's own handler and the engine's hit
     // testing see events in the order they happened.
-    let scale = inputs.window.scale_factor();
+    let scale = inputs.surface.scale_factor();
     if inputs.pointer.dispatch(win_event, inputs.engine, scale) {
         redraw = true;
     }

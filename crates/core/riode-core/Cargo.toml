@@ -32,6 +32,7 @@ devtools = []
 a11y = ["dep:zbus", "dep:zvariant", "dep:serde"]
 
 [dependencies]
+raw-window-handle = "0.6"
 winit = { version = "0.29", default-features = false, features = ["rwh_06", "x11", "wayland"], optional = true }
 crossterm = { version = "0.29", optional = true }
 bon = "3.10.3"

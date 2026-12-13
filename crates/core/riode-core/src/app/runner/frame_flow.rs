@@ -12,7 +12,7 @@ use crate::foundation::ResolvedRect;
 use crate::render::BackendError;
 use crate::runtime::{Engine, FrameDiagnostics};
 #[cfg(feature = "desktop")]
-use winit::window::Window;
+use crate::app::surface::Surface;
 
 /// Ticks the engine, injects extension overlays, and presents exactly one frame.
 ///
@@ -206,7 +206,7 @@ pub struct FrameOutcome {
 /// jobs, and the arm was already the largest thing in this file.
 #[cfg(feature = "desktop")]
 pub fn drive_frame(
-    window: &Window,
+    surface: &dyn Surface,
     engine: &mut Engine,
     backend: &mut dyn Backend,
     extensions: &mut [Box<dyn AppExtension>],
@@ -217,14 +217,14 @@ pub fn drive_frame(
         wants_redraw |= ext.on_update(engine);
     }
     for ext in extensions.iter_mut() {
-        ext.on_window(window, engine);
+        ext.on_window(surface, engine);
     }
     let compute = present_one(
         engine,
         backend,
         extensions,
         pending_resize,
-        window.scale_factor(),
+        surface.scale_factor(),
     );
     FrameOutcome {
         compute,

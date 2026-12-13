@@ -22,7 +22,7 @@ impl Slots {
 
     /// Inserts a freshly opened window.
     pub(crate) fn insert(&mut self, slot: WindowSlot) {
-        self.by_route.insert(slot.window.id(), slot.id);
+        self.by_route.insert(slot.platform, slot.id);
         self.by_decl.insert(slot.id, slot);
     }
 
@@ -49,7 +49,7 @@ impl Slots {
         let Some(slot) = self.by_decl.remove(&id) else {
             return false;
         };
-        self.by_route.remove(&slot.window.id());
+        self.by_route.remove(&slot.platform);
         true
     }
 

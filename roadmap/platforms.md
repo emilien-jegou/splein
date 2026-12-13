@@ -89,7 +89,7 @@ carries over.
 | In a platform crate | Not in it |
 | :--- | :--- |
 | surface creation for the shells core cannot express, and its `configure`/`close` plumbing | the loop, `Slots`, `WindowSlot`, pacing, per-window runtimes |
-| a `Backend` over the engine's `init_with_target` | hot reload, the dev console, the startup banner |
+| a `Backend` over the engine's `init_with_target`, for a `Surface` | hot reload, the dev console, the startup banner |
 | the eight surface calls, implemented against the native object | `AppConfig`, window declarations, extension slots |
 | protocol extras the engine must forward verbatim (blur region, item hints, `set_stage`) | any interpretation of what a paint *means* — that stays in `riode-engine-wgpu::compose` |
 
@@ -102,27 +102,22 @@ be handed the stack to forward.
 
 ## p1
 
-- [ ] 🧱 **The loop's vocabulary is core's, not winit's** — a `Host` trait in `app/runner/`
-      (`open_surface`, `surface_gone`, `resized`, `request_redraw`, `scale_factor`, `size`,
-      `set_visible`, `set_cursor`, `set_ime_area`, `set_ime_allowed`, plus `run(on_event)`), and the
-      `HostEvent` enum it pumps. `winit` becomes implementation one, `#[cfg(feature = "desktop")]` as
-      it already is everywhere else.
-  - Why: today `run_event_loop` *is* `winit::EventLoop::run` (`runner/mod.rs:107`), so no other shell
-    can drive the loop that holds every per-window feature. This is the item the other three depend on.
-  - Where: `app/runner/mod.rs`, `runner/boot.rs`, `runner/slot.rs`, `runner/slots.rs`,
-    `runner/lifecycle.rs`; winit's impl in `runner/winit/` (new).
+- [ ] 🧱 **The loop's vocabulary is core's, not winit's** — a `Host` trait with `run(on_event)` and
+      a `HostEvent` enum (`Input { surface, event }`, `Configured { surface, size }`,
+      `Gone { surface }`, `Wake`), and winit as implementation one. The **surface half landed
+      2026-12-22**: `app::Surface` is the seam (id, scale, size, refresh rate, redraw, visibility,
+      cursor, IME, title, size request, and the two `raw-window-handle` supertraits), `SurfaceId` is
+      ours because a compositor has no twin for `winit::WindowId`, and `BackendFactory` takes
+      `Arc<dyn Surface>` — so nothing above `boot.rs` names a window any more.
+  - Why: `run_event_loop` *is* `winit::EventLoop::run` (`runner/mod.rs`), so no other shell can drive
+    the loop that holds every per-window feature. This is the item the other two depend on.
+  - Where: `app/runner/mod.rs`, `runner/{boot,slot,slots,lifecycle}.rs`; winit's impl in `runner/`.
   - Gate: the desktop path is unchanged under its own probes, and a `Host` written against a fake
     surface — no window, no device — opens two surfaces, resizes one, and drops the other.
-
-- [ ] 🧱 **`BackendFactory` takes a surface, not an `Arc<winit::Window>`** — the app-level door is
-      `fn(impl SurfaceHandles, Extent)`, which is what the engine already accepts
-      (`context.rs:496`). `WindowSlot::window` becomes whatever the host's surface handle is.
-  - Why: one line (`backend.rs:181`) is the only reason an app cannot present into a host-owned
-    surface, and it is the same line that keeps `riode-core` depending on `winit` for a *type*.
-  - Where: `runner/backend.rs`, `runner/slot.rs:85`, `runner/boot.rs:67`,
-    `engines/riode-engine-wgpu/src/lib.rs:97`.
-  - Gate: `create_backend` moves to the surface door and the desktop demos still present;
-    `grep -c 'winit::window::Window' crates/engines/` is 0.
+  - What is left is the *pump*: `Slots` still routes by a `winit::WindowId` it takes from the host's
+    own handle, and `Event::WindowEvent` is still the vocabulary. `surface_fake_tests` proves the
+    surface half answers without a window (832 core tests pass over it); nothing yet proves a second
+    host could drive one.
 
 - [ ] 🧱 **The layer-shell host is written over the seam, not beside it** —
       `overlay_run`/`HostBoot`/`EngineFactory`/`reload.rs`/`poll.rs` are replaced by a `Host` impl plus
@@ -133,6 +128,8 @@ be handed the stack to forward.
   - Where: `crates/platforms/riode-platform-wayland/src/{runner,host,open,session,reload,poll}.rs`.
   - Gate: the overlay and the dock run through `riode::app::run` as two configurations of one app; the
     crate links `riode-core` + `riode-engine-wgpu` and no longer depends on `riode-devkit`.
+  - Needs: the pump half of the item above, and the crate in the workspace (the item below) — a host
+    written against a seam `cargo lint` cannot see is a host nobody checks.
 
 - [ ] 🐛 **The wayland crate joins the workspace** — add `crates/platforms/*` to `members` (keeping
       the four empty ones out until they hold something), inherit the workspace's `smithay-client-toolkit` /

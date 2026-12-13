@@ -2,9 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::imports::{narrow, Rounding};
-#[cfg(feature = "desktop")]
-use winit::window::Window;
+use super::imports::*;
 
 /// Frame rate pacing limit policy.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -35,11 +33,10 @@ impl From<Option<u32>> for FpsLimit {
 
 /// Computes the target frame interval duration from an FPS policy and window monitor.
 #[cfg(feature = "desktop")]
-pub fn compute_target_interval(limit: FpsLimit, window: &Window) -> Option<Duration> {
+pub fn compute_target_interval(limit: FpsLimit, surface: &dyn Surface) -> Option<Duration> {
     let target_fps = match limit {
-        FpsLimit::Auto => window
-            .current_monitor()
-            .and_then(|m| m.refresh_rate_millihertz())
+        FpsLimit::Auto => surface
+            .refresh_rate_millihertz()
             .map(|mhz| narrow::counted(f64::from(mhz) / 1000.0, u32::MAX, Rounding::Nearest))
             .or(Some(240)),
         FpsLimit::Custom(fps) => Some(fps),

@@ -9,6 +9,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tracing::instrument;
 
+use riode_core::app::surface::Surface;
+
 use crate::context::WgpuContext;
 use crate::options::{Extent, RenderOptions};
 use crate::renderer::{Presenting, WgpuRenderer};
@@ -25,12 +27,12 @@ use crate::texel;
 /// material stage is authored for the 2x-3x of a phone or a Mac: Android's highlight is
 /// `0.5.dp` wide, RN's edge line is 1 px, and their coverage AA is one pixel. At a 1x
 /// factor those features are sub-pixel, so they alias into dirt instead of drawing a rim.
-fn effective_scale(window: &winit::window::Window, options: &RenderOptions) -> f32 {
-    options.density(texel::factor(window.scale_factor()))
+fn effective_scale(surface: &dyn Surface, options: &RenderOptions) -> f32 {
+    options.density(texel::factor(surface.scale_factor()))
 }
 
 pub struct WgpuBackend {
-    window: Arc<winit::window::Window>,
+    surface: Arc<dyn Surface>,
     renderer: Presenting,
     needs_present: bool,
     startup_info: BackendStartupInfo,
@@ -43,23 +45,23 @@ pub struct WgpuBackend {
 impl WgpuBackend {
     /// A backend with the default dials.
     pub fn new(
-        window: Arc<winit::window::Window>,
+        surface: Arc<dyn Surface>,
         width: u32,
         height: u32,
     ) -> Result<Self, BackendError> {
-        Self::with_options(window, Extent::new(width, height), RenderOptions::default())
+        Self::with_options(surface, Extent::new(width, height), RenderOptions::default())
     }
 
     /// A backend with the dials stated — the shape a host and a probe both use.
     pub fn with_options(
-        window: Arc<winit::window::Window>,
+        surface: Arc<dyn Surface>,
         extent: Extent,
         options: RenderOptions,
     ) -> Result<Self, BackendError> {
         let (width, height) = (extent.width, extent.height);
-        let scale = options.density(texel::factor(window.scale_factor()));
+        let scale = options.density(texel::factor(surface.scale_factor()));
         let gpu = pollster::block_on(WgpuContext::init_target(
-            Arc::clone(&window),
+            Arc::clone(&surface),
             extent,
             options,
         ))
@@ -86,7 +88,7 @@ impl WgpuBackend {
             )),
             surface_width_px: Some(width),
             surface_height_px: Some(height),
-            scale_factor: Some(f64::from(effective_scale(&window, gpu.options()))),
+            scale_factor: Some(f64::from(effective_scale(surface.as_ref(), gpu.options()))),
             software_rendering: gpu.adapter_info.device_type == wgpu::DeviceType::Cpu,
         };
         let build = WgpuRenderer::new_profiled(gpu);
@@ -106,12 +108,12 @@ impl WgpuBackend {
         );
         let mut renderer = build.renderer;
         renderer.set_scale(scale);
-        // The window this backend was handed *is* the presentation target: a context built for a
-        // window that cannot present is a bug in the host, and the constructor says so instead of a
+        // The surface this backend was handed *is* the presentation target: a context built for a
+        // surface that cannot present is a bug in the host, and the constructor says so instead of a
         // frame panicking later.
         let renderer = Presenting::new(renderer)?;
         Ok(Self {
-            window,
+            surface,
             renderer,
             needs_present: true,
             startup_info,
@@ -154,7 +156,7 @@ impl Backend for WgpuBackend {
             }
             .into());
         }
-        let scale = effective_scale(&self.window, self.renderer.renderer().options());
+        let scale = effective_scale(self.surface.as_ref(), self.renderer.renderer().options());
         if (scale - self.renderer.renderer().scale).abs() > f32::EPSILON {
             // Same physical size can still mean a new ratio (monitor swap).
             // Device-space caches and the persisted canvas assume the old one.

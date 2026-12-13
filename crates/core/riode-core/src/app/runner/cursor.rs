@@ -1,7 +1,6 @@
 // Single responsibility: Mapping the engine's cursor vocabulary onto a platform cursor and pushing it.
 
 use super::imports::*;
-use winit::window::Window;
 
 /// The whole point of the engine vocabulary is that this table is the *only* place a platform's
 /// cursor names appear. Two engine icons may share a platform one (`AllScroll` and `Move` both ask
@@ -36,11 +35,15 @@ pub fn platform_cursor(icon: CursorIcon) -> winit::window::CursorIcon {
 /// Called on every window event *and* once per frame: a scroll animation moves content under a
 /// stationary pointer, so the hovered node can change without a pointer event, and a cursor that
 /// only updated on input would keep pointing at what used to be under the mouse.
-pub fn sync_cursor_icon(window: &Window, engine: &Engine, cursor: CursorIcon) -> CursorIcon {
+pub fn sync_cursor_icon(
+    surface: &dyn Surface,
+    engine: &Engine,
+    cursor: CursorIcon,
+) -> CursorIcon {
     let icon = engine.cursor_icon();
     if icon == cursor {
         return cursor;
     }
-    window.set_cursor_icon(platform_cursor(icon));
+    surface.set_cursor(icon);
     icon
 }

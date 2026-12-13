@@ -87,17 +87,16 @@ impl AppExtension for ComponentReloadExtension {
     }
 
     #[cfg(feature = "desktop")]
-    fn on_window(&mut self, window: &winit::window::Window, engine: &mut Engine) {
+    fn on_window(&mut self, surface: &dyn crate::app::surface::Surface, engine: &mut Engine) {
         let Some((info, title)) = self.pending_chrome.take() else {
             return;
         };
         if self.applied_chrome.as_ref() != Some(&(info, title.clone())) {
             let clamped = info.with_clamped_size(1, 1);
             engine.set_background(Color::hex(clamped.background));
-            window.set_title(&title);
-            _ = window
-                .request_inner_size(winit::dpi::LogicalSize::new(clamped.width, clamped.height));
-            window.set_visible(true);
+            surface.set_title(&title);
+            surface.request_size(clamped.width, clamped.height);
+            surface.set_visible(true);
             self.applied_chrome = Some((info, title));
         }
     }

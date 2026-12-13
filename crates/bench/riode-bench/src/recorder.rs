@@ -943,13 +943,15 @@ impl AppExtension for BenchExtension {
         self.window.as_ref().is_some_and(|window| !window.stop)
     }
 
-    fn on_window(&mut self, window: &winit::window::Window, _engine: &mut riode_core::runtime::Engine) {
-        self.observe_window_visibility(window.is_visible());
+    fn on_window(
+        &mut self,
+        surface: &dyn riode_core::app::Surface,
+        _engine: &mut riode_core::runtime::Engine,
+    ) {
+        // Visibility and the refresh rate are the surface's; both are what the seam asks for.
+        self.observe_window_visibility(surface.is_visible());
         if self.startup_frames_seen == 0 {
-            if let Some(refresh_millihz) = window
-                .current_monitor()
-                .and_then(|monitor| monitor.refresh_rate_millihertz())
-            {
+            if let Some(refresh_millihz) = surface.refresh_rate_millihertz() {
                 let display_hz = (refresh_millihz as f64 / 1000.0).round().max(1.0);
                 let pacing_hz = std::env::var("RIODE_BENCH_PACING_HZ")
                     .ok()
@@ -999,8 +1001,7 @@ impl AppExtension for BenchExtension {
         );
         if ramp.requested != Some(size) {
             ramp.requested = Some(size);
-            _ = window
-                .request_inner_size(winit::dpi::LogicalSize::new(size.0 as f64, size.1 as f64));
+            surface.request_size(size.0, size.1);
         }
     }
 
