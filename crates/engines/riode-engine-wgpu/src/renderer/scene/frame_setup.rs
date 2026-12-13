@@ -99,6 +99,11 @@ impl WgpuRenderer {
         self.chunks.next_frame();
         self.images.next_frame();
         self.batch.set_scale(self.scale);
+        // The factor every conversion below shares: `set_scale` clamps it, so a rect divided by one
+        // number and multiplied by another comes back the wrong size. The base fill out of a
+        // `density 4 × render_scale 2` frame covered twice the rect it was repainting, because the
+        // divide used `self.scale` and the multiply did not.
+        let scale = self.batch.scale();
         self.batch
             .set_viewport(self.gpu.target.0, self.gpu.target.1);
         self.batch.reset();
@@ -117,16 +122,16 @@ impl WgpuRenderer {
         }
         for region in &stale {
             repaint.push(ResolvedRect::new(
-                region.x / self.scale,
-                region.y / self.scale,
-                region.width / self.scale,
-                region.height / self.scale,
+                region.x / scale,
+                region.y / scale,
+                region.width / scale,
+                region.height / scale,
             ));
         }
         scene_build::expand_unclipped_rebuilds(scene, &mut repaint);
 
         if !clear {
-            self.batch.emit_damage_base(&repaint, self.scale, base_color);
+            self.batch.emit_damage_base(&repaint, scale, base_color);
             // The stale regions again, in device px: the logical round-trip above can round an
             // edge, and a rim of one pixel that the chunk loop then repaints over is cheaper
             // than a rim it does not.

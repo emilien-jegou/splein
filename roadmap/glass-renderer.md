@@ -179,6 +179,14 @@ in the corners those four did not reach.
   - Where: `renderer/scene/frame_setup.rs`, `command/draw.rs`, `command/batch.rs`.
   - Gate: `FrameCoverage` extended to compare the fill set against the union of the replay clips, over
     the `scene_fuzz` corpus; plus one probe at a clamped scale.
+  - Tried 2026-12-22, and the fixture is the open question. The two conversions now share one number
+    (`frame_setup` binds `let scale = self.batch.scale()` and both the divide and the multiply use it,
+    so a rect cannot come back at a different size), but the probe that was supposed to guard it — a
+    full-surface fill, then a small damage, then compare the two frames — passes *with and without*
+    the fix. The reason is worth keeping: a freshly built chunk is replayed **unclipped over its whole
+    bounds**, so it rewrites everything the fill over-erased. The gate therefore has to be built on a
+    *cached* chunk replayed inside `bounds ∩ repaint`, which is the same condition the item's first
+    half needs. Start there, not at the scale.
   - First read, 2026-12-22, before starting: the two halves are not equally bad, and the *second* one
     is likely not the visible one. `batch.set_scale` **clamps** `[0.5, 4.0]` (`batch.rs:147-149`) and
     `frame_setup.rs:129` passes the renderer's own unclamped `self.scale` to `emit_damage_base`, which

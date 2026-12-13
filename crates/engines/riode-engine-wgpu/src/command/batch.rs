@@ -148,6 +148,16 @@ impl Batch {
         self.scale = dsf.clamp(0.5, 4.0);
     }
 
+    /// The factor every device-space conversion in this frame uses.
+    ///
+    /// The one authority on the number: it is clamped here, and a caller that converts logical px
+    /// itself has to read it back rather than keep the unclamped value it passed to
+    /// [`Self::set_scale`]. The base fill did the second thing, and a `density 4 × render_scale 2`
+    /// frame therefore erased twice the rect it repainted.
+    pub(crate) fn scale(&self) -> f32 {
+        self.scale
+    }
+
     pub(crate) fn set_viewport(&mut self, width: u32, height: u32) {
         self.viewport = ResolvedRect::new(0.0, 0.0, width as f32, height as f32);
     }
