@@ -125,7 +125,7 @@ pub mod boundary;
 pub mod place;
 pub mod placement;
 pub mod popup;
-mod popup_overlay;
+pub(crate) mod popup_overlay;
 pub mod portal;
 pub mod portal_ref;
 pub(crate) mod portal_registry;

@@ -91,3 +91,99 @@ pub(super) fn origin(
 #[cfg(test)]
 #[path = "popup_overlay_tests.rs"]
 mod popup_overlay_tests;
+
+/// A window holding one popup, built by reconciling the real tag — for the probes that have to run a
+/// *pass* over it (layout, hit, compile).
+///
+/// Reconcile rather than a hand-written `LayoutNode`: a probe that mirrors the fields it thinks the
+/// element writes is a probe that agrees with itself. Two of them did, and both missed a backdrop
+/// sitting on top of the menu it belongs to, because neither had the `is_overlay` the element had.
+#[cfg(test)]
+pub(crate) mod probe {
+    use super::super::super::app::popup::PopupAnchor;
+    use super::super::super::app::window::{WindowId, Windows};
+    use super::super::super::reactive::ReactiveRuntime;
+    use super::super::children::ChildSegment;
+    use super::super::container_def::ContainerDef;
+    use super::super::element::{Element, IntoElement};
+    use super::super::imports::*;
+    use super::super::popup;
+    use super::super::reconcile_ctx::ReconcileCtx;
+    use super::super::super::foundation::{ClipAxes, Size, Sizing};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    /// The tree a popup draws itself in: a window-sized root, the tag, and the two ids a probe reads.
+    pub(crate) struct Window {
+        pub arena: TreeArena,
+        pub root: NodeId,
+        pub page: NodeId,
+        pub marker: NodeId,
+        pub backdrop: Option<NodeId>,
+        pub content: NodeId,
+    }
+
+    /// One dismissible menu anchored at `(40, 16)`, in a window with no popup surface to give it.
+    pub(crate) fn menu() -> Window {
+        let windows = Rc::new(Windows::new());
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        runtime.borrow_mut().set_windows(Rc::clone(&windows));
+        runtime.borrow_mut().set_window_id(WindowId::MAIN);
+        runtime.borrow_mut().begin_build_window();
+
+        let root = Element::new(ContainerDef {
+            width: Some(Sizing::of(Size::fill())),
+            height: Some(Sizing::of(Size::fill())),
+            ..ContainerDef::default()
+        });
+        // A menu's content as an author writes it: one box filling the popup. An empty element would
+        // be 0×0 — correct for a probe that only counts children, and useless for one that asks where
+        // anything is or what is under the pointer.
+        let items = Element::new(ContainerDef {
+            width: Some(Sizing::of(Size::fill())),
+            height: Some(Sizing::of(Size::fill())),
+            ..ContainerDef::default()
+        });
+        let menu = popup::build()
+            .anchor(PopupAnchor::Rect {
+                x: 40.0,
+                y: 16.0,
+                w: 120.0,
+                h: 28.0,
+            })
+            .w(240)
+            .h(180)
+            .dismiss(|| {})
+            .child_segments(vec![ChildSegment::Static(vec![items])])
+            .into_element();
+
+        // A page beside the menu, so "the popup paints above the page" has something to be above.
+        let page = Element::new(ContainerDef {
+            height: Some(Sizing::of(Size::Fixed(200.0))),
+            clip: ClipAxes::BOTH,
+            ..ContainerDef::default()
+        });
+
+        let mut arena = TreeArena::default();
+        let mut router = SubscriberRouter::new();
+        let root_id = {
+            let mut ctx = ReconcileCtx::new(&runtime, &mut arena, &mut router);
+            let root_id = root.reconcile(&mut ctx, None);
+            let page = page.reconcile(&mut ctx, None);
+            let marker = menu.reconcile(&mut ctx, None);
+            arena.set_children(root_id, vec![page, marker]);
+            root_id
+        };
+        let page = arena.children(root_id)[0];
+        let marker = arena.children(root_id)[1];
+        let children = arena.children(marker);
+        Window {
+            root: root_id,
+            page,
+            marker,
+            backdrop: children.first().copied(),
+            content: *children.last().expect("the popup holds its content"),
+            arena,
+        }
+    }
+}
