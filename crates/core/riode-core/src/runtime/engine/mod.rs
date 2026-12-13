@@ -252,6 +252,18 @@ impl Engine {
         }
     }
 
+    /// Whether `node` is still in this engine's tree.
+    ///
+    /// The question a *marker* asks: a `<popup>` asks the loop for a surface at the node it reserved,
+    /// and the loop answers "does that node still exist?" before drawing a surface nobody wants. A
+    /// removed node's id is invalid forever after — the arena is generational — so a rebuilt branch
+    /// that reclaims the index is a different marker, which is the behaviour that makes unmounting
+    /// close the popup and remounting open a new one.
+    #[must_use]
+    pub fn holds_node(&self, node: NodeId) -> bool {
+        self.scheduler.arena.is_valid(node)
+    }
+
     /// The window device pixel ratio last reported by the platform.
     #[inline(always)]
     pub fn scale_factor(&self) -> f32 {

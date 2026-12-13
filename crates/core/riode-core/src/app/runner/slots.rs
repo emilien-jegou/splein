@@ -39,7 +39,20 @@ impl Slots {
     }
 
     /// Inserts a freshly opened popup, over the window it belongs to.
+    ///
+    /// A marker is asked for once: if the node that declared this popup already has a surface, the
+    /// second ask is dropped rather than stacking a twin. An imperative ask (`marker == 0`) has
+    /// nothing to compare and is always admitted.
     pub(crate) fn insert_popup(&mut self, slot: WindowSlot) {
+        if let Some(marker) = slot.marker() {
+            let twin = self
+                .popups
+                .iter()
+                .any(|popup| popup.marker() == Some(marker) && popup.window() == slot.window());
+            if twin {
+                return;
+            }
+        }
         self.popups.push(slot);
     }
 
@@ -115,6 +128,17 @@ impl Slots {
         let mut ids: Vec<WindowId> = self.by_decl.keys().copied().collect();
         ids.sort_unstable();
         ids
+    }
+
+    /// Every popup that is tied to a node: its position, its window, and the marker to ask about.
+    pub(crate) fn tied_popups(&self) -> Vec<(usize, WindowId, u64)> {
+        self.popups
+            .iter()
+            .enumerate()
+            .filter_map(|(index, popup)| {
+                popup.marker().map(|marker| (index, popup.window(), marker))
+            })
+            .collect()
     }
 
     /// Every surface the loop is drawing: every window in declaration order, then every popup.

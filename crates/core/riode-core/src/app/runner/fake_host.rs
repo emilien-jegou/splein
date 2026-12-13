@@ -17,8 +17,9 @@ pub(super) enum Step {
     Ready,
     /// A view's request: `windows.show(key)`.
     Show(&'static str),
-    /// A view's ask for a popup on the main window, queued the way `Windows::request_popup` takes it.
-    Popup,
+    /// A view's ask for a popup on the main window, queued the way `Windows::request_popup` takes
+    /// it. `marker` is the node that asked, packed — `0` asks imperatively.
+    Popup(u64),
     /// A resize for the surface opened at this index, in open order.
     Resize(usize),
     /// The platform saying a frame is owed, which is what a redraw request is.
@@ -129,20 +130,27 @@ impl HostLoop for FakeHost {
                 }
                 // A popup ask is queued by the view that wants one, which in a script is the test:
                 // the host's job is only to say when the loop should act on it.
-                Step::Popup => {
-                    host.windows.request_popup(PopupAsk::new(
-                        PopupRequest::against(
-                            WindowId::MAIN,
-                            PopupAnchor::Rect {
-                                x: 40.0,
-                                y: 24.0,
-                                w: 96.0,
-                                h: 32.0,
-                            },
-                            (240, 120),
-                        ),
-                        Element::empty,
-                    ));
+                Step::Popup(marker) => {
+                    let dismiss = Arc::clone(&host.records.dismissed);
+                    host.windows.request_popup(
+                        PopupAsk::new(
+                            PopupRequest::against(
+                                WindowId::MAIN,
+                                PopupAnchor::Rect {
+                                    x: 40.0,
+                                    y: 24.0,
+                                    w: 96.0,
+                                    h: 32.0,
+                                },
+                                (240, 120),
+                            ),
+                            Element::empty,
+                        )
+                        .at_node(marker)
+                        .on_dismiss(move || {
+                            dismiss.fetch_add(1, Ordering::Relaxed);
+                        }),
+                    );
                     HostEvent::AboutToWait
                 }
                 Step::Ready => HostEvent::Ready,

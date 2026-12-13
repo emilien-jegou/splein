@@ -7,6 +7,8 @@ mod imports {
     #[cfg(feature = "desktop")]
     pub(super) use crate::input::{Composition, GesturePhase, KeyCode, Mods};
     pub(super) use crate::runtime::Engine;
+    #[cfg(feature = "desktop")]
+    pub(super) use crate::tree::NodeId;
     pub(super) use crate::foundation::narrow::{self, Rounding};
     // The host seam: a child of this folder asks a trait, not an event loop.
     #[cfg(feature = "desktop")]

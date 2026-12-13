@@ -67,6 +67,8 @@ pub(crate) enum SlotOwner {
     Popup {
         /// The window it hangs off.
         parent: WindowId,
+        /// The node in that window's tree that asked, packed, or `0` for an imperative ask.
+        marker: u64,
     },
 }
 
@@ -75,7 +77,7 @@ impl SlotOwner {
     pub(crate) fn window(self) -> WindowId {
         match self {
             Self::Window(id) => id,
-            Self::Popup { parent } => parent,
+            Self::Popup { parent, .. } => parent,
         }
     }
 }
@@ -96,6 +98,8 @@ pub(crate) struct OpenedWindow {
     pub(crate) backend: Box<dyn Backend>,
     /// Whether it was created hidden, waiting for its first frame to be ready.
     pub(crate) hidden: bool,
+    /// What to tell the app when this surface is dismissed from outside. A popup's, never a window's.
+    pub(crate) dismiss: Option<std::rc::Rc<dyn Fn()>>,
 }
 
 /// One window: the surface, the engine laying out into it, and everything the runner keeps per window.
@@ -130,6 +134,8 @@ pub(crate) struct WindowSlot {
     interval: Option<Duration>,
     /// Whether the window is still waiting to be shown, because it was declared hidden.
     hidden: bool,
+    /// What to tell the app when the host dismisses this surface; `None` for a window.
+    dismiss: Option<std::rc::Rc<dyn Fn()>>,
 }
 
 impl WindowSlot {
@@ -156,6 +162,7 @@ impl WindowSlot {
             avg_compute: Duration::from_millis(2),
             interval,
             hidden: opened.hidden,
+            dismiss: opened.dismiss,
         }
     }
 
@@ -275,6 +282,21 @@ impl WindowSlot {
     /// The declaration this slot belongs to: the window, or the window a popup hangs off.
     pub(crate) fn window(&self) -> WindowId {
         self.owner.window()
+    }
+
+    /// The marker of the node that asked for this popup, or `None` for a window and an imperative ask.
+    pub(crate) fn marker(&self) -> Option<u64> {
+        match self.owner {
+            SlotOwner::Popup { marker, .. } if marker != 0 => Some(marker),
+            _ => None,
+        }
+    }
+
+    /// Tells the app this surface went away, if it asked to be told.
+    pub(crate) fn note_dismissed(&mut self) {
+        if let Some(dismiss) = self.dismiss.take() {
+            dismiss();
+        }
     }
 
     /// Records that a frame is owed, without asking the platform for one yet.

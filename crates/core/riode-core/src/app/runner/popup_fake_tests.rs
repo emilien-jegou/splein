@@ -18,7 +18,7 @@ fn a_popup_is_opened_drawn_and_dismissed_on_its_own() {
         &[("main", WindowOptions::new("Main", 800, 600))],
         vec![
             Step::Ready,
-            Step::Popup,
+            Step::Popup(0),
             Step::AboutToWait,
             Step::Draw(1),
             Step::Gone(1),
@@ -75,7 +75,7 @@ fn a_popup_does_not_outlive_the_window_it_hangs_off() {
         &[("main", WindowOptions::new("Main", 800, 600))],
         vec![
             Step::Ready,
-            Step::Popup,
+            Step::Popup(0),
             Step::AboutToWait,
             Step::Draw(1),
             Step::Gone(0),
@@ -96,4 +96,90 @@ fn a_popup_does_not_outlive_the_window_it_hangs_off() {
             "surface {index} went with the window, popup included"
         );
     }
+}
+
+/// A dismissal the compositor performed is told to the app that asked — and only then.
+///
+/// Without it the signal that mounted the tag stays `true`: the surface is gone, the state says it is
+/// up, and the menu cannot be reopened coherently.
+#[test]
+fn a_dismissal_reaches_the_app_that_asked() {
+    let (fixture, host) = Fixture::new(
+        &[("main", WindowOptions::new("Main", 800, 600))],
+        vec![
+            Step::Ready,
+            Step::Popup(0),
+            Step::AboutToWait,
+            Step::Gone(1),
+        ],
+    );
+    let dismissed = std::sync::Arc::clone(&fixture.records.dismissed);
+    fixture.run(host);
+
+    assert_eq!(
+        dismissed.load(Ordering::Relaxed),
+        1,
+        "the app heard about the dismissal exactly once"
+    );
+}
+
+/// A popup whose declaring node is gone closes on the next quiet moment; an imperative one does not.
+///
+/// Two passes: the first opens the surface, the second prunes it. The marker is a node the fake host
+/// never built, so `holds_node` answers "no" — which is what an unmounted branch looks like to the
+/// loop, and the whole reason the tag asks with a node in the first place.
+#[test]
+fn a_popup_whose_marker_is_gone_closes_itself() {
+    let (fixture, host) = Fixture::new(
+        &[("main", WindowOptions::new("Main", 800, 600))],
+        vec![
+            Step::Ready,
+            Step::Popup(7),
+            Step::AboutToWait,
+            Step::AboutToWait,
+            Step::Draw(1),
+            Step::Gone(0),
+        ],
+    );
+    let records = std::rc::Rc::clone(&fixture.records);
+    fixture.run(host);
+
+    assert_eq!(records.opened.borrow().len(), 2, "the window, and the popup over it");
+    let popup = records.opened.borrow()[1];
+    assert_eq!(
+        frames_on(popup),
+        0,
+        "the popup was closed before the frame asked for it — a prune, not the window's close \
+         (which happens after `Draw(1)` in this script)"
+    );
+}
+
+/// An imperative ask has no marker, so nothing prunes it: it stays until it is dismissed or its
+/// window closes.
+#[test]
+fn an_untied_popup_survives_the_prune() {
+    let (fixture, host) = Fixture::new(
+        &[("main", WindowOptions::new("Main", 800, 600))],
+        vec![
+            Step::Ready,
+            Step::Popup(0),
+            Step::AboutToWait,
+            Step::AboutToWait,
+            Step::Draw(1),
+            Step::Gone(0),
+        ],
+    );
+    let records = std::rc::Rc::clone(&fixture.records);
+    fixture.run(host);
+
+    let popup = records.opened.borrow()[1];
+    assert!(
+        frames_on(popup) > 0,
+        "the popup still drew after two quiet moments"
+    );
+    assert_eq!(
+        records.dismissed.load(Ordering::Relaxed),
+        0,
+        "the window closing is not a dismissal the app hears about"
+    );
 }

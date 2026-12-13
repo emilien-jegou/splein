@@ -60,6 +60,11 @@ fn a_popup_asks_for_one_surface_with_the_placement_it_was_written_with() {
     assert_eq!(ask.request.offset, (0.0, -8.0));
     assert_eq!(ask.request.size, (240, 180));
     assert!(ask.request.grab, "a menu takes the seat unless it says `passive`");
+    assert_ne!(
+        ask.marker, 0,
+        "the ask names the node that declared it, or the loop cannot close it on unmount"
+    );
+    assert!(ask.dismiss.is_none(), "nothing was asked to hear about a dismissal");
 }
 
 #[test]
@@ -115,6 +120,27 @@ fn a_popup_asked_for_outside_an_app_asks_for_nothing() {
     let popup = popup();
     let _engine = Engine::with_runtime(Rc::clone(&runtime), popup, 400, 300);
     assert!(runtime.borrow().windows().is_none());
+}
+
+#[test]
+fn a_popup_can_ask_to_hear_about_its_own_dismissal() {
+    let (runtime, windows) = app();
+    let heard = std::rc::Rc::new(std::cell::Cell::new(false));
+    let flag = std::rc::Rc::clone(&heard);
+    let tag = build()
+        .anchor(trigger())
+        .w(240)
+        .h(180)
+        .dismiss(move || flag.set(true))
+        .child_segments(vec![ChildSegment::Static(vec![Element::empty()])])
+        .into_element();
+    let _engine = Engine::with_runtime(Rc::clone(&runtime), tag, 400, 300);
+
+    let asked = windows.take_popup_requests();
+    let dismiss = asked[0].dismiss.as_ref().expect("the app asked to be told");
+    assert!(!heard.get(), "asking is not hearing");
+    dismiss();
+    assert!(heard.get(), "the ask carries the app's own callback");
 }
 
 #[test]

@@ -15,6 +15,12 @@ use riode::prelude::*;
 use riode::reactive::ReactiveRuntime;
 use riode::runtime::Engine;
 
+thread_local! {
+    /// Set by the dismissal callback the tag carries, so the test can prove the closure survived the
+    /// lowering rather than being dropped on the floor.
+    static DISMISSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// The popup's content, as one box: a surface is one rectangle, so the tag refuses a list.
 mod menu {
     use super::*;
@@ -33,6 +39,7 @@ mod menu {
                 shift={(0.0, -8.0)}
                 w=240
                 h=180
+                dismiss={move || DISMISSED.with(|flag| flag.set(true))}
             >
                 <col gap=2>
                     <text>"Rename"</text>
@@ -75,4 +82,13 @@ fn the_tag_lowers_into_one_popup_ask() {
     assert_eq!(ask.request.size, (240, 180), "`w=` and `h=` reached the request");
     assert!(matches!(ask.request.anchor, PopupAnchor::Rect { w: 120.0, .. }));
     assert!(ask.request.grab);
+    assert_ne!(ask.marker, 0, "the ask names the node that declared it");
+
+    let dismiss = ask.dismiss.as_ref().expect("`dismiss=` reached the ask");
+    assert!(!DISMISSED.with(std::cell::Cell::get));
+    dismiss();
+    assert!(
+        DISMISSED.with(std::cell::Cell::get),
+        "the closure the author wrote is the one the ask carries"
+    );
 }

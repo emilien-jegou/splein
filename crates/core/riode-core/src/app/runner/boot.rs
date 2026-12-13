@@ -114,6 +114,7 @@ impl WindowBoot {
                 engine,
                 backend,
                 hidden: !options.visible,
+                dismiss: None,
             },
             timing,
         ))
@@ -169,10 +170,12 @@ impl WindowBoot {
         Some(OpenedWindow {
             owner: SlotOwner::Popup {
                 parent: request.parent,
+                marker: ask.marker,
             },
             surface,
             engine,
             backend,
+            dismiss: ask.dismiss.clone(),
             // Shown by its first frame, like a window declared `visible: false`: a popup drawn from a
             // blank surface is a flash of nothing where a menu should be.
             hidden: true,

@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 use super::boot::BootTiming;
-use super::imports::{Host, PopupAsk};
+use super::imports::{Host, NodeId, PopupAsk};
 use super::slot::{Pace, WindowSlot};
 use super::slots::Slots;
 use super::windows::{publish_open, Surroundings};
@@ -100,11 +100,33 @@ fn drain(around: &mut Surroundings, slots: &mut Slots, host: &mut dyn Host) {
     if changed {
         publish_open(around, slots);
     }
+    prune_popups(slots);
     for ask in around.boot.windows.take_popup_requests() {
         open_popup(around, slots, host, ask);
     }
     if slots.is_empty() {
         host.exit();
+    }
+}
+
+/// Drops every popup whose declaring node is gone.
+///
+/// This is the wire that makes a menu close when the branch that showed it unmounts: the `<popup>` tag
+/// asks once, at the node it reserved, and the node is what the loop can re-find. Nothing here tells
+/// the app anything — the app is the thing that removed the branch, so it already knows.
+fn prune_popups(slots: &mut Slots) {
+    let mut dead = Vec::new();
+    for (index, parent, marker) in slots.tied_popups() {
+        let holds = slots
+            .get_mut(parent)
+            .is_some_and(|slot| slot.engine.holds_node(NodeId::unpack(marker)));
+        if !holds {
+            dead.push(index);
+        }
+    }
+    // Backwards: each removal shifts the ones after it.
+    for index in dead.into_iter().rev() {
+        slots.close_popup(index);
     }
 }
 

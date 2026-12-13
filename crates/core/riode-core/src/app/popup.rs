@@ -154,16 +154,56 @@ pub struct PopupAsk {
     pub request: PopupRequest,
     /// What to draw. Built with the parent's runtime ambient, in a scope of its own.
     pub root: RootFactory,
+    /// The node in the parent's tree that asked, packed, or `0` for a popup asked imperatively.
+    ///
+    /// A marker is what lets the loop answer "is the thing that wanted this surface still there?" —
+    /// the branch that declared the tag unmounts, its marker goes with it, and the popup goes too. An
+    /// imperative ask has no marker and therefore lives until it is dismissed or its window closes.
+    pub marker: u64,
+    /// What to tell the app when the surface is dismissed from outside — a click elsewhere, a
+    /// compositor that took it away. Without it the state that mounted the popup stays true and the
+    /// app cannot be reopened coherently.
+    pub dismiss: Option<std::rc::Rc<dyn Fn()>>,
 }
 
 impl PopupAsk {
-    /// An ask for `content` in a surface placed as `request` says.
+    /// An ask for `content` in a surface placed as `request` says, with no marker and no dismissal.
     #[must_use]
     pub fn new(request: PopupRequest, content: impl Fn() -> crate::dsl::Element + 'static) -> Self {
         Self {
             request,
             root: std::rc::Rc::new(content),
+            marker: 0,
+            dismiss: None,
         }
+    }
+
+    /// An ask whose content is a factory that already exists.
+    ///
+    /// The leaf builds its root once — it is a snapshot of the elements the author wrote, flattened in
+    /// their own scope — and every ask from it holds the same handle.
+    #[must_use]
+    pub fn from_root(request: PopupRequest, root: RootFactory) -> Self {
+        Self {
+            request,
+            root,
+            marker: 0,
+            dismiss: None,
+        }
+    }
+
+    /// The same ask, tied to the node that declared it.
+    #[must_use]
+    pub fn at_node(mut self, marker: u64) -> Self {
+        self.marker = marker;
+        self
+    }
+
+    /// The same ask, with something to tell the app when it is dismissed from outside.
+    #[must_use]
+    pub fn on_dismiss(mut self, dismiss: impl Fn() + 'static) -> Self {
+        self.dismiss = Some(std::rc::Rc::new(dismiss));
+        self
     }
 }
 

@@ -49,6 +49,11 @@ impl Session {
             HostEvent::Gone { surface } => match self.slots.route(surface) {
                 Some(Route::Window(id)) => close(&mut self.around, &mut self.slots, host, id),
                 Some(Route::Popup(index)) => {
+                    // Told before the slot goes: the app is what flips the state that mounted the tag,
+                    // and it needs to hear about a dismissal the compositor performed.
+                    if let Some(slot) = self.slots.slot_mut(Route::Popup(index)) {
+                        slot.note_dismissed();
+                    }
                     self.slots.close_popup(index);
                 }
                 None => {}

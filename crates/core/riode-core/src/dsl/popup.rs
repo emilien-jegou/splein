@@ -23,6 +23,7 @@ pub fn build() -> PopupBuilder {
         size: None,
         passive: false,
         segments: Vec::new(),
+        dismiss: None,
     }
 }
 
@@ -37,6 +38,7 @@ pub struct PopupBuilder {
     size: Option<(u32, u32)>,
     passive: bool,
     segments: Vec<ChildSegment>,
+    dismiss: Option<Rc<dyn Fn()>>,
 }
 
 impl PopupBuilder {
@@ -82,6 +84,15 @@ impl PopupBuilder {
         self
     }
 
+    /// What to do when the surface is dismissed from outside (`dismiss={move |_| menu.set(false)}`).
+    ///
+    /// A grab is the compositor's: a click elsewhere takes the popup away without asking this view, so
+    /// without this the signal that mounted the tag would stay `true` and the menu could not reopen.
+    pub fn dismiss(mut self, dismiss: impl Fn() + 'static) -> Self {
+        self.dismiss = Some(Rc::new(dismiss));
+        self
+    }
+
     /// The children, as segments, in source order (`<if>`, `<for>`, elements).
     ///
     /// Kept as segments rather than flattened here: they belong to the authoring scope, and that
@@ -101,6 +112,7 @@ impl IntoElement for PopupBuilder {
             size: self.size,
             passive: self.passive,
             segments: self.segments,
+            dismiss: self.dismiss,
         })
     }
 }
@@ -113,6 +125,7 @@ struct PopupElement {
     size: Option<(u32, u32)>,
     passive: bool,
     segments: Vec<ChildSegment>,
+    dismiss: Option<Rc<dyn Fn()>>,
 }
 
 impl ElementNode for PopupElement {
@@ -163,7 +176,14 @@ impl ElementNode for PopupElement {
         } else {
             request
         };
-        windows.request_popup(PopupAsk { request, root });
+        // The marker is the ask's identity: the loop re-finds this node to answer "is what wanted
+        // this surface still there?", and a branch that unmounts takes the popup with it.
+        let mut ask = PopupAsk::from_root(request, root).at_node(id.packed());
+        if let Some(dismiss) = &self.dismiss {
+            let dismiss = Rc::clone(dismiss);
+            ask = ask.on_dismiss(move || dismiss());
+        }
+        windows.request_popup(ask);
         id
     }
 }

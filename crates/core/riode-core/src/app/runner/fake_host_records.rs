@@ -99,5 +99,7 @@ pub(super) struct Records {
     pub(super) handed: RefCell<Option<Waker>>,
     /// Every sleep the loop asked for.
     pub(super) slept: RefCell<Vec<Option<Instant>>>,
+    /// How many times an app was told a popup was dismissed from outside.
+    pub(super) dismissed: Arc<AtomicUsize>,
 }
 

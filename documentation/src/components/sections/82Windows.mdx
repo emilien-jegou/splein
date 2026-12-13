@@ -135,6 +135,7 @@ window closing is not the app quitting.
                   side="above"
                   w=240
                   h=180
+                  dismiss={move || menu.set(false)}
               >
                   <col gap=2>
                       <text>"Rename"</text>
@@ -151,12 +152,16 @@ window closing is not the app quitting.
   with no plumbing. A surface is one rectangle, so the tag wants `anchor=`, `w=`, `h=` and exactly one
   child box, and it says which half is missing instead of showing nothing.
 
-  What is missing is a *host* that can make such a surface. `winit` has no popup path, so the
-  built-in host answers "no" and nothing appears; the Wayland host has no `xdg_popup` yet. Until one
-  does, a menu that must stay inside its window is a `<portal>`, which is what you should reach for
-  today. Two rules also do not hold yet, and both are recorded in `roadmap/platforms.md`: unmounting
-  the tag does not yet close the surface, and a dismissal by the compositor is not yet reported back
-  to the signal the `if` reads.
+  The tag lives as long as the branch that shows it. Drop the branch and the surface closes with it —
+  the loop re-finds the node that asked, and a node that is gone means a popup nobody wants. `dismiss=`
+  is the other direction: when the compositor takes the popup away (a click elsewhere is the usual
+  reason) the closure runs, which is how the `if` learns to stop showing it. Without it the state that
+  mounted the menu would stay `true` and the menu could not be reopened.
+
+  What is missing is a *host* that can make such a surface. `winit` has no popup path, so the built-in
+  host answers "no" and nothing appears; the Wayland host has no `xdg_popup` yet, and that is the last
+  piece. Until one does, a menu that must stay inside its window is a `<portal>`, which is what you
+  should reach for today.
 - **Hot reload reaches one window per swap.** Extensions are process-wide today, so with two windows
   open a code swap updates the one that draws first. `roadmap/windows.md` has both, with the reason.
 </SectionShell>
