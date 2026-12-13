@@ -120,6 +120,13 @@ Categories=Utility;
 StartupWMClass=my-app
 ```
 
-Two things nobody has measured here, so treat them as unknown rather than as guidance: the release
+**The bundle in this repository is the worked example.** `packaging/flatpak/` holds the manifest, the
+desktop entry, the metainfo and the icon for the demo app, and `scripts/packaging-check.sh` refuses the
+set when the four spellings of the same name disagree — the app-id, the desktop basename, the metainfo
+`<id>` and the manifest `command` against the desktop `Exec`. Run it with `direnv exec . bash
+scripts/packaging-check.sh`; it needs no network and no built binary, so it belongs in the hook that
+runs before a commit, not only in CI.
+
+One thing nobody has measured here, so treat it as unknown rather than as guidance: the release
 binary's size for a real app, and whether `strip` plus `lto` is enough to keep a Flatpak under a size a
 store will accept. Measure your own build before promising a download.
