@@ -1,8 +1,11 @@
 // Responsibility: What a declared window is — its key, its options, how to build its root — and the set that is open.
 
 use crate::dsl::Element;
+/// The open set lives beside this file — it is a value a view reads, not part of the hub — and is
+/// re-exported here because `WindowHandle` holds one and every caller names it at this path.
+pub use super::open_windows::OpenWindows;
 use rustc_hash::FxHashSet;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// Builds one window's root element.
@@ -164,6 +167,9 @@ pub struct Windows {
     open: RefCell<FxHashSet<WindowId>>,
     requests: RefCell<Vec<WindowRequest>>,
     popup_requests: RefCell<Vec<super::popup::PopupAsk>>,
+    /// Whether the host can make a popup surface — written by the loop, read by `<popup>`, which
+    /// lives in `app::popup` beside this file.
+    pub(super) popup_surfaces: Cell<bool>,
 }
 
 impl Windows {
@@ -175,6 +181,7 @@ impl Windows {
             open: RefCell::new(FxHashSet::default()),
             requests: RefCell::new(Vec::new()),
             popup_requests: RefCell::new(Vec::new()),
+            popup_surfaces: Cell::new(false),
         }
     }
 
@@ -285,46 +292,6 @@ impl Windows {
 impl Default for Windows {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-/// The keys of the windows on screen, as one signal a view can read.
-///
-/// A snapshot rather than a handle to [`Windows`], so that reading it is reactive: the runner writes
-/// it whenever the set changes, and a view that maps it repaints. It carries keys rather than handles
-/// because that is what an app writes in its own code.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct OpenWindows(Vec<&'static str>);
-
-impl OpenWindows {
-    /// Builds a snapshot from the hub's current set.
-    #[must_use]
-    pub fn new(keys: Vec<&'static str>) -> Self {
-        Self(keys)
-    }
-
-    /// Whether `key` is among them.
-    #[must_use]
-    pub fn contains(&self, key: &str) -> bool {
-        self.0.contains(&key)
-    }
-
-    /// Every open key, in declaration order.
-    #[must_use]
-    pub fn keys(&self) -> &[&'static str] {
-        &self.0
-    }
-
-    /// How many windows are open. Never zero for a running app: closing the last one ends the loop.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    /// Whether no window is open, which is only true before the first frame.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
     }
 }
 

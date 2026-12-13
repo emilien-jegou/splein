@@ -158,10 +158,21 @@ window closing is not the app quitting.
   reason) the closure runs, which is how the `if` learns to stop showing it. Without it the state that
   mounted the menu would stay `true` and the menu could not be reopened.
 
-  What is missing is a *host* that can make such a surface. `winit` has no popup path, so the built-in
-  host answers "no" and nothing appears; the Wayland host has no `xdg_popup` yet, and that is the last
-  piece. Until one does, a menu that must stay inside its window is a `<portal>`, which is what you
-  should reach for today.
+  **What you get depends on the window system, and you write the same tag either way.** A host that can
+  make a popup surface says so, and the tag becomes that surface: placed by the compositor, free to
+  hang over the window's edge, dismissed by it when you click elsewhere. A host that cannot — `winit`
+  has no popup path, so the built-in host is this one — gets the tag's own box instead, drawn inside
+  the window: `fixed` against the anchor, in the overlay layer, so a menu written inside a scrolled
+  list is neither cut off by that list nor painted under the row after it, and it takes clicks itself.
+  The Wayland host does not answer `xdg_popup` yet; that is the last piece, and until it does, no
+  menu in this tree can cross the window's edge.
+
+  Two limits come with the inside-the-window version, because there is no compositor involved: it is
+  held inside the window rather than slid back into the visible region, and nothing dismisses it for
+  you — so `dismiss=` never fires and closing on an outside click is the app's own job. And because
+  the box is placed and sized the moment the tag is declared, a menu's height is what you stated, not
+  what its content turned out to be; `<portal>` remains the tool for content that must paint in
+  another element's layer rather than at a coordinate.
 - **Hot reload reaches one window per swap.** Extensions are process-wide today, so with two windows
   open a code swap updates the one that draws first. `roadmap/windows.md` has both, with the reason.
 </SectionShell>

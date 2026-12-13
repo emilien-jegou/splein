@@ -57,6 +57,9 @@ fn app() -> (Rc<RefCell<ReactiveRuntime>>, Rc<Windows>) {
         WindowOptions::new("Main", 800, 600),
         Rc::new(Element::empty),
     );
+    // The host this probe stands in for makes popup surfaces, which is the shape whose ask carries the
+    // placement. What the tag lowers to when it cannot is `dsl/popup_tests`' own subject.
+    windows.set_popup_surfaces(true);
     let windows = Rc::new(windows);
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().set_windows(Rc::clone(&windows));

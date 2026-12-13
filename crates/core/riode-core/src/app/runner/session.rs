@@ -28,6 +28,13 @@ impl Session {
 
     /// Acts on one event.
     pub fn event(&mut self, host: &mut dyn Host, event: HostEvent) {
+        // Asked before the match, because `Ready` builds the first tree: a `<popup>` declared at
+        // startup reconciles inside that call, and it has to know which of its two shapes to lower
+        // itself to. One `Cell` write per event is what buys a view that answer.
+        self.around
+            .boot
+            .windows
+            .set_popup_surfaces(host.popup_surfaces());
         match event {
             // The one moment a surface may be made.
             HostEvent::Ready => open_primary(&mut self.around, &mut self.slots, host),

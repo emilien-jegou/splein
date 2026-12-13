@@ -1,6 +1,6 @@
 // Responsibility: What a popup asks of a host — where it is placed, against what, and whether it holds the seat.
 
-use super::window::{RootFactory, WindowHandle, WindowId};
+use super::window::{RootFactory, WindowHandle, WindowId, Windows};
 
 /// What a popup is placed against, in the parent's logical coordinates.
 ///
@@ -204,6 +204,28 @@ impl PopupAsk {
     pub fn on_dismiss(mut self, dismiss: impl Fn() + 'static) -> Self {
         self.dismiss = Some(std::rc::Rc::new(dismiss));
         self
+    }
+}
+
+impl Windows {
+    /// Records what the host said about popup surfaces, once, when it is first borrowed.
+    ///
+    /// The loop is the only place a [`Host`](super::host::Host) exists, and the DSL is the only place
+    /// that has to know the answer before it declares anything — so the answer is copied here rather
+    /// than asked for twice. It is written before the first frame is built, which is why a view can
+    /// read it while it reconciles.
+    pub fn set_popup_surfaces(&self, surfaces: bool) {
+        self.popup_surfaces.set(surfaces);
+    }
+
+    /// Whether a `<popup>` should ask for a surface of its own.
+    ///
+    /// `false` — the default, and what a host that writes nothing answers — means the tag paints
+    /// itself as an overlay inside its window instead, which holds it inside the window but does not
+    /// make it disappear.
+    #[must_use]
+    pub fn popup_surfaces(&self) -> bool {
+        self.popup_surfaces.get()
     }
 }
 

@@ -5,10 +5,12 @@ use std::rc::Rc;
 
 use super::super::super::app::popup::{PopupAnchor, PopupSide};
 use super::super::super::app::window::{WindowId, WindowOptions, Windows};
-use super::super::super::dsl::{ChildSegment, Element, IntoElement};
+use super::super::super::dsl::{ChildSegment, Element, ElementNode, IntoElement};
 use super::super::super::reactive::ReactiveRuntime;
 use super::super::super::runtime::Engine;
 use super::build;
+use super::super::imports::*;
+use super::super::place::Coord;
 
 /// A runtime that looks like an app's main window: declarations published, a window id, no surface.
 fn app() -> (Rc<RefCell<ReactiveRuntime>>, Rc<Windows>) {
@@ -18,6 +20,9 @@ fn app() -> (Rc<RefCell<ReactiveRuntime>>, Rc<Windows>) {
         WindowOptions::new("Main", 800, 600),
         Rc::new(Element::empty),
     );
+    // These probes are about the surface path, so their host is one that makes surfaces. A host that
+    // does not is told apart below, and its popup is the overlay instead.
+    windows.set_popup_surfaces(true);
     let windows = Rc::new(windows);
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().set_windows(Rc::clone(&windows));
@@ -158,4 +163,108 @@ fn a_passive_popup_does_not_grab_the_seat() {
     let asked = windows.take_popup_requests();
     assert_eq!(asked.len(), 1);
     assert!(!asked[0].request.grab, "a tooltip describes its anchor, it does not take it");
+}
+
+/// A runtime whose app can make no popup surface — every host until one says otherwise.
+fn app_without_popups() -> (Rc<RefCell<ReactiveRuntime>>, Rc<Windows>) {
+    let windows = Rc::new(Windows::new());
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().set_windows(Rc::clone(&windows));
+    runtime.borrow_mut().set_window_id(WindowId::MAIN);
+    runtime.borrow_mut().begin_build_window();
+    (runtime, windows)
+}
+
+/// One menu mounted in `runtime`, answering its node and the arena it lives in.
+fn mounted(runtime: &Rc<RefCell<ReactiveRuntime>>, menu: Element) -> (TreeArena, NodeId) {
+    let mut arena = TreeArena::default();
+    let mut router = SubscriberRouter::new();
+    let id = {
+        let mut ctx = ReconcileCtx::new(runtime, &mut arena, &mut router);
+        menu.reconcile(&mut ctx, None)
+    };
+    (arena, id)
+}
+
+/// The coordinate a box states on one axis, in points.
+fn coordinate(arena: &TreeArena, id: NodeId, side: &str) -> Option<f32> {
+    let insets = &arena.get(id).style.insets;
+    let reading = match side {
+        "left" => &insets.left,
+        _ => &insets.top,
+    };
+    reading.as_ref().and_then(Coord::value)
+}
+
+#[test]
+fn a_host_without_popups_gets_the_overlay_rather_than_nothing() {
+    // The shape every host can draw: the tag's own box, placed against its anchor, out of flow, above
+    // its siblings, and outside its ancestors' clips — a menu in a scrolled row is not cut in half.
+    let (runtime, windows) = app_without_popups();
+    let menu = build()
+        .anchor(trigger())
+        .w(240)
+        .h(180)
+        .child_segments(vec![ChildSegment::Static(vec![Element::empty()])])
+        .into_element();
+    let (arena, id) = mounted(&runtime, menu);
+    let node = arena.get(id);
+    assert_eq!(
+        node.style.position,
+        Position::Fixed,
+        "placed against the window, not its parent, so an ancestor's clip cannot cut it"
+    );
+    assert!(node.style.is_overlay, "it paints above the siblings it lands between");
+    assert_eq!(node.style.width, Size::Fixed(240.0));
+    assert_eq!(node.style.height, Size::Fixed(180.0));
+    // `side="below"` by default: the box starts under the trigger rather than over it.
+    assert_eq!(coordinate(&arena, id, "left"), Some(40.0));
+    assert_eq!(coordinate(&arena, id, "top"), Some(44.0));
+    assert_eq!(arena.children(id).len(), 1, "the content is this node's own child");
+    assert!(
+        windows.take_popup_requests().is_empty(),
+        "a host that said no is not asked anyway"
+    );
+}
+
+#[test]
+fn the_overlay_places_each_side_from_its_own_edge() {
+    // Four answers from one anchor. The surface version states the same facts to a `positioner` and
+    // lets the compositor settle it; the overlay has nobody to ask, so it does the arithmetic.
+    let (runtime, _windows) = app_without_popups();
+    for (side, left, top) in [
+        (PopupSide::Below, 40.0, 44.0),
+        (PopupSide::Above, 40.0, -164.0),
+        (PopupSide::Right, 160.0, 16.0),
+        (PopupSide::Left, -200.0, 16.0),
+    ] {
+        let menu = build()
+            .anchor(trigger())
+            .side(side)
+            .w(240)
+            .h(180)
+            .child_segments(vec![ChildSegment::Static(vec![Element::empty()])])
+            .into_element();
+        let (arena, id) = mounted(&runtime, menu);
+        assert_eq!(coordinate(&arena, id, "left"), Some(left), "{side:?}");
+        assert_eq!(coordinate(&arena, id, "top"), Some(top), "{side:?}");
+    }
+}
+
+#[test]
+fn a_centred_overlay_asks_the_layout_for_the_middle_rather_than_stating_a_number() {
+    // `anchor="center"` names no coordinate, and the window's size is not something a reconcile reads,
+    // so the answer is the layout's own default for the centre.
+    let (runtime, _windows) = app_without_popups();
+    let menu = build()
+        .anchor(PopupAnchor::Centered)
+        .w(240)
+        .h(180)
+        .child_segments(vec![ChildSegment::Static(vec![Element::empty()])])
+        .into_element();
+    let (arena, id) = mounted(&runtime, menu);
+    let node = arena.get(id);
+    assert_eq!(node.style.anchor, Some(Anchor::Center));
+    assert_eq!(coordinate(&arena, id, "left"), None, "no stated coordinate");
+    assert_eq!(coordinate(&arena, id, "top"), None);
 }

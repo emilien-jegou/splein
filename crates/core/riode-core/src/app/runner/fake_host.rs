@@ -78,6 +78,12 @@ impl Host for FakeHost {
         Some(self.made(FakeSurface::new(Some(60_000))))
     }
 
+    /// It makes them, so it says so: the fake host is the one that can answer `open_popup` with a
+    /// surface, and a `<popup>` that read `false` here would paint itself inline and never reach it.
+    fn popup_surfaces(&self) -> bool {
+        true
+    }
+
     fn waker(&self) -> Waker {
         FakeHost::waker(self)
     }

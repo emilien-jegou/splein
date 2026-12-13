@@ -45,13 +45,15 @@ mod imports {
     pub(super) use crate::reactive::Computed;
     pub(super) use crate::reactive::SubscriberId;
     pub(super) use crate::reactive::prop::{IntoProp, Prop};
-    pub(super) use crate::foundation::{Chain, Geo, Key, LayerPaint, Pass, Position, ResolvedRect};
+    pub(super) use crate::foundation::{
+        Anchor, Chain, Geo, Key, LayerPaint, Pass, Position, ResolvedRect, Size,
+    };
     #[cfg(test)]
     pub(super) use crate::anim::Spring;
     #[cfg(test)]
     pub(super) use crate::dsl::ChildSegment;
     #[cfg(test)]
-    pub(super) use crate::foundation::{Direction, Gap, LayoutConfig, Sizing, Size, Transform};
+    pub(super) use crate::foundation::{Direction, Gap, LayoutConfig, Sizing, Transform};
     pub(super) use crate::input::HitTest;
     pub(super) use crate::input::event::{
         GlobalObserver, ObsEvent, PointerPhase, WHEEL_KIND, POINTER_KIND, WheelInfo,

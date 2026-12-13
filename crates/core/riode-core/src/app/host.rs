@@ -78,6 +78,20 @@ pub trait Host {
         None
     }
 
+    /// Whether [`Self::open_popup`] has an answer to give.
+    ///
+    /// Not the same question twice: `open_popup` is asked when a popup is wanted and names one
+    /// surface, and this is asked before the declaration is built, by a view that has to know which
+    /// of two shapes to lower itself to — a surface of its own, or the overlay inside the parent that
+    /// the DSL builds. The default is `false`, because a host that writes neither member has no
+    /// popup path, and a view that guessed otherwise would paint nothing at all.
+    ///
+    /// `false` is a promise of a picture, not of an absence: the fallback is what every host gets for
+    /// free, and it holds the popup inside the window it belongs to.
+    fn popup_surfaces(&self) -> bool {
+        false
+    }
+
     /// A handle that wakes this loop from anywhere.
     fn waker(&self) -> Waker;
 

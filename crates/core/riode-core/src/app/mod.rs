@@ -7,6 +7,7 @@ pub mod host;
 #[cfg(feature = "desktop")]
 pub mod input;
 pub mod motion;
+pub mod open_windows;
 pub mod painter;
 pub mod popup;
 #[cfg(feature = "desktop")]
@@ -26,9 +27,8 @@ pub use popup::{PopupAnchor, PopupAsk, PopupRequest, PopupSide};
 pub use painter::OverlayPainter;
 pub use runner::FpsLimit;
 pub use surface::{Surface, SurfaceId};
-pub use window::{
-    OpenWindows, WindowHandle, WindowIcon, WindowId, WindowOptions, WindowRequest, Windows,
-};
+pub use open_windows::OpenWindows;
+pub use window::{WindowHandle, WindowIcon, WindowId, WindowOptions, WindowRequest, Windows};
 
 /// What the boot in `run` needs from outside this module, gathered once.
 mod imports {

@@ -269,8 +269,17 @@ than over it.
     asserted on `Arc::strong_count`, so a slot left in the table fails the test. Mutation-checked:
     removing the cascade fails it.
   - Owed here, in order: (1) a host that can say yes — `xdg_popup` in the wayland crate, `None`
-    staying the honest answer from winit; (2) the two rules the leaf does not enforce yet, below;
-    (3) the overlay fallback for a host that declines, which is `<portal>` and not new code.
+    staying the honest answer from winit; (2) the two rules the leaf does not enforce yet, below.
+  - Done 2026-12-22, the fallback (owed 3, and not `<portal>` after all): `Host::popup_surfaces`
+    says whether a host has an answer to give, the loop copies that answer onto `Windows` before the
+    first frame builds, and the tag lowers to one of two shapes — the ask, or **its own box**: a
+    `fixed` overlay at the anchor, in the overlay layer, with its content as its children. `fixed`
+    rather than `absolute` is the whole point (an ancestor's clip does not cut a menu in half), and
+    the box is the author's stated `w=`/`h=` because nothing measures it first. It cannot cross the
+    window's edge and nothing dismisses it for the app — both are properties of having no
+    compositor, stated on `82Windows.mdx`. Gated by `dsl/popup_tests.rs`: the declining host gets the
+    overlay (placed per side, `fixed`, overlay layer, one child, no ask queued), and the four loop
+    probes still exercise the surface path because the fake host answers `true`.
   - The one design question the leaf has to answer, recorded so it is not rediscovered: **a popup's
     size is unknown until its content is laid out, and the surface has to exist before that.** Three
     answers, in the order they should be tried. (a) Ask with the size the app states — `<popup w=…
