@@ -316,3 +316,71 @@ fn the_band_a_click_lands_in_decides_the_channel() {
         "nor has a horizontal one a right-hand bar"
     );
 }
+
+/// A viewport already at the end of its travel declines the gesture: the wheel belongs to whatever
+/// encloses it, which is what lets a page scroll under a gallery that has reached its last item.
+#[test]
+fn a_pinned_viewport_declines_the_gesture() {
+    let (b, _, y) = bindings(ScrollAxes::Y);
+    y.scroll_to(400.0);
+    assert_eq!(b.wheel(&wheel(0.0, -30.0)), Propagation::Bubble);
+    // And the same on the near edge, pushing the other way.
+    y.scroll_to(0.0);
+    assert_eq!(b.wheel(&wheel(0.0, 30.0)), Propagation::Bubble);
+}
+
+/// Once the gesture is this viewport's, reaching the end mid-fling does not hand the rest of it
+/// outward: the tail of a gesture is the owner's, or the inner viewport is left mid-coast while the
+/// outer accelerates from deltas the inner was still using.
+#[test]
+fn a_claimed_gesture_stays_with_its_viewport() {
+    let (b, _, y) = bindings(ScrollAxes::Y);
+    // It moves on the first notch, so it takes the gesture.
+    assert_eq!(b.wheel(&wheel(0.0, -300.0)), Propagation::Stop);
+    // Reaching the end mid-fling changes nothing: `bounce` is off, so the content stops at the bound
+    // and the event still does not travel outward.
+    y.scroll_to(400.0);
+    assert_eq!(b.wheel(&wheel(0.0, -300.0)), Propagation::Stop);
+    assert_eq!(y.motion.borrow().x, 400.0, "a pinned channel does not overrun");
+}
+
+/// A gesture ends, and the next one is the innermost viewport's to claim again — the claim is not a
+/// permanent title.
+#[test]
+fn a_new_gesture_is_claimed_again() {
+    let (b, _, y) = bindings(ScrollAxes::Y);
+    assert_eq!(b.wheel(&wheel(0.0, -300.0)), Propagation::Stop);
+    // A cancelled gesture and a fresh streak both release the claim.
+    b.wheel(&wheel_with(0.0, 0.0, GesturePhase::Cancelled));
+    y.scroll_to(400.0);
+    assert_eq!(b.wheel(&wheel(0.0, -30.0)), Propagation::Bubble);
+    assert_eq!(b.wheel(&wheel_with(0.0, -30.0, GesturePhase::Started)), Propagation::Bubble);
+}
+
+/// A bouncing viewport keeps the gesture at its edge instead of handing it outward: the band that
+/// stretches is how it says it has nothing left, and the page must not move out from under it.
+#[test]
+fn a_bouncing_viewport_keeps_the_gesture_at_its_edge() {
+    let (mut b, _, y) = bindings(ScrollAxes::Y);
+    b.bounce = true;
+    y.scroll_to(400.0);
+    assert_eq!(b.wheel(&wheel(0.0, -30.0)), Propagation::Stop);
+}
+
+/// A viewport that scrolls neither axis of the event declines it, and one that scrolls only the other
+/// still answers a plain vertical wheel — the two halves of the sideways-strip rule.
+#[test]
+fn the_claim_follows_the_channel_an_event_speaks_to() {
+    let (strip, x, _) = bindings(ScrollAxes::X);
+    assert_eq!(strip.wheel(&wheel(0.0, -30.0)), Propagation::Stop);
+    assert!(
+        x.motion.borrow().target > 0.0,
+        "a strip answers a vertical wheel"
+    );
+
+    let (horizontal, _, _) = bindings(ScrollAxes {
+        x: false,
+        y: false,
+    });
+    assert_eq!(horizontal.wheel(&wheel(0.0, -30.0)), Propagation::Bubble);
+}

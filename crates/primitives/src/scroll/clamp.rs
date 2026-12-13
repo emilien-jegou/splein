@@ -18,6 +18,15 @@ use std::rc::{Rc, Weak};
 pub(crate) struct ScrollGesture {
     start_x: Cell<f32>,
     start_y: Cell<f32>,
+    /// Whether this viewport has taken the wheel gesture that is in flight.
+    ///
+    /// The rule a nested pair needs. A gesture is one continuous stream — a trackpad fling, a wheel
+    /// notch, a drag — and the first delta decides who owns it: the innermost viewport that can
+    /// actually move. From then on every delta of that gesture is the owner's, including the ones
+    /// that arrive after it reaches an edge, where it bands or does nothing. Without that, the tail
+    /// of a fling is handed to the enclosing viewport frame by frame: the inner one is left
+    /// mid-coast while the outer accelerates from deltas the inner was still using.
+    claimed: Cell<bool>,
 }
 
 impl ScrollGesture {
@@ -25,7 +34,23 @@ impl ScrollGesture {
         Self {
             start_x: Cell::new(0.0),
             start_y: Cell::new(0.0),
+            claimed: Cell::new(false),
         }
+    }
+
+    /// Whether this viewport owns the gesture in flight.
+    pub(crate) fn claimed(&self) -> bool {
+        self.claimed.get()
+    }
+
+    /// Takes the gesture: from here on it does not travel outward.
+    pub(crate) fn claim(&self) {
+        self.claimed.set(true);
+    }
+
+    /// Gives the gesture up, because it ended or a new one began.
+    pub(crate) fn release(&self) {
+        self.claimed.set(false);
     }
 
     /// The start offset cell for one axis. A drag and its thumb write the same cell.

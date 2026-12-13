@@ -142,34 +142,78 @@ impl ScrollBindings {
     /// invisible (dropped by the bridge) or a nudge of zero.
     pub(super) fn wheel(&self, wheel: &WheelInfo) -> Propagation {
         if wheel.phase.is_end() {
-            // The fingers lifted: a band springs home, or a coast begins (`release::end`).
+            // The fingers lifted: a band springs home, or a coast begins (`release::end`), and the
+            // gesture is over — the next one is again the innermost viewport's to claim.
+            self.gesture.release();
             return release::end(self, wheel);
         }
-        let mut moved = false;
-        match (self.axes.x, self.axes.y) {
-            (true, true) => {
-                moved |= self.pull(&self.x, wheel.delta_x, wheel.phase, wheel.precise);
-                moved |= self.pull(&self.y, wheel.delta_y, wheel.phase, wheel.precise);
+        if wheel.phase == GesturePhase::Started {
+            // A streak began. A cancellation that never arrived must not leave the last gesture's
+            // claim in place, and a `Started` is the one event that certainly begins a new one.
+            self.gesture.release();
+        }
+        let [dx, dy] = self.travel(wheel);
+        if !self.gesture.claimed() {
+            // Not this viewport's gesture yet: it takes one only if a channel it scrolls can move the
+            // way the delta pushes. Pinned at that edge, it declines and the event travels outward —
+            // which is what makes a page under a gallery scroll once the gallery is at its end.
+            let wanted =
+                (dx != 0.0 && self.can_move(&self.x, dx)) || (dy != 0.0 && self.can_move(&self.y, dy));
+            if !wanted {
+                return Propagation::Bubble;
             }
-            (true, false) => {
-                // A sideways strip answers a plain vertical wheel too: a wheel-only mouse cannot
-                // express `delta_x`, and a strip that ignored it would never move for most users.
-                let delta = if wheel.delta_x != 0.0 {
+            self.gesture.claim();
+        }
+        if dx != 0.0 {
+            self.pull(&self.x, dx, wheel.phase, wheel.precise);
+        }
+        if dy != 0.0 {
+            self.pull(&self.y, dy, wheel.phase, wheel.precise);
+        }
+        // Claimed, so the gesture stays here even when a channel is pinned and nothing moves: the
+        // tail of a fling is the owner's, not a gift to whatever encloses it.
+        Propagation::Stop
+    }
+
+    /// The delta each channel reads from one wheel event, as `[x, y]`.
+    ///
+    /// One reading, two readers: the claim decision and the pull must agree about which channel an
+    /// event speaks to, or a viewport would claim a gesture it then does nothing with. The sideways
+    /// strip answers a plain vertical wheel because a wheel-only mouse cannot express `delta_x`.
+    fn travel(&self, wheel: &WheelInfo) -> [f32; 2] {
+        match (self.axes.x, self.axes.y) {
+            (true, true) => [wheel.delta_x, wheel.delta_y],
+            (true, false) => [
+                if wheel.delta_x != 0.0 {
                     wheel.delta_x
                 } else {
                     wheel.delta_y
-                };
-                moved |= self.pull(&self.x, delta, wheel.phase, wheel.precise);
-            }
-            (false, true) => moved |= self.pull(&self.y, wheel.delta_y, wheel.phase, wheel.precise),
-            (false, false) => {}
+                },
+                0.0,
+            ],
+            (false, true) => [0.0, wheel.delta_y],
+            (false, false) => [0.0, 0.0],
         }
-        if moved {
-            Propagation::Stop
+    }
+
+    /// Whether a channel can still move the way a delta pushes, read exactly as [`Self::pull`] reads
+    /// it: positive delta pulls toward zero, negative pulls toward the end.
+    ///
+    /// A bouncing viewport always says yes, and that is the platform's answer rather than a loophole:
+    /// a band that stretches is how a viewport tells the reader it is at its end, so handing the
+    /// gesture outward mid-fling would scroll the page out from under it.
+    fn can_move(&self, channel: &ScrollAxisChannel, delta: f32) -> bool {
+        let motion = channel.motion.borrow();
+        if motion.max <= 0.0 {
+            return false;
+        }
+        if self.bounce {
+            return true;
+        }
+        if delta > 0.0 {
+            motion.x > 0.0
         } else {
-            // Nothing to scroll, no delta, or pinned with no band to stretch: the wheel belongs to
-            // whatever encloses this viewport.
-            Propagation::Bubble
+            motion.x < motion.max
         }
     }
 
