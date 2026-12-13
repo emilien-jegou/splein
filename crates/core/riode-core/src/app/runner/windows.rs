@@ -4,7 +4,7 @@ use super::boot::WindowBoot;
 use super::console_input::{self, ConsoleInput};
 use super::slot::SlotEvent;
 use super::imports::{Host, InputEvent, SurfaceId, Waker};
-use super::slots::Slots;
+use super::slots::{Route, Slots};
 use super::FpsLimit;
 use super::Runner;
 use crate::app::extension::AppExtension;
@@ -52,7 +52,11 @@ impl Surroundings {
     }
 }
 
-/// Delivers one platform event to the window it names, and acts on that window's verdict.
+/// Delivers one platform event to the surface it names, and acts on that surface's verdict.
+///
+/// One path for both kinds of surface, because a host event names a surface and nothing else: whether
+/// it is a window or a popup on one is the loop's answer, and it is the only difference between
+/// closing a window and dismissing a menu.
 pub(crate) fn route(
     around: &mut Surroundings,
     slots: &mut Slots,
@@ -60,18 +64,39 @@ pub(crate) fn route(
     surface: SurfaceId,
     event: &InputEvent,
 ) {
-    let Some(id) = slots.resolve(surface) else {
+    let Some(route) = slots.route(surface) else {
         return;
     };
     let Some(verdict) = slots
-        .get_mut(id)
+        .slot_mut(route)
         .map(|slot| slot.event(event, &mut around.extensions))
     else {
         return;
     };
     match verdict {
-        SlotEvent::Close => close(around, slots, host, id),
-        SlotEvent::Present => {
+        SlotEvent::Close => match route {
+            Route::Window(id) => close(around, slots, host, id),
+            Route::Popup(index) => {
+                slots.close_popup(index);
+            }
+        },
+        SlotEvent::Present => present(around, slots, host, route),
+        SlotEvent::Wants => {
+            if let Some(slot) = slots.slot_mut(route) {
+                slot.mark_redraw_pending();
+            }
+        }
+        SlotEvent::Quiet => {}
+    }
+}
+
+/// Runs one frame for a surface that asked for one.
+///
+/// A popup's frame takes no extensions: they are process-wide and describe the window — the frame
+/// budget, the hot-reload watcher, the overlay a devtool paints — and a menu is not a second app.
+fn present(around: &mut Surroundings, slots: &mut Slots, host: &mut dyn Host, route: Route) {
+    match route {
+        Route::Window(id) => {
             if let Some(slot) = slots.get_mut(id) {
                 slot.redraw(&mut around.extensions);
             }
@@ -79,12 +104,12 @@ pub(crate) fn route(
                 host.exit();
             }
         }
-        SlotEvent::Wants => {
-            if let Some(slot) = slots.get_mut(id) {
-                slot.mark_redraw_pending();
+        Route::Popup(index) => {
+            let mut none: Vec<Box<dyn AppExtension>> = Vec::new();
+            if let Some(slot) = slots.slot_mut(Route::Popup(index)) {
+                slot.redraw(&mut none);
             }
         }
-        SlotEvent::Quiet => {}
     }
 }
 
@@ -123,10 +148,18 @@ pub(crate) fn publish_open(around: &Surroundings, slots: &mut Slots) {
     }
 }
 
-/// Asks every open window for a frame.
+/// Asks every open surface for a frame — every window, then every popup over them.
+///
+/// A popup is woken with its window because the two share a runtime: a signal written anywhere wakes
+/// one callback, and the loop answers it by drawing everything that could have read it.
 pub(crate) fn request_all(slots: &mut Slots) {
     for id in slots.ordered() {
         if let Some(slot) = slots.get_mut(id) {
+            slot.request_redraw();
+        }
+    }
+    for route in slots.popup_routes() {
+        if let Some(slot) = slots.slot_mut(route) {
             slot.request_redraw();
         }
     }

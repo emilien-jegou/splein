@@ -250,6 +250,29 @@ than over it.
     builders) and the seam member with a `None` default, gated by `app/popup_tests.rs` (three probes).
     A point anchor is a rect with no area, so a context menu and a dropdown reach a host by one path.
     `passive()` is the whole difference between a menu and a tooltip at this seam.
+  - Done 2026-12-22, the loop side: the three rules above are code, not prose.
+    `SlotOwner::{Window, Popup}` (`runner/slot.rs`) says what a slot is, so one `WindowSlot` draws
+    both and `Slots` routes a host event to either — a `Gone` on a popup dismisses it
+    (`Session::event`), and `Slots::close` drops a window's popups with it. Pacing, `request_all`
+    and the idle pull cover popups, because a menu that never gets a frame is not a menu.
+    **A popup's engine is a satellite**: `Engine::satellite_with_runtime` shares the parent's
+    `Rc<RefCell<ReactiveRuntime>>` — that sharing is the point, since a `Signal` resolves through the
+    ambient runtime and a menu item's write has to land on the page — while publishing **no**
+    viewport, so `use_window_size()` keeps answering the window's rectangle instead of a popup's for
+    as long as a popup is open. Its frames take no `AppExtension`, so the hot-reload watcher and the
+    frame budget stay the window's. The ask is `PopupAsk { request, root }` on
+    `Windows::request_popup`, drained in `lifecycle::drain`; a view writes one through
+    `use_window().popup(request, || view! { … })`, which stamps the parent from the room's own
+    `WindowId` (now published to the runtime, `use_window().window_id()`) rather than trusting the
+    caller. Gated by `runner/popup_fake_tests.rs`: a popup opened on request presents its own frame,
+    a `Gone` on it leaves the window drawing, and the window's `Gone` takes its popup with it —
+    asserted on `Arc::strong_count`, so a slot left in the table fails the test. Mutation-checked:
+    removing the cascade fails it.
+  - Owed here, in order: (1) the `<popup>` leaf in `primitives/` — the DSL side of the same feature,
+    which is shape 1's `<portal>` sibling and needs the popup's content built as a `RootFactory`
+    instead of inserted into the parent's child list; (2) a host that can say yes — `xdg_popup` in the
+    wayland crate, `None` staying the honest answer from winit; (3) the overlay fallback for a host
+    that declines, which is `<portal>` and not new code.
 
 - [ ] 🧱 **The layer-shell host is written over the seam, not beside it** —
       `overlay_run`/`HostBoot`/`EngineFactory`/`reload.rs`/`poll.rs` are replaced by a `Host` impl plus

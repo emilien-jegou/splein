@@ -116,9 +116,15 @@ window closing is not the app quitting.
 
 ## Two things it does not do yet
 
-- **No popups past the window edge.** A menu or tooltip that needs to extend outside its parent
-  window needs `xdg_popup` (or the Windows equivalent), and `winit` exposes no popup path. On a
-  layer-shell surface the platform crate can do it; a plain window cannot.
+- **No popup leaves the window yet.** A menu, a tooltip or a right-click menu is a *popup*: a
+  separate small surface that belongs to a window, placed against a box inside it, and free to hang
+  over the window's edge. riode now carries the whole of that — a view asks with
+  `use_window().popup(request, || view! { … })`, the loop opens the surface, draws it on its own,
+  and dismisses it without touching the window it came from (the content is built in that window's
+  runtime, so a menu item reads and writes the page's own signals). What is missing is a *host* that
+  can make such a surface: `winit` has no popup path, so the built-in host answers "no" and nothing
+  appears. Until the Wayland host grows `xdg_popup`, a menu that must stay inside its window is a
+  `<portal>`, which is what you should reach for today. `roadmap/platforms.md` has the order of work.
 - **Hot reload reaches one window per swap.** Extensions are process-wide today, so with two windows
   open a code swap updates the one that draws first. `roadmap/windows.md` has both, with the reason.
 </SectionShell>

@@ -2,7 +2,7 @@
 
 use super::imports::{console, incident, *};
 use super::lifecycle::{open_primary, settle};
-use super::slots::Slots;
+use super::slots::{Route, Slots};
 use super::windows::{self, close, request_all, route, Surroundings};
 use super::Runner;
 
@@ -43,13 +43,16 @@ impl Session {
             HostEvent::Input { surface, event } => {
                 route(&mut self.around, &mut self.slots, host, surface, &event);
             }
-            // A surface the loop knows is closed the way a close request is; one it never opened
-            // (a window somebody else made in this process) is not the loop's to close.
-            HostEvent::Gone { surface } => {
-                if let Some(id) = self.slots.resolve(surface) {
-                    close(&mut self.around, &mut self.slots, host, id);
+            // A surface the loop knows is closed the way a close request is, one it never opened
+            // (a window somebody else made in this process) is not the loop's to close — and a popup
+            // going away is a menu being dismissed, not the page being closed.
+            HostEvent::Gone { surface } => match self.slots.route(surface) {
+                Some(Route::Window(id)) => close(&mut self.around, &mut self.slots, host, id),
+                Some(Route::Popup(index)) => {
+                    self.slots.close_popup(index);
                 }
-            }
+                None => {}
+            },
             HostEvent::Exiting => {
                 console::session_ended();
                 // The incident blocks were printed when each failure happened, which may be a

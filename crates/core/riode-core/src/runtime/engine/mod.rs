@@ -81,6 +81,13 @@ pub struct Engine {
     /// shipped app has nothing to swap in, so it carries no watcher and no factory slot.
     #[cfg(feature = "hot-reload")]
     hot_reload: HotReload,
+    /// Whether this engine answers for the ambient a window publishes.
+    ///
+    /// `true` for a window: the viewport every view in its runtime reads is its own. `false` for a
+    /// *satellite* — a popup or an overlay sharing another engine's runtime — because the window's
+    /// rectangle is the window's, and a menu that published its own would answer `use_window_size()`
+    /// with a popup's box for as long as the popup was open, then leave it there.
+    publishes_ambient: bool,
     /// Hot-reload failure staged for the end of the frame.
     ///
     /// A failed rebuild must stay visible in [`Self::last_frame_error`] for a full frame:
@@ -124,6 +131,33 @@ impl Engine {
         width: u32,
         height: u32,
     ) -> Self {
+        Self::seat(runtime, root, width, height, true)
+    }
+
+    /// Creates an engine that shares a window's runtime without speaking for it.
+    ///
+    /// This is what a popup is: its own tree, its own arena and its own surface, laid out against the
+    /// signals of the window it hangs off — which is the only way a menu item can act on the page it
+    /// was opened from. What it does not do is answer the questions only a window can answer. It
+    /// publishes no viewport, so `use_window_size()` keeps meaning the window's rectangle rather than
+    /// the popup's for as long as the popup lives.
+    pub fn satellite_with_runtime(
+        runtime: Rc<RefCell<ReactiveRuntime>>,
+        root: Element,
+        width: u32,
+        height: u32,
+    ) -> Self {
+        Self::seat(runtime, root, width, height, false)
+    }
+
+    /// The one constructor both doors above open onto.
+    fn seat(
+        runtime: Rc<RefCell<ReactiveRuntime>>,
+        root: Element,
+        width: u32,
+        height: u32,
+        publishes_ambient: bool,
+    ) -> Self {
         // The initial reconcile runs builders, which may read captured signals.
         let _ambient = crate::reactive::ambient_guard(&runtime);
         let (mut arena, mut router) = (TreeArena::new(), SubscriberRouter::new());
@@ -157,13 +191,16 @@ impl Engine {
             },
             input: InputQueue::new(),
             last_frame_error: None,
+            publishes_ambient,
             #[cfg(feature = "hot-reload")]
             hot_reload: HotReload::new(),
             #[cfg(feature = "hot-reload")]
             staged_reload_error: None,
         };
         // The window exists before the first frame, so a view's first build already reads it.
-        engine.publish_viewport();
+        if publishes_ambient {
+            engine.publish_viewport();
+        }
         // Every boundary from here on can attribute what it catches: the hook
         // supplies the panic's own location and stack, once per distinct failure.
         crate::runtime::panic::install();

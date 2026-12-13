@@ -372,6 +372,14 @@ impl Cx {
         self.0.borrow().runtime.borrow().windows()
     }
 
+    /// Which declared window this runtime lays out in, or `None` in a runtime no app booted.
+    ///
+    /// The window's own identity, published by the boot for the same reason its size is: a view asks
+    /// where it is, and the answer is not derivable from anything else it can read.
+    pub fn window_id(&self) -> Option<crate::app::window::WindowId> {
+        self.0.borrow().runtime.borrow().window_id()
+    }
+
     /// The set of open windows, as one signal the runner writes on every open and close.
     ///
     /// Created on first use and installed on the runtime, the same way [`Cx::window_size`] is: the
@@ -861,7 +869,7 @@ pub fn use_window() -> crate::app::window::WindowHandle {
         }
         NONE.with(Rc::clone)
     });
-    crate::app::window::WindowHandle::new(windows, cx.open_windows())
+    crate::app::window::WindowHandle::new(windows, cx.open_windows(), cx.window_id())
 }
 
 /// The window's geometry: logical size, device-pixel ratio, and the band the platform reserves.

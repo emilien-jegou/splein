@@ -190,8 +190,12 @@ impl Engine {
     /// Tells the runtime what window it is laying out in, so `use_window_size()` answers.
     ///
     /// The write happens after the borrow: a `Signal::write` re-enters the runtime, so setting the
-    /// value inside `note_viewport`'s borrow would panic on the first resize.
+    /// value inside `note_viewport`'s borrow would panic on the first resize. A satellite has no
+    /// viewport of its own to state — see [`Engine`](crate::runtime::Engine)'s `publishes_ambient`.
     pub(super) fn publish_viewport(&self) {
+        if !self.publishes_ambient {
+            return;
+        }
         let (w, h) = self.presentation.logical_size;
         let viewport = crate::foundation::Viewport::new(w as f32, h as f32, self.presentation.scale_factor);
         let signal = { self.scheduler.runtime.borrow_mut().note_viewport(viewport) };

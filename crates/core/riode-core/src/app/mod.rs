@@ -24,7 +24,7 @@ pub use host::{EventSink, Host, HostEvent, HostLoop, Waker};
 #[cfg(feature = "desktop")]
 pub use input::{Button, InputEvent, WheelDelta};
 #[cfg(feature = "desktop")]
-pub use popup::{PopupAnchor, PopupRequest, PopupSide};
+pub use popup::{PopupAnchor, PopupAsk, PopupRequest, PopupSide};
 pub use painter::OverlayPainter;
 pub use runner::FpsLimit;
 pub use surface::{Surface, SurfaceId};
@@ -54,6 +54,11 @@ mod imports {
     pub(super) use super::window::WindowOptions;
     #[cfg(feature = "desktop")]
     pub(super) use crate::dev::DevConsole;
+    // A popup is asked for from a view, and a test of that ask needs the pieces a view holds.
+    #[cfg(all(test, feature = "desktop"))]
+    pub(super) use crate::dsl::element::Element;
+    #[cfg(all(test, feature = "desktop"))]
+    pub(super) use crate::reactive::{ReactiveRuntime, Signal};
     #[cfg(feature = "desktop")]
     pub(super) use crate::dsl::element::IntoElement;
     #[cfg(all(feature = "desktop", feature = "hot-reload"))]

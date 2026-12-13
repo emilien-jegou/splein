@@ -54,14 +54,40 @@ pub(crate) enum Pace {
     Quiet,
 }
 
+/// What a slot is: a declared window, or a popup hanging off one.
+///
+/// The loop draws both with the same machinery — a surface, an engine, a backend and a pointer — and
+/// they differ in exactly two ways, both of them here: a popup has no declaration of its own, and it
+/// dies with the window it belongs to.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SlotOwner {
+    /// A declared window.
+    Window(WindowId),
+    /// A popup, and the window whose runtime it shares and whose life it shares.
+    Popup {
+        /// The window it hangs off.
+        parent: WindowId,
+    },
+}
+
+impl SlotOwner {
+    /// The declaration this slot belongs to — the window itself, or the window a popup hangs off.
+    pub(crate) fn window(self) -> WindowId {
+        match self {
+            Self::Window(id) => id,
+            Self::Popup { parent } => parent,
+        }
+    }
+}
+
 /// A window the boot has already built: the pieces a [`WindowSlot`] is made of.
 ///
 /// A value rather than a long argument list, because every one of these comes from the same place —
 /// [`super::boot::WindowBoot::open`] — and a slot is nothing but the bundle with the loop's state
 /// attached.
 pub(crate) struct OpenedWindow {
-    /// Which declaration it is.
-    pub(crate) id: WindowId,
+    /// What it is: a declared window, or a popup on one.
+    pub(crate) owner: SlotOwner,
     /// The native surface.
     pub(crate) surface: Arc<dyn Surface>,
     /// The engine laying out into it, with its own runtime.
@@ -86,8 +112,8 @@ pub(crate) struct WindowSlot {
     pub(crate) engine: Engine,
     /// The rasterizer presenting into it.
     pub(crate) backend: Box<dyn Backend>,
-    /// Which declaration this window is.
-    pub(crate) id: WindowId,
+    /// Whether this slot is a window or a popup, and which declaration it belongs to.
+    pub(crate) owner: SlotOwner,
     pointer: PointerBridge,
     drag: DragState,
     cursor: CursorIcon,
@@ -113,7 +139,7 @@ impl WindowSlot {
         let interval = compute_target_interval(fps_limit, opened.surface.as_ref());
         opened.surface.request_redraw();
         Self {
-            id: opened.id,
+            owner: opened.owner,
             surface: opened.surface,
             engine: opened.engine,
             backend: opened.backend,
@@ -244,6 +270,11 @@ impl WindowSlot {
              the Wayland layer-shell host serves it (see `roadmap/drag-out.md`)",
             payload.mime_types()
         );
+    }
+
+    /// The declaration this slot belongs to: the window, or the window a popup hangs off.
+    pub(crate) fn window(&self) -> WindowId {
+        self.owner.window()
     }
 
     /// Records that a frame is owed, without asking the platform for one yet.

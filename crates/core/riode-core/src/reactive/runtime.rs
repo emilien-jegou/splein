@@ -270,6 +270,8 @@ pub struct ReactiveRuntime {
     /// drains, both of which must be the same objects in every window — a view in one window asks for
     /// another, and the window that opens is a fact all of them read.
     windows: Option<Rc<crate::app::window::Windows>>,
+    /// The declaration this runtime belongs to, published by the boot.
+    window_id: Option<crate::app::window::WindowId>,
     /// The set of open windows as `use_window()` reads it, created on first use.
     ///
     /// Per runtime rather than in the hub, because a signal belongs to one reactive graph: the runner
@@ -604,6 +606,7 @@ impl ReactiveRuntime {
             file_drop_signal: None,
             drag_out: None,
             windows: None,
+            window_id: None,
             windows_signal: None,
             motion_handoff: FxHashMap::default(),
             hook_states: FxHashMap::default(),
@@ -1443,6 +1446,19 @@ impl ReactiveRuntime {
     /// Installs the app's declarations, so a view can ask for another window.
     pub fn set_windows(&mut self, windows: Rc<crate::app::window::Windows>) {
         self.windows = Some(windows);
+    }
+
+    /// Which declared window this runtime lays out in, or `None` in a runtime no app booted.
+    pub fn window_id(&self) -> Option<crate::app::window::WindowId> {
+        self.window_id
+    }
+
+    /// Records the declaration this runtime belongs to.
+    ///
+    /// Written once, by the boot, and never again: a runtime is a window's, and a popup sharing one
+    /// belongs to the same window its parent does.
+    pub fn set_window_id(&mut self, id: crate::app::window::WindowId) {
+        self.window_id = Some(id);
     }
 
     /// The signal `use_window().is_open()` reads, created on first use.

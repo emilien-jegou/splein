@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use super::backend::BackendFactory;
 use super::imports::*;
-use super::slot::OpenedWindow;
+use super::slot::{OpenedWindow, SlotOwner};
 use crate::app::window::{Windows, WindowId};
 use crate::foundation::narrow::{self, Rounding};
 use crate::foundation::Color;
@@ -109,7 +109,7 @@ impl WindowBoot {
 
         Some((
             OpenedWindow {
-                id,
+                owner: SlotOwner::Window(id),
                 surface,
                 engine,
                 backend,
@@ -117,6 +117,66 @@ impl WindowBoot {
             },
             timing,
         ))
+    }
+
+    /// Opens a popup surface and lays its content out in the parent window's runtime.
+    ///
+    /// The runtime is the point. A menu is not a second app: it reads the page's signals and its items
+    /// write them, and the only way a handle in one tree reaches the other is that both resolve the
+    /// same ambient runtime. So the popup's engine is a *satellite* — its own arena, its own surface
+    /// and its own backend, over the window's runtime.
+    ///
+    /// Answers `None` when the host has no popups, which a host says by leaving `open_popup` at its
+    /// default: the caller above draws the popup as an overlay instead, inside the parent's rect.
+    pub(crate) fn open_popup(
+        &self,
+        host: &mut dyn Host,
+        window: &Engine,
+        ask: &PopupAsk,
+    ) -> Option<OpenedWindow> {
+        let request = &ask.request;
+        let surface = host.open_popup(request)?;
+        let ((pw, ph), (lw, lh), scale) = logical_size(surface.as_ref());
+
+        let runtime = window.runtime();
+        let (w, h) = (lw, lh);
+        let root = {
+            let cx = Cx::new(Rc::clone(&runtime));
+            runtime.borrow_mut().begin_build_window();
+            // A scope of its own, numbered: two popups over one window must not seat their hooks in
+            // the same place, and a popup's root must not seat its hooks where the window's root did.
+            static NEXT_POPUP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+            let site = format!(
+                "popup:{}",
+                NEXT_POPUP.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            );
+            let root = cx.enter_keyed(site, || (ask.root)());
+            runtime.borrow_mut().end_build_window(true);
+            root
+        };
+
+        let mut engine = Engine::satellite_with_runtime(runtime, root, w, h);
+        engine.set_scale_factor(narrow::factor(scale));
+        engine.set_background(self.background);
+        // The size the backend presents at is the surface's, not the request's: a host that had to
+        // shrink the popup to keep it on screen knows the real number and core does not.
+        // A rasterizer that cannot start is not the whole app's failure the way a window's is: the
+        // menu simply does not appear, and the page it belongs to keeps running.
+        let Ok(backend) = (self.backend_factory)(Arc::clone(&surface), pw, ph) else {
+            tracing::error!("riode: a popup's backend failed to start; the popup is dropped");
+            return None;
+        };
+        Some(OpenedWindow {
+            owner: SlotOwner::Popup {
+                parent: request.parent,
+            },
+            surface,
+            engine,
+            backend,
+            // Shown by its first frame, like a window declared `visible: false`: a popup drawn from a
+            // blank surface is a flash of nothing where a menu should be.
+            hidden: true,
+        })
     }
 
     /// Builds a window's engine: a fresh runtime of its own, the declared root, and the app's chrome.
@@ -138,6 +198,7 @@ impl WindowBoot {
             .take()
             .unwrap_or_else(|| Rc::new(RefCell::new(ReactiveRuntime::new())));
         runtime.borrow_mut().set_windows(Rc::clone(&self.windows));
+        runtime.borrow_mut().set_window_id(id);
         let cx = Cx::new(Rc::clone(&runtime));
         runtime.borrow_mut().begin_build_window();
         let root = cx.enter_keyed("root", || match &root_factory {

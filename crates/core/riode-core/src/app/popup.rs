@@ -1,6 +1,6 @@
 // Responsibility: What a popup asks of a host — where it is placed, against what, and whether it holds the seat.
 
-use super::window::WindowId;
+use super::window::{RootFactory, WindowHandle, WindowId};
 
 /// What a popup is placed against, in the parent's logical coordinates.
 ///
@@ -116,6 +116,58 @@ impl PopupRequest {
     pub fn offset(mut self, x: f32, y: f32) -> Self {
         self.offset = (x, y);
         self
+    }
+}
+
+/// One popup a view has asked the loop for: the surface, and what to draw in it.
+///
+/// A view cannot make a surface, for the same reason it cannot make a window — the loop holds the
+/// platform. So the ask is a value it queues, and the loop is what turns it into a popup.
+///
+/// The content is a factory rather than built elements because the popup is laid out in a tree of its
+/// own. It is built *into the parent window's runtime*, which is the whole point: a menu item reads
+/// the page's signals, and a `Delete` item writes them.
+#[derive(Clone)]
+pub struct PopupAsk {
+    /// What the host is asked for. Its `parent` is the window the popup hangs off and dies with.
+    pub request: PopupRequest,
+    /// What to draw. Built with the parent's runtime ambient, in a scope of its own.
+    pub root: RootFactory,
+}
+
+impl PopupAsk {
+    /// An ask for `content` in a surface placed as `request` says.
+    #[must_use]
+    pub fn new(request: PopupRequest, content: impl Fn() -> crate::dsl::Element + 'static) -> Self {
+        Self {
+            request,
+            root: std::rc::Rc::new(content),
+        }
+    }
+}
+
+impl WindowHandle {
+    /// Asks the loop for a popup over this window, answering whether it could be asked.
+    ///
+    /// The content is *not* built here: it is a factory, built by the loop into this window's runtime
+    /// when the surface exists. So a menu item's handler reads and writes the page's own signals, and
+    /// the closure may capture them freely — it runs in the same graph they belong to.
+    ///
+    /// The parent is this window's, whatever `request` said: a popup built into another window's
+    /// signals is not a popup, it is a second app wearing a menu's clothes.
+    ///
+    /// The answer is `false` when this runtime belongs to no window, which is a view painted by a test
+    /// or a tool with no event loop behind it.
+    pub fn popup(&self, request: PopupRequest, content: impl Fn() -> crate::dsl::Element + 'static) -> bool {
+        let Some(parent) = self.window_id() else {
+            tracing::warn!(
+                "riode: a popup was asked for in a runtime no app booted; nothing can place it"
+            );
+            return false;
+        };
+        self.hub()
+            .request_popup(PopupAsk::new(PopupRequest { parent, ..request }, content));
+        true
     }
 }
 

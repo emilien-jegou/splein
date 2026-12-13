@@ -1,9 +1,12 @@
-// Responsibility: Proof that a popup request carries a placement and that a host without popups declines without work.
+// Responsibility: Proof that a popup request carries a placement, that a view stamps its own window on the ask, and that a host without popups declines without work.
 
 use super::{PopupAnchor, PopupRequest, PopupSide};
 use super::super::host::{Host, HostEvent, Waker};
 use super::super::surface::Surface;
-use super::super::window::{WindowId, WindowOptions};
+use super::super::window::{OpenWindows, WindowHandle, WindowId, WindowOptions, Windows};
+use super::super::imports::{Element, ReactiveRuntime, Signal};
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -67,4 +70,52 @@ fn a_host_without_popups_declines_rather_than_failing() {
     host.exit();
     host.wake_after(None);
     let _ = HostEvent::Exiting;
+}
+
+#[test]
+fn a_view_asks_for_a_popup_on_its_own_window() {
+    let mut windows = Windows::new();
+    windows.declare(
+        "main",
+        WindowOptions::new("Main", 800, 600),
+        Rc::new(Element::empty),
+    );
+    // A second declaration, so the handle's window and the main one are not the same answer by
+    // accident: the popup must be stamped with the window whose runtime asked, not with `MAIN`.
+    let asking = windows.declare(
+        "settings",
+        WindowOptions::new("Settings", 480, 360),
+        Rc::new(Element::empty),
+    );
+    let windows = Rc::new(windows);
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let open = Signal::new(Rc::clone(&runtime), OpenWindows::default());
+    let handle = WindowHandle::new(Rc::clone(&windows), open, Some(asking));
+
+    assert_eq!(handle.window_id(), Some(asking));
+    assert!(handle.popup(
+        PopupRequest::against(WindowId::MAIN, trigger(), (180, 96)),
+        Element::empty,
+    ));
+
+    let asked = windows.take_popup_requests();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        asked[0].request.parent, asking,
+        "the asking window owns the popup, whatever the request said"
+    );
+}
+
+#[test]
+fn a_runtime_with_no_window_asks_for_nothing() {
+    let windows = Rc::new(Windows::new());
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let open = Signal::new(Rc::clone(&runtime), OpenWindows::default());
+    let handle = WindowHandle::new(Rc::clone(&windows), open, None);
+
+    assert!(!handle.popup(
+        PopupRequest::against(WindowId::MAIN, trigger(), (180, 96)),
+        Element::empty,
+    ));
+    assert!(windows.take_popup_requests().is_empty());
 }

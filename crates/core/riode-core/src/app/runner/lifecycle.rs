@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 use super::boot::BootTiming;
-use super::imports::Host;
+use super::imports::{Host, PopupAsk};
 use super::slot::{Pace, WindowSlot};
 use super::slots::Slots;
 use super::windows::{publish_open, Surroundings};
@@ -100,9 +100,40 @@ fn drain(around: &mut Surroundings, slots: &mut Slots, host: &mut dyn Host) {
     if changed {
         publish_open(around, slots);
     }
+    for ask in around.boot.windows.take_popup_requests() {
+        open_popup(around, slots, host, ask);
+    }
     if slots.is_empty() {
         host.exit();
     }
+}
+
+/// Opens one popup a view asked for, or says why it did not.
+///
+/// The parent must be open: a popup lays its content out in the parent's runtime, so a popup whose
+/// window closed in the same pass has nowhere to be built. That is a dropped ask, not a panic — the
+/// view that asked is being torn down with its window as this runs.
+fn open_popup(
+    around: &mut Surroundings,
+    slots: &mut Slots,
+    host: &mut dyn Host,
+    ask: PopupAsk,
+) -> bool {
+    let parent = ask.request.parent;
+    let Some(slot) = slots.get_mut(parent) else {
+        tracing::warn!(
+            "riode: a popup asked for window {parent:?}, which is not open; the ask is dropped"
+        );
+        return false;
+    };
+    let Some(opened) = around.boot.open_popup(host, &slot.engine, &ask) else {
+        // A host with no popups leaves `Host::open_popup` at its default. The drawing above it is the
+        // caller's job — an overlay inside the parent's rect — so silence is the right answer here.
+        tracing::debug!("riode: the host has no popup surfaces; the ask is dropped");
+        return false;
+    };
+    slots.insert_popup(WindowSlot::new(opened, around.fps_limit));
+    true
 }
 
 /// The loop's quiet moment: act on requests, run any due idle work, then say when to wake up.
@@ -118,8 +149,8 @@ pub(crate) fn settle(
     let now = Instant::now();
     let mut soonest: Option<Instant> = None;
     let mut wants_idle = false;
-    for id in slots.ordered() {
-        let Some(slot) = slots.get_mut(id) else {
+    for route in slots.all_routes() {
+        let Some(slot) = slots.slot_mut(route) else {
             continue;
         };
         let wake = match slot.pace(now) {

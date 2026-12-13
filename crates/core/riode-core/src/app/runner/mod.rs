@@ -18,6 +18,10 @@ mod imports {
     pub(super) use crate::foundation::Point;
     // The surface seam: a child of this folder asks a trait, not a window.
     #[cfg(feature = "desktop")]
+    pub(super) use crate::app::popup::PopupAsk;
+    #[cfg(all(test, feature = "desktop"))]
+    pub(super) use crate::app::popup::{PopupAnchor, PopupRequest};
+    #[cfg(feature = "desktop")]
     pub(super) use crate::app::surface::{Surface, SurfaceId};
     #[cfg(feature = "desktop")]
     pub(super) use crate::app::window::WindowOptions;
@@ -80,8 +84,15 @@ mod winit_input;
 mod winit_surface;
 
 #[cfg(all(test, feature = "desktop"))]
+mod fake_host;
+#[cfg(all(test, feature = "desktop"))]
+mod fake_host_records;
+#[cfg(all(test, feature = "desktop"))]
 #[path = "host_fake_tests.rs"]
 mod host_fake_tests;
+#[cfg(all(test, feature = "desktop"))]
+#[path = "popup_fake_tests.rs"]
+mod popup_fake_tests;
 #[cfg(all(test, feature = "desktop"))]
 #[path = "surface_fake_tests.rs"]
 mod surface_fake_tests;

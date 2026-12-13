@@ -163,6 +163,7 @@ pub struct Windows {
     decls: Vec<WindowDecl>,
     open: RefCell<FxHashSet<WindowId>>,
     requests: RefCell<Vec<WindowRequest>>,
+    popup_requests: RefCell<Vec<super::popup::PopupAsk>>,
 }
 
 impl Windows {
@@ -173,6 +174,7 @@ impl Windows {
             decls: Vec::new(),
             open: RefCell::new(FxHashSet::default()),
             requests: RefCell::new(Vec::new()),
+            popup_requests: RefCell::new(Vec::new()),
         }
     }
 
@@ -251,6 +253,21 @@ impl Windows {
         std::mem::take(&mut *self.requests.borrow_mut())
     }
 
+    /// Queues a popup for the event loop to open after the frame.
+    ///
+    /// Its own queue rather than a [`WindowRequest`] variant, because the two are not the same kind of
+    /// thing: a window request names a declaration and is `Copy`, and a popup ask carries the content
+    /// to draw and the geometry to place it by. Folding them would mean a `WindowRequest` that is
+    /// neither cheap to copy nor comparable.
+    pub fn request_popup(&self, ask: super::popup::PopupAsk) {
+        self.popup_requests.borrow_mut().push(ask);
+    }
+
+    /// Takes the queued popup asks, oldest first.
+    pub fn take_popup_requests(&self) -> Vec<super::popup::PopupAsk> {
+        std::mem::take(&mut *self.popup_requests.borrow_mut())
+    }
+
     /// Records that a window opened or closed, answering whether the set changed.
     ///
     /// The answer is what decides whether a published [`OpenWindows`] has to be written again: a
@@ -316,6 +333,8 @@ impl OpenWindows {
 pub struct WindowHandle {
     windows: Rc<Windows>,
     open: crate::reactive::Signal<OpenWindows>,
+    /// The window whose runtime this handle was asked from, so a popup names its own parent.
+    window: Option<WindowId>,
 }
 
 impl WindowHandle {
@@ -323,8 +342,23 @@ impl WindowHandle {
     pub(crate) fn new(
         windows: Rc<Windows>,
         open: crate::reactive::Signal<OpenWindows>,
+        window: Option<WindowId>,
     ) -> Self {
-        Self { windows, open }
+        Self { windows, open, window }
+    }
+
+    /// The app's declarations, which is what an ask is queued on.
+    pub(crate) fn hub(&self) -> Rc<Windows> {
+        Rc::clone(&self.windows)
+    }
+
+    /// Which window this handle belongs to, or `None` in a runtime no app booted.
+    ///
+    /// This is the window whose runtime the view is built in — the one a `key` names, and the one a
+    /// popup hangs off.
+    #[must_use]
+    pub fn window_id(&self) -> Option<WindowId> {
+        self.window
     }
 
     /// Asks the event loop to open `key`, answering whether such a window is declared.
