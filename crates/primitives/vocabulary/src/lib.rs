@@ -1,11 +1,28 @@
-// Responsibility: The element attribute vocabulary — the property and tag tables themselves, the
-// lookups over them, the grammar each literal lowers through, and the namespaced half of a name.
+// Responsibility: The DSL's declaration — the property, tag and namespace tables, the lookups over
+// them, and the grammar each literal lowers through.
+
+//! What the `view!` macros lower through, as data.
+//!
+//! A tag the `view!` macro does not find here is a tag that does not exist, so this crate is the
+//! language's single declaration rather than a description of one. Three readers share it:
+//!
+//! - the element proc-macro crates ask whether an attribute is a builtin, whether it takes a string
+//!   literal, whether it may be written conditionally, and what setter it lowers to;
+//! - `riode-primitives` asks the same questions at its own call sites, so a third-party prop gets
+//!   the macro's answer rather than a copy of it;
+//! - `riode-lsp` completes and hovers from the tables, which is why this is a crate and not a module
+//!   of one: a language server that read a *rendered* copy of the tables could suggest a spelling
+//!   the macro refused, and the copy would rot between regenerations.
+//!
+//! That last reader is also the constraint. The tables name no type of either consumer and depend on
+//! nothing but [`riode_grammar`]'s text layer, so an editor links this crate and a grammar and no
+//! proc-macro machinery at all.
 
 mod group;
 pub mod inventory;
-mod props;
+pub mod props;
 mod route;
-mod sizes;
+pub mod sizes;
 pub mod namespace;
 pub mod tags;
 
@@ -14,8 +31,6 @@ pub use props::{
     names_with_prefix, pair, painted, text_literal, viewport, Conditional, GroupProperty,
     GROUP_PROPERTIES, AXIS, BUILTIN, FLOW, GATED, LITERAL, PAIR, VIEWPORT,
 };
-/// The aliases the lowering reads: `axis_property`, `flow_property` and `viewport_property` are the
-/// questions "does this name select the main axis / state the flow / say the box is a viewport".
 pub use props::{axis as axis_property, flow as flow_property, viewport as viewport_property};
 pub use route::{group_grammar, text_grammar, Grammar};
 pub use sizes::{size, Size};
@@ -37,7 +52,10 @@ pub fn color_property(name: &str) -> bool {
     )
 }
 
-
+/// The attribute a retired longhand moved to, when `name` is one.
+///
+/// The one place a rename is spelled: the lookup a call site's error message reads, so the refusal
+/// names the replacement instead of "unknown attribute".
 pub fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
     let group = tags::group_tag(target);
     let sized = tags::sized_tag(target);
@@ -79,4 +97,3 @@ pub fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
         _ => None,
     }
 }
-

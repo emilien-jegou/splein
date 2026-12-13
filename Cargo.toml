@@ -7,6 +7,7 @@ members = [
   "crates/riode/inspector",
   "crates/primitives/rsx",
   "crates/primitives/macro-support",
+  "crates/primitives/vocabulary",
   "crates/primitives/macros",
   "crates/primitives/image-task",
   "crates/riode",

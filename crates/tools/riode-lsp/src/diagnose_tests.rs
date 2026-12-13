@@ -5,7 +5,7 @@ use crate::vocabulary::Vocabulary;
 
 /// The messages `diagnose` reports for one document, in order.
 fn messages(text: &str) -> Vec<String> {
-    diagnose(text, Vocabulary::embedded())
+    diagnose(text, &Vocabulary::builtin())
         .into_iter()
         .map(|diagnostic| diagnostic.message)
         .collect()
@@ -103,7 +103,7 @@ fn a_range_covers_the_spelling_it_is_about() {
     // The underline is the word, not the line: an editor that highlights the whole line for one bad
     // attribute is unreadable on a long element.
     let text = "view! { <g fil=8 /> }";
-    let found = diagnose(text, Vocabulary::embedded());
+    let found = diagnose(text, &Vocabulary::builtin());
     assert_eq!(found.len(), 1);
     assert_eq!(&text[found[0].start..found[0].end], "fil");
 }

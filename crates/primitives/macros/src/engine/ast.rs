@@ -186,7 +186,7 @@ fn tag_ident_at(tag: &str, span: proc_macro2::Span) -> syn::Result<syn::Ident> {
 /// row is addressed absolutely, so a shipped component is importable the way an element is and its
 /// own Rust names stay the ones its module uses.
 fn component_items(tag: &str, span: proc_macro2::Span) -> syn::Result<ComponentItems> {
-    let Some(row) = riode_macro_support::schema::tags::tag(tag) else {
+    let Some(row) = riode_vocabulary::tags::tag(tag) else {
         let ident = tag_ident_at(tag, span)?;
         let props = format_ident!("{}Props", ident);
         let attr = format_ident!("{}_attr", ident);
@@ -245,7 +245,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     // in scope (`hello::build()` and one setter per attribute), a CamelCase one is a component record.
     // That is a *convention*, stated here once; what a tag *is* is the table's answer, and this is
     // only where a tag the table knows nothing about gets read.
-    if riode_macro_support::schema::tags::element_tag(&tag) || is_lowercase(&tag) {
+    if riode_vocabulary::tags::element_tag(&tag) || is_lowercase(&tag) {
         return super::generic::expand(cx);
     }
 
@@ -387,7 +387,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                 // normalized one: `fill` and a future `backdrop-blur` are one row each, and only the
                 // setter is what the row is called.
                 let method = crate::primitives::attr::plain_method(&key);
-                if riode_macro_support::schema::painted(&method) {
+                if riode_vocabulary::painted(&method) {
                     let prop = format_ident!("{method}");
                     let marker = crate::engine::generic::group_marker(&prop, &key);
                     let value = crate::engine::prop_value::lower("g", &key, attr)?;
@@ -396,7 +396,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                     // A positional prop carries its meaning in its parentheses (`span=(2, 1)`,
                     // `at=(0, _)`), and `_` is placement's word rather than Rust's, so the value is
                     // read by the same pair grammar a `<g>` uses before it reaches the record.
-                    let val = if riode_macro_support::schema::pair(&method) {
+                    let val = if riode_vocabulary::pair(&method) {
                         crate::engine::prop_value::lower("g", &key, attr)?
                     } else {
                         value_by_name(&key, attr)
@@ -482,12 +482,12 @@ fn value_by_name(key: &str, attr: &riode_rsx::node::KeyedAttribute) -> TokenStre
         return crate::primitives::attr::attr_value_tokens(attr);
     }
     let method = crate::primitives::attr::plain_method(key);
-    if !riode_macro_support::schema::viewport_property(&method) {
+    if !riode_vocabulary::viewport_property(&method) {
         return crate::primitives::attr::attr_value_tokens(attr);
     }
     if !matches!(
-        riode_macro_support::schema::group_grammar(&method),
-        Some(riode_macro_support::schema::Grammar::Group)
+        riode_vocabulary::group_grammar(&method),
+        Some(riode_vocabulary::Grammar::Group)
     ) {
         return crate::primitives::attr::attr_value_tokens(attr);
     }

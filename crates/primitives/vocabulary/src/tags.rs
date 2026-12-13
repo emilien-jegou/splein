@@ -94,6 +94,29 @@ pub static TAGS: &[Tag] = &[
     tag!("scroll", GROUP | VIEWPORT, "group"),
 ];
 
+/// The categories a row carries, in table order, as the words a reader and an editor use.
+///
+/// The one statement of the flag-to-word map: `inventory.rs` renders it into the document, the
+/// language server shows it beside a completion and a hover, and neither spells a category again.
+pub fn kinds(tag: &Tag) -> impl Iterator<Item = &'static str> {
+    let flags = tag.flags;
+    [
+        (GROUP, "group"),
+        (LEAF, "leaf"),
+        (TEXT, "text"),
+        (RAW_TEXT, "raw-text"),
+        (BAKES_MARKUP, "bakes-markup"),
+        (RUNTIME, "runtime"),
+        (COMPONENT, "component"),
+        (IMAGE, "image"),
+        (AXIS_PRESET, "axis-preset"),
+        (VIEWPORT, "viewport"),
+    ]
+    .into_iter()
+    .filter(move |(flag, _)| flags & flag != 0)
+    .map(|(_, name)| name)
+}
+
 /// The row a tag names, or `None` for a tag the elements do not ship.
 pub fn tag(name: &str) -> Option<&'static Tag> {
     TAGS.iter().find(|row| row.name == name)

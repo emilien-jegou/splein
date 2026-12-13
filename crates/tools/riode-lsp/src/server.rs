@@ -1,15 +1,26 @@
 // Responsibility: The Language Server Protocol conversation — framing, dispatch, and the JSON documents each method answers with.
 
+use std::path::PathBuf;
+
 use serde_json::{json, Value};
 
 use crate::complete;
 use crate::diagnose;
 use crate::document::Documents;
+use crate::overlay;
 use crate::vocabulary::Vocabulary;
+use crate::workspace;
 
 /// The server's whole state: the open documents, and the vocabulary they complete against.
 pub(crate) struct Server {
     documents: Documents,
+    /// The DSL's tables, with the workspace's components over them once a workspace has said where.
+    vocabulary: Vocabulary,
+    /// The artifacts the components came from, so a change can rebuild the vocabulary.
+    ///
+    /// Empty until `initialize` names a workspace, which is why the vocabulary is not rebuilt on a
+    /// watched-file event before then: there is nothing to re-read.
+    artifacts: Vec<PathBuf>,
     /// Notifications the client has to be told about but did not ask for.
     ///
     /// `handle` answers one message with at most one reply, which is what a request is; diagnostics are
@@ -29,6 +40,8 @@ impl Server {
     pub(crate) fn new() -> Self {
         Self {
             documents: Documents::default(),
+            vocabulary: Vocabulary::builtin(),
+            artifacts: Vec::new(),
             outbox: Vec::new(),
         }
     }
@@ -48,7 +61,10 @@ impl Server {
         let params = message.get("params").cloned().unwrap_or(Value::Null);
         let id = message.get("id").cloned();
         match method {
-            "initialize" => Some(reply(id, capabilities())),
+            "initialize" => {
+                self.on_initialize(&params);
+                Some(reply(id, capabilities()))
+            }
             "initialized" => None,
             "shutdown" => Some(reply(id, Value::Null)),
             "exit" => None,
@@ -62,6 +78,10 @@ impl Server {
             }
             "textDocument/didClose" => {
                 self.on_close(&params);
+                None
+            }
+            "workspace/didChangeWatchedFiles" => {
+                self.on_watched_files();
                 None
             }
             "textDocument/completion" => Some(reply(id, self.on_completion(&params))),
@@ -82,7 +102,7 @@ impl Server {
     /// withdrawal.
     fn publish(&mut self, uri: &str, text: &str) {
         let document = crate::document::Document::new(text);
-        let diagnostics: Vec<Value> = diagnose::diagnose(text, Vocabulary::embedded())
+        let diagnostics: Vec<Value> = diagnose::diagnose(text, &self.vocabulary)
             .into_iter()
             .map(|diagnostic| {
                 let (line, character) = document.position_at(diagnostic.start);
@@ -103,6 +123,31 @@ impl Server {
             "method": "textDocument/publishDiagnostics",
             "params": { "uri": uri, "diagnostics": diagnostics },
         }));
+    }
+
+    /// Reads the workspace's own vocabulary, from the options or from the workspace's default path.
+    ///
+    /// `initializationOptions.vocabulary` is a list of artifact paths; without it the server looks at
+    /// `<root>/target/riode/vocabulary.json`, which is where the app's build writes it. A client that
+    /// sends neither gets the DSL and nothing else, and no error: declaring components is opting in.
+    fn on_initialize(&mut self, params: &Value) {
+        self.artifacts = match workspace::named_artifacts(params) {
+            Some(paths) => paths,
+            None => workspace::root(params)
+                .map(|root| vec![overlay::default_path(&root)])
+                .unwrap_or_default(),
+        };
+        self.vocabulary = Vocabulary::with_artifacts(&self.artifacts);
+    }
+
+    /// Re-reads the artifacts after the client reports they changed.
+    ///
+    /// Rebuilt rather than merged: an artifact can lose a component as easily as gain one, and a
+    /// vocabulary that only ever grew would complete tags the workspace has deleted.
+    fn on_watched_files(&mut self) {
+        if !self.artifacts.is_empty() {
+            self.vocabulary = Vocabulary::with_artifacts(&self.artifacts);
+        }
     }
 
     /// Records a document's text from a `didOpen`.
@@ -161,7 +206,7 @@ impl Server {
         let Some((text, offset)) = self.position(params) else {
             return json!({ "isIncomplete": true, "items": [] });
         };
-        let vocabulary = Vocabulary::embedded();
+        let vocabulary = &self.vocabulary;
         let mut items = complete::items(vocabulary, text, offset);
         // A namespaced name (`text:fs`) completes from the namespace's members, which is a different
         // table; both lists are offered and the editor filters by what is typed.
@@ -185,7 +230,7 @@ impl Server {
         let Some((text, offset)) = self.position(params) else {
             return Value::Null;
         };
-        match complete::hover(Vocabulary::embedded(), text, offset) {
+        match complete::hover(&self.vocabulary, text, offset) {
             Some(contents) => json!({ "contents": { "kind": "markdown", "value": contents } }),
             None => Value::Null,
         }
@@ -251,6 +296,9 @@ fn kind_number(kind: &str) -> u8 {
     }
 }
 
+#[cfg(test)]
+#[path = "session_tests.rs"]
+mod session_tests;
 #[cfg(test)]
 #[path = "server_tests.rs"]
 mod server_tests;

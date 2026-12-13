@@ -3,7 +3,7 @@ name = "riode-macro-support"
 version = "0.2.0"
 edition = "2021"
 publish = true
-description = "Internal — Token-level utilities the element proc macros share: hole scanning, runtime-path resolution, and the attribute table's answers"
+description = "Internal — Token-level utilities the element proc macros share: hole scanning and runtime-path resolution"
 license.workspace = true
 
 [dependencies]
@@ -16,9 +16,6 @@ quote = "1"
 proc-macro-crate = "3.5.0"
 # A crate name becomes an ident: the rewrite parses the caller's crate name into a path segment.
 syn = { version = "2", features = ["full"] }
-# The namespace half of an attribute name (`on:pointer-down`) is grammar, not table.
-riode-grammar = { path = "../../core/grammar", version = "0.2.0" }
-# The property table lives in its own crate so a call-site macro can ask the same questions.
 
 [lints]
 workspace = true

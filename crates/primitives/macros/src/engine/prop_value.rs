@@ -1,6 +1,6 @@
 // Responsibility: Routes property values through their owning literal parser.
 
-use riode_macro_support::schema::Grammar;
+use riode_vocabulary::Grammar;
 use crate::primitives::attr::{attr_method_at, attr_value_tokens, plain_method};
 use riode_macro_support::runtime_paths::primitives_path;
 use proc_macro2::TokenStream as TokenStream2;
@@ -11,7 +11,7 @@ use riode_rsx::node::KeyedAttribute;
 ///
 /// The arity is the grammar's, not the call site's: a size prop's macro takes the property's own
 /// name as well, because one macro serves both axes, while every other grammar takes just its
-/// literal. That difference is stated once, in `riode_macro_support::schema::Grammar`, so this function
+/// literal. That difference is stated once, in `riode_vocabulary::Grammar`, so this function
 /// never has to know which prop it is lowering.
 fn property_call(grammar: Grammar, path: TokenStream2, property: &str, value: TokenStream2) -> TokenStream2 {
     let property = format_ident!("{}", property);
@@ -49,7 +49,7 @@ fn grammar_call(
 /// spelling that can say alpha, so the integer form is refused where it is written rather than
 /// quietly flattened. Values up to `0xFFFFFF` are unambiguous and keep working.
 fn refuse_alpha_digit_color(key: &str, attr: &KeyedAttribute) -> syn::Result<()> {
-    if !riode_macro_support::schema::color_property(key) {
+    if !riode_vocabulary::color_property(key) {
         return Ok(());
     }
     let Some(syn::Expr::Lit(syn::ExprLit {
@@ -102,13 +102,13 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
     refuse_alpha_digit_color(key, attr)?;
     let method = attr_method_at(attr)?;
     crate::primitives::attr::refuse_unbraced_struct_literal(key, attr)?;
-    if riode_macro_support::schema::tags::group_tag(target) {
+    if riode_vocabulary::tags::group_tag(target) {
         let literal = string_literal(attr);
         // `text:` carries the text element's grammar: `text:color="#fff"` parses through
         // `text::syntax::color`, the same parser `<text color="#fff">` uses. One grammar,
         // two tags — a container cannot drift from its own text element.
         if let Some(name) = key.strip_prefix("text:") {
-            let has_grammar = literal && riode_macro_support::schema::text_grammar(name).is_some();
+            let has_grammar = literal && riode_vocabulary::text_grammar(name).is_some();
             if has_grammar {
                 let primitives = primitives_path();
                 return Ok(grammar_call(
@@ -122,7 +122,7 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         // A pair prop carries its meaning in its parentheses, not in a string: `at=(0, _)` writes
         // `_` where placement picks the axis, which is not Rust's `_`, so the grammar reads the
         // tokens whatever shape the value has. It is the one family that does not need quotes.
-        if riode_macro_support::schema::pair(key) || riode_macro_support::schema::pair(&method) {
+        if riode_vocabulary::pair(key) || riode_vocabulary::pair(&method) {
             let primitives = primitives_path();
             return Ok(grammar_call(
                 Grammar::Group,
@@ -135,8 +135,8 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         // third shape. `material`, `overlay` and `effect` used to be listed here as stage arrays and
         // closures, and no schema row can ever name them — `fill` is the slot now (T5.1) — so the
         // branch that matched them was unreachable code that read like a supported spelling.
-        let grammar = riode_macro_support::schema::group_grammar(key)
-            .or_else(|| riode_macro_support::schema::group_grammar(&method));
+        let grammar = riode_vocabulary::group_grammar(key)
+            .or_else(|| riode_vocabulary::group_grammar(&method));
         if let Some(grammar) = grammar.filter(|_| literal) {
             let primitives = primitives_path();
             return Ok(grammar_call(
@@ -150,9 +150,9 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
     // The two colour slots parse their string grammar even when the value is not a literal, and the
     // names here are the *methods*: `selection-fill=` is the spelling, `selection_fill` the row.
     let text_grammar = string_literal(attr) || method == "selection_fill" || method == "caret_fill";
-    if riode_macro_support::schema::tags::text_tag(target) && text_grammar {
+    if riode_vocabulary::tags::text_tag(target) && text_grammar {
         let primitives = primitives_path();
-        let grammar = riode_macro_support::schema::group_grammar(key).unwrap_or(Grammar::Group);
+        let grammar = riode_vocabulary::group_grammar(key).unwrap_or(Grammar::Group);
         return Ok(grammar_call(
             grammar,
             quote! { #primitives::text::syntax },
@@ -160,14 +160,14 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
             attr,
         ));
     }
-    if riode_macro_support::schema::tags::image_tag(target) {
+    if riode_vocabulary::tags::image_tag(target) {
         if let Some(syn::Expr::Lit(syn::ExprLit {
             lit: syn::Lit::Str(value),
             ..
         })) = crate::primitives::attr::attr_expr(attr)
         {
             let path = format_ident!("{target}");
-            let grammar = riode_macro_support::schema::group_grammar(key).unwrap_or(Grammar::Group);
+            let grammar = riode_vocabulary::group_grammar(key).unwrap_or(Grammar::Group);
             return Ok(property_call(grammar, quote! { #path }, &method, quote! { #value }));
         }
     }

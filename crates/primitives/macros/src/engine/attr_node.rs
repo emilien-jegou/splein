@@ -87,7 +87,7 @@ pub(crate) fn expand_attr(raw: &TokenStream2, outer: &FlowTables) -> syn::Result
     flow.warn();
     let config = riode_rsx::ParserConfig::default()
         .recover_block(true)
-        .raw_text_elements(riode_macro_support::schema::tags::raw_text_tags().collect());
+        .raw_text_elements(riode_vocabulary::tags::raw_text_tags().collect());
     let parser = riode_rsx::Parser::new(config);
     let (nodes, errors) = parser.parse_recoverable(rewritten).split_vec();
     let mut out = quote! {};

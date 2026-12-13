@@ -5,7 +5,7 @@ use crate::vocabulary::Vocabulary;
 
 fn labels(text: &str, marker: &str) -> Vec<String> {
     let offset = text.find(marker).expect("the marker is in the text");
-    items(Vocabulary::embedded(), text, offset)
+    items(&Vocabulary::builtin(), text, offset)
         .into_iter()
         .map(|item| item.label)
         .collect()
@@ -55,7 +55,7 @@ fn a_namespace_offers_its_members() {
     let prefixes = labels("<text |", "|");
     assert!(prefixes.iter().any(|label| label == "text:"));
     let text = "<text text:|";
-    let members = members(Vocabulary::embedded(), text, text.find('|').expect("marker"));
+    let members = members(&Vocabulary::builtin(), text, text.find('|').expect("marker"));
     assert!(!members.is_empty(), "`text:` completed no members");
 }
 
@@ -63,7 +63,7 @@ fn a_namespace_offers_its_members() {
 /// completes nothing.
 #[test]
 fn hover_explains_the_tag_and_the_attribute() {
-    let vocabulary = Vocabulary::embedded();
+    let vocabulary = &Vocabulary::builtin();
     let tag = "<row|";
     let text = hover(vocabulary, tag, tag.find('|').expect("marker")).expect("a tag card");
     assert!(text.contains("<row>"), "{text}");

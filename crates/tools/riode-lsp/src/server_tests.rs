@@ -2,93 +2,8 @@
 
 use serde_json::{json, Value};
 
+use super::session_tests::{scratch, write_artifact, Session};
 use super::Server;
-
-/// The session a test drives: one document opened, and requests answered through the same door the
-/// transport uses.
-struct Session {
-    server: Server,
-}
-
-impl Session {
-    fn new(text: &str) -> Self {
-        let mut server = Server::new();
-        server.handle(&json!({
-            "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": { "capabilities": {} },
-        }));
-        server.handle(&json!({
-            "jsonrpc": "2.0", "method": "textDocument/didOpen",
-            "params": { "textDocument": {
-                "uri": "file:///app/src/page.rs",
-                "languageId": "rust",
-                "version": 1,
-                "text": text,
-            }},
-        }));
-        Self { server }
-    }
-
-    /// Asks for completion at the marker `|` in the document, and answers the labels.
-    fn complete_at(&mut self, text: &str) -> Vec<String> {
-        self.rewrite(text);
-        let (line, character) = line_and_character(text);
-        let reply = self
-            .server
-            .handle(&json!({
-                "jsonrpc": "2.0", "id": 2, "method": "textDocument/completion",
-                "params": {
-                    "textDocument": { "uri": "file:///app/src/page.rs" },
-                    "position": { "line": line, "character": character },
-                },
-            }))
-            .expect("a request is answered");
-        reply["result"]["items"]
-            .as_array()
-            .expect("a list")
-            .iter()
-            .filter_map(|item| item["label"].as_str().map(str::to_string))
-            .collect()
-    }
-
-    /// Asks for hover at the marker, and answers the card.
-    fn hover_at(&mut self, text: &str) -> Option<String> {
-        self.rewrite(text);
-        let (line, character) = line_and_character(text);
-        let reply = self
-            .server
-            .handle(&json!({
-                "jsonrpc": "2.0", "id": 3, "method": "textDocument/hover",
-                "params": {
-                    "textDocument": { "uri": "file:///app/src/page.rs" },
-                    "position": { "line": line, "character": character },
-                },
-            }))
-            .expect("a request is answered");
-        reply["result"]["contents"]["value"]
-            .as_str()
-            .map(str::to_string)
-    }
-
-    fn rewrite(&mut self, text: &str) {
-        self.server.handle(&json!({
-            "jsonrpc": "2.0", "method": "textDocument/didChange",
-            "params": {
-                "textDocument": { "uri": "file:///app/src/page.rs", "version": 2 },
-                "contentChanges": [{ "text": text.replace('|', "") }],
-            },
-        }));
-    }
-}
-
-/// The line and UTF-16 character of the marker, in the text with no marker in it.
-fn line_and_character(text: &str) -> (u64, u64) {
-    let offset = text.find('|').expect("the marker is in the text");
-    let before = &text[..offset];
-    let line = before.matches('\n').count() as u64;
-    let column = before.rsplit('\n').next().unwrap_or_default();
-    (line, column.encode_utf16().count() as u64)
-}
 
 /// A `view!` body at a tag position completes the vocabulary's tags.
 #[test]
@@ -232,4 +147,54 @@ fn closing_a_document_withdraws_its_report() {
         Some(0),
         "a closed document has no problems to report"
     );
+}
+
+/// A workspace that declares its own components completes them, arguments included — the whole point
+/// of the artifact: an editor cannot link an app's `#[component]` rows.
+#[test]
+fn a_workspace_artifact_declares_its_components() {
+    let workspace = scratch("declares");
+    write_artifact(&workspace, r#"{ "components": [{ "tag": "Card", "arguments": [
+        { "name": "title", "type": "String", "required": true },
+        { "name": "children", "type": "Vec<Element>", "children": true }
+    ] }] }"#);
+    let mut session = Session::in_workspace(&workspace, "<Ca| />");
+
+    let tags = session.complete_at("<Ca| />");
+    assert!(tags.contains(&"Card".to_string()), "no `<Card>` in {tags:?}");
+
+    let arguments = session.complete_at("<Card ti| />");
+    assert!(
+        arguments.contains(&"title".to_string()),
+        "no `title` argument in {arguments:?}"
+    );
+    assert!(
+        !arguments.contains(&"children".to_string()),
+        "the children slot is not an attribute"
+    );
+    std::fs::remove_dir_all(&workspace).ok();
+}
+
+/// A change to the artifact is picked up: a component the workspace added completes without a
+/// restart, and one it removed stops completing.
+#[test]
+fn a_watched_change_rebuilds_the_vocabulary() {
+    let workspace = scratch("rebuild");
+    write_artifact(&workspace, r#"{ "components": [] }"#);
+    let mut session = Session::in_workspace(&workspace, "<Ca| />");
+    assert!(!session.complete_at("<Ca| />").contains(&"Card".to_string()));
+
+    write_artifact(
+        &workspace,
+        r#"{ "components": [{ "tag": "Card", "arguments": [] }] }"#,
+    );
+    session.server.handle(&json!({
+        "jsonrpc": "2.0", "method": "workspace/didChangeWatchedFiles",
+        "params": { "changes": [{ "uri": "file:///app/target/riode/vocabulary.json", "type": 2 }] },
+    }));
+    assert!(
+        session.complete_at("<Ca| />").contains(&"Card".to_string()),
+        "the rebuilt vocabulary kept the old rows"
+    );
+    std::fs::remove_dir_all(&workspace).ok();
 }

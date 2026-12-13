@@ -11,7 +11,7 @@ pub(crate) fn expand_children_vec(tokens: TokenStream2) -> syn::Result<TokenStre
     let rewritten = flow.extract(tokens);
     let config = riode_rsx::ParserConfig::default()
         .recover_block(true)
-        .raw_text_elements(riode_macro_support::schema::tags::raw_text_tags().collect());
+        .raw_text_elements(riode_vocabulary::tags::raw_text_tags().collect());
     let parser = riode_rsx::Parser::new(config);
     let (nodes, errors) = parser.parse_recoverable(rewritten).split_vec();
     let mut error_out = quote! {};

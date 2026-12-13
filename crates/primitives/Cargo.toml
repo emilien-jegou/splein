@@ -37,9 +37,9 @@ riode-primitives-grammar = { path = "grammar", version = "0.2.0" }
 # compile a view parser, an SVG rasterizer or an image decoder to do it.
 
 [dev-dependencies]
-# The probes read the property table and build views; both are the macro side, which this crate
-# depends on for its own expansion already.
-riode-macro-support = { path = "macro-support", version = "0.2.0" }
+# The probes read the property table the macro lowers through. The table is its own crate, so a
+# probe links it and a grammar rather than a proc-macro toolchain.
+riode-vocabulary = { path = "vocabulary", version = "0.2.0" }
 
 [features]
 # One flag per tag family, named for the tag, declared here because this crate owns the tags

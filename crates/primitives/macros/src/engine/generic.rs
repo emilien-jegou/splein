@@ -8,7 +8,7 @@ use super::prop_value::lower as lower_prop_value;
 use crate::primitives::attr::{attr_method, attr_method_at, attr_value_tokens, strip_braces};
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
-use riode_macro_support::schema::tags;
+use riode_vocabulary::tags;
 use riode_rsx::node::{KeyedAttributeValue, Node, NodeAttribute};
 use std::collections::HashMap;
 use syn::spanned::Spanned;
@@ -25,7 +25,7 @@ fn extract_literal_str(attr: &riode_rsx::node::KeyedAttribute) -> Option<String>
 }
 
 pub(crate) fn is_group_builtin(key: &str) -> bool {
-    riode_macro_support::schema::group_builtin(key)
+    riode_vocabulary::group_builtin(key)
 }
 
 /// Whether an attribute name is the engine's own vocabulary rather than a named prop: a flat
@@ -44,7 +44,7 @@ pub(crate) fn is_engine_owned(key: &str) -> bool {
     };
     is_group_builtin(key)
         || is_group_builtin(&method)
-        || riode_macro_support::schema::is_namespaced(key)
+        || riode_vocabulary::is_namespaced(key)
 }
 
 /// Whether a tag is one of the container tags, per the tag table: `<g>`, its long spelling and the
@@ -102,7 +102,7 @@ fn reject_separator(name: &str, span: impl quote::ToTokens) -> syn::Result<()> {
 }
 
 fn reject_longhand(target: &str, name: &str, span: impl quote::ToTokens) -> syn::Result<()> {
-    if let Some(short) = riode_macro_support::schema::removed_longhand(target, name) {
+    if let Some(short) = riode_vocabulary::removed_longhand(target, name) {
         return Err(syn::Error::new_spanned(
             span,
             format!("`{name}` is no longer a property; use `{short}`"),
@@ -128,7 +128,7 @@ fn reject_flow(
     conditional: bool,
     span: impl quote::ToTokens,
 ) -> syn::Result<()> {
-    let message = if riode_macro_support::schema::axis_property(name) {
+    let message = if riode_vocabulary::axis_property(name) {
         if conditional {
             return Ok(());
         }
@@ -137,7 +137,7 @@ fn reject_flow(
         } else {
             format!("view!: `{name}` is not an attribute: state the axis with `<col>` or `<row>`")
         }
-    } else if riode_macro_support::schema::flow_property(name) && tags::axisless_group_tag(target) {
+    } else if riode_vocabulary::flow_property(name) && tags::axisless_group_tag(target) {
         format!(
             "view!: `{name}` states how a container's children flow, so it belongs to \
              `<col>`/`<row>`, not `<{target}>`"
@@ -219,7 +219,7 @@ fn reject_viewport(
     name: &str,
     span: impl quote::ToTokens,
 ) -> syn::Result<()> {
-    if tags::viewport_tag(target) || !riode_macro_support::schema::viewport_property(name) {
+    if tags::viewport_tag(target) || !riode_vocabulary::viewport_property(name) {
         return Ok(());
     }
     Err(syn::Error::new_spanned(
@@ -298,7 +298,7 @@ pub(crate) fn is_prop_name(key: &str) -> bool {
 /// A name the table does not carry is the app's own prop (`lab-android=()`), whose marker the app
 /// declares in its own scope, so that one stays the bare identifier the author's `use` resolves.
 pub(crate) fn group_marker(prop: &syn::Ident, name: &str) -> TokenStream2 {
-    if riode_macro_support::schema::group_grammar(name).is_some() {
+    if riode_vocabulary::group_grammar(name).is_some() {
         quote! { ::riode_primitives::props::#prop }
     } else {
         quote! { #prop }
@@ -380,7 +380,7 @@ fn lower_conditional_attributes(
                 // and `text_color` are the same prop (`text_color`) reached two ways.
                 let method = attr_method_at(attr)?;
                 let is_conditional_layout = is_group_tag(target)
-                    && riode_macro_support::schema::conditional_group_property(&key).is_some();
+                    && riode_vocabulary::conditional_group_property(&key).is_some();
                 // A container owns the typography of the runs it holds, so an arm on one is an arm
                 // on that template: `if @hovered { text:fs=30 }` re-shapes those runs when the bit
                 // flips, with no rebuild. It is the only spelling too — a `<text>` declares no axes,
@@ -444,7 +444,7 @@ fn lower_conditional_attributes(
                     continue;
                 }
                 if is_group_tag(target) {
-                    if let Some(property) = riode_macro_support::schema::conditional_group_property(&key)
+                    if let Some(property) = riode_vocabulary::conditional_group_property(&key)
                     {
                         let condition_closure = condition_closure(condition);
                         let method = format_ident!("{}", property.setter);
@@ -822,8 +822,8 @@ fn apply_attributes(
         // (`fit`, `src`, `w`, `clip`, …) keeps the leaf builder's own setter.
         if is_leaf_tag(tag)
             && !is_builtin
-            && !riode_macro_support::schema::leaf_owned(tag, &method_name)
-            && riode_macro_support::schema::group_grammar(&method_name).is_some()
+            && !riode_vocabulary::leaf_owned(tag, &method_name)
+            && riode_vocabulary::group_grammar(&method_name).is_some()
         {
             let prop = format_ident!("{}", method_name);
             let marker = group_marker(&prop, &method_name);
@@ -839,7 +839,7 @@ fn apply_attributes(
         let method = format_ident!("{}", method_name);
         let val = attribute_value(tag, tag_ident, attr, scan.src_lit.as_ref())?;
         if matches!(attr.possible_value, KeyedAttributeValue::None)
-            && riode_macro_support::schema::mode_property(&method_name)
+            && riode_vocabulary::mode_property(&method_name)
         {
             out = quote! { #out.#method() };
         } else {
@@ -1090,7 +1090,7 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
 #[cfg(test)]
 mod builtin_tests {
     use super::{is_engine_owned, is_group_builtin};
-    use riode_macro_support::schema::Size;
+    use riode_vocabulary::Size;
 
     #[test]
     fn builtin_and_custom_properties_remain_distinct() {

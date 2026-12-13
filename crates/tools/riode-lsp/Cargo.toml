@@ -8,6 +8,9 @@ publish = true
 
 [dependencies]
 serde_json = { workspace = true }
+# The DSL's tables, linked rather than embedded: a spelling the macro refuses cannot be offered here,
+# and a table that moves is a compile error in the server.
+riode-vocabulary = { path = "../../primitives/vocabulary", version = "0.2.0" }
 
 [lints]
 workspace = true

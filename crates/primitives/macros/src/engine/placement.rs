@@ -17,7 +17,7 @@
 //! (`{..props}`) holds names this pass cannot read at all.
 
 use super::ast::{node_name_string, Element};
-use riode_macro_support::schema::tags;
+use riode_vocabulary::tags;
 use riode_rsx::node::{KeyedAttribute, NodeAttribute};
 
 /// Which axis a placement coordinate answers.

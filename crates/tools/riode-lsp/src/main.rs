@@ -3,12 +3,14 @@
 mod complete;
 mod diagnose;
 mod document;
+mod overlay;
 mod scan;
 mod server;
+mod workspace;
 mod tokens;
 mod vocabulary;
 
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, Read, Write};
 
 use server::Server;
 
@@ -41,6 +43,13 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
+/// The longest header line this transport reads.
+///
+/// The protocol's own headers are `Content-Length` and sometimes `Content-Type`: a kilobyte is two
+/// orders of magnitude of headroom, and the limit exists so the length is this process's decision
+/// rather than the peer's.
+const MAX_HEADER: u64 = 1024;
+
 /// Reads one message body, or `None` at end of input.
 ///
 /// The framing is the protocol's: `Content-Length: <n>` among header lines, a blank line, then `n`
@@ -50,8 +59,13 @@ fn read_message(input: &mut impl BufRead) -> io::Result<Option<String>> {
     let mut length: Option<usize> = None;
     loop {
         let mut line = String::new();
-        if input.read_line(&mut line)? == 0 {
+        // Bounded: a header line is a few dozen bytes, and a peer that never sends a newline would
+        // otherwise decide how much this process allocates.
+        if Read::take(&mut *input, MAX_HEADER).read_line(&mut line)? == 0 { // riode-lint: allow(unbounded-read): bounded by MAX_HEADER — one header line cannot outgrow a kilobyte
             return Ok(None);
+        }
+        if !line.ends_with('\n') {
+            return Err(io::Error::other("a header line without a newline, past the header limit"));
         }
         let trimmed = line.trim_end_matches(['\r', '\n']);
         if trimmed.is_empty() {

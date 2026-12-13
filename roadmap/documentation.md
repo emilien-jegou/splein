@@ -688,7 +688,7 @@ sentence; it also taught that `mask=` is an imported marker.
 ## The 2026-12-16 pass, in one paragraph
 
 Every page was swept against the macro's own rules rather than against memory: the retire table in
-`macro-support/src/schema/mod.rs` (`width`→`w`, `align`→`place`, `text_shadow`→`glyph-shadow`, …) and
+`primitives/vocabulary/src/lib.rs` (`width`→`w`, `align`→`place`, `text_shadow`→`glyph-shadow`, …) and
 the flow rule (spacing, distribution and wrapping belong to `<col>`/`<row>`, and `<g>` refuses them).
 What that found and fixed: 12 spellings of the hidden implementation crate (`riode_primitives::…`) on
 ten pages, all now `riode::paint::…`; two snake_case text props; `27LightEnvironment`'s headline

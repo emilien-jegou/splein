@@ -17,7 +17,7 @@
 //! list is the published surface (`riode::grammar`), so a new call-site macro that skips it is a
 //! different review.
 
-use riode_macro_support::schema::{literal, pair, GROUP_PROPERTIES};
+use riode_vocabulary::{literal, pair, GROUP_PROPERTIES};
 
 /// The compile-time half of the join: naming each wrapper module here means a wrapper that
 /// disappears fails this probe to build, instead of leaving `GRAMMAR_PROPS` with a dangling row.

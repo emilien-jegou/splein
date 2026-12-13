@@ -12,7 +12,7 @@
 //! Regenerate with:
 //!
 //! ```text
-//! RIODE_UPDATE_INVENTORY=1 cargo test -p riode-macro-support --lib inventory
+//! RIODE_UPDATE_INVENTORY=1 cargo test -p riode-vocabulary --lib inventory
 //! ```
 //!
 //! What is *not* here: a component's props. Those are its own `MANIFEST`
@@ -20,7 +20,7 @@
 //! it, so a document of every component in a workspace is a runtime walk rather than a table.
 
 use super::namespace::NAMESPACES;
-use super::props::{GroupProperty, AXIS, BUILTIN, FLOW, GATED, LITERAL, PAIR, VIEWPORT, GROUP_PROPERTIES};
+use super::props::{GroupProperty, GROUP_PROPERTIES};
 use super::sizes::Size;
 use super::tags::{Tag, TAGS};
 
@@ -54,17 +54,11 @@ pub fn json() -> String {
     let namespaces: Vec<String> = NAMESPACES
         .iter()
         .map(|namespace| {
-            let members: Vec<String> = match namespace.declared_members() {
-                Some(members) => members.iter().copied().map(spelling).collect(),
-                // `text:` states its members as property rows, so the table says them once: a
-                // second list beside it would be the drift this document exists to catch. The rows
-                // are snake, because a row is a Rust name; an attribute is kebab, so the document
-                // says what an author types.
-                None => super::props::names_with_prefix(namespace.name)
-                    .iter()
-                    .map(|member| spelling(member))
-                    .collect(),
-            };
+            let members: Vec<String> = namespace
+                .members()
+                .iter()
+                .map(|member| format!("\"{member}\""))
+                .collect();
             format!(
                 "    {{ \"name\": \"{}\", \"members\": [{}] }}",
                 namespace.name,
@@ -79,24 +73,6 @@ pub fn json() -> String {
 
 /// One tag row: what the tag is, what it lowers to, and the track property its axis owns.
 fn tag_row(tag: &Tag) -> String {
-    let flags = tag.flags;
-    let mut kinds: Vec<&str> = Vec::new();
-    for (flag, name) in [
-        (super::tags::GROUP, "group"),
-        (super::tags::LEAF, "leaf"),
-        (super::tags::TEXT, "text"),
-        (super::tags::RAW_TEXT, "raw-text"),
-        (super::tags::BAKES_MARKUP, "bakes-markup"),
-        (super::tags::RUNTIME, "runtime"),
-        (super::tags::COMPONENT, "component"),
-        (super::tags::IMAGE, "image"),
-        (super::tags::AXIS_PRESET, "axis-preset"),
-        (super::tags::VIEWPORT, "viewport"),
-    ] {
-        if flags & flag != 0 {
-            kinds.push(name);
-        }
-    }
     let axis = match super::tags::main_track_property(tag.name) {
         Some(track) => format!("\"{track}\""),
         None => "null".to_string(),
@@ -105,47 +81,27 @@ fn tag_row(tag: &Tag) -> String {
         "    {{ \"name\": \"{}\", \"item\": \"{}\", \"kinds\": [{}], \"main_track\": {axis} }}",
         tag.name,
         tag.item,
-        kinds
-            .iter()
-            .map(|kind| format!("\"{kind}\""))
-            .collect::<Vec<_>>()
-            .join(", ")
+        quoted(super::tags::kinds(tag))
     )
 }
 
 /// One property row: its spelling, the setter it lowers to, and every category it carries.
 fn property_row(property: &GroupProperty) -> String {
-    let flags = property.flags;
-    let mut kinds: Vec<&str> = Vec::new();
-    for (flag, name) in [
-        (BUILTIN, "builtin"),
-        (LITERAL, "literal"),
-        (PAIR, "pair"),
-        (FLOW, "flow"),
-        (AXIS, "axis"),
-        (VIEWPORT, "viewport"),
-        (GATED, "gated"),
-    ] {
-        if flags & flag != 0 {
-            kinds.push(name);
-        }
-    }
     format!(
         "    {{ \"name\": \"{}\", \"setter\": \"{}\", \"takes_value\": {}, \"kinds\": [{}] }}",
         property.name,
-        property.setter.unwrap_or(property.name),
-        property.takes_value,
-        kinds
-            .iter()
-            .map(|kind| format!("\"{kind}\""))
-            .collect::<Vec<_>>()
-            .join(", ")
+        super::props::setter(property),
+        super::props::takes_value(property),
+        quoted(super::props::kinds(property))
     )
 }
 
-/// One member name as a quoted JSON string in the spelling a call site writes: kebab.
-fn spelling(member: &str) -> String {
-    format!("\"{}\"", member.replace('_', "-"))
+/// Names as a JSON array body: one quoted word each, in the order they were given.
+fn quoted<'a>(words: impl Iterator<Item = &'a str>) -> String {
+    words
+        .map(|word| format!("\"{word}\""))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Rows as a JSON array body, indented, one per line.

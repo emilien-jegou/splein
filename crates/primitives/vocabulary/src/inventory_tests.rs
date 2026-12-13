@@ -7,7 +7,7 @@
 //! Regenerate after an intended change:
 //!
 //! ```text
-//! RIODE_UPDATE_INVENTORY=1 cargo test -p riode-macro-support --lib inventory
+//! RIODE_UPDATE_INVENTORY=1 cargo test -p riode-vocabulary --lib inventory
 //! ```
 
 use std::path::PathBuf;
@@ -31,14 +31,14 @@ fn the_committed_inventory_is_what_the_tables_say() {
     let committed = std::fs::read_to_string(&path).unwrap_or_else(|error| {
         panic!(
             "cannot read {}: {error} — regenerate it with RIODE_UPDATE_INVENTORY=1 \
-             cargo test -p riode-macro-support --lib inventory",
+             cargo test -p riode-vocabulary --lib inventory",
             path.display()
         )
     });
     assert!(
         committed == rendered,
         "{} is stale: the tables changed and the document did not. Regenerate it with \
-         RIODE_UPDATE_INVENTORY=1 cargo test -p riode-macro-support --lib inventory",
+         RIODE_UPDATE_INVENTORY=1 cargo test -p riode-vocabulary --lib inventory",
         path.display()
     );
 }

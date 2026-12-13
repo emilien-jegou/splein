@@ -17,11 +17,11 @@
 
 The vocabulary in this document is generated, not remembered: `dsl-inventory.json` at the
 repository root is every tag, every attribute and every namespace, rendered from the tables the
-`view!` macro lowers through (`riode-macro-support/src/schema/inventory.rs`). Two tests keep it
-honest — `cargo test -p riode-macro-support --lib inventory` fails when the document and the tables
+`view!` macro lowers through (`crates/primitives/vocabulary/src/inventory.rs`). Two tests keep it
+honest — `cargo test -p riode-vocabulary --lib inventory` fails when the document and the tables
 disagree, `cargo test -p riode --test prop_reference_probe` fails when a tag or an attribute is
 missing from the site. Regenerate after an intended change with
-`RIODE_UPDATE_INVENTORY=1 cargo test -p riode-macro-support --lib inventory`.
+`RIODE_UPDATE_INVENTORY=1 cargo test -p riode-vocabulary --lib inventory`.
 
 Riode is a retained tree of boxes, solved by its own layout engine and painted by
 its own renderer. There is no DOM, no CSS file and no cascade. The tags look like

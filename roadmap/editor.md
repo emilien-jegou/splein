@@ -12,10 +12,10 @@ two requests answer from the vocabulary.
   argument its type, default, required-ness and grammar. A half-typed name resolves when it can only
   be one thing; an ambiguous prefix (`ga` is `gap`, `gap-x`, `gap-y`) answers nothing rather than
   guessing.
-- The vocabulary is `dsl-inventory.json` and `components-inventory.json` **compiled in** with
-  `include_str!`. Not a runtime read: a server started in a project directory would otherwise have to
-  find the riode checkout, and completing against last month's tables is worse than refusing. It also
-  means a moved inventory is a build failure, not a silently degraded editor.
+- The vocabulary is **linked**, not copied: `riode-vocabulary`'s tables are the same ones the `view!`
+  macro lowers through, so a spelling the macro refuses cannot be offered. Components arrive as a
+  document the workspace writes (`<root>/target/riode/vocabulary.json`), because an app's
+  `#[component]` rows live in the app's crate and a language server never runs it.
 
 Two facts shaped it and still bound what comes next:
 
@@ -85,19 +85,26 @@ table.
 
 ## p1
 
-- [ ] 🧱 **Extract `riode-vocabulary` and delete the snapshots** — the leaf crate, the re-export, and a
-      server that links the tables instead of embedding two JSON files.
-  - Why: it is the precondition for both items below, and it fixes a `publish = true` crate that cannot
-    be packaged.
-  - Where: `crates/primitives/macro-support/src/schema/` → `crates/primitives/vocabulary/`, plus
-    `macro-support/src/lib.rs` (`pub use riode_vocabulary as schema;`) and `riode-lsp/src/vocabulary.rs`.
-  - Gate: `cargo package -p riode-lsp --no-verify --allow-dirty` succeeds (it cannot today); the server's
-    43 probes pass unchanged; one test asserts `Vocabulary::tags()` equals `schema::tags::TAGS`.
+- [x] 🧱 **Extract `riode-vocabulary` and delete the snapshots** — done 2026-12-22. The tables, the
+      lookups, the grammar routes and the inventory renderer live in `crates/primitives/vocabulary`;
+      `riode-macro-support` is down to hole scanning and runtime paths; the server reads the tables and
+      has no `include_str!` and no `Tag::states_axis` left.
+  - What it cost: the crate is a leaf on `riode-grammar` alone, so an editor links a table and no
+    proc-macro toolchain. 42 call sites say `riode_vocabulary::` rather than a re-export alias, and the
+    flag-to-word maps (`tags::kinds`, `props::kinds`, `NamespaceDecl::members`) are read by the document
+    renderer and the server alike, so a category is spelled once.
+  - Gate: `cargo package --list -p riode-lsp` ships only its own `src/` — nothing above the manifest is
+    read any more. (`cargo package --no-verify` cannot pass while `riode-vocabulary` is unpublished: the
+    rewrite of a path dependency to a registry version needs the registry. The `--list` gate is the
+    property that was actually broken.)
 
 - [ ] 🧭 **One predicate for "does this tag take this name"** — `Verdict { Accepted(kind), Elsewhere(why),
       Unknown { nearest } }`, read by the macro, the server and the inventory renderer.
   - Why: `Tag::states_axis` is the copy that already drifted once (the bare-namespace rule), and every
-    new prop category would add another.
+    new prop category would add another. **Half done:** the server now asks the table's own predicates
+    (`group_tag` + `axisless_group_tag`) instead of carrying its own copy, so the drift is gone for the
+    flow vocabulary. What is still missing is the *reverse* direction — the macro's refusal message and
+    the server's diagnostic are two sentences built from two questions.
   - Where: `riode-vocabulary` (the predicate), `primitives/src/group/props.rs` + the element macro's
     error paths (the reader), `riode-lsp/src/{complete,diagnose}.rs` (the second reader).
   - Gate: the macro's refusal message for `gap` on `<g>` and the server's hover text for `gap` on `<g>`
@@ -105,14 +112,19 @@ table.
 
 ## p2
 
-- [ ] 🧭 **An app's own components** — the overlay above, so `<Card />` completes with its declared
-      arguments.
-  - Why: the most-used tag in a real app is the app's own, and "no completion for that" is the first
-    thing a user notices.
-  - Where: `riode-lsp/src/vocabulary.rs` (a merged source), `initialize` options, and the export side in
-    whichever crate the app already depends on.
-  - Gate: a workspace with one component in the same crate and one in a dependency; both complete with
-    their arguments; a tag in neither table stays silent.
+- [x] 🧭 **An app's own components** — done 2026-12-22, the read half. `initialize` takes
+      `initializationOptions.vocabulary` (a list of artifact paths) and otherwise looks in
+      `<root>/target/riode/vocabulary.json`; the artifact is the shape `components_inventory.rs` renders,
+      so there is one format. `workspace/didChangeWatchedFiles` rebuilds rather than merges, because an
+      artifact can lose a component as easily as gain one. A missing or malformed file declares nothing
+      and says nothing: opting in is the normal case to be absent from.
+  - Still open: **the write half.** Nothing in the tree writes that artifact for an app yet — this
+    repository's own components are written by a test, which is not a story an app can copy without
+    knowing which crate to call. One function that takes `[(tag, &[ComponentArg])]` and a path, exported
+    where an app already depends, closes it. Until then the editor completes the DSL and an app's
+    arguments only after a hand-written file.
+  - Gate: a workspace artifact completes its tag and its arguments and never the children slot
+    (`server_tests.rs`); a percent-escaped root is decoded (`workspace_tests.rs`).
 
 - [ ] 🧭 **Value completion after `=`** — `cols="…"`, `justify="…"`, `w="…"`, `stroke="…"`.
   - Why: a size expression is the single hardest thing in this DSL to remember.

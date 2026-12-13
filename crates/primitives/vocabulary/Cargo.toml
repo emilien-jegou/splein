@@ -1,0 +1,15 @@
+[package]
+name = "riode-vocabulary"
+version = "0.2.0"
+edition = "2021"
+publish = true
+description = "Internal — The DSL's declaration: every tag, every property, the grammar each literal lowers through, and the lookups a macro or an editor asks of them"
+license.workspace = true
+
+[dependencies]
+# The namespace half of an attribute name (`on:pointer-down`) is grammar, not table: the spelling
+# rules live there and this crate only says which names carry a prefix.
+riode-grammar = { path = "../../core/grammar", version = "0.2.0" }
+
+[lints]
+workspace = true

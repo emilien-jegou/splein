@@ -21,7 +21,7 @@ pub(crate) fn plain_method(key: &str) -> String {
 /// same way.
 pub(crate) fn attr_method(key: &str) -> Result<String, String> {
     match riode_grammar::namespace::split(key) {
-        Some((namespace, member)) => riode_macro_support::schema::resolve(namespace, member),
+        Some((namespace, member)) => riode_vocabulary::resolve(namespace, member),
         None => Ok(plain_method(key)),
     }
 }

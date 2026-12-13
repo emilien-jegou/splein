@@ -51,7 +51,6 @@ file-length	crates/engines/riode-engine-wgpu/src/renderer/scene_pass/mod.rs
 file-length	crates/lint/riode-lint/src/elements.rs
 file-length	crates/platforms/riode-platform-wayland/src/handlers.rs
 file-length	crates/platforms/riode-platform-wayland/src/host.rs
-file-length	crates/primitives/macro-support/src/schema/props.rs
 file-length	crates/primitives/macros/src/engine/ast.rs
 file-length	crates/primitives/macros/src/engine/generic.rs
 file-length	crates/primitives/macros/src/props_bundle.rs
@@ -292,4 +291,3 @@ responsibility	examples/shadow_lab/main.rs
 responsibility	examples/shadow_lab/view.rs
 responsibility	examples/test_fig_gen/view.rs
 responsibility	plugins/hyprland-plugin-riode/shader-glue/src/main.rs
-unbounded-read	crates/tools/riode-lsp/src/main.rs:53

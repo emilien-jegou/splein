@@ -22,8 +22,10 @@ image = { version = "0.25", default-features = true }
 # Grammar text layer: this crate owns the span, the grammar crates own the grammar.
 riode-grammar = { path = "../../core/grammar", version = "0.2.0" }
 riode-primitives-grammar = { path = "../grammar", version = "0.2.0" }
-# Holes, runtime paths and the attribute table's answers.
+# Holes and runtime paths.
 riode-macro-support = { path = "../macro-support", version = "0.2.0" }
+# The tables the lowering reads: every tag, every property, every literal grammar.
+riode-vocabulary = { path = "../vocabulary", version = "0.2.0" }
 
 # Asset engine: registration lives in the support crate so the same resolution, sizing policy and
 # journal append serve every consumer's proc macro.

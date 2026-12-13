@@ -123,16 +123,26 @@ impl NamespaceDecl {
 }
 
 impl NamespaceDecl {
-    /// The members this namespace states itself, or `None` when they are property rows.
+    /// Every member, spelled as an attribute is: kebab.
     ///
-    /// The door `schema::inventory` reads: `on:` declares its list, `text:` derives it from the
-    /// table, and a document has to state both without copying either.
-    pub(crate) fn declared_members(&self) -> Option<&'static [&'static str]> {
+    /// The door `inventory.rs` and the language server both read. `on:` declares its list and `text:`
+    /// derives it from the property table, so a document and a completion list state what the macro
+    /// accepts without either copying a member.
+    pub fn members(&self) -> Vec<String> {
         match self.members {
-            Members::Declared(members) => Some(members),
-            Members::PropertyTable => None,
+            Members::Declared(members) => members.iter().copied().map(spelling).collect(),
+            // A row is a Rust name (`max_lines`); an attribute is kebab (`max-lines`).
+            Members::PropertyTable => super::group::names_with_prefix(self.name)
+                .iter()
+                .map(|member| spelling(member))
+                .collect(),
         }
     }
+}
+
+/// One member name in the spelling a call site writes.
+fn spelling(member: &str) -> String {
+    member.replace('_', "-")
 }
 
 /// Whether a key carries a namespace: `on:click` is namespaced, `gap` is not.
