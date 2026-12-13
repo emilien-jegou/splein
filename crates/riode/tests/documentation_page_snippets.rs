@@ -658,6 +658,13 @@ mod snippet_82windows {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/82windows.rs"));
 }
 
+mod snippet_83tables {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/83tables.rs"));
+}
+
+mod snippet_83tables_f2 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/83tables.f2.rs"));
+}
 
 /// Every page that carries an example: its source, its name, the hash of its template.
 const PAGES: &[(&str, &str, u64, u64)] = &include!(concat!(

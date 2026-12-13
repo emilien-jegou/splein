@@ -1252,23 +1252,3 @@ signal through the compiled scene, a `None` stroke removes it, and a static leaf
 
 Two High rows in `missing-features.md` moved today, and neither is a page yet. One can be written now
 because its subject already works; the other cannot, and says so.
-
-Queued from `table.md`, a page that teaches a table as what it is — **because there is no table component
-and none is planned** (owner's decision, 2026-12-21), so the page is the whole answer rather than a
-fallback:
-
-- [ ] 🧭 **"A table is a `<row>`"** — four snippets and no component: the plain table
-      (`cols="220 | fill | 120" auto-rows=44` with the cells as children, and the sentence that says
-      *why* the columns line up — one container owns the tracks and placement wraps), a frozen header
-      and first column over one `scroll handle`, a row that expands into a detail band
-      (`span=(3, 1)` starting its own line), and a selected row.
-  - Why now: every shape in it works today, and a reader arriving from CSS Grid looks for `<table>` and
-    finds nothing. This page is the cheapest possible answer to the most common "does it do X" question,
-    and with the component dropped on purpose it is the *only* answer, so it must not read as a
-    placeholder.
-  - Where: a new page beside `08Scroll.mdx`'s frozen-quadrant section, or a section on that page if the
-    two together read as one idea. Register it in the three places.
-  - Gate: every fence compiles under `scripts/doc-snippets.py`; the frozen-table snippet is the probe's
-    own view, not a paraphrase of it.
-  - Note for the writer: say plainly that sorting, selection, editing and arrow-key navigation are the
-    app's, and that the tab walk follows declaration order while a grid is read left-to-right.

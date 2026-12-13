@@ -1,0 +1,131 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Invoices() -> impl IntoElement {
+    view! {
+        <row cols="120 | fill | 100" auto-rows=44 w="fill">
+            <g p=12><text fs=12>"Number"</text></g>
+            <g p=12><text fs=12>"Client"</text></g>
+            <g p=12><text fs=12 w="fill" align="end">"Total"</text></g>
+
+            <g p=12><text fs=13>"INV-001"</text></g>
+            <g p=12><text fs=13>"Ada Lovelace"</text></g>
+            <g p=12><text fs=13 w="fill" align="end">"1 200.00"</text></g>
+
+            <g p=12><text fs=13>"INV-002"</text></g>
+            <g p=12><text fs=13>"Grace Hopper"</text></g>
+            <g p=12><text fs=13 w="fill" align="end">"480.00"</text></g>
+        </row>
+    }
+}
+`
+
+<SectionShell
+  description="A table is one container that owns its columns, with the cells as plain children. There is no <table> tag, and none is planned — the layout you already have is the whole answer."
+  code={code}
+>
+
+## There is no `<table>`
+
+Coming from CSS Grid you look for the tag and find nothing. That is not a gap: a table is a **partition plus placement**, and `row`/`col` already are both. One container states the columns, every cell is a child, and the container places them left to right, wrapping to the next line when the columns run out.
+
+The word that makes it a table rather than a mess is `auto-rows=44`: the rows are not stated, so the axis keeps growing, and the implicit rows are 44 tall. That is the difference between "three boxes with children" and "a table with a row height".
+
+## Why the columns line up
+
+Because **one box owns the tracks**. The widths are not measured from the widest cell — `cols="120 | fill | 100"` is a decision, not a measurement. Every cell in the second column sits in the same `fill` track, so they all share one width and one origin. That is the whole mechanism, and it is why a table needs no component: a component would own the same decision and put it one level further away from you.
+
+The body is usually a `for` over your rows, one cell per child — the loop is declaration order, exactly like any other children:
+
+```rust
+// norun: a shape of the markup, not a program
+<row cols="120 | fill | 100" auto-rows=44>
+    <g p=12><text fs=12>"Number"</text></g>
+    <g p=12><text fs=12>"Client"</text></g>
+    <g p=12><text fs=12 w="fill" align="end">"Total"</text></g>
+
+    for row in invoices.get() key={.id} {
+        <g p=12><text fs=13>{row.number}</text></g>
+        <g p=12><text fs=13>{row.client}</text></g>
+        <g p=12><text fs=13 w="fill" align="end">{row.total}</text></g>
+    }
+</row>
+```
+
+## A row that opens into a detail band
+
+A cell may cover more than one column. `span=(3, 1)` means "three columns, one row", and because an item that spans has to start its own line, the band lands under the row it belongs to and the cells after it continue on the next line:
+
+```rust
+// norun: a shape of the markup, not a program
+if row.is_open {
+    <g span=(3, 1) p=12 fill="#17171A">
+        <text fs=12>{row.notes}</text>
+    </g>
+}
+```
+
+`at=(column, row)` is the other half of the same idea, and it is **physical** — column first, then row, whichever way the container flows. Use it for a pinned cell, and use `span` for a band; a cell with both is a cell placed by hand, which is what a table header that covers two columns wants.
+
+## A header that stays put, and a first column that stays put
+
+This is the part people expect from a data grid, and it is three viewports over **one** scroll handle. The header shares the horizontal channel with the body, the first column shares the vertical one, and the corner is a plain box — a viewport only ever moves the channels its `axis` names, so the header's binding cannot write `y` and the column's cannot write `x`.
+
+```rust
+#[component]
+pub fn Quadrants() -> impl IntoElement {
+    let s = use_scroll(0.0);
+
+    view! {
+        <col w=1000.0 h=300.0>
+            <row h=40.0>
+                <g w=220.0 h=40.0 />
+                <scroll axis="x" w=780.0 h=40.0 handle={s.clone()}>
+                    <g w=1000.0 h=40.0 />
+                </scroll>
+            </row>
+            <row h=260.0>
+                <scroll axis="y" w=220.0 h=260.0 handle={s.clone()}>
+                    <g w=220.0 h=300.0 />
+                </scroll>
+                <scroll w=780.0 h=260.0 handle={s.clone()}>
+                    <g w=1000.0 h=300.0 />
+                </scroll>
+            </row>
+        </col>
+    }
+}
+```
+
+`handle={s.clone()}` twice is the mechanism, and the clone is not a copy of the state — it shares the channels, which is where the offset lives. The probe behind this page (`linked_scroll_probe.rs`) asserts the drawn translation of each content box, because a header that scrolled vertically would still look plausible in a still.
+
+## A selected row
+
+A row is a box, so a selected row is a paint decision on one box — no row model, no table API:
+
+```rust
+// norun: a shape of the markup, not a program
+let selected = use_signal(Option::<u64>::None);
+
+<g
+    fill={move || if selected.get() == Some(row.id) {
+        Paint::from("#1F2937")
+    } else {
+        Paint::from("#00000000")
+    }}
+    on:click={let id = row.id; move |_| selected.set(Some(id))}
+>
+    <text fs=13>{row.client}</text>
+</g>
+```
+
+## What is yours
+
+Sorting, selection, editing, keyboard navigation, column resizing and a tree that expands — all of it. A table here is a layout, not a widget: there is no sort you can switch on, and the honest reason is that every one of those owes a decision (does a sort keep the selection? does a resize persist?) that belongs to your app and not to a tag.
+
+Two facts decide the answers you cannot see in the markup:
+
+- **The tab walk follows declaration order**, which for this layout is row by row, left to right. A screen reader hears a linear list, not a grid. If a cell is focusable, say so with `tab_index` and declare the row's meaning through accessibility rather than expecting reading order to imply it.
+- **A grid reads left to right regardless of flow**, because `at=(c, r)` is physical. Stating a partition and then relying on the visual order to mean something is the one thing this layout cannot do for you.
+
+</SectionShell>

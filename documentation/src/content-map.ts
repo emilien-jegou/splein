@@ -30,6 +30,7 @@ export const CONTENT: Record<string, string> = {
   "editable-text": "../../components/sections/70EditableText.mdx",
   "images": "../../components/sections/66Images.mdx",
   "scroll": "../../components/sections/08Scroll.mdx",
+  "tables": "../../components/sections/83Tables.mdx",
   "vector-graphic": "../../components/sections/23VectorGraphic.mdx",
   "overlay": "../../components/sections/24Overlay.mdx",
   // Styling

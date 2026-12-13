@@ -76,6 +76,7 @@
     (include_str!("../src/components/sections/80ComponentReference.mdx"), "80ComponentReference.mdx", 2586622077535350564, 11764676594971518137),
     (include_str!("../src/components/sections/81LayerShell.mdx"), "81LayerShell.mdx", 4470585663546153932, 2690590443430035207),
     (include_str!("../src/components/sections/82Windows.mdx"), "82Windows.mdx", 17755350516662675003, 3908156150166362663),
+    (include_str!("../src/components/sections/83Tables.mdx"), "83Tables.mdx", 9774407741099385695, 33483191040839403),
     (include_str!("../src/components/sections/libs-index.mdx"), "libs-index.mdx", 260204254948002360, 0),
     (include_str!("../src/components/sections/libs/auth.mdx"), "libs/auth.mdx", 9980552596488256377, 2845385778265440786),
     (include_str!("../src/components/sections/libs/bluetooth.mdx"), "libs/bluetooth.mdx", 0, 16457996799008990254),
