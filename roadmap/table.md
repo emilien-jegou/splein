@@ -115,19 +115,21 @@ conflate them.
 
 ## p1
 
-- [ ] 🧱 **A live track list** — `impl IntoProp<TrackList> for Signal<TrackList>` and
-      `for Computed<TrackList>`, beside the `Size` pair they mirror.
-  - Why: it is the whole of the gap. Without it a frozen table writes its columns twice and a column
-    resize cannot exist at all.
-  - Where: `crates/core/riode-core/src/dsl/prop.rs`, next to `impl IntoProp<Size> for Signal<f32>`
-    (`:119`). Three lines each, and no engine change.
-  - Gate: a probe in which one signal drives two containers' `cols`, the signal is set, and both
-    containers' child rects move together in the next frame — for a fixed track, a `fill` track and a
-    `clamp(…)` track. Plus: `cols` written statically still takes the static path (no per-frame parse).
-  - Needs: nothing new from the owner. `TrackList` already implements `FromStr` over the macro's own
-    parser (`foundation/track_list.rs:168`, one `riode_grammar::track::parse` — the file records that the
-    old run-time implementation and the attribute disagreed about refusals, and this is the one that
-    stopped it), so a live list cannot accept a spelling the literal refuses.
+- [x] 🧱 **A live track list** — done 2026-12-22, and the premise was half wrong: the lane already
+      existed. `IntoProp<T>` has a **blanket** implementation for `Signal<T>` and `Computed<T>`
+      (`reactive/prop.rs`), so `cols={columns}` with a `Signal<TrackList>` always compiled — what was
+      missing was the *count* door (`cols={n}`, a `u32` into a `TrackList` slot) and any proof that the
+      engine re-partitions rather than keeping the first list it resolved.
+  - Landed: `impl IntoProp<TrackList> for Signal<u32>` / `Computed<u32>` beside the static `u32` door
+    (`dsl/prop.rs`), and `crates/riode/tests/live_tracks_probe.rs`, which is the real answer — five
+    probes. One signal partitioned by `100 | fill | 60` re-partitions to `fill | 100` on the next frame
+    (and the third child starts a new line rather than inventing a track); a live *count* goes 2 → 4
+    equal tracks; a wider first track moves its neighbours while the row's own box stays put; and the
+    frozen-table case — one signal over a header and a body, `80 | clamp(120, fill, 200) | 40`, then
+    `160 | …` — moves both containers together on the frame the list changed.
+  - Recorded: a live **string** gets no door. It would have to answer what a malformed partition means
+    at run time, and the answer an author gets at the literal (a debug panic naming the spelling) is not
+    one a data-driven list can give. A caller with a string parses it once, where it can still refuse.
 
 ## p2
 

@@ -189,6 +189,32 @@ row may be taller. That default is right most of the time, and it is not right f
 It takes one track, not a list — a list would state a *structure*, and the structure of the implicit
 tracks is the thing you are saying is however many the children make.
 
+## A list the view can rewrite
+
+A track list can be a signal, so the partition is data rather than source: a split pane can rewrite its
+ratio, and a table's header and body can share one list instead of each stating it.
+
+```rust
+// norun: a fragment: one list, two containers
+let columns = use_signal(TrackList::from("80 | clamp(120, fill, 200) | 40"));
+
+view! {
+    <col w="fill">
+        <row cols={columns} h=24.0>{{header_cells}}</row>
+        <row cols={columns} h="fill">{{body_cells}}</row>
+    </col>
+}
+```
+
+Both containers re-partition on the frame the signal changes, so a column that moves in the header moves
+in the body — which is what a frozen header needs and the reason the list is shared rather than copied. A
+count is the other live spelling (`cols={n}` with a `Signal<u32>`), and `cols={n}` over two containers is
+the cheapest responsive grid there is.
+
+What is *not* live on purpose: a **string**. A malformed partition is refused where you write it — a
+debug panic naming the spelling — and a data-driven list has no such moment. Parse it once, into a
+`TrackList`, where it can still refuse; then pass the list.
+
 ## Wrapping without a count
 
 A row can also wrap with no track list at all:

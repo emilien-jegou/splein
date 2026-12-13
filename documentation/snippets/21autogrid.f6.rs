@@ -1,4 +1,4 @@
-// 21AutoGrid.mdx, fence 5 — compiled by `scripts/doc-snippets.py`.
+// 21AutoGrid.mdx, fence 6 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
 use riode::paint::props::*;
 

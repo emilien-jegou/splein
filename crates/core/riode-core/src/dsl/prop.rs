@@ -399,3 +399,23 @@ impl IntoProp<TrackList> for u32 {
         Prop::Static(TrackList::from(self))
     }
 }
+
+// A live *count*: `cols={n}`. The list itself already arrives live through the blanket `Signal<T>` and
+// `Computed<T>` lanes, but a count is a `u32` and the slot wants a `TrackList`, so the conversion is
+// the one thing that needs saying — one impl pair, in the same place `cols=3` states it statically.
+//
+// A count is the only live spelling that gets a door of its own, because it cannot be malformed. A
+// live *string* would have to answer what an unparseable partition means at run time, and the answer
+// an author gets at the literal — a debug panic naming the spelling — is not one a data-driven list
+// can give. A caller with a string parses it once, where it can still refuse.
+impl IntoProp<TrackList> for Signal<u32> {
+    fn into_prop(self) -> Prop<TrackList> {
+        Prop::Dynamic(std::rc::Rc::new(move || TrackList::from(self.get())))
+    }
+}
+
+impl IntoProp<TrackList> for Computed<u32> {
+    fn into_prop(self) -> Prop<TrackList> {
+        Prop::Dynamic(std::rc::Rc::new(move || TrackList::from(self.get())))
+    }
+}
