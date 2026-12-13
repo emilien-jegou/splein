@@ -13,6 +13,7 @@ use riode_core::dsl::IntoElement;
 use riode_core::reactive::hooks::use_signal;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
+use riode_core::runtime::incident::{incidents, with_run, IncidentKind};
 use riode_macros::component;
 use riode_primitives_macros::view;
 
@@ -101,6 +102,57 @@ mod description {
             (nodes, runtime.borrow().hook_instance_count()),
             (2, 2),
             "two builds of one recipe are two descriptions, so two mounts"
+        );
+    }
+
+    /// The defect, made loud: one description mounted twice files a placement incident naming the
+    /// component, because the two placements share one hook scope and nothing else would say so.
+    /// A run id no engine in this binary claims, so each probe reads only its own incidents.
+    const SHARED_RUN: u64 = 9_101;
+    const DISTINCT_DESCRIPTIONS_RUN: u64 = 9_102;
+
+    fn placement_reports(run: u64) -> usize {
+        incidents()
+            .into_iter()
+            .filter(|incident| {
+                incident.run == run
+                    && incident.kind == IncidentKind::Placement
+                    && incident.message.contains("Counted")
+            })
+            .count()
+    }
+
+    #[test]
+    fn mounting_one_description_twice_is_reported() {
+        let runtime = runtime();
+        with_run(SHARED_RUN, || {
+            let cx = Cx::new(Rc::clone(&runtime));
+            let root: Element = cx.enter_keyed("root", || {
+                view! { <Host><Counted /></Host> }.into_element()
+            });
+            let _engine = engine(&runtime, root);
+        });
+        assert!(
+            placement_reports(SHARED_RUN) > 0,
+            "a shared description must name itself"
+        );
+    }
+
+    /// The control: two built descriptions are two mounts and file nothing.
+    #[test]
+    fn two_distinct_descriptions_are_quiet() {
+        let runtime = runtime();
+        with_run(DISTINCT_DESCRIPTIONS_RUN, || {
+            let cx = Cx::new(Rc::clone(&runtime));
+            let root: Element = cx.enter_keyed("root", || {
+                view! { <col gap=4><Counted /><Counted /></col> }.into_element()
+            });
+            let _engine = engine(&runtime, root);
+        });
+        assert_eq!(
+            placement_reports(DISTINCT_DESCRIPTIONS_RUN),
+            0,
+            "distinct descriptions share nothing"
         );
     }
 }

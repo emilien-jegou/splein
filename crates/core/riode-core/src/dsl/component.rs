@@ -150,6 +150,7 @@ pub fn component_scope_named_in<T: IntoElement>(
             instance: instance.borrow().clone(),
             scope: built_in.borrow().clone(),
             inner: built.into_element(),
+            mounted: std::cell::Cell::new(None),
         }),
         Err(incident) => crate::runtime::panic::placeholder(&incident),
     }
@@ -163,6 +164,13 @@ struct NamedComponentBoundary {
     instance: Option<Rc<str>>,
     scope: Option<crate::reactive::scope_identity::ScopeIdentity>,
     inner: Element,
+    /// The node this description was first reconciled into, so a second placement can be reported.
+    ///
+    /// A description seats its hook scope while it is *built* (`component_scope` → `Cx::enter`), so
+    /// reconciling one `Rc` into two parents makes two nodes that share one set of signals. That cannot
+    /// be repaired here — the state already exists by the time this runs — but it can be named, which is
+    /// the difference between "a list lost a row" and "you mounted one element twice".
+    mounted: std::cell::Cell<Option<NodeId>>,
 }
 
 impl ElementNode for NamedComponentBoundary {
@@ -183,6 +191,25 @@ impl ElementNode for NamedComponentBoundary {
         let _component_reconcile_span =
             crate::runtime::frame_profile::component_work_span(Some(&owner), "reconcile");
         let id = self.inner.reconcile(ctx, existing);
+        // A rebuild reconciles the same description into the same node, which is the normal case and
+        // must stay quiet. A *second* live node is a second placement of one description.
+        if let Some(first) = self.mounted.get() {
+            if first != id && ctx.is_valid(first) {
+                crate::runtime::incident::note(
+                    crate::runtime::incident::IncidentKind::Placement,
+                    "component_scope",
+                    format!(
+                        "component \"{}\" is mounted twice from one element (nodes {} and {}), so \
+                         both placements share one hook scope: build the content per placement with \
+                         `Children`, or give each its own element",
+                        self.path,
+                        first.packed(),
+                        id.packed()
+                    ),
+                );
+            }
+        }
+        self.mounted.set(Some(id));
         ctx.node_mut(id).component_owner = Some(owner);
         // The scope the body ran in is the one thing a removal needs and the tree cannot derive:
         // it files the component's hook state, its effects and its `use_exit` departure. Stamped
