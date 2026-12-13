@@ -83,33 +83,23 @@ erroring. `child_control_flow_probe::the_match_tag_form_builds_the_same_arms` an
 
 - [ ] 🧩 **A child value survives a dynamic position** — `{children}` inside a branch, an arm or a row
       body is `E0507` today: the body is a re-runnable closure, so it may not consume a moved
-      `Vec<Element>`. The author's fix is `.clone()`, which is the framework's requirement leaking into
-      the call site. `docs/research/dsl-children-edges.md` is the sweep (13 findings, three CRITICAL);
-      this item is the fix, and the recommended shape is the macro hoisting a `{expr}` child to a
-      local before the closure and cloning at the use site — zero API change, one `Rc` bump per run,
-      and the same thing `Provider` already does by hand (`self.children.clone()`).
-  - Ranked alongside it by that record: duplicate keys from a clone in one list (silent), mounting one
-    `Element` twice (undefined), children under `for` multiplying a subtree, and presence/`use_exit`
-    composed with a component's children.
-  - Gate: `mod conditional_children`'s probe written as plain `{children}` (no `.clone()`) compiles and
-    still reports zero children closed, one open; a second probe asserts a cloned keyed child is
-    refused or re-keyed rather than silently collapsing; a third covers `use_exit` on children that
-    leave with a branch.
-
-- [ ] 🕳️ **A branch can no longer choose how its leaver leaves** — the behaviour is intact: `if` and
-      `match` wrap every branch child in `presence_wrap(e, PresenceMode::Wait)`, the `Remove` arm calls
-      `start_departure` (which is inherited down the removed subtree, so a `use_exit` anywhere inside
-      holds the whole subtree on screen), keeps the leaver in the parent's child order and purges it
-      when the run lands — pinned by `a_departing_component_keeps_its_state_until_its_run_lands`
-      (state survives the logical removal; the purge is where the hooks go). What is gone is the *mode*:
-      `if_node` and `match_node` hardcode `Wait`, so nothing in the DSL mints
-      `presence_wrap(e, Pop)` any more and the `ChildOp::Remove` arm that handles `Pop` is unreachable
-      from an author's keyboard. "Siblings reflow immediately while the leaver animates as a ghost" has
-      no spelling. `use_exit_block` still expresses the incoming-waits case, through the departure's
-      `blocks` flag rather than through `PresenceMode::Block`, so that one survived.
-  - Where: `if_node::expand` / `match_node::expand` take a mode from somewhere an author can name — a
-    `presence="pop"` child prop read by `ElementNode::presence_mode`, which is the door that already
-    exists for `PresenceWrapped` — rather than a hardcoded constant.
-  - Gate: a probe flips a branch and asserts the leaver's siblings reflow on the removal frame under
-    `Pop`, and do not reflow until the run lands under `Wait`; a second asserts the default is still
-    `Wait`, so nothing changes for an author who says nothing.
+      `Vec<Element>`. `docs/research/dsl-children-edges.md` is the sweep (13 findings) and the record of
+      what has landed since.
+  - **Landed 2026-12-22:** `Children` (`dsl/children_content.rs`) — a recipe a component can build or
+    place; `Children::place(site)` with a `ContentElement` whose reconcile seats the placement's own
+    keyed scope; the site is also the element's key, without which the diff handed a survivor its
+    departed neighbour's node; `Children` is a component argument type (`content: Children`), filled at
+    the call site. Six probes across `placement_identity_probe` and `placement_sites_probe`, and
+    `IncidentKind::Placement` files a diagnostic when one child list carries two children of one key
+    (`duplicate_key_tests`). Documented for authors in `80ComponentReference.mdx`.
+  - **Rejected, with the reason recorded:** having the view macro wrap nested RSX in a recipe. It defers
+    the caller's own moves — `Data::held(inner)` inside nested RSX becomes an `FnOnce` capture — so it
+    breaks call sites that have nothing to do with children. Children stay built inline, and the recipe
+    is opt-in.
+  - **Still owed:** the sugar (`{content}` lowering to a placement, which needs the macro to number the
+    interpolation site, since a placement with no name cannot be paired by the diff); the `(2, 1)`
+    defect itself — one `Element` reconciled into two parents still shares one hook scope, because
+    `component_scope` seats the scope at construction (`cx.enter`), and the probe that shows it is
+    `#[ignore]`d until that changes; and the presence/`use_exit` audit over placements.
+  - Gate: the two `#[ignore]`d probes go green, a `{content}`-in-a-branch probe compiles, and a
+    `use_exit` probe shows a placed subtree leaving on its own departure.

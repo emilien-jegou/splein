@@ -163,6 +163,53 @@ The same field, wrapping. Enter inserts a newline instead of reporting.
 | `p` | `Option<f32>` | — (optional) |
 | `rounded` | `Option<f32>` | — (optional) |
 
+## Content a component places more than once
+
+A component's nested children arrive as `children: Vec<Element>` — built once, in the caller's scope.
+That is right for a card or a page, and wrong for anything that shows the same content in two places: a
+list with a header and a footer, a component that places its content in a branch today and beside itself
+tomorrow. An element that has already been built seats its own hook state, so two placements of one
+description are two boxes sharing one set of signals.
+
+Declare the argument as `Children` instead and the content becomes a recipe:
+
+```rust
+use riode::prelude::*;
+use riode::dsl::Children;
+
+#[component]
+fn Split(content: Children) -> impl IntoElement {
+    view! {
+        <row gap=12>
+            <g w="fill">{content.place("left")}</g>
+            <g w="fill">{content.place("right")}</g>
+        </row>
+    }
+}
+```
+
+```rust
+// norun: a fragment: the call site supplies the recipe
+let kids = Children::new(|| vec![view! { <Stat label="requests" value=42 /> }.into_element()]);
+view! { <Split content={kids} /> }
+```
+
+Three things to know.
+
+**The site is the identity.** `place("left")` and `place("right")` are two placements, each with its own
+hooks, its own keys and its own lifecycle — so hiding one leaves the other mounted. Reuse a site name in
+one component and you are asking for one placement in two positions, which is the one way to get this
+wrong; the name is also what keeps the neighbour still when a conditional placement comes and goes.
+
+**Build, or place.** `content.build()` gives you the elements in the current scope, which is what you
+want for a one-off. `content.place("name")` defers to reconcile and seats the placement's own scope,
+which is what you want for anything a component may show twice.
+
+**A `Children` argument cannot be called `children`.** `view!` refuses that attribute on purpose, so name
+the recipe whatever it holds — `content`, `header`, `footer`. Nested RSX still fills a
+`children: Vec<Element>` argument and nothing else, so the two forms do not compete: one is the content of
+a component, the other is content a component may reuse.
+
 ## Your components in the editor
 
 The language server completes every tag and attribute the framework ships, because their tables are

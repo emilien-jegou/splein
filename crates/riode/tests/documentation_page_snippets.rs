@@ -654,6 +654,9 @@ mod snippet_80componentreference {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/80componentreference.rs"));
 }
 
+mod snippet_80componentreference_f1 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/80componentreference.f1.rs"));
+}
 mod snippet_82windows {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/82windows.rs"));
 }
