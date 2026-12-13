@@ -8,7 +8,6 @@ pub mod host;
 pub mod input;
 pub mod motion;
 pub mod painter;
-#[cfg(feature = "desktop")]
 pub mod popup;
 #[cfg(feature = "desktop")]
 pub mod run;
@@ -23,7 +22,6 @@ pub use extension::{AppExtension, OverlayCaps, StartupPhase};
 pub use host::{EventSink, Host, HostEvent, HostLoop, Waker};
 #[cfg(feature = "desktop")]
 pub use input::{Button, InputEvent, WheelDelta};
-#[cfg(feature = "desktop")]
 pub use popup::{PopupAnchor, PopupAsk, PopupRequest, PopupSide};
 pub use painter::OverlayPainter;
 pub use runner::FpsLimit;

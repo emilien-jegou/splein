@@ -10,7 +10,8 @@
 //!   media library, so an app chooses one without it knowing it happened — and a build with no
 //!   backend installed still compiles, lays out and draws nothing.
 //! - [`use_video`] is what a view calls. It returns a [`VideoPlayer`], which is a handle: playing is
-//!   not a property of a box, so the box only draws what the handle writes.
+//!   not a property of a box, so the box only draws what the handle writes — and neither are the gain
+//!   and the mute, which live on [`Sound`] and the same three methods.
 //!
 //! The DSL surface stays one prop: `<video src={player.image()} />`. The image leaf already draws a
 //! live handle, so a clip needs no element of its own beyond the tag name.
@@ -25,18 +26,29 @@
 //! - The last frame is held at end of stream.
 //! - A paused clip asks for nothing, so the loop goes back to sleeping.
 //!
-//! There is no audio yet, so the video's timestamps *are* the clock. When an audio sink arrives it
-//! becomes the master, and every rule above still reads the same way.
+//! ## The sound is the master, when there is one
+//!
+//! A backend that owns an audio sink answers [`Decoder::clock`], and that reading — not `dt` — is what
+//! a frame is compared against. So the picture is presented against the sound instead of drifting away
+//! from it, which is the failure a video clock beside an audio track always produces on a machine that
+//! is not idle.
+//!
+//! Two things hand the clock back to the frames: a clip with no sound at all, and a clip the app has
+//! silenced. `Sound::audible` is the one rule, applied here rather than in each backend, and the
+//! fallback is anchored on the sink's last reading — so muting never moves the playhead, it only stops
+//! asking the sink where it is. Every rule above still reads the same way either way.
 
 mod decoder;
 mod player;
 mod playback;
+mod sound;
 mod source;
 
 pub use decoder::{
     has_decoder, install_decoder, open_decoder, DecodedFrame, Decoder, DecoderFactory, Poll,
 };
 pub use player::{use_video, VideoPlayer};
+pub use sound::Sound;
 pub use source::{VideoError, VideoSource};
 
 #[cfg(test)]

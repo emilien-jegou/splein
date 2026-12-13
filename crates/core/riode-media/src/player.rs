@@ -90,6 +90,39 @@ impl VideoPlayer {
     pub fn seek(&self, to: Duration) {
         self.inner.seek(to);
     }
+
+    /// How loud the clip is, `0.0`..=`1.0`.
+    #[must_use]
+    pub fn volume(&self) -> f32 {
+        self.inner.sound().volume
+    }
+
+    /// Whether the clip is silenced.
+    #[must_use]
+    pub fn muted(&self) -> bool {
+        self.inner.sound().muted
+    }
+
+    /// Sets the gain. A slider calls this on every drag, so it does no more than hand the number to
+    /// the sink.
+    pub fn set_volume(&self, volume: f32) {
+        let sound = self.inner.sound().with_volume(volume);
+        self.inner.set_sound(sound);
+    }
+
+    /// Silences or unsilences the clip.
+    ///
+    /// A muted clip stops being the master clock: the picture then runs on its own timestamps, which
+    /// is what lets a player stay silent on a machine with no working audio device.
+    pub fn set_muted(&self, muted: bool) {
+        let sound = self.inner.sound().with_muted(muted);
+        self.inner.set_sound(sound);
+    }
+
+    /// Flips the mute, which is what a speaker button does.
+    pub fn toggle_muted(&self) {
+        self.set_muted(!self.inner.sound().muted);
+    }
 }
 
 /// The pump: one per clip, advancing it once per frame while it plays.

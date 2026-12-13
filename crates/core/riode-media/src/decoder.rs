@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use riode_core::scene::image::ImageSource;
 
+use super::sound::Sound;
 use super::source::{VideoError, VideoSource};
 
 /// One decoded frame and the moment it is due.
@@ -53,6 +54,24 @@ pub trait Decoder {
 
     /// The frame size in device px; `(0, 0)` before it is known.
     fn size(&self) -> (u32, u32);
+
+    /// Runs or suspends the clip.
+    ///
+    /// The player's pause reaches the backend through here, because a sink that keeps running while
+    /// the picture is frozen is a clip that plays its sound over a still frame. A backend with no
+    /// sink of its own has nothing to do and says so by ignoring this.
+    fn set_playing(&mut self, _playing: bool) {}
+
+    /// Applies the player's [`Sound`] to the backend's sink.
+    fn set_sound(&mut self, _sound: Sound) {}
+
+    /// The position of the clock this decoder offers as master, when it offers one.
+    ///
+    /// `None` means *no sound is flowing*: the player then keeps time from its own frame ticks,
+    /// exactly as a silent clip always has. Asked once per frame, so it must not block.
+    fn clock(&self) -> Option<Duration> {
+        None
+    }
 
     /// Releases the decoder's resources. Called when the player is dropped or adopts another source.
     fn close(&mut self) {}

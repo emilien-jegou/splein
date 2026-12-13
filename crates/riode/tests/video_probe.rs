@@ -9,7 +9,7 @@
 //! So this file installs a scripted decoder of its own through the public seam and runs the real
 //! engine. It is the app's own path: `riode::media::install_decoder`, `use_video`, `<video>`.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -25,6 +25,9 @@ use riode::scene::{
 thread_local! {
     /// The probe's grip on the player: `use_video` returns to the view, not to the test.
     static PLAYER: RefCell<Option<VideoPlayer>> = const { RefCell::new(None) };
+    /// Where the scripted sink says it is, when a probe gives it a clock at all. Thread-local on
+    /// purpose: two probes run in parallel and only one of them is about a clock.
+    static SINK: Cell<Option<Duration>> = const { Cell::new(None) };
 }
 
 /// The red channel of each frame, so a probe can say *which* frame it saw.
@@ -59,6 +62,11 @@ impl Decoder for Scripted {
 
     fn size(&self) -> (u32, u32) {
         (4, 4)
+    }
+
+    /// Silent unless a probe says otherwise, which is the same answer a clip with no audio gives.
+    fn clock(&self) -> Option<Duration> {
+        SINK.with(Cell::get)
     }
 }
 
@@ -188,6 +196,21 @@ fn the_frame_on_screen_follows_the_playhead() {
     assert_eq!(
         last, FRAMES[2],
         "0.25 s into a 3 x 100 ms clip is the third frame; drew {drawn:?}"
+    );
+}
+
+#[test]
+fn the_picture_follows_the_sink_and_not_the_frame_ticks() {
+    let mut harness = Harness::new();
+    // The sink is a quarter of a second in, and only one 1/60 s has gone by: the frame that is due is
+    // the sound's choice, so the third one is on screen after a single tick.
+    SINK.with(|slot| slot.set(Some(Duration::from_millis(250))));
+    let drawn = harness.step();
+
+    assert_eq!(
+        drawn.last().copied(),
+        Some(FRAMES[2]),
+        "0.25 s of sound is the third of three 100 ms frames; drew {drawn:?}"
     );
 }
 

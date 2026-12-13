@@ -10,6 +10,7 @@ use riode_core::scene::image::ImageSource;
 
 use super::decoder::{DecodedFrame, Decoder, Poll};
 use super::playback::Playback;
+use super::sound::Sound;
 use super::source::{VideoError, VideoSource};
 
 /// What a test asks the fake decoder afterwards.
@@ -17,6 +18,12 @@ use super::source::{VideoError, VideoSource};
 struct Probe {
     polls: Rc<Cell<usize>>,
     seeks: Rc<RefCell<Vec<Duration>>>,
+    /// The gain and the mute that reached the sink, oldest first.
+    sounds: Rc<RefCell<Vec<Sound>>>,
+    /// The play state that reached the sink, oldest first.
+    playing: Rc<RefCell<Vec<bool>>>,
+    /// Where the fake sink says it is. `None` is a clip with no sound flowing.
+    clock: Rc<Cell<Option<Duration>>>,
 }
 
 /// What a fake answers once its scripted list is spent.
@@ -67,6 +74,18 @@ impl Decoder for Fake {
 
     fn size(&self) -> (u32, u32) {
         (1, 1)
+    }
+
+    fn set_playing(&mut self, playing: bool) {
+        self.probe.playing.borrow_mut().push(playing);
+    }
+
+    fn set_sound(&mut self, sound: Sound) {
+        self.probe.sounds.borrow_mut().push(sound);
+    }
+
+    fn clock(&self) -> Option<Duration> {
+        self.probe.clock.get()
     }
 }
 
@@ -227,4 +246,91 @@ fn a_source_with_no_backend_is_inert_and_says_why() {
     assert_eq!(clip.error(), Some(VideoError::NoDecoder));
     assert!(!clip.live());
     assert_eq!(clip.size(), (0, 0));
+}
+
+#[test]
+fn the_sink_is_the_master_clock_and_the_frame_ticks_are_not() {
+    let (clip, probe, _rt) = playback(
+        vec![frame(Duration::ZERO), frame(Duration::from_secs(1))],
+        End::Idle,
+    );
+
+    // The sink is 400 ms in after one sixteenth of a second of frame ticks: the playhead is the
+    // sound's, so the second-long frame is not due however many ticks have gone by.
+    probe.clock.set(Some(Duration::from_millis(400)));
+    clip.advance(0.016);
+    assert_eq!(clip.position(), Duration::from_millis(400));
+    assert_eq!(shade(&clip), 0);
+
+    // The sound crosses the second, and the frame that was waiting becomes due.
+    probe.clock.set(Some(Duration::from_secs(1)));
+    clip.advance(0.016);
+    assert_eq!(clip.position(), Duration::from_secs(1));
+    assert_eq!(shade(&clip), 10);
+}
+
+#[test]
+fn silencing_the_sink_hands_the_clock_back_without_a_seek() {
+    let (clip, probe, _rt) = playback(vec![frame(Duration::ZERO)], End::Idle);
+
+    probe.clock.set(Some(Duration::from_millis(700)));
+    clip.advance(0.016);
+    assert_eq!(clip.position(), Duration::from_millis(700));
+
+    clip.set_sound(Sound::default().with_muted(true));
+
+    // Silenced, and the playhead did not move: the mute reached the sink and nothing was asked for.
+    assert_eq!(clip.sound().volume, 1.0);
+    assert!(clip.sound().muted);
+    assert_eq!(clip.position(), Duration::from_millis(700));
+    assert!(probe.seeks.borrow().is_empty());
+    assert_eq!(
+        probe.sounds.borrow().last(),
+        Some(&Sound::default().with_muted(true))
+    );
+
+    // The frame ticks are the clock again, and they carry on from where the sink had got to rather
+    // than from the frame on screen.
+    clip.advance(0.1);
+    // A hair over, because the fallback clock is seconds as an `f32`: a millisecond is the unit the
+    // player is read in, and it is as exact as this clock gets.
+    assert_eq!(clip.position().as_millis(), 800);
+
+    // And unmuting takes the sound back as the master.
+    clip.set_sound(Sound::default());
+    probe.clock.set(Some(Duration::from_millis(950)));
+    clip.advance(0.016);
+    assert_eq!(clip.position(), Duration::from_millis(950));
+}
+
+#[test]
+fn the_sound_and_the_picture_stop_together() {
+    let (clip, probe, _rt) = playback(vec![frame(Duration::ZERO)], End::Idle);
+
+    // The decoder is told the player's state the moment it is adopted — a new sink starts playing.
+    assert_eq!(*probe.playing.borrow(), vec![true]);
+
+    clip.set_playing(false);
+    assert_eq!(*probe.playing.borrow(), vec![true, false]);
+
+    clip.set_playing(true);
+    assert_eq!(*probe.playing.borrow(), vec![true, false, true]);
+}
+
+#[test]
+fn the_volume_is_clamped_to_what_a_sink_accepts() {
+    let (clip, probe, _rt) = playback(vec![frame(Duration::ZERO)], End::Idle);
+
+    clip.set_sound(Sound::default().with_volume(2.5));
+    assert_eq!(clip.sound().volume, 1.0);
+
+    clip.set_sound(Sound::default().with_volume(-1.0));
+    assert_eq!(clip.sound().volume, 0.0);
+    // Silence is not mute, but it is not the master clock either.
+    assert!(!clip.sound().audible());
+    // Every change reached the sink, and the last one is what it is holding.
+    assert_eq!(
+        probe.sounds.borrow().last(),
+        Some(&Sound::default().with_volume(0.0))
+    );
 }

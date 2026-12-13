@@ -12,7 +12,9 @@
 //! platform's own there, so this adds no codec binary to the image the app ships in.
 
 mod decoder;
+mod graph;
 mod pipeline;
+mod thread;
 
 pub use decoder::GstDecoder;
 

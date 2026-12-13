@@ -3,14 +3,10 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use gstreamer as gst;
 use riode_media::{Decoder, Poll, VideoError, VideoSource};
 
 use super::GstDecoder;
-
-/// A source the machine already has: `videotestsrc` needs no fixture and no container.
-const TEST_SOURCE: &str =
-    "videotestsrc num-buffers=6 ! videoconvert ! video/x-raw,format=RGBA ! \
-     appsink name=sink max-buffers=4 sync=false";
 
 /// Pulls until a frame arrives or the budget of polls runs out.
 fn pull(decoder: &mut GstDecoder) -> Option<(Duration, (u32, u32))> {
@@ -26,7 +22,8 @@ fn pull(decoder: &mut GstDecoder) -> Option<(Duration, (u32, u32))> {
 
 #[test]
 fn frames_arrive_with_advancing_timestamps() {
-    let mut decoder = GstDecoder::from_description(TEST_SOURCE).expect("the test source opens");
+    let path = fixture();
+    let mut decoder = GstDecoder::open(&VideoSource::file(&path)).expect("the fixture opens");
     assert_eq!(decoder.size(), (320, 240), "the size is known before the first frame");
 
     let mut seen = Vec::new();
@@ -35,7 +32,8 @@ fn frames_arrive_with_advancing_timestamps() {
         seen.push(pts);
     }
 
-    assert_eq!(seen.len(), 6, "every buffer the source was told to make arrives");
+    drop(std::fs::remove_file(Path::new(&path)));
+    assert_eq!(seen.len(), 4, "every buffer the file was written with arrives");
     assert!(
         seen.windows(2).all(|pair| pair[0] <= pair[1]),
         "timestamps never go backwards: {seen:?}"
@@ -44,8 +42,10 @@ fn frames_arrive_with_advancing_timestamps() {
 
 #[test]
 fn the_end_of_a_finite_stream_is_reported_once() {
-    let mut decoder = GstDecoder::from_description(TEST_SOURCE).expect("the test source opens");
+    let path = fixture();
+    let mut decoder = GstDecoder::open(&VideoSource::file(&path)).expect("the fixture opens");
     while pull(&mut decoder).is_some() {}
+    drop(std::fs::remove_file(Path::new(&path)));
 
     // Once the end has been seen it stays seen: a player that asked again must not be told the
     // stream restarted.
@@ -54,10 +54,14 @@ fn the_end_of_a_finite_stream_is_reported_once() {
 }
 
 #[test]
-fn a_broken_description_is_a_reason_not_a_panic() {
-    let error = GstDecoder::from_description("nosuchelement ! appsink name=sink")
+fn something_that_is_not_a_clip_is_a_reason_not_a_panic() {
+    let path = std::env::temp_dir().join(format!("riode-media-junk-{}.webm", std::process::id()));
+    std::fs::write(&path, b"not a container at all").expect("the junk file is written");
+
+    let error = GstDecoder::open(&VideoSource::file(&path))
         .err()
-        .expect("an element that does not exist cannot be launched");
+        .expect("bytes that typefind cannot place do not open");
+    drop(std::fs::remove_file(Path::new(&path)));
 
     assert!(!error.message().is_empty());
 }
@@ -132,6 +136,12 @@ fn the_same_bytes_fed_from_memory_play_too() {
 
     let mut decoder =
         GstDecoder::open(&VideoSource::bytes(bytes)).expect("a container in memory opens");
+
+    // The container is pushed before the pipeline is waited on, so even a memory source answers
+    // before its first frame: the size is negotiated, not discovered.
+    assert_eq!(decoder.size(), (320, 240), "a memory source knows its caps");
+    assert!(decoder.duration().is_some(), "and states its length");
+
     let seen = drain(&mut decoder);
 
     assert_eq!(seen.len(), 4, "a memory source decodes the same clip");
@@ -139,14 +149,129 @@ fn the_same_bytes_fed_from_memory_play_too() {
 
 #[test]
 fn a_memory_source_refuses_to_seek_and_says_why() {
-    let mut decoder = GstDecoder::open(&VideoSource::bytes(vec![0u8; 1]))
-        .unwrap_or_else(|_| GstDecoder::from_description(TEST_SOURCE).expect("a fallback source"));
+    let path = fixture();
+    let bytes = std::fs::read(&path).expect("the fixture reads back");
+    drop(std::fs::remove_file(Path::new(&path)));
+    let mut decoder =
+        GstDecoder::open(&VideoSource::bytes(bytes)).expect("a container in memory opens");
 
-    // The byte pipeline has no seek index to reopen, and the answer is a reason rather than silence.
+    // A container fed from memory has no seek index to reopen, and the answer is a reason rather
+    // than silence.
     match decoder.seek(Duration::from_secs(1)) {
         Err(VideoError::Unsupported(reason)) => assert!(reason.contains("memory")),
-        // A description-built decoder does seek; the assertion above is the one under test.
-        Ok(()) => {}
+        Ok(()) => panic!("a memory source cannot seek, so this must not succeed"),
         Err(other) => panic!("unexpected refusal: {other}"),
     }
+}
+
+/// Writes a short WebM with a picture *and* a sine tone, which is the only shape that can prove the
+/// sound drives the clock: a file with no audio leaves the branch dangling by design.
+fn tone_fixture() -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!(
+        "riode-media-tone-{}-{serial}.webm",
+        std::process::id()
+    ));
+    let status = std::process::Command::new("gst-launch-1.0")
+        .args([
+            "-q",
+            "videotestsrc",
+            "num-buffers=25",
+            "!",
+            "vp8enc",
+            "!",
+            "webmmux",
+            "name=m",
+            "!",
+            "filesink",
+        ])
+        .arg(format!("location={}", path.display()))
+        .args([
+            "audiotestsrc",
+            "num-buffers=50",
+            "wave=sine",
+            "!",
+            "opusenc",
+            "!",
+            "m.",
+        ])
+        .status()
+        .expect("gst-launch writes the tone fixture");
+    assert!(status.success(), "the tone fixture encodes");
+    assert!(path.exists() && std::fs::metadata(&path).is_ok_and(|m| m.len() > 0));
+    path
+}
+
+/// Waits for the pipeline to reach `wanted`, pulling frames the way a player does.
+///
+/// The pulling is not incidental: a sink that nobody reads cannot preroll, so a probe that waited
+/// with its hands still would report a pause it can never leave.
+fn settles_to(decoder: &mut GstDecoder, wanted: gst::State) -> bool {
+    for _ in 0..300 {
+        if decoder.state() == wanted {
+            return true;
+        }
+        let _ = decoder.poll();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    false
+}
+
+/// Waits for the sink's clock to pass `after`, or gives up after a second and a half.
+fn wait_for_clock(decoder: &GstDecoder, after: Duration) -> Option<Duration> {
+    let mut seen = None;
+    for _ in 0..300 {
+        seen = decoder.clock();
+        if seen.is_some_and(|at| at > after) {
+            return seen;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    seen
+}
+
+#[test]
+fn a_clip_with_sound_offers_the_sink_as_its_clock() {
+    let path = tone_fixture();
+    let mut decoder = GstDecoder::open(&VideoSource::file(&path)).expect("the fixture opens");
+
+    // The picture is still negotiated: the audio branch is beside it, not instead of it.
+    assert_eq!(decoder.size(), (320, 240), "the caps state the frame size");
+
+    let first = wait_for_clock(&decoder, Duration::from_millis(40))
+        .expect("an audible clip offers a clock");
+    let later = wait_for_clock(&decoder, first + Duration::from_millis(100))
+        .expect("the clock keeps running");
+    assert!(
+        later > first,
+        "the sink moves on its own: {first:?} then {later:?}"
+    );
+
+    // A pause reaches the pipeline itself, which is what stops the sound with the picture: the clock
+    // is then frozen by the sink on its own schedule, so the state is what a probe can name.
+    decoder.set_playing(false);
+    assert!(
+        settles_to(&mut decoder, gst::State::Paused),
+        "a paused clip pauses its pipeline"
+    );
+
+    decoder.set_playing(true);
+    assert!(
+        settles_to(&mut decoder, gst::State::Playing),
+        "and playing again resumes it"
+    );
+
+    drop(std::fs::remove_file(&path));
+}
+
+#[test]
+fn a_clip_with_no_sound_offers_no_clock() {
+    let path = fixture();
+    let decoder = GstDecoder::open(&VideoSource::file(&path)).expect("the fixture opens");
+
+    // The branch took no stream, so there is nothing to drive the picture with and the player keeps
+    // its own frame clock. Opening is still a success, which is the whole point.
+    assert_eq!(decoder.clock(), None);
+    drop(std::fs::remove_file(Path::new(&path)));
 }

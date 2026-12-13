@@ -233,11 +233,11 @@ pub fn Player() -> impl IntoElement {
 }
 ```
 
-`use_video` is a hook, and what it returns is a handle — the same split `<scroll>` uses. `play()`, `pause()`, `toggle()`, `seek(Duration)`, then `position()`, `duration()`, `playing()`, `ended()` and `error()` when a control bar wants to follow. A player is remembered across re-renders, so a rebuild keeps the playhead; a *different* source at the same slot releases the old decoder and starts the new clip.
+`use_video` is a hook, and what it returns is a handle — the same split `<scroll>` uses. `play()`, `pause()`, `toggle()`, `seek(Duration)`, then `position()`, `duration()`, `playing()`, `ended()` and `error()` when a control bar wants to follow. The sound is on the same handle: `volume()`, `muted()`, `set_volume(0.0..=1.0)`, `set_muted(bool)` and `toggle_muted()`, which is one button and no state of your own. A player is remembered across re-renders, so a rebuild keeps the playhead; a *different* source at the same slot releases the old decoder and starts the new clip.
 
 **A control bar is yours.** `controls` is deliberately not a prop: put `play`, `seek` and `rate` on the handle and build the bar out of a row and a slider, as above. The one thing the tag knows about playback is nothing.
 
-**The clock is the stream's, and the rules are stated once:**
+**The clock is the sound's, and the rules are stated once:**
 
 | | behaviour |
 | :--- | :--- |
@@ -246,10 +246,14 @@ pub fn Player() -> impl IntoElement {
 | a frame that is late | dropped — a slow machine shows *fewer* frames, never old ones |
 | the end of the stream | the last frame stays on screen |
 | a paused clip | asks for no frames, so the window idles like any other |
+| a clip with sound | the audio device is the clock, so the picture is presented against it |
+| a muted or silent clip | the frames are the clock, from where the sound last was — muting never jumps the playhead |
+
+The audio device is the one that keeps time, because it is the one whose timing you can hear: a video clock with sound beside it drifts audibly within a minute on a machine that is not idle. Muting hands the clock back to the frames rather than freezing the picture on a device the app has asked not to be heard.
 
 `src={clip}` is one texture written in place — the same live handle an animated picture uses — so a 60 Hz repaint of a 24 fps clip costs one quad, not twenty-four textures and twenty-four mip chains.
 
-**What is not there yet.** There is no audio output, so a clip plays silent; subtitles are a `<text>` you place, not a `.vtt` the element parses; hardware decode (dmabuf import) is deferred; and a container handed over as **bytes** rather than a path decodes fine but cannot seek, because there is no index to reopen — `seek` answers with that reason instead of pretending.
+**What is not there yet.** A clip with no audio device still plays — the sound is dropped rather than the picture — but a container handed over as **bytes** rather than a path plays **silent**, because the element that carries sound to the device cannot be given a buffer in memory. Subtitles are a `<text>` you place, not a `.vtt` the element parses; hardware decode (dmabuf import) is deferred; and a memory clip cannot seek either, because there is no index to reopen — `seek` answers with that reason instead of pretending.
 
 When nothing plays, `clip.error()` says why: `NoDecoder` (no backend installed — the call at the top of this section), `Unsupported` (a missing file, a codec your installation lacks) or `Failed`. The box still lays out and draws nothing, which is the same degradation an unloaded picture has.
 
