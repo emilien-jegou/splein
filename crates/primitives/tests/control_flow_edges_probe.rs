@@ -146,3 +146,60 @@ mod scanning_and_hygiene {
         assert_eq!(children, 3, "the two runs and the branch's child, in that order");
     }
 }
+
+mod conditional_children {
+    use super::*;
+
+    /// A component that shows its children only when a signal says so — the shape an author reaches
+    /// for when they want a disclosure, and the one that decides whether `children` survives the body
+    /// running more than once.
+    #[component]
+    fn Gate(children: Vec<Element>, open: Signal<bool>) -> impl IntoElement {
+        view! {
+            <col>
+                if open.get() {
+                    // `children` is moved into the branch body, and a branch is an `Fn` closure: it can
+                    // run again, so the value has to be cloneable rather than consumed.
+                    {children.clone()}
+                }
+            </col>
+        }
+    }
+
+    /// The claim: a component's children can mount *later*, from a branch. The interesting part is not
+    /// that it compiles — it is that the branch can be taken after the body already ran once, which is
+    /// what a disclosure does when the user opens it.
+    #[test]
+    fn a_branch_can_mount_a_components_children_after_the_first_frame() {
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let cx = Cx::new(Rc::clone(&runtime));
+        let open = cx.signal(false);
+        let root: Element = cx.enter_keyed("root", || {
+            view! {
+                <Gate open={open}>
+                    <text>"inside"</text>
+                </Gate>
+            }
+            .into_element()
+        });
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(
+            engine.with_arena(|arena, root| arena.children(root).len()),
+            0,
+            "closed: the branch contributes nothing"
+        );
+
+        open.set(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(
+            engine.with_arena(|arena, root| arena.children(root).len()),
+            1,
+            "opened: the children the caller wrote are mounted by the branch"
+        );
+    }
+}
