@@ -66,8 +66,8 @@ The per-property defaults, from the owner's table:
 | :--- | :--- | :--- |
 | `p`, `m`, `gap`, `w`, `h`, `min-*`, `max-*` | pt | layout: a box's size must not depend on the display |
 | `fs`, `lh`, `ls`, `rounded`, icon size, control height | pt | type and shape: AppKit's own table |
-| `stroke` (outline) | pt | a 1pt outline is what a design system asks for by name |
-| a hairline spelling (`separator`, subtle border) | px | the only case where "one pixel" is the request |
+| `stroke` (outline), and every per-side spelling of it | **px** | decided 2026-12-22, against this file's own first proposal: a border is a line on the grid, and `stroke="1"` reading as one pixel is what a design system asks for; a 1pt border is then the explicit `stroke="1pt"` |
+| a separate hairline / `separator` / `border` property | — | **none.** `stroke` is the only spelling; "one pixel" is `stroke="1"` and needs no second concept |
 | dash lengths | pt | they follow the stroke's geometry, not the grid |
 | `shadow` offset/blur, `border-radius` insets | pt | perspective- and size-like, never hairlines |
 
@@ -155,33 +155,47 @@ The inventory gate (`dsl-inventory.json`) is unaffected: a unit is a value, not 
 | the size grammar is a macro-side parser | it is `riode_grammar::sizing`, shared by the attribute and `Size::from_str`, and its bounds are bare `f32` | `value_parser/layout.rs:14` |
 | — | no `Length` type exists, so the name is free | `grep 'pub enum Length'` in core and primitives |
 
-## Decisions the owner has to make
+## Decisions, answered 2026-12-22
 
-- **Does `stroke` default to pt or px?** The table above says pt, with a separate hairline property for
-  px. The alternative — `stroke` defaults to px — makes every prominent border need an explicit `pt`,
-  which reads backwards for a design system that thinks in points.
-- **Is there a hairline property at all**, or is `stroke="1px"` the whole story? One spelling is fewer
-  concepts; two make "1 pixel, please" discoverable.
-- **What does `px` do on a fractional dsf** (1.25, 1.5)? Proposal: `1/dsf` pt, which rounds to one
-  surface pixel and is what AppKit does.
-- **Does snapping apply to fills and clip rects, or only to strokes and hairlines?** Snapping every rect
-  is what makes two adjacent boxes share an edge with no seam; snapping only strokes is the conservative
-  change. This is the one with real visual consequences either way.
+- **`stroke` defaults to px**, and this file's own pt proposal is overturned. A border is a line on the
+  device grid; `stroke="1"` meaning one pixel is what the reader expects, and a design system that wants
+  a 1pt border says `stroke="1pt"`. Every property that is painted rather than laid out keeps the same
+  rule, so the table above is the list.
+- **There is no hairline property.** The `separator` / `border` idea is dropped: `stroke` and its side
+  spellings are the whole vocabulary, and `stroke="1"` is "one pixel, please". One concept, not two.
+- **Per-side strokes are wanted, spelled like CSS `border-top`**: `stroke-t`, `stroke-r`, `stroke-b`,
+  `stroke-l`, `stroke-x`, `stroke-y`, each taking the same grammar as `stroke` (width, colour, dash). A
+  side writes only its own rule; the all-sides form stays `stroke`. Each side is an independent quad on
+  its box's edge, so the p2 gate must include a *single-side* rule and not only a full outline.
+- **A fractional dsf behaves as AppKit does**: `1px` is one *surface* pixel, which is `1/dsf` pt. At 1.5 a
+  `1px` rule is 0.6667pt of layout and exactly one texel of the surface; nothing about the layout changes
+  when the dsf does.
+- **Snapping applies to every painted rect, not only to strokes** — and the reason is the per-side
+  decision above. A bottom rule is a one-pixel-tall rect sitting on its box's bottom edge; if the stroke
+  snapped and the fill did not, the two would separate by up to half a device pixel and the border would
+  float or double up. So a box aligns **its own paint rect** once, nearest edge per axis, and its fill,
+  its four side rules and its clip are all derived from that aligned rect. Two adjacent boxes align the
+  same shared logical edge with the same function, so they land on the same device pixel and the seam
+  closes for free. Layout is still untouched — `ResolvedRect`, glyph positions and hit-testing stay
+  continuous, which is what keeps `layout_motion` smooth and text on its bearings.
 
 ## Staged plan
 
 - [ ] 🧭 **p1 — the unit exists in the type system and is refused where it cannot work.** `Length` in
       `foundation/`, `parse_length` in the grammar, `Size::Fixed(Length)`, the diagnostic for `px` on a
       layout property, and the docs sentence. No snapping, no visual change at @1x.
-  - Gate: a probe asserts `w="8"` and `w="8pt"` lower to the same value, `stroke="1px"` keeps its unit
-    to the scene, and `w="8px"` is a compile error naming the reason.
+  - Gate: a probe asserts `w="8"` and `w="8pt"` lower to the same value, `stroke="1"` and `stroke="1px"`
+    lower to the same painted value, `stroke="1pt"` does not, and `w="8px"` is a compile error naming the
+    reason.
 - [ ] 🎨 **p2 — the sink resolves `px` and aligns what it paints.** `align_to_device` in core, used by
       the sink for stroke quads and rect geometry; damage rounded with the same function.
-  - Gate: a probe paints a 1px separator at dsf 1, 1.5 and 2 and asserts the device quad is exactly one
-    surface pixel wide and centred on a half pixel; a second asserts the damage rect covers it.
+  - Gate: a probe paints a 1px bottom rule at dsf 1, 1.5 and 2 and asserts the device quad is exactly one
+    surface pixel tall and centred on a half pixel; a second asserts the damage rect covers it; a third
+    asserts that two boxes flush against each other share one device edge with no background between.
   - Only a person can judge the picture (`DESIGN.md` owns that).
-- [ ] 🧭 **p3 — the hairline's spelling**, once p1 and p2 exist: either `stroke="1px"` documented as the
-    answer, or one new property that means it. Cheap, and better decided with the engine able to draw it.
+- [ ] 🧭 **p3 — the per-side spellings**, `stroke-t/r/b/l/x/y`, once p1 and p2 exist: the grammar accepts
+    them with `stroke`'s own value grammar, and the p2 alignment is proven on a single-side rule as well
+    as on a full outline. The only spelling, since no `separator`/`border` property was wanted.
 
 ## Open question this file cannot answer
 
