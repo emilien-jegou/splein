@@ -9,6 +9,8 @@ pub mod input;
 pub mod motion;
 pub mod painter;
 #[cfg(feature = "desktop")]
+pub mod popup;
+#[cfg(feature = "desktop")]
 pub mod run;
 pub mod runner;
 pub mod surface;
@@ -21,6 +23,8 @@ pub use extension::{AppExtension, OverlayCaps, StartupPhase};
 pub use host::{EventSink, Host, HostEvent, HostLoop, Waker};
 #[cfg(feature = "desktop")]
 pub use input::{Button, InputEvent, WheelDelta};
+#[cfg(feature = "desktop")]
+pub use popup::{PopupAnchor, PopupRequest, PopupSide};
 pub use painter::OverlayPainter;
 pub use runner::FpsLimit;
 pub use surface::{Surface, SurfaceId};
@@ -40,6 +44,8 @@ mod imports {
     pub(super) use super::host::HostLoop;
     #[cfg(feature = "desktop")]
     pub(super) use super::input::InputEvent;
+    #[cfg(feature = "desktop")]
+    pub(super) use super::popup::PopupRequest;
     #[cfg(feature = "desktop")]
     pub(super) use super::runner::{Session, WinitHost};
     #[cfg(feature = "desktop")]

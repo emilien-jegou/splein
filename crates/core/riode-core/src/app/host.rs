@@ -68,6 +68,16 @@ pub trait Host {
     /// Makes a surface for a declaration, or answers `None` when the platform refuses one.
     fn open(&mut self, options: &WindowOptions) -> Option<Arc<dyn Surface>>;
 
+    /// Makes a popup surface parented to a window, or answers `None` when the platform has no such thing.
+    ///
+    /// A host that cannot draw one need not write anything: the default is `None`, and a caller above
+    /// answers it by painting the popup as an overlay inside the parent's rect. That fallback cannot
+    /// leave the window, which is the whole reason this member exists — but it is a picture, not a crash.
+    fn open_popup(&mut self, request: &PopupRequest) -> Option<Arc<dyn Surface>> {
+        let _ = request;
+        None
+    }
+
     /// A handle that wakes this loop from anywhere.
     fn waker(&self) -> Waker;
 
