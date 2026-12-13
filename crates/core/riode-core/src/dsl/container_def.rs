@@ -103,6 +103,61 @@ pub struct ContainerDef {
     pub props: Vec<crate::dsl::AppliedProp>,
 }
 
+/// A container that declares nothing: the box a caller makes when it has only a *position* and a
+/// handler to give — the popup overlay's full-window dismissal backdrop is the one caller today.
+///
+/// Written out rather than derived because three fields are not their type's zero: `padding` is
+/// `ZERO` (a copy of transparent sides rather than a `Default` that would have to be inferred),
+/// `visible` is `true` (a box you cannot see is a mistake, not a starting point), and `presence` is
+/// `Present` (a container that begins mid-exit would need an owner to finish it).
+impl Default for ContainerDef {
+    fn default() -> Self {
+        Self {
+            key: None,
+            core: CoreProps::default(),
+            providers: Vec::new(),
+            width: None,
+            height: None,
+            transform: Transform::IDENTITY,
+            paint: LayerPaint::default(),
+            layout: LayoutConfig::default(),
+            padding: Padding::ZERO,
+            clip: ClipAxes::NONE,
+            placement: crate::dsl::placement::Placement::default(),
+            self_align: None,
+            self_justify: None,
+            sharing: Sharing::NONE,
+            slot: Slot::AUTO,
+            is_overlay: false,
+            has_layer: false,
+            scrollable: false,
+            overscroll: 0.0,
+            exit: None,
+            enter: None,
+            scroll_timeline: None,
+            layout_id: None,
+            layout_motion: None,
+            isolate_children: false,
+            disabled: false,
+            selected: false,
+            aspect_ratio: None,
+            presence: LayoutPresence::Present,
+            visible: true,
+            hit_test: HitTest::default(),
+            cursor: None,
+            accessibility: crate::a11y::Accessibility::default(),
+            handlers: HandlerSet::default(),
+            axes: None,
+            element_ref: None,
+            portal_ref: None,
+            bindings: DynamicBindings::default(),
+            child_segments: Vec::new(),
+            #[cfg(feature = "devtools")]
+            props: Vec::new(),
+        }
+    }
+}
+
 impl HasCoreProps for ContainerDef {
     #[inline(always)]
     fn core_props(&self) -> &CoreProps {

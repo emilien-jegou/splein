@@ -52,11 +52,12 @@ mod imports {
     pub(super) use crate::anim::Spring;
     #[cfg(test)]
     pub(super) use crate::dsl::ChildSegment;
+    pub(super) use crate::foundation::Sizing;
     #[cfg(test)]
-    pub(super) use crate::foundation::{Direction, Gap, LayoutConfig, Sizing, Transform};
+    pub(super) use crate::foundation::{Direction, Gap, LayoutConfig, Transform};
     pub(super) use crate::input::HitTest;
     pub(super) use crate::input::event::{
-        GlobalObserver, ObsEvent, PointerPhase, WHEEL_KIND, POINTER_KIND, WheelInfo,
+        GlobalObserver, ObsEvent, PointerEvent, PointerPhase, WHEEL_KIND, POINTER_KIND, WheelInfo,
     };
     pub(super) use crate::reactive::{
         Readable, ReactiveRuntime, Signal,
@@ -71,9 +72,7 @@ mod imports {
     pub(super) use crate::a11y::Accessibility;
     #[cfg(test)]
     pub(super) use crate::input::ClickInfo;
-    #[cfg(test)]
     pub(super) use crate::input::handler::Handler;
-    #[cfg(test)]
     pub(super) use crate::input::handlers::{HandlerSet, Propagation};
     #[cfg(test)]
     pub(super) use crate::reactive::{Cx, ambient_guard, tick, use_signal};
@@ -126,6 +125,7 @@ pub mod boundary;
 pub mod place;
 pub mod placement;
 pub mod popup;
+mod popup_overlay;
 pub mod portal;
 pub mod portal_ref;
 pub(crate) mod portal_registry;

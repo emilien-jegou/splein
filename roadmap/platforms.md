@@ -269,7 +269,19 @@ than over it.
     asserted on `Arc::strong_count`, so a slot left in the table fails the test. Mutation-checked:
     removing the cascade fails it.
   - Owed here, in order: (1) a host that can say yes — `xdg_popup` in the wayland crate, `None`
-    staying the honest answer from winit; (2) the two rules the leaf does not enforce yet, below.
+    staying the honest answer from winit; (2) the two rules the leaf does not enforce yet, below;
+    (3) **the overlay's own dismissal**, so a menu closes without a compositor to grab the seat.
+
+    (3) landed 2026-12-22. The grab means one thing — *a press anywhere else dismisses this* — and
+    without a surface it is a box: a full-window transparent sibling painted under the popup's
+    content, `fixed` at the window origin, whose `pointer_down` runs the app's `dismiss=` and returns
+    `Propagation::Stop` (the half of a grab that stops the page underneath acting too). It exists
+    only when the tag can dismiss *and* is not `passive`, because a tooltip must not swallow the
+    pointer it describes. It required `impl Default for ContainerDef` — core had no way to make a
+    bare container, and forty fields written out at a call site is how a second "empty box" gets a
+    subtly different default. Gated by `dsl/popup_tests.rs`: the backdrop is `fixed`, fills the
+    window, is first, runs the dismissal on a press and answers `Stop`; a `passive` popup and one
+    with no `dismiss=` have no backdrop at all.
   - Done 2026-12-22, the fallback (owed 3, and not `<portal>` after all): `Host::popup_surfaces`
     says whether a host has an answer to give, the loop copies that answer onto `Windows` before the
     first frame builds, and the tag lowers to one of two shapes — the ask, or **its own box**: a

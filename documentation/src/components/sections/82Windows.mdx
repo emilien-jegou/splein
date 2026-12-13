@@ -167,12 +167,19 @@ window closing is not the app quitting.
   The Wayland host does not answer `xdg_popup` yet; that is the last piece, and until it does, no
   menu in this tree can cross the window's edge.
 
-  Two limits come with the inside-the-window version, because there is no compositor involved: it is
-  held inside the window rather than slid back into the visible region, and nothing dismisses it for
-  you — so `dismiss=` never fires and closing on an outside click is the app's own job. And because
-  the box is placed and sized the moment the tag is declared, a menu's height is what you stated, not
-  what its content turned out to be; `<portal>` remains the tool for content that must paint in
-  another element's layer rather than at a coordinate.
+  **Dismissal works without a compositor, and it is still `dismiss=`.** On a surface the grab is the
+  compositor's: a press anywhere else takes the popup away. Inside the window the tag writes that
+  same contract as a box — the whole window, invisible, under the menu's content — so a press that
+  misses the menu runs your closure and does not also reach the page underneath. That stops being
+  true in exactly two cases, and both are deliberate: a popup declared `passive` (a tooltip, which
+  must not swallow the pointer it describes) and one with no `dismiss=` (the app never asked to hear
+  about it, so a box that catches the press would swallow a click and do nothing with it).
+
+  One limit remains, and it is the reason this is the fallback rather than the design: the box is
+  held inside the window instead of being slid back into the visible region, so a menu opened near
+  the bottom edge hangs off it. Its height is also the `h=` you stated, not what its content turned
+  out to be — nothing measures a box that has no surface to be measured in. `<portal>` remains the
+  tool for content that must paint in another element's layer rather than at a coordinate.
 - **Hot reload reaches one window per swap.** Extensions are process-wide today, so with two windows
   open a code swap updates the one that draws first. `roadmap/windows.md` has both, with the reason.
 </SectionShell>

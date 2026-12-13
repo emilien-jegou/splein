@@ -171,10 +171,14 @@ impl ElementNode for PopupElement {
         }
         // The content is this node's children, so it is built here rather than by the loop — and it
         // is rebuilt with the tag, which is what keeps a menu's items reading the page's signals.
-        let children = {
+        let mut children = {
             let (runtime, _arena, _router) = ctx.parts_mut();
             self.children(runtime)
         };
+        // A popup that can be dismissed by a press elsewhere needs a box for that press to land on.
+        if let (Some(dismiss), false) = (&self.dismiss, self.passive) {
+            children.insert(0, super::popup_overlay::backdrop(dismiss));
+        }
         ctx.reconcile_children(id, children);
         id
     }
@@ -188,25 +192,6 @@ fn claim_token(arena: &mut TreeArena, id: NodeId) {
     let node = arena.get_mut(id);
     node.style.position = Position::Absolute;
     node.style.hit_test = HitTest::Passthrough;
-}
-
-/// Where an overlay version of a popup starts, from its anchor's rect.
-///
-/// The surface version states the same three facts to a `positioner` and lets the compositor flip and
-/// slide; here there is nobody to ask, so the box goes where it was told and stays inside nothing.
-fn overlay_origin(
-    (x, y, w, h): (f32, f32, f32, f32),
-    side: PopupSide,
-    (dx, dy): (f32, f32),
-    (width, height): (u32, u32),
-) -> (f32, f32) {
-    let (width, height) = (width as f32, height as f32);
-    match side {
-        PopupSide::Below => (x + dx, y + h + dy),
-        PopupSide::Above => (x + dx, y - height - dy),
-        PopupSide::Right => (x + w + dx, y + dy),
-        PopupSide::Left => (x - width - dx, y + dy),
-    }
 }
 
 impl PopupElement {
@@ -223,7 +208,7 @@ impl PopupElement {
         node.style.height = Size::Fixed(size.1 as f32);
         match anchor.rect() {
             Some(rect) => {
-                let (left, top) = overlay_origin(rect, self.side, self.offset, size);
+                let (left, top) = super::popup_overlay::origin(rect, self.side, self.offset, size);
                 node.style.insets.left = Some(Coord::stated(left));
                 node.style.insets.top = Some(Coord::stated(top));
             }
