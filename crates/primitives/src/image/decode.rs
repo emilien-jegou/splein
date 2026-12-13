@@ -1,9 +1,11 @@
 // Responsibility: Decoding picture bytes to the shared premultiplied RGBA8 source, under caps.
 
 use std::io::Cursor;
+use std::time::Duration;
 
 use riode_core::scene::image::ImageSource;
 
+use super::animation::{Animation, Frame};
 use super::pixels::premultiply_rgba8;
 
 /// What one remote picture may cost.
@@ -75,6 +77,82 @@ fn header_dimensions(bytes: &[u8]) -> Result<(u32, u32), String> {
         .map_err(|error| format!("decode failed: {error}"))
 }
 
+/// Decodes an animated picture to a frame list, under `limits`.
+///
+/// GIF, APNG and animated WebP carry a frame list; every other format arrives as a one-frame
+/// [`Animation`] rather than an error, so an app has one door for "whatever is in these bytes" and
+/// `<image>` draws the answer either way.
+///
+/// The pixel cap is a budget for the **whole animation**, not for one frame. A five-hundred-frame
+/// file of 400² is eighty megapixels and is refused, which is the shape a hostile file takes: a
+/// small header and a great many frames. Nothing is allocated before the first frame's dimensions
+/// have been checked, and each later frame is checked against what is left of the budget.
+pub fn decode_animation(bytes: &[u8], limits: ImageLimits) -> Result<Animation, String> {
+    let format = reader(bytes)?
+        .format()
+        .ok_or_else(|| "decode failed: unrecognised picture format".to_string())?;
+    let mut budget = Budget::new(limits);
+    let frames = match format {
+        image::ImageFormat::Gif => collect(
+            image::codecs::gif::GifDecoder::new(Cursor::new(bytes))
+                .map_err(|error| format!("decode failed: {error}"))?,
+            &mut budget,
+        )?,
+        image::ImageFormat::Png => {
+            let decoder = image::codecs::png::PngDecoder::new(Cursor::new(bytes))
+                .map_err(|error| format!("decode failed: {error}"))?;
+            // A plain PNG is not an error here: it is a picture with one frame.
+            if !decoder.is_apng().unwrap_or(false) {
+                return Ok(Animation::still(decode_image(bytes, limits)?));
+            }
+            collect(
+                decoder
+                    .apng()
+                    .map_err(|error| format!("decode failed: {error}"))?,
+                &mut budget,
+            )?
+        }
+        image::ImageFormat::WebP => collect(
+            image::codecs::webp::WebPDecoder::new(Cursor::new(bytes))
+                .map_err(|error| format!("decode failed: {error}"))?,
+            &mut budget,
+        )?,
+        _ => return Ok(Animation::still(decode_image(bytes, limits)?)),
+    };
+    if frames.is_empty() {
+        return Err("decode produced no frame".to_string());
+    }
+    Ok(Animation::new(frames))
+}
+
+/// Every frame of `decoder`, premultiplied and charged against `budget`.
+fn collect<'a, D: image::AnimationDecoder<'a>>(
+    decoder: D,
+    budget: &mut Budget,
+) -> Result<Vec<Frame>, String> {
+    let mut frames = Vec::new();
+    for entry in decoder.into_frames() {
+        let frame = entry.map_err(|error| format!("decode failed: {error}"))?;
+        let delay = delay_of(frame.delay());
+        let buffer = frame.into_buffer();
+        let (width, height) = (buffer.width(), buffer.height());
+        budget.spend(width, height)?;
+        let mut rgba = buffer.into_raw();
+        premultiply_rgba8(&mut rgba);
+        let source = ImageSource::try_from_rgba8(width, height, rgba)
+            .ok_or_else(|| "decode produced a truncated frame".to_string())?;
+        frames.push(Frame::new(source, delay));
+    }
+    Ok(frames)
+}
+
+/// A frame's delay, as a duration. The ratio is milliseconds over a denominator, so the conversion
+/// is a division rather than a rounding — a 3/100 s frame is 30 ms, not 0.
+fn delay_of(delay: image::Delay) -> Duration {
+    let (numer, denom) = delay.numer_denom_ms();
+    duration_from_ms(numer, denom)
+}
+
 /// Refuses a picture whose dimensions are past the caps.
 fn check_dimensions(width: u32, height: u32, limits: ImageLimits) -> Result<(), String> {
     if width > limits.max_dimension || height > limits.max_dimension {
@@ -91,6 +169,37 @@ fn check_dimensions(width: u32, height: u32, limits: ImageLimits) -> Result<(), 
         ));
     }
     Ok(())
+}
+
+/// What an animation may cost, spent frame by frame.
+struct Budget {
+    limits: ImageLimits,
+    spent: u64,
+}
+
+impl Budget {
+    fn new(limits: ImageLimits) -> Self {
+        Self { limits, spent: 0 }
+    }
+
+    /// Charges one frame: the per-frame dimension caps, then what is left of the budget.
+    fn spend(&mut self, width: u32, height: u32) -> Result<(), String> {
+        check_dimensions(width, height, self.limits)?;
+        self.spent += u64::from(width) * u64::from(height);
+        if self.spent > self.limits.max_pixels {
+            return Err(format!(
+                "decode refused: the animation exceeds the {} pixel budget",
+                self.limits.max_pixels
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Milliseconds as a duration, dividing rather than rounding.
+fn duration_from_ms(numer: u32, denom: u32) -> Duration {
+    let denom = u64::from(denom.max(1));
+    Duration::from_micros(u64::from(numer) * 1000 / denom)
 }
 
 #[cfg(test)]

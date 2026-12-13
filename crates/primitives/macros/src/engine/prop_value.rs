@@ -2,6 +2,7 @@
 
 use riode_vocabulary::Grammar;
 use crate::primitives::attr::{attr_method_at, attr_value_tokens, plain_method};
+use super::generic::tag_item;
 use riode_macro_support::runtime_paths::primitives_path;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
@@ -166,9 +167,12 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
             ..
         })) = crate::primitives::attr::attr_expr(attr)
         {
-            let path = format_ident!("{target}");
+            // The row's item, not the spelling: `<img>` and `<image>` are one element, and the
+            // grammar modules hang off the item (`img::fit`) rather than off the tag as typed. Naming
+            // the tag here made every literal prop on `<image>` a missing module.
+            let path = tag_item(target);
             let grammar = riode_vocabulary::group_grammar(key).unwrap_or(Grammar::Group);
-            return Ok(property_call(grammar, quote! { #path }, &method, quote! { #value }));
+            return Ok(property_call(grammar, path, &method, quote! { #value }));
         }
     }
     Ok(attr_value_tokens(attr))

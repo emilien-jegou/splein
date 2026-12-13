@@ -90,15 +90,17 @@ pub use bake::{register_processors, ImageProcessor};
 /// (`riode::image::fetch_image`), because a vocabulary that can reach the network is a vocabulary a
 /// peer crate cannot opt out of.
 #[cfg(feature = "image")]
-pub use decode::{decode_image, ImageLimits};
+pub use decode::{decode_animation, decode_image, ImageLimits};
 
 use crate::config::ImageConfig;
 use riode_core::dsl::primitive::PrimitiveProps;
 use riode_core::foundation::{Color, ImageFit};
 use riode_core::scene::image::ImageSource;
 
+mod animation;
 mod data;
 
+pub use animation::{AnimatedImage, Animation, FLOOR_DELAY, Frame, MIN_DELAY, use_animation};
 pub use data::ImageData;
 use riode_core::tree::PrimitiveAdapter;
 use riode_primitives_macros::LeafElement;
