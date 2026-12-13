@@ -185,6 +185,29 @@ The four tiers, in the order they are decided:
 | — | `gestures.md` | the named gesture — pinch, swipe, cancel, press-and-hold | 0 | 0 | 1 | nothing open |
 | | **37 files** | | **104** | **7** | **88** | |
 
+## The lint debt, recorded 2026-12-21
+
+`cargo lint` is the commit gate and the pre-commit hook runs it, so a red gate blocks every commit
+rather than warning about one. It went red across two sessions of feature work and has now been paid
+down to green — see `chore(lint): make the commit gate green again` for the whole ledger.
+
+What is **fixed**, and must not come back: Clippy is at its baseline exactly (26, no entry raised), and
+every warning category that had no baseline entry is gone by fixing the code — casts, an owned
+comparison, a derived `Default`, three named types in the query persister, two `from_*` methods that
+were not constructors, and one `pub` that nothing could reach. Five functions were split and eight
+argument lists became values, which is where `too_many_arguments` 19 → 7 and `too_many_lines` 22 → 18
+came from.
+
+What is **recorded**, and is the next pass's first item:
+
+| Rule | Files | What it wants |
+| :-- | --: | :-- |
+| `file-length` | 16 | the 250-code-line budget; mostly data tables (`schema/props.rs`, `track.rs`) and test modules (`bindings_tests.rs`, `allocate_main_tests.rs`) |
+| `module-import` | 19 | a module folder's non-`mod.rs` files must read dependencies through `mod imports`; the `app/runner/` and `layout/` trees are where it clusters |
+| `internal-path` | 5 | a file importing a sibling by its full path |
+| `panic-site` | 4 | `boot.rs:116` (no backend, no app), `window.rs:146` (id overflow), `track_click.rs:37` (already debug-gated), `persist.rs:198` (a persister with no store) — each needs either an incident and a fallback, or an entry in `panic_allow` with the class `never-crash.md` §2 argues |
+| `unbounded-read` | 1 | `riode-lsp/src/main.rs:53` reads a header line with no bound |
+
 ## Reading these numbers
 
 - An open count is not a priority. The P column is; the count says how much work a file holds, and a
