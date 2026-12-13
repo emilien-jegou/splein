@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::dsl::element::Element;
+use riode_core::dsl::Children;
 use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
@@ -65,6 +66,30 @@ mod placement {
             (kids, runtime.borrow().hook_instance_count()),
             (2, 2),
             "two placements: two nodes in the parent, two independent mounts"
+        );
+    }
+
+    /// The same two placements, from a recipe instead of a description.
+    #[component]
+    fn Pair(content: Children) -> impl IntoElement {
+        view! { <col gap=4>{content.build()}{content.build()}</col> }
+    }
+
+    /// The fix, measured: a recipe built twice seats two scopes.
+    #[test]
+    fn a_recipe_built_twice_is_two_mounts() {
+        let runtime = runtime();
+        let cx = Cx::new(Rc::clone(&runtime));
+        let root: Element = cx.enter_keyed("root", || {
+            let kids = Children::new(|| vec![view! { <Counted /> }.into_element()]);
+            view! { <Pair content={kids} /> }.into_element()
+        });
+        let engine = engine(&runtime, root);
+        let nodes = engine.with_arena(|arena, root| arena.children(root).len());
+        assert_eq!(
+            (nodes, runtime.borrow().hook_instance_count()),
+            (2, 2),
+            "two builds of one recipe are two descriptions, so two mounts"
         );
     }
 

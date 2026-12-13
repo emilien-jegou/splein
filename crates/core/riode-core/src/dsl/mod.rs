@@ -20,6 +20,7 @@ pub use primitive::{PrimitiveBuilder, PrimitiveProps};
 pub use primitive_def::PrimitiveDef;
 pub use motion_config::{use_motion_config, MotionConfig, MOTION_CONFIG};
 pub use observer::{use_observer, ObserverBuilder, ObserverHandle};
+pub use children_content::Children;
 pub use portal::portal;
 pub use portal_ref::{use_portal, PortalRef};
 pub use presence::ExitDeclaration;
@@ -87,6 +88,7 @@ mod imports {
 
 pub mod axis;
 pub mod children;
+pub mod children_content;
 pub mod children_list;
 pub mod cleanup;
 pub mod component;

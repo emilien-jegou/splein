@@ -571,3 +571,64 @@ One correction to my own evidence, accepted: `ElementNode::reconcile` taking `&s
 independent mounts, because interior mutability is legal. The real evidence is that mount state lives in
 arena nodes, scope-keyed hooks and context descent — and the independent-mount probe stays, as the
 review says, because it guards an invariant against future `ElementNode` implementations.
+
+## Implementation, started (2026-12-22)
+
+### The root cause of the sharing defect, located
+
+`component_scope` enters the hook scope **while the element is being built**, not while it is being
+reconciled:
+
+```rust
+pub fn component_scope<T: IntoElement>(body: impl FnOnce() -> T) -> Element {
+    let cx = Cx::expect_current();
+    match crate::runtime::panic::boundary("component", || cx.enter(body)) { … }
+}
+```
+
+`Cx::enter` allocates `Position(n)` from the parent's counter and seats the hooks against it. So a
+description *is* its scope: reconciling the same `Rc` into two parents creates two nodes and reuses the
+one scope the description already carries. Nothing in reconcile can fix that — by then the state
+exists. Identity has to be established per mount, which means the thing that gets reused must be a
+recipe that builds descriptions, not a description.
+
+### Landed: `Children` (`dsl/children_content.rs`)
+
+```rust
+#[derive(Clone)]
+pub struct Children(Rc<dyn Fn() -> Vec<Element>>);
+
+impl Children {
+    pub fn new(build: impl Fn() -> Vec<Element> + 'static) -> Self;
+    pub fn empty() -> Self;
+    pub fn build(&self) -> Vec<Element>;   // fresh descriptions, every call
+}
+```
+
+Small on purpose: it constructs and nothing else. It does not reconcile, does not own a scope, and has
+no opinion about placement.
+
+Measured, in `placement_identity_probe`:
+
+| Case | Nodes | Hook scopes |
+| :--- | :--- | :--- |
+| Two distinct siblings of one component | 2 | 2 |
+| One description mounted twice | 2 | **1** (defect, `#[ignore]`d) |
+| One recipe built twice | 2 | 2 |
+
+So the recipe is the answer and the sharing is not a knobs-and-whistles bug: `(2, 2)` from a recipe
+against `(2, 1)` from a clone is the whole difference between the two models.
+
+### Two consequences found while landing it
+
+- **A prop named `children` cannot be set by attribute.** `view!` refuses `children=` by name
+  (finding #10) — which is right for the nested-RSX position, but it means a `Children`-typed prop has
+  to be called something else (`content=`, or the slots of P4). The probes were renamed accordingly,
+  and it is worth deciding deliberately rather than discovering it in each component.
+- **`From<Vec<Element>> for Children` is a trap and is documented as one.** It exists so a
+  prebuilt list still reaches a `Children` argument, and it re-introduces `(2, 1)` the moment the
+  result is placed twice. If that conversion survives P2, it should be `#[deprecated]` with this record
+  cited.
+
+Next: `ContentElement` (the site-keyed placement element) and the macro's site numbering, then the
+remaining eight probes.
