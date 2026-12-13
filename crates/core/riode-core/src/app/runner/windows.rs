@@ -1,11 +1,11 @@
 // Responsibility: Delivering platform events to the window they name, and keeping the open set published.
 
 use winit::event::WindowEvent;
-use winit::event_loop::{EventLoopProxy, EventLoopWindowTarget};
 
 use super::boot::WindowBoot;
 use super::console_input::{self, ConsoleInput};
 use super::slot::SlotEvent;
+use super::imports::{Host, SurfaceId, Waker};
 use super::slots::Slots;
 use super::FpsLimit;
 use super::Runner;
@@ -27,14 +27,12 @@ pub(crate) struct Surroundings {
     pub(crate) extensions: Vec<Box<dyn AppExtension>>,
     /// Opens a window from a declaration.
     pub(crate) boot: WindowBoot,
-    /// The loop's wake handle, cloned into every window's runtime.
-    pub(crate) proxy: EventLoopProxy<()>,
     /// What the banner reports.
     pub(crate) startup: super::StartupReport,
 }
 
 impl Surroundings {
-    pub(crate) fn new(runner: Runner, proxy: EventLoopProxy<()>) -> Self {
+    pub(crate) fn new(runner: Runner, waker: Waker) -> Self {
         let Runner {
             boot,
             extensions,
@@ -43,8 +41,7 @@ impl Surroundings {
             hot_reload,
             startup,
         } = runner;
-        let console =
-            ConsoleInput::start(proxy.clone(), dev_console != DevConsole::Off, hot_reload);
+        let console = ConsoleInput::start(waker, dev_console != DevConsole::Off, hot_reload);
         Self {
             console,
             dev_console,
@@ -52,7 +49,6 @@ impl Surroundings {
             fps_limit,
             extensions,
             boot,
-            proxy,
             startup,
         }
     }
@@ -62,11 +58,11 @@ impl Surroundings {
 pub(crate) fn route(
     around: &mut Surroundings,
     slots: &mut Slots,
-    target: &EventLoopWindowTarget<()>,
-    platform: winit::window::WindowId,
+    host: &mut dyn Host,
+    surface: SurfaceId,
     event: &WindowEvent,
 ) {
-    let Some(id) = slots.resolve(platform) else {
+    let Some(id) = slots.resolve(surface) else {
         return;
     };
     let Some(verdict) = slots
@@ -76,13 +72,13 @@ pub(crate) fn route(
         return;
     };
     match verdict {
-        SlotEvent::Close => close(around, slots, target, id),
+        SlotEvent::Close => close(around, slots, host, id),
         SlotEvent::Present => {
             if let Some(slot) = slots.get_mut(id) {
                 slot.redraw(&mut around.extensions);
             }
             if around.extensions.iter().any(|ext| ext.should_exit()) {
-                target.exit();
+                host.exit();
             }
         }
         SlotEvent::Wants => {
@@ -98,7 +94,7 @@ pub(crate) fn route(
 pub(crate) fn close(
     around: &mut Surroundings,
     slots: &mut Slots,
-    target: &EventLoopWindowTarget<()>,
+    host: &mut dyn Host,
     id: WindowId,
 ) {
     if !slots.close(id) {
@@ -106,7 +102,7 @@ pub(crate) fn close(
     }
     around.boot.windows.note_open(id, false);
     if slots.is_empty() {
-        target.exit();
+        host.exit();
         return;
     }
     publish_open(around, slots);
@@ -139,10 +135,10 @@ pub(crate) fn request_all(slots: &mut Slots) {
 }
 
 /// Drains the terminal's key commands and acts on them.
-pub(crate) fn console_commands(around: &mut Surroundings, target: &EventLoopWindowTarget<()>) {
+pub(crate) fn console_commands(around: &mut Surroundings, host: &mut dyn Host) {
     for command in around.console.drain() {
         match command {
-            console_input::ConsoleKey::Quit => target.exit(),
+            console_input::ConsoleKey::Quit => host.exit(),
             console_input::ConsoleKey::Reload => {
                 let handled = around
                     .extensions

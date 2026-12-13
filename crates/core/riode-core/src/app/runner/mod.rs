@@ -1,4 +1,4 @@
-// Responsibility: Winit event loop lifecycle — the loop skeleton, and what it hands to the window set.
+// Responsibility: The loop — who owns it, what it hands the window set, and the one host that runs it.
 
 /// Outside dependencies of this folder, gathered for the submodules that may not name them.
 mod imports {
@@ -6,9 +6,29 @@ mod imports {
     pub(super) use crate::input::{ClipboardPayload, CursorIcon, FileDrop};
     pub(super) use crate::runtime::Engine;
     pub(super) use crate::foundation::narrow::{self, Rounding};
+    // The host seam: a child of this folder asks a trait, not an event loop.
+    #[cfg(feature = "desktop")]
+    pub(super) use crate::app::host::{EventSink, Host, HostEvent, HostLoop, Waker};
     // The surface seam: a child of this folder asks a trait, not a window.
     #[cfg(feature = "desktop")]
     pub(super) use crate::app::surface::{Surface, SurfaceId};
+    #[cfg(feature = "desktop")]
+    pub(super) use crate::app::window::WindowOptions;
+    // Test-only: a headless host declares two windows and counts the frames a fake backend takes.
+    #[cfg(all(test, feature = "desktop"))]
+    pub(super) use crate::app::window::{WindowId, WindowRequest, Windows};
+    #[cfg(all(test, feature = "desktop"))]
+    pub(super) use crate::dsl::Element;
+    #[cfg(all(test, feature = "desktop"))]
+    pub(super) use crate::foundation::Color;
+    #[cfg(all(test, feature = "desktop"))]
+    pub(super) use crate::render::BackendError;
+    #[cfg(feature = "desktop")]
+    pub(super) use crate::dev::console;
+    #[cfg(all(test, feature = "desktop"))]
+    pub(super) use crate::dev::DevConsole;
+    #[cfg(feature = "desktop")]
+    pub(super) use crate::runtime::incident;
     #[cfg(feature = "desktop")]
     pub(super) use raw_window_handle::{
         DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
@@ -32,6 +52,8 @@ pub mod pacing;
 #[cfg(feature = "desktop")]
 pub(crate) mod lifecycle;
 #[cfg(feature = "desktop")]
+pub(crate) mod session;
+#[cfg(feature = "desktop")]
 pub(crate) mod slot;
 #[cfg(feature = "desktop")]
 pub(crate) mod slots;
@@ -44,8 +66,13 @@ pub mod wheel_accel;
 #[cfg(feature = "desktop")]
 pub mod window_input;
 #[cfg(feature = "desktop")]
+mod winit_host;
+#[cfg(feature = "desktop")]
 mod winit_surface;
 
+#[cfg(all(test, feature = "desktop"))]
+#[path = "host_fake_tests.rs"]
+mod host_fake_tests;
 #[cfg(all(test, feature = "desktop"))]
 #[path = "surface_fake_tests.rs"]
 mod surface_fake_tests;
@@ -56,6 +83,10 @@ pub(crate) mod windows;
 pub use backend::BackendFactory;
 pub use backend::{Backend, BackendStartupInfo, Present, PresentOutcome, PresentReport, SurfaceRequest};
 pub use pacing::FpsLimit;
+#[cfg(feature = "desktop")]
+pub use session::Session;
+#[cfg(feature = "desktop")]
+pub use winit_host::WinitHost;
 
 #[cfg(feature = "desktop")]
 use std::path::PathBuf;
@@ -66,17 +97,7 @@ use std::time::Instant;
 use crate::app::extension::AppExtension;
 #[cfg(feature = "desktop")]
 use crate::dev::DevConsole;
-#[cfg(feature = "desktop")]
-use winit::event::{Event, StartCause};
-#[cfg(feature = "desktop")]
-use winit::event_loop::EventLoop;
 
-#[cfg(feature = "desktop")]
-use lifecycle::{open_primary, settle};
-#[cfg(feature = "desktop")]
-use slots::Slots;
-#[cfg(feature = "desktop")]
-use windows::{request_all, route, Surroundings};
 
 /// What the startup banner reports, gathered before the loop because the loop is what can open a window.
 #[cfg(feature = "desktop")]
@@ -106,45 +127,6 @@ pub(crate) struct Runner {
     pub(crate) hot_reload: bool,
     /// What the banner needs to say.
     pub(crate) startup: StartupReport,
-}
-
-/// Runs the platform event loop until the last window closes.
-///
-/// The windows themselves live in [`Slots`]; this function is the skeleton winit owns — which event
-/// belongs to whom — and every decision about a window is one call out of it.
-#[cfg(feature = "desktop")]
-pub(crate) fn run_event_loop(event_loop: EventLoop<()>, runner: Runner) {
-    let proxy = event_loop.create_proxy();
-    let mut around = Surroundings::new(runner, proxy);
-    let mut slots = Slots::new();
-    event_loop
-        .run(move |event, elwt| match event {
-            // The one moment a window may be created: winit hands the window target here and nowhere
-            // else, which is why the main window is opened by the loop rather than before it.
-            Event::NewEvents(StartCause::Init) => open_primary(&mut around, &mut slots, elwt),
-            Event::WindowEvent { window_id, event } => {
-                route(&mut around, &mut slots, elwt, window_id, &event);
-            }
-            Event::UserEvent(()) => {
-                windows::console_commands(&mut around, elwt);
-                // A worker, a task or a console command woke the loop without naming a window: the
-                // proxy is shared, so which runtime wrote is not knowable here. Drawing every window
-                // is the honest answer, and an idle window's frame is a cheap one.
-                request_all(&mut slots);
-            }
-            Event::AboutToWait => settle(&mut around, &mut slots, elwt),
-            Event::Resumed => request_all(&mut slots),
-            Event::LoopExiting => {
-                crate::dev::console::session_ended();
-                // The incident blocks were printed when each failure happened, which may be a
-                // scrollback ago; a run that ends silently reads as a clean run.
-                if let Some(line) = crate::runtime::incident::summary() {
-                    tracing::warn!("{line}");
-                }
-            }
-            _ => {}
-        })
-        .expect("Event loop execution failed");
 }
 
 /// Graceful display-init failure shared by every app entry point.

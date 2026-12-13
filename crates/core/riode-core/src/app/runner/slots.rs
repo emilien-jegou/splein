@@ -1,15 +1,16 @@
 // Responsibility: The windows on screen, keyed by declaration and by the surface each one routes by.
 
+use super::imports::SurfaceId;
 use super::slot::WindowSlot;
 use crate::app::window::WindowId;
 
-/// The windows on screen, and the platform handle each one routes by.
+/// The windows on screen, and the surface handle each one routes by.
 ///
-/// Two maps, not one: a platform event names the *surface* (`winit::WindowId`), a view names the
+/// Two maps, not one: a host event names the *surface* ([`SurfaceId`]), a view names the
 /// *declaration* ([`WindowId`]), and the only place that knows both is the loop.
 pub(crate) struct Slots {
     by_decl: rustc_hash::FxHashMap<WindowId, WindowSlot>,
-    by_route: rustc_hash::FxHashMap<winit::window::WindowId, WindowId>,
+    by_route: rustc_hash::FxHashMap<SurfaceId, WindowId>,
 }
 
 impl Slots {
@@ -22,12 +23,12 @@ impl Slots {
 
     /// Inserts a freshly opened window.
     pub(crate) fn insert(&mut self, slot: WindowSlot) {
-        self.by_route.insert(slot.platform, slot.id);
+        self.by_route.insert(slot.surface.id(), slot.id);
         self.by_decl.insert(slot.id, slot);
     }
 
-    /// The declaration a platform event names.
-    pub(crate) fn resolve(&self, route: winit::window::WindowId) -> Option<WindowId> {
+    /// The declaration a host event names.
+    pub(crate) fn resolve(&self, route: SurfaceId) -> Option<WindowId> {
         self.by_route.get(&route).copied()
     }
 
@@ -49,7 +50,7 @@ impl Slots {
         let Some(slot) = self.by_decl.remove(&id) else {
             return false;
         };
-        self.by_route.remove(&slot.platform);
+        self.by_route.remove(&slot.surface.id());
         true
     }
 

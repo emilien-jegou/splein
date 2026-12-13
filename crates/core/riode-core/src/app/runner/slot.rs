@@ -65,8 +65,6 @@ pub(crate) struct OpenedWindow {
     pub(crate) id: WindowId,
     /// The native surface.
     pub(crate) surface: Arc<dyn Surface>,
-    /// The platform's own handle for it, which is what an event names.
-    pub(crate) platform: winit::window::WindowId,
     /// The engine laying out into it, with its own runtime.
     pub(crate) engine: Engine,
     /// The rasterizer presenting into it.
@@ -85,8 +83,6 @@ pub(crate) struct OpenedWindow {
 pub(crate) struct WindowSlot {
     /// The native surface.
     pub(crate) surface: Arc<dyn Surface>,
-    /// The platform's own handle for it, which is what an event names.
-    pub(crate) platform: winit::window::WindowId,
     /// The engine laying out into it, with its own runtime.
     pub(crate) engine: Engine,
     /// The rasterizer presenting into it.
@@ -120,7 +116,6 @@ impl WindowSlot {
         Self {
             id: opened.id,
             surface: opened.surface,
-            platform: opened.platform,
             engine: opened.engine,
             backend: opened.backend,
             pointer: PointerBridge::new(),

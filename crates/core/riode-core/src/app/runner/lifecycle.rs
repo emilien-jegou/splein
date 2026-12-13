@@ -2,9 +2,8 @@
 
 use std::time::Instant;
 
-use winit::event_loop::{ControlFlow, EventLoopWindowTarget};
-
 use super::boot::BootTiming;
+use super::imports::Host;
 use super::slot::{Pace, WindowSlot};
 use super::slots::Slots;
 use super::windows::{publish_open, Surroundings};
@@ -14,17 +13,17 @@ use crate::dev::console;
 
 /// Opens the main window, reports the boot, and prints the banner.
 ///
-/// Called once, from `Event::NewEvents(StartCause::Init)` — the first moment winit hands out the
-/// window target. A second call is a no-op, so the guard is the window set itself.
+/// Called once, from `Event::NewEvents(StartCause::Init)` — the first moment the host hands out
+/// surfaces. A second call is a no-op, so the guard is the window set itself.
 pub(crate) fn open_primary(
     around: &mut Surroundings,
     slots: &mut Slots,
-    target: &EventLoopWindowTarget<()>,
+    host: &mut dyn Host,
 ) {
     if !slots.is_empty() {
         return;
     }
-    let Some((opened, timing)) = around.boot.open(target, &around.proxy, WindowId::MAIN) else {
+    let Some((opened, timing)) = around.boot.open(host, WindowId::MAIN) else {
         // No window, no app. The same graceful exit a missing display gets, and for the same reason:
         // a one-line cause beats a panic nobody can read.
         eprintln!("riode: the main window could not be created; nothing to show");
@@ -73,7 +72,7 @@ fn announce(around: &mut Surroundings, slots: &mut Slots, timing: BootTiming) {
 ///
 /// Drained in one place, before the loop decides whether to sleep — the same seam a clipboard write
 /// crosses, and for the same reason: a view cannot own a native surface, so it asks and the loop does.
-fn drain(around: &mut Surroundings, slots: &mut Slots, target: &EventLoopWindowTarget<()>) {
+fn drain(around: &mut Surroundings, slots: &mut Slots, host: &mut dyn Host) {
     let requests = around.boot.windows.take_requests();
     let mut changed = false;
     for request in requests {
@@ -82,7 +81,7 @@ fn drain(around: &mut Surroundings, slots: &mut Slots, target: &EventLoopWindowT
                 if slots.contains(id) {
                     continue;
                 }
-                match around.boot.open(target, &around.proxy, id) {
+                match around.boot.open(host, id) {
                     Some((opened, _)) => {
                         slots.insert(WindowSlot::new(opened, around.fps_limit));
                         changed = true;
@@ -102,7 +101,7 @@ fn drain(around: &mut Surroundings, slots: &mut Slots, target: &EventLoopWindowT
         publish_open(around, slots);
     }
     if slots.is_empty() {
-        target.exit();
+        host.exit();
     }
 }
 
@@ -110,9 +109,9 @@ fn drain(around: &mut Surroundings, slots: &mut Slots, target: &EventLoopWindowT
 pub(crate) fn settle(
     around: &mut Surroundings,
     slots: &mut Slots,
-    target: &EventLoopWindowTarget<()>,
+    host: &mut dyn Host,
 ) {
-    drain(around, slots, target);
+    drain(around, slots, host);
     if slots.is_empty() {
         return;
     }
@@ -142,11 +141,9 @@ pub(crate) fn settle(
             slot.request_redraw();
         }
     }
-    match soonest {
-        Some(at) => target.set_control_flow(ControlFlow::WaitUntil(at)),
-        // Everything that wants a frame has already asked for one, so there is nothing to time.
-        None => target.set_control_flow(ControlFlow::Wait),
-    }
+    // Everything that wants a frame has already asked for one when nothing is due, so the host is
+    // told to sleep until woken rather than to time itself.
+    host.wake_after(soonest);
 }
 
 /// The earlier of two optional moments.

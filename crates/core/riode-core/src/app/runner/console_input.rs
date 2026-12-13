@@ -9,7 +9,7 @@ use parking_lot::Mutex;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
-use winit::event_loop::EventLoopProxy;
+use super::imports::Waker;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum ConsoleKey {
@@ -25,7 +25,7 @@ pub(super) struct ConsoleInput {
 }
 
 impl ConsoleInput {
-    pub(super) fn start(proxy: EventLoopProxy<()>, enabled: bool, reload_enabled: bool) -> Self {
+    pub(super) fn start(waker: Waker, enabled: bool, reload_enabled: bool) -> Self {
         let keys = Arc::new(Mutex::new(VecDeque::new()));
         let stop = Arc::new(AtomicBool::new(false));
         let worker = if enabled
@@ -64,7 +64,7 @@ impl ConsoleInput {
                     };
                     keys.lock()
                         .push_back(command);
-                    _ = proxy.send_event(());
+                    waker.wake();
                 }
                 drop(disable_raw_mode());
             }))

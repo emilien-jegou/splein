@@ -7,7 +7,7 @@ use super::pacing::{compute_target_interval, FpsLimit};
 ///
 /// Everything the seam promises is answered from fields: if the loop asked a window anything the trait
 /// does not carry, this type could not compile — which is the point of writing it down.
-struct FakeSurface {
+pub(super) struct FakeSurface {
     id: SurfaceId,
     refresh: Option<u32>,
     /// Atomics rather than `Cell`: the seam is `Send + Sync`, so a surface a test fakes has to be
@@ -17,7 +17,7 @@ struct FakeSurface {
 }
 
 impl FakeSurface {
-    fn new(refresh: Option<u32>) -> Self {
+    pub(super) fn new(refresh: Option<u32>) -> Self {
         Self {
             id: SurfaceId::next(),
             refresh,

@@ -100,36 +100,41 @@ also stop growing is a **compositor-plugin client**: `item_hints.rs`, `backgroun
 either. They are protocol clients, so they belong beside the protocol, and the platform crate should
 be handed the stack to forward.
 
-## p1
+## What has landed: the seam
 
-- [ ] 🧱 **The loop's vocabulary is core's, not winit's** — a `Host` trait with `run(on_event)` and
-      a `HostEvent` enum (`Input { surface, event }`, `Configured { surface, size }`,
-      `Gone { surface }`, `Wake`), and winit as implementation one. The **surface half landed
-      2026-12-22**: `app::Surface` is the seam (id, scale, size, refresh rate, redraw, visibility,
-      cursor, IME, title, size request, and the two `raw-window-handle` supertraits), `SurfaceId` is
-      ours because a compositor has no twin for `winit::WindowId`, and `BackendFactory` takes
-      `Arc<dyn Surface>` — so nothing above `boot.rs` names a window any more.
-  - Why: `run_event_loop` *is* `winit::EventLoop::run` (`runner/mod.rs`), so no other shell can drive
-    the loop that holds every per-window feature. This is the item the other two depend on.
-  - Where: `app/runner/mod.rs`, `runner/{boot,slot,slots,lifecycle}.rs`; winit's impl in `runner/`.
-  - Gate: the desktop path is unchanged under its own probes, and a `Host` written against a fake
-    surface — no window, no device — opens two surfaces, resizes one, and drops the other.
-  - What is left is the *pump*: `Slots` still routes by a `winit::WindowId` it takes from the host's
-    own handle, and `Event::WindowEvent` is still the vocabulary. `surface_fake_tests` proves the
-    surface half answers without a window (832 core tests pass over it); nothing yet proves a second
-    host could drive one.
+2026-12-22, in two halves.
+
+**The surface.** `app::Surface` is what the loop asks a window for — id, scale, size, refresh rate,
+redraw, visibility, cursor, IME, title, size request, and the two `raw-window-handle` supertraits.
+`SurfaceId` is ours because a compositor has no twin for `winit::WindowId`, and `BackendFactory`
+takes `Arc<dyn Surface>`, so nothing above `boot.rs` names a window.
+
+**The pump.** `app::Host` is the four things core cannot know (`open`, `waker`, `exit`, `wake_after`);
+`HostEvent` is the loop's vocabulary (`Ready`, `Resumed`, `Wake`, `AboutToWait`, `Input`, `Gone`,
+`Exiting`); `HostLoop` is the loop a host owns, and `Waker` is the one call that wakes it.
+`AppConfig::run_on(root, host)` runs the app on a loop core does not own, and `run` is that call with
+the winit host. `Slots` routes by `SurfaceId`, the loop's skeleton is `runner::Session`, and
+`runner/winit_host.rs` is the only file that translates a platform event. The gate is
+`runner/host_fake_tests.rs`: two surfaces opened, one resized, both closed, the loop ended — no window,
+no device.
+
+What has not landed is the item below: the layer-shell host is still written beside the seam rather
+than over it.
+
+## p1
 
 - [ ] 🧱 **The layer-shell host is written over the seam, not beside it** —
       `overlay_run`/`HostBoot`/`EngineFactory`/`reload.rs`/`poll.rs` are replaced by a `Host` impl plus
       `App::config().host(wayland::layer_shell(policy))`. `SurfaceSession` keeps the surface and the
       engine; the pacing, the console, and the hot-reload supervisor become core's again.
-  - Why: this is the delete that pays for the two items above — ~1200 of the crate's 2699 lines are
+  - Why: this is the delete that pays for the seam above — ~1200 of the crate's 2699 lines are
     policy core already owns, and the copy is what drifts.
   - Where: `crates/platforms/riode-platform-wayland/src/{runner,host,open,session,reload,poll}.rs`.
   - Gate: the overlay and the dock run through `riode::app::run` as two configurations of one app; the
     crate links `riode-core` + `riode-engine-wgpu` and no longer depends on `riode-devkit`.
-  - Needs: the pump half of the item above, and the crate in the workspace (the item below) — a host
-    written against a seam `cargo lint` cannot see is a host nobody checks.
+  - Needs: the crate in the workspace (the item below) — a host written against a seam `cargo lint`
+    cannot see is a host nobody checks. The pump half landed 2026-12-22, so nothing in core blocks
+    this any more.
 
 - [ ] 🐛 **The wayland crate joins the workspace** — add `crates/platforms/*` to `members` (keeping
       the four empty ones out until they hold something), inherit the workspace's `smithay-client-toolkit` /
@@ -142,8 +147,8 @@ be handed the stack to forward.
   - Where: root `Cargo.toml` (`members`, `exclude`), the crate's `Cargo.toml`, its `README.md`.
   - Gate: `cargo lint` exits 0 with the crate in `members`; `scripts/check-parked.sh` is deleted or
     names only crates that still need it.
-  - Needs: the two items above, because a crate that duplicates the host would trip `module-import`
-    and the arity rules the moment it becomes visible.
+  - Needs: the item above, because a crate that duplicates the host would trip `module-import` and
+    the arity rules the moment it becomes visible.
 
 ## p2
 
@@ -180,7 +185,7 @@ be handed the stack to forward.
   - Gate: a table of the events core must accept and the ones it must emit, each mapped to the
     `Host`/`HostEvent` member that carries it — and either "no new member" or the member that is
     missing, named.
-  - Needs: the three p1 seam items.
+  - Needs: the two p1 items above.
 
 ## p3
 

@@ -2,6 +2,8 @@
 
 pub mod config;
 pub mod extension;
+#[cfg(feature = "desktop")]
+pub mod host;
 pub mod motion;
 pub mod painter;
 #[cfg(feature = "desktop")]
@@ -13,6 +15,8 @@ pub mod window;
 
 pub use config::AppConfig;
 pub use extension::{AppExtension, OverlayCaps, StartupPhase};
+#[cfg(feature = "desktop")]
+pub use host::{Host, HostEvent, HostLoop, Waker};
 pub use painter::OverlayPainter;
 pub use runner::FpsLimit;
 pub use surface::{Surface, SurfaceId};
@@ -27,7 +31,13 @@ mod imports {
     #[cfg(feature = "desktop")]
     pub(super) use super::extension::{AppExtension, StartupPhase};
     #[cfg(feature = "desktop")]
-    pub(super) use super::runner::run_event_loop;
+    pub(super) use super::host::HostLoop;
+    #[cfg(feature = "desktop")]
+    pub(super) use super::runner::{Session, WinitHost};
+    #[cfg(feature = "desktop")]
+    pub(super) use super::surface::{Surface, SurfaceId};
+    #[cfg(feature = "desktop")]
+    pub(super) use super::window::WindowOptions;
     #[cfg(feature = "desktop")]
     pub(super) use crate::dev::DevConsole;
     #[cfg(feature = "desktop")]
@@ -37,7 +47,11 @@ mod imports {
     #[cfg(feature = "desktop")]
     pub(super) use std::rc::Rc;
     #[cfg(feature = "desktop")]
-    pub(super) use winit::event_loop::EventLoopBuilder;
+    pub(super) use std::sync::Arc;
+    #[cfg(feature = "desktop")]
+    pub(super) use std::time::Instant;
+    #[cfg(feature = "desktop")]
+    pub(super) use winit::event::WindowEvent;
 }
 
 pub struct App;

@@ -67,4 +67,40 @@ Pixel assertions run the produced `Scene` through the wgpu renderer into a textu
 
 **Time is an argument.** Nothing in the engine reads the wall clock, so a test steps 1/60 s at a time and asserts the same numbers on every machine.
 
+## Running the whole app on your own loop
+
+Everything above is the engine with no window. The other half of the same idea is the **app** with no
+window: `App::config()` has two run calls, and they differ only in whose loop it is.
+
+- `run(root)` builds winit's event loop and drives the app on it. That is what a desktop app wants.
+- `run_on(root, host)` takes a loop **you** built. That is what a bar, a dock, a panel or a phone
+  needs, because none of those is a window and winit has nothing to give them.
+
+```rust
+// norun: a host is your own type; this is the call, not the implementation
+App::config()
+    .backend_factory(riode_engine_wgpu::create_backend)
+    .run_on(|| my_ui::Page(), Box::new(my_host));
+```
+
+riode stays the boss in both cases. The host answers four questions and nothing else:
+
+| question | what it means |
+| :--- | :--- |
+| `open(options)` | make a surface for a declared window, or refuse one |
+| `waker()` | a handle that wakes your loop from a worker thread |
+| `exit()` | end the loop after this event |
+| `wake_after(at)` | sleep until that moment, or until woken when there is none |
+
+and your loop calls back with one event at a time: `Ready` (surfaces may be made now), `Resumed`,
+`Wake`, `AboutToWait`, `Input { surface, event }`, `Gone { surface }` and `Exiting`.
+
+The rule that keeps this honest is the same one as the layout seam: **do not decide what an event
+means.** Which window a frame belongs to, what a close does, when the next frame is due — all of that
+lives above the trait, so a second host inherits the behaviour instead of copying it. A host that
+starts answering those questions is a second framework.
+
+If you only want the engine and not the app, stay on this page. `run_on` is for programs that need
+riode's window set, pacing, hot reload and dev console without riode's window.
+
 </SectionShell>

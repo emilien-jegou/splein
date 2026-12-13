@@ -82,7 +82,29 @@ impl AppConfig {
         (false, None, None)
     }
 
-    pub fn run<E: IntoElement, F: Fn() -> E + 'static>(mut self, root_fn: F) {
+    /// Runs the app on winit's event loop, the desktop door.
+    ///
+    /// A platform that has a loop winit cannot express (a layer shell, an activity the OS pauses)
+    /// calls [`run_on`](Self::run_on) with its own host instead; everything below this line is the
+    /// same in both cases.
+    pub fn run<E: IntoElement, F: Fn() -> E + 'static>(self, root_fn: F) {
+        let host: Box<dyn HostLoop> = match WinitHost::build() {
+            Ok(host) => Box::new(host),
+            Err(error) => super::runner::fail_display_init(error),
+        };
+        self.run_on(root_fn, host);
+    }
+
+    /// Runs the app on the host the caller supplies.
+    ///
+    /// This stays the composition root: a host brings its loop and answers four questions, and
+    /// every decision about a window — when to open one, what a close means, when to sleep — remains
+    /// riode's. A platform crate is therefore a dependency of the app, never the other way around.
+    pub fn run_on<E: IntoElement, F: Fn() -> E + 'static>(
+        mut self,
+        root_fn: F,
+        host: Box<dyn HostLoop>,
+    ) {
         // The desktop's motion preference is asked once, here, and before the host's own hooks: a
         // host that sets the preference itself has the last word, and the platform's answer is the
         // default rather than an override. Read before the window exists so no builder can glide
@@ -95,8 +117,8 @@ impl AppConfig {
         for before_run in std::mem::take(&mut self.before_run) {
             before_run(&self);
         }
-        let startup_started = std::time::Instant::now();
-        let phase_started = std::time::Instant::now();
+        let startup_started = Instant::now();
+        let phase_started = Instant::now();
         let dev_console = self.dev_console.unwrap_or({
             if cfg!(debug_assertions) {
                 DevConsole::Normal
@@ -116,10 +138,7 @@ impl AppConfig {
             phase_started.elapsed(),
         );
 
-        let phase_started = std::time::Instant::now();
-        let event_loop = EventLoopBuilder::with_user_event()
-            .build()
-            .unwrap_or_else(super::runner::fail_display_init);
+        let phase_started = Instant::now();
         let root_factory: RootFactory = Rc::new(move || root_fn().into_element());
         let windows = Rc::new(self.declarations(root_factory));
         report_startup_phase(
@@ -128,7 +147,7 @@ impl AppConfig {
             phase_started.elapsed(),
         );
 
-        let phase_started = std::time::Instant::now();
+        let phase_started = Instant::now();
         let (hot_reload, build_engine, watch_dir) = self.setup_hot_reload(dev_console);
         report_startup_phase(
             &mut self.extensions,
@@ -145,8 +164,8 @@ impl AppConfig {
             self.background,
             self.runtime.take(),
         );
-        run_event_loop(
-            event_loop,
+        let waker = host.waker();
+        let mut session = Session::new(
             Runner {
                 boot,
                 extensions: std::mem::take(&mut self.extensions),
@@ -160,7 +179,9 @@ impl AppConfig {
                     started: startup_started,
                 },
             },
+            waker,
         );
+        host.run(Box::new(move |host, event| session.event(host, event)));
     }
 }
 

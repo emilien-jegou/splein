@@ -5,12 +5,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use winit::event_loop::{EventLoopProxy, EventLoopWindowTarget};
-use winit::window::WindowBuilder;
-
 use super::backend::BackendFactory;
 use super::imports::*;
-use super::winit_surface::WinitSurface;
 use super::slot::OpenedWindow;
 use crate::app::window::{Windows, WindowId};
 use crate::foundation::narrow::{self, Rounding};
@@ -71,48 +67,28 @@ impl WindowBoot {
     /// so a `None` here is the platform's answer and the caller reports it.
     pub(crate) fn open(
         &self,
-        target: &EventLoopWindowTarget<()>,
-        proxy: &EventLoopProxy<()>,
+        host: &mut dyn Host,
         id: WindowId,
     ) -> Option<(OpenedWindow, BootTiming)> {
         let decl = self.windows.decl(id)?;
         let options = &decl.options;
 
         let phase = Instant::now();
-        let window = Arc::new(
-            WindowBuilder::new()
-                .with_title(&options.title)
-                .with_inner_size(winit::dpi::LogicalSize::new(options.width, options.height))
-                .with_fullscreen(
-                    options
-                        .fullscreen
-                        .then(|| winit::window::Fullscreen::Borderless(None)),
-                )
-                .with_resizable(options.resizable)
-                .with_visible(options.visible)
-                .build(target)
-                .map_err(|error| {
-                    tracing::error!(
-                        "riode: window {:?} could not be created: {error}",
-                        decl.key
-                    );
-                    error
-                })
-                .ok()?,
-        );
+        let Some(surface) = host.open(options) else {
+            tracing::error!(
+                "riode: window {:?} could not be created; the platform refused a surface",
+                decl.key
+            );
+            return None;
+        };
         let timing = BootTiming {
             window: phase.elapsed(),
             ..BootTiming::default()
         };
 
-        let native = Arc::new(WinitSurface::new(window));
-        // The platform's own handle, read before the surface is erased to the trait: routing an event
-        // is the one thing the loop does with it.
-        let platform = native.platform();
-        let surface: Arc<dyn Surface> = native;
         let ((pw, ph), (lw, lh), scale) = logical_size(surface.as_ref());
         let phase = Instant::now();
-        let engine = self.engine(id, (lw, lh), scale, proxy);
+        let engine = self.engine(id, (lw, lh), scale, &host.waker());
         let timing = BootTiming {
             ui: phase.elapsed(),
             ..timing
@@ -135,7 +111,6 @@ impl WindowBoot {
             OpenedWindow {
                 id,
                 surface,
-                platform,
                 engine,
                 backend,
                 hidden: !options.visible,
@@ -154,7 +129,7 @@ impl WindowBoot {
         id: WindowId,
         logical: (u32, u32),
         scale: f64,
-        proxy: &EventLoopProxy<()>,
+        waker: &Waker,
     ) -> Engine {
         let root_factory = self.windows.decl(id).map(|decl| Rc::clone(&decl.root));
         let runtime = self
@@ -181,17 +156,17 @@ impl WindowBoot {
         }
         runtime.borrow_mut().end_build_window(true);
 
-        // A write from a view or a worker wakes this window only: the machinery is the same, the
-        // proxy is what the event loop turns into a frame for the surface it belongs to.
-        let dirty = proxy.clone();
+        // A write from a view or a worker wakes this window only: the machinery is the same, and the
+        // waker is what the host turns into a frame for the surface it belongs to.
+        let dirty = waker.clone();
         engine.runtime().borrow_mut().set_on_dirty(move || {
-            _ = dirty.send_event(());
+            dirty.wake();
         });
         // A finished task has queued a result but written no signal, so `on_dirty` cannot fire for
         // it: applying it needs a frame the completion has to ask for from the worker thread.
-        let wake = parking_lot::Mutex::new(proxy.clone());
+        let wake = waker.clone();
         engine.runtime().borrow_mut().set_wake_handle(move || {
-            _ = wake.lock().send_event(());
+            wake.wake();
         });
         engine
     }
