@@ -84,6 +84,8 @@ mod imports {
     pub(super) use crate::reactive::ambient_guard;
     #[cfg(test)]
     pub(super) use crate::tree::NodeKind;
+    #[cfg(test)]
+    pub(super) use crate::dsl::place::Coord;
 }
 
 pub(crate) mod allocate_absolute;
@@ -125,3 +127,7 @@ pub use transaction::transaction;
 #[cfg(test)]
 #[path = "purity_tests.rs"]
 mod purity_tests;
+
+#[cfg(test)]
+#[path = "overlay_tests.rs"]
+mod overlay_tests;

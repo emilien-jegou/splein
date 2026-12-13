@@ -91,6 +91,23 @@ pub(crate) fn place_child(arena: &mut TreeArena, child: NodeId, rect: ResolvedRe
 }
 
 #[inline(always)]
+/// A node's own absolute origin, from the origin of the box it was placed against.
+///
+/// Every `resolved_rect` is stated relative to its parent — with one exception. A `fixed` box is
+/// placed against the *window*, and stored as `slot - parent_abs` so the field keeps that promise
+/// (`place_absolute`); the origin its caller hands down is therefore already its own. Adding its rect
+/// to that again is how a fixed box came to report an absolute rect twice as far from the corner as
+/// it was drawn, and hit testing, damage, `Boundary::Box` and the inspector all read this one number.
+fn absolute_origin(node: &LayoutNode, parent_abs: Point) -> Point {
+    if node.style.position == Position::Fixed {
+        return parent_abs;
+    }
+    Point::new(
+        parent_abs.x + node.resolved_rect.x,
+        parent_abs.y + node.resolved_rect.y,
+    )
+}
+
 pub(crate) fn layout_node_full(
     arena: &mut TreeArena,
     node_id: NodeId,
@@ -124,12 +141,9 @@ pub(crate) fn layout_node_full(
                 arena.bump_tx_frame();
             }
             if arena.parent(node_id).is_some() {
-                let abs_rect = ResolvedRect::new(
-                    parent_abs.x + prev.x,
-                    parent_abs.y + prev.y,
-                    cached.width,
-                    cached.height,
-                );
+                let origin = absolute_origin(arena.get(node_id), parent_abs);
+                let abs_rect =
+                    ResolvedRect::new(origin.x, origin.y, cached.width, cached.height);
                 // Kept on the node as well as reported: a client reading its own geometry has no
                 // other way to learn where it landed, and this is the frame's cached result.
                 arena.get_mut(node_id).absolute_rect = abs_rect;
@@ -889,10 +903,7 @@ fn perform_node_layout_inner(
         Direction::Vertical => content_h,
     };
     let window = arena.window_size();
-    let node_abs = Point::new(
-        parent_abs.x + arena.get(node_id).resolved_rect.x,
-        parent_abs.y + arena.get(node_id).resolved_rect.y,
-    );
+    let node_abs = absolute_origin(arena.get(node_id), parent_abs);
     let prep = prepare_axis(AxisInput {
         arena,
         normal: &normal,
