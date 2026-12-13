@@ -187,6 +187,12 @@ in the corners those four did not reach.
     bounds**, so it rewrites everything the fill over-erased. The gate therefore has to be built on a
     *cached* chunk replayed inside `bounds ∩ repaint`, which is the same condition the item's first
     half needs. Start there, not at the scale.
+  - Two more facts for that fixture. `expand_unclipped_rebuilds` (`damage.rs:191-216`) is **not** the
+    explanation: it widens the damage only for chunks `reads_beyond_its_output` returns true for, and a
+    plain solid fill does not. So the probe must (a) prove its chunk was a hit rather than a rebuild —
+    `RendererCounters` carries `chunks.hits`, read it in the test instead of assuming — and (b) assert a
+    pixel *inside the over-erased band*, because comparing two whole frames only catches an erase that
+    nothing redrew, and a rebuild redraws everything.
   - First read, 2026-12-22, before starting: the two halves are not equally bad, and the *second* one
     is likely not the visible one. `batch.set_scale` **clamps** `[0.5, 4.0]` (`batch.rs:147-149`) and
     `frame_setup.rs:129` passes the renderer's own unclamped `self.scale` to `emit_damage_base`, which
