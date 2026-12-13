@@ -188,11 +188,25 @@ The inventory gate (`dsl-inventory.json`) is unaffected: a unit is a value, not 
 
 ## Staged plan
 
-- [ ] 🎨 **p2 — the sink resolves `px` and aligns what it paints.** `align_to_device` in core, used by
-      the sink for stroke quads and rect geometry; damage rounded with the same function.
-  - Gate: a probe paints a 1px bottom rule at dsf 1, 1.5 and 2 and asserts the device quad is exactly one
-    surface pixel tall and centred on a half pixel; a second asserts the damage rect covers it; a third
-    asserts that two boxes flush against each other share one device edge with no background between.
+- [ ] 🎨 **p2 — a `px` stroke width resolves against the surface.** The alignment half is landed:
+      `scene::snap::align_device_rect` moves each edge of a device rect to the nearest whole pixel,
+      `align_to_device` is the same rule in logical space, and the wgpu sink applies it in
+      `transform_region` — so a box's fill, side rules and clip all derive from one aligned rect, and
+      `integerize_damage` is a no-op on an aligned rect. Five probes in `scene::snap` cover the three
+      claims (one device pixel tall at dsf 1/1.25/1.5/2/3, one shared device edge for flush boxes, the
+      damage band equal to the paint).
+      **What remains is the unit itself.** A stroke's width is resolved at `dsf = 1` when the value is
+      parsed (`primitives/src/primitives/stroke/{mod,outset}.rs`), so `stroke="1px"` draws two device
+      pixels at `@2` instead of one. Making it right needs the *surface* density at `Pass::params`,
+      and there is nowhere to get it: `Geo` carries `size`, `corners` and `exponent`.
+  - Where: `foundation/geo.rs` gains `density` (the surface scale factor, **not** the supersample
+    dial — `1px` is `1 / dsf` points, and the shader's `geo.dpr` already folds render scale, so
+    passing the combined number would make a hairline `1 / render_scale` of a pixel); every site that
+    builds a `Geo` for a pass sets it (`pipeline/compile/hierarchy.rs:189`, the material runner's two
+    `write_group_uniforms` call sites); `Stroke`/`OutsetStroke` carry a `Measure` and resolve in
+    `params`/`reach`, with `Stroke::new(f32, …)` staying the points door.
+  - Gate: a probe asserts the width lane is `0.5` for `stroke="1px"` at density 2 and `1.0` for
+    `stroke="1pt"`, and that a full outline's `reach` grows by the device half-width.
   - Only a person can judge the picture (`DESIGN.md` owns that).
 - [ ] 🧭 **p3 — the per-side spellings**, `stroke-t/r/b/l/x/y`, once p2 exists: the grammar accepts
     them with `stroke`'s own value grammar, and the p2 alignment is proven on a single-side rule as well
