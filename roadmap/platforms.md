@@ -218,6 +218,10 @@ than over it.
     click.
   - Needs: the layer-shell host below — winit 0.29 has no popup path, so the winit host answers `None`
     and this cannot be proven before a host exists that can say yes.
+  - Done 2026-12-22: `app/popup.rs` (`PopupAnchor`, `PopupSide`, `PopupRequest` and its three
+    builders) and the seam member with a `None` default, gated by `app/popup_tests.rs` (three probes).
+    A point anchor is a rect with no area, so a context menu and a dropdown reach a host by one path.
+    `passive()` is the whole difference between a menu and a tooltip at this seam.
 
 - [ ] 🧱 **The layer-shell host is written over the seam, not beside it** —
       `overlay_run`/`HostBoot`/`EngineFactory`/`reload.rs`/`poll.rs` are replaced by a `Host` impl plus
