@@ -169,16 +169,6 @@ in the corners those four did not reach.
   - Gate: a card whose region rounds outside its parent for one frame; the next frame's pixels must not
     depend on it.
 
-- [ ] 🐛 **The culling viewport is `config / scale`, and the damage masks are clipped to it.**
-  `scene_build/rasterize.rs:30-35` divides the *surface* size by `density * render_scale`; the intended
-  logical viewport is `target / scale` (`scene.rs:93-98` computes exactly that, with the comment "the
-  frame target, in logical px"). At `render_scale = 2` the culling viewport is half the real one in each
-  axis, so a chunk in the right half is skipped with `selected=false reason=viewport`, and `chunk_hits`
-  clips both damage masks to the same short rect. Every probe runs at `RenderOptions::default()`, where
-  `config == target` and the two expressions coincide, which is why it has never shown.
-  - Where: `renderer/scene_build/rasterize.rs`, `renderer/scene/tiles.rs`.
-  - Gate: a probe at `render_scale = 2` asserting a chunk in the far quadrant is selected.
-
 - [ ] 🐛 **The base fill is unconditional while the replay is clipped, and the scale the two use is
   clamped in one place only.** `emit_damage_base` (`command/draw.rs:97-130`) fills each `repaint` rect
   whole, while a non-distance chunk is repainted only inside `chunk.bounds ∩ repaint_rect`

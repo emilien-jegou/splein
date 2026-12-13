@@ -27,11 +27,16 @@ impl WgpuRenderer {
             repaint,
             measure_renderer_timing,
         } = options;
+        // The logical surface, which is `target / scale` at every factor — the same expression
+        // `FrameCoverage` is built from, so the rect a chunk is culled against and the rect its
+        // damage is clipped to are one rect. `config` is the *window*, and `scale` already carries
+        // the supersampling factor, so dividing the window by it shortened this viewport by exactly
+        // `render_scale` and culled everything past the halfway point at a factor of two.
         let viewport = ResolvedRect::new(
             0.0,
             0.0,
-            self.gpu.config.width as f32 / self.scale,
-            self.gpu.config.height as f32 / self.scale,
+            self.gpu.target.0 as f32 / self.scale,
+            self.gpu.target.1 as f32 / self.scale,
         );
         let scene_build_started = measure_renderer_timing.then(Instant::now);
 
