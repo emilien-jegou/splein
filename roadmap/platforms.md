@@ -195,7 +195,7 @@ than over it.
                       on:click={move |_| menu.toggle(&trigger)} />
               <Button on:context-menu={move |event| menu.at(event.position)} />
 
-              if menu.open {
+              if menu.open.get() {
                   <popup anchor={trigger} side="below" grab>
                       <MenuItem label="Rename" />
                       <MenuItem label="Delete" />
@@ -204,10 +204,20 @@ than over it.
           </g>
       }
       ```
-      `if` is chosen over a `when=` attribute because `if` already means **mount and unmount** in
-      `view!`, which is exactly the popup's lifecycle: mounting builds the engine and asks the host for
-      the surface, unmounting closes it. A `when=` would have been a second spelling of presence
-      carrying its own remount rules.
+      `if` is chosen over a `when=` attribute because `if` between children already *is* presence: the
+      macro lifts it to the same `IfNode` the retired `<if>` tag built (`engine/child_if.rs`,
+      `ChildSegment::Dynamic`, `PresenceMode::Wait`) and emits a literal Rust `if cond`, so the
+      condition reads `menu.open.get()` and re-evaluates because the enclosing `#[component]` body
+      re-runs on a tracked read — the reason `examples/portal_demo/view.rs:129` can already write
+      `if open.get() { <portal on={menu}> … }`. Mounting builds the engine and asks the host for the
+      surface; unmounting closes it, and every dismissal path is then one assignment.
+
+      **This option already ships, as `<portal>`.** `dsl/portal.rs` routes declarative content into an
+      anchor elsewhere in the tree: it positions in the anchor's coordinate space, paints in its layer,
+      takes hits through its ancestors, and keeps the *declaring* scope's hooks and signal reads. That
+      is shape 1 below, implemented — so `<popup>` is the native-surface sibling of `<portal>` and not a
+      new painting path, and a host answering `None` falls back to the thing that already exists rather
+      than to an overlay invented for the occasion.
 
       The hook holds **state only** — `open`, `at(position)`, `toggle(&ref)`, `anchor()` — and never
       content. There is therefore no imperative `open_at(position, || view! { … })` sibling: a builder
