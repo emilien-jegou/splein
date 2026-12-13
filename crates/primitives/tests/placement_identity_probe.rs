@@ -1,12 +1,8 @@
-// Responsibility: Proof that one element description mounted twice owns two independent mounts, and
-// that a content placement's identity follows its position rather than the site that wrote it.
-
-//! The two invariants `docs/research/dsl-children-edges.md` ranks as CRITICAL/HIGH, asserted against
-//! what the tree does today rather than against what it should do. Both are claims about *identity*,
-//! so both are read from the runtime's own bookkeeping: how many hook instances exist, and which
-//! scope each belongs to.
-//!
-//! Written before `ContentElement` lands, so a later change has something to regress against.
+// Responsibility: Proof that content is described, placed by name, and mounted once.
+//
+// Three claims from `docs/research/dsl-children-edges.md`, measured rather than argued: a description
+// seats its hook scope when it is built, so sharing one shares state; a `Children` recipe built per
+// placement does not; and a placement is identified by a site, so hiding one does not disturb another.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -14,7 +10,8 @@ use std::rc::Rc;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::Children;
 use riode_core::dsl::IntoElement;
-use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
+use riode_core::reactive::hooks::use_signal;
+use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_macros::component;
 use riode_primitives_macros::view;
@@ -33,22 +30,23 @@ fn engine(runtime: &Rc<RefCell<ReactiveRuntime>>, root: Element) -> Engine {
     engine
 }
 
-mod placement {
+mod description {
     use super::*;
 
     /// A child whose mount is observable: one hook instance per mount.
     #[component]
     fn Counted() -> impl IntoElement {
-        let _stamp = riode_core::reactive::hooks::use_signal(1u32);
+        let _stamp = use_signal(1u32);
         view! { <text fs=12>"counted"</text> }
     }
 
-    /// Two placements of the same element description.
+    /// Two placements of one description.
     #[component]
     fn Host(children: Vec<Element>) -> impl IntoElement {
         view! { <col gap=4>{children.clone()}{children}</col> }
     }
 
+    /// The defect: two nodes, one hook scope, so the two placements share their signals.
     #[test]
     #[ignore = "known defect: one description mounted twice yields two nodes and one hook scope"]
     fn one_description_mounted_twice_is_two_mounts() {
@@ -60,8 +58,6 @@ mod placement {
         let engine = engine(&runtime, root);
         let kids = engine.with_arena(|arena, root| arena.children(root).len());
 
-        // A description is not an instance: the same `Rc` reconciled into two parents should be two
-        // mounts, so two sets of hooks. The pair is asserted so a failure says which half broke.
         assert_eq!(
             (kids, runtime.borrow().hook_instance_count()),
             (2, 2),
@@ -69,35 +65,7 @@ mod placement {
         );
     }
 
-    /// The same two placements, from a recipe instead of a description.
-    #[component]
-    fn Pair(content: Children) -> impl IntoElement {
-        view! { <col gap=4>{content.build()}{content.build()}</col> }
-    }
-
-    /// The fix, measured: a recipe built twice seats two scopes.
-    #[test]
-    fn a_recipe_built_twice_is_two_mounts() {
-        let runtime = runtime();
-        let cx = Cx::new(Rc::clone(&runtime));
-        let root: Element = cx.enter_keyed("root", || {
-            let kids = Children::new(|| vec![view! { <Counted /> }.into_element()]);
-            view! { <Pair content={kids} /> }.into_element()
-        });
-        let engine = engine(&runtime, root);
-        let nodes = engine.with_arena(|arena, root| arena.children(root).len());
-        assert_eq!(
-            (nodes, runtime.borrow().hook_instance_count()),
-            (2, 2),
-            "two builds of one recipe are two descriptions, so two mounts"
-        );
-    }
-
-    /// The control for the test above: two *distinct* descriptions, same parent, same component.
-    ///
-    /// If this reads two scopes and the clone case reads one, the collision is caused by sharing the
-    /// description; if both read one, sibling identity is broken for every component and the finding
-    /// is much larger than children.
+    /// The control: two *distinct* descriptions of one component, same parent.
     #[test]
     fn two_distinct_siblings_are_two_mounts() {
         let runtime = runtime();
@@ -113,55 +81,26 @@ mod placement {
         );
     }
 
-    /// The placement case: a conditional site before a fixed one.
+    /// The fix: a recipe built per placement is two descriptions, so two mounts.
     #[component]
-    fn Gated(children: Vec<Element>, first: Signal<bool>) -> impl IntoElement {
-        // A branch body is a re-runnable closure, so *every* value it uses must be cloneable at the
-        // use site — the binding has to exist before the view, because the closure also takes it by
-        // move. The second placement then needs a value of its own.
-        let gated = children.clone();
-        view! {
-            <col gap=4>
-                if first.get() {
-                    {gated.clone()}
-                }
-                {children}
-            </col>
-        }
+    fn Pair(content: Children) -> impl IntoElement {
+        view! { <col gap=4>{content.build()}{content.build()}</col> }
     }
 
     #[test]
-    #[ignore = "known defect: same as above, reached through a branch"]
-    fn a_conditional_first_placement_does_not_take_the_second_with_it() {
+    fn a_recipe_built_twice_is_two_mounts() {
         let runtime = runtime();
         let cx = Cx::new(Rc::clone(&runtime));
-        let first = cx.signal(true);
         let root: Element = cx.enter_keyed("root", || {
-            view! { <Gated first={first}><Counted /></Gated> }.into_element()
+            let kids = Children::new(|| vec![view! { <Counted /> }.into_element()]);
+            view! { <Pair content={kids} /> }.into_element()
         });
-        let mut engine = engine(&runtime, root);
+        let engine = engine(&runtime, root);
+        let nodes = engine.with_arena(|arena, root| arena.children(root).len());
         assert_eq!(
-            runtime.borrow().hook_instance_count(),
-            2,
-            "both placements are live to begin with"
-        );
-
-        first.set(false);
-        engine.advance(1.0 / 60.0);
-        engine.frame();
-        assert_eq!(
-            runtime.borrow().hook_instance_count(),
-            1,
-            "the fixed placement is still mounted after the conditional one goes"
-        );
-
-        first.set(true);
-        engine.advance(1.0 / 60.0);
-        engine.frame();
-        assert_eq!(
-            runtime.borrow().hook_instance_count(),
-            2,
-            "the conditional placement mounts beside the retained one"
+            (nodes, runtime.borrow().hook_instance_count()),
+            (2, 2),
+            "two builds of one recipe are two descriptions, so two mounts"
         );
     }
 }

@@ -632,3 +632,54 @@ against `(2, 1)` from a clone is the whole difference between the two models.
 
 Next: `ContentElement` (the site-keyed placement element) and the macro's site numbering, then the
 remaining eight probes.
+
+### `Children::place` — the placement element
+
+```rust
+pub fn place(&self, site: &'static str) -> Element   // ContentElement { children, site }
+```
+
+`ContentElement::reconcile` enters `enter_keyed(site)`, builds the content *inside* that scope, and
+reconciles the result into its own node. Two things about it are load-bearing and were both learned by
+watching a probe fail:
+
+- **It takes `&self`.** A placement borrows its content, so it is legal inside a re-runnable body
+  without cloning a `Vec<Element>` — the only clone left is one `Rc` bump for the branch's own capture,
+  because a branch body is captured by move.
+- **`key()` is the site.** With `key() == None` the child diff paired by position, so hiding the *first*
+  site handed the survivor the departed neighbour's node and re-mounted it. With the site as the key,
+  the pair is by name and the survivor keeps its mount. This is the plan's "(placement, key)" made
+  literal, and it was the difference between `[1, 2, 2]` and `[1, 2]`.
+
+### Measured, after the implementation
+
+`placement_identity_probe` (identity) and `placement_sites_probe` (sites), five green probes and one
+ignored:
+
+| Probe | Claim | Result |
+| :--- | :--- | :--- |
+| one description mounted twice | shares a scope | `(2, 1)` — the defect, `#[ignore]`d |
+| two distinct siblings | independent | `(2, 2)` |
+| one recipe built twice | independent | `(2, 2)` |
+| a rebuild does not remount a fixed site | rebuild ≠ remount | `"11"` → `"11"` |
+| hiding one site does not remount the other | the site is the identity | `"12"` → `"12"` → `"121"` |
+| a conditional sibling does not disturb its neighbour | engine baseline | scope count unchanged |
+
+### An instrument that lies, worth recording
+
+The first version of these probes logged mounts with `use_effect`, and it reported a remount that was
+not happening: **an effect re-arms on every rebuild** (`arm_effect` hands the recalled cell a fresh
+effect), so the log counted builds, not mounts, and the "defect" it showed was the instrument. Writing
+a signal from inside the effect also panics on a re-entrant borrow (`hooks.rs:1197`), and writing one
+during a build feeds back into the rebuild that wrote it. The instrument that works is a per-scope
+`use_signal` guard read once — 0 means this scope is new — with the log in a `Signal<String>`.
+
+### What is left
+
+`ContentElement` is landed and keyed; `Children` is landed. Still owed, in order:
+
+1. The component API: `children: Vec<Element>` → `Children`, with the macro wrapping nested RSX as a
+   recipe. That is what makes the `(2, 1)` row unreachable rather than merely avoidable.
+2. The sugar: `{children}` lowered to a placement, which needs the macro to number the interpolation
+   site. Today the author writes `{content.place("site")}`, which is explicit but verbose.
+3. Duplicate-key diagnostics at materialise time (finding #2), now that placements have keys.

@@ -3,7 +3,12 @@
 use std::fmt;
 use std::rc::Rc;
 
-use super::element::Element;
+use super::core_props::CoreProps;
+use super::element::{Element, ElementNode};
+use super::reconcile_ctx::ReconcileCtx;
+use super::super::foundation::Key;
+use super::super::reactive::Cx;
+use super::super::tree::{LayoutNode, NodeId};
 
 /// A caller's content, as something a component can place more than once.
 ///
@@ -38,6 +43,58 @@ impl Children {
     /// already paid for once.
     pub fn build(&self) -> Vec<Element> {
         (self.0)()
+    }
+
+    /// Wraps one placement of this content in an element that seats its own scope.
+    ///
+    /// `site` is what makes the placement an identity rather than an event: two placements of one
+    /// `Children` are told apart by the name their author gave them, not by which happened to be built
+    /// first. Under a keyed row the name is qualified by the row, so the same `site` in two rows is two
+    /// placements, which is the composition this is for.
+    ///
+    /// Takes `&self` on purpose: a placement borrows the content, so it can appear in a re-runnable
+    /// branch body without the `.clone()` a moved `Vec<Element>` needs.
+    pub fn place(&self, site: &'static str) -> Element {
+        Element::new(ContentElement {
+            children: self.clone(),
+            site,
+        })
+    }
+}
+
+/// One placement of a [`Children`], reconciled under a scope named by its site.
+///
+/// A component seats its hook scope at construction (`component_scope` → `Cx::enter`), which is why a
+/// shared description shares state. This element moves that decision to reconcile time and keys it:
+/// the content is built *inside* `enter_keyed(site)`, so every placement gets its own scope and a
+/// rebuild at the same site finds the same one.
+pub struct ContentElement {
+    children: Children,
+    site: &'static str,
+}
+
+impl ElementNode for ContentElement {
+    /// The site *is* the key: a placement has to be paired by its name when the sibling list shifts,
+    /// or the child diff hands the survivor the node of the site that just left and re-mounts it.
+    fn key(&self) -> Option<Key> {
+        Some(Key::from(self.site))
+    }
+
+    fn core_props(&self) -> &CoreProps {
+        &CoreProps::ZERO
+    }
+
+    fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId {
+        let cx = Cx::new(Rc::clone(ctx.runtime()));
+        cx.enter_keyed(self.site, || {
+            let built = self.children.build();
+            let id = match existing {
+                Some(id) if ctx.is_valid(id) => id,
+                _ => ctx.insert(LayoutNode::default()),
+            };
+            ctx.reconcile_children(id, built);
+            id
+        })
     }
 }
 
