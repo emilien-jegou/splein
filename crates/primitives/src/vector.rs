@@ -104,7 +104,7 @@ struct VectorWrite {
 
 /// The `<vec>` element: a runtime vector path.
 #[derive(Clone, LeafElement)]
-#[leaf_element(core = riode_core)]
+#[leaf_element(core = riode_core, tag)]
 pub struct VectorElement {
     pub props: PrimitiveProps,
     #[prop(default = None)]

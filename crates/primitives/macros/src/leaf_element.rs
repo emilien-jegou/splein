@@ -4,12 +4,21 @@ use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{parse_quote, Data, DeriveInput, Fields, Path};
 
+/// What one struct's fields generate: the `build()` defaults, the literal parsers, and the fluent
+/// setters a field opted into.
+struct FieldOutputs {
+    defaults: Vec<TokenStream>,
+    parsers: Vec<TokenStream>,
+    setters: Vec<TokenStream>,
+}
+
 fn collect_field_outputs(
     fields: &syn::punctuated::Punctuated<syn::Field, syn::Token![,]>,
     generate_build: bool,
-) -> syn::Result<(Vec<TokenStream>, Vec<TokenStream>)> {
+) -> syn::Result<FieldOutputs> {
     let mut defaults = Vec::new();
     let mut parsers = Vec::new();
+    let mut setters = Vec::new();
     for field in fields {
         let ident = field
             .ident
@@ -21,6 +30,7 @@ fn collect_field_outputs(
         }
         let mut parser = None;
         let mut default = None;
+        let mut setter = false;
         for attr in field
             .attrs
             .iter()
@@ -31,6 +41,8 @@ fn collect_field_outputs(
                     parser = Some(meta.value()?.parse::<Path>()?);
                 } else if meta.path.is_ident("default") {
                     default = Some(meta.value()?.parse::<syn::Expr>()?);
+                } else if meta.path.is_ident("setter") {
+                    setter = true;
                 }
                 Ok(())
             })?;
@@ -45,6 +57,19 @@ fn collect_field_outputs(
             defaults.push(quote! { #ident: #default });
         }
         let ty = &field.ty;
+        if setter {
+            // The fluent door every shipped tag has. Opt-in per field, because a leaf with a
+            // hand-written builder of the same name (`<img>`'s `fit`) would otherwise generate a
+            // second method with one signature — a compile error in this crate, which no author of
+            // an application leaf should have to discover.
+            setters.push(quote! {
+                /// Sets this element's own word, in the chain a shipped tag uses.
+                pub fn #ident(mut self, value: impl ::core::convert::Into<#ty>) -> Self {
+                    self.#ident = value.into();
+                    self
+                }
+            });
+        }
         let parse_fn = format_ident!("__parse_{}", ident);
         parsers.push(match parser {
             Some(parser) => quote! {
@@ -61,13 +86,18 @@ fn collect_field_outputs(
             },
         });
     }
-    Ok((defaults, parsers))
+    Ok(FieldOutputs {
+        defaults,
+        parsers,
+        setters,
+    })
 }
 
 pub(crate) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let name = &input.ident;
     let mut core_path: Path = parse_quote!(::riode);
     let mut generate_build = true;
+    let mut tag_reachable = false;
     for attr in input
         .attrs
         .iter()
@@ -80,8 +110,11 @@ pub(crate) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             } else if meta.path.is_ident("build") {
                 generate_build = meta.value()?.parse::<syn::LitBool>()?.value;
                 Ok(())
+            } else if meta.path.is_ident("tag") {
+                tag_reachable = true;
+                Ok(())
             } else {
-                Err(meta.error("expected `core = path` or `build = bool`"))
+                Err(meta.error("expected `core = path`, `build = bool` or `tag`"))
             }
         })?;
     }
@@ -112,20 +145,41 @@ pub(crate) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         })?;
     let props_ident = props.ident.as_ref().expect("named field");
 
-    let (defaults, parsers) = collect_field_outputs(fields, generate_build)?;
+    let FieldOutputs {
+        defaults,
+        parsers,
+        setters,
+    } = collect_field_outputs(fields, generate_build)?;
 
+    // An associated function, not a free one: the free spelling made "one leaf per module" a rule an
+    // author discovered by compiler error, because two `build()`s in one module collide.
     let build = generate_build.then(|| {
         quote! {
+            /// Every field at its declared default — the door a leaf is built through.
+            pub fn build() -> Self {
+                Self { #(#defaults,)* }
+            }
+        }
+    });
+    // A free `build()` for a leaf the `view!` lowering reaches **by module path** (`img::build()`,
+    // `hello::build()`): a tag row names a module, and an unknown lowercase tag is an element module in
+    // scope, so both doors call a free function. Opt-in, because two leaves in one module cannot both
+    // have one — and an application that ships one leaf as a tag is the case that asks for it.
+    let free = (generate_build && tag_reachable).then(|| {
+        quote! {
+            /// The module-path door the `view!` lowering calls when this leaf is a tag.
             pub fn build() -> #name {
-                #name { #(#defaults,)* }
+                #name::build()
             }
         }
     });
 
     Ok(quote! {
-        #build
+        #free
         impl #name {
+            #build
             #(#parsers)*
+            #(#setters)*
         }
 
         impl #core_path::dsl::core_props::HasCoreProps for #name {

@@ -106,7 +106,7 @@ use riode_core::tree::PrimitiveAdapter;
 use riode_primitives_macros::LeafElement;
 
 #[derive(Clone, LeafElement)]
-#[leaf_element(core = riode_core)]
+#[leaf_element(core = riode_core, tag)]
 pub struct ImageElement {
     pub props: PrimitiveProps,
     #[prop(default = None)]

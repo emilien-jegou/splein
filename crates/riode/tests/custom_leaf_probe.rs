@@ -11,9 +11,14 @@
 //! commands, positioned in the box the solver gave it. The last two are the ones a custom canvas
 //! actually needs — a leaf that could be declared but not measured would be a type, not an element.
 //!
-//! What it deliberately does not prove: that a leaf can lay out *children*. It cannot — a leaf has no
-//! children in this tree, which is why `roadmap/own-elements.md` stays open and why "free-form
-//! layout" here means "the app draws its own shapes", not "the app positions elements".
+//! What it deliberately does not prove: that a leaf can lay out *children*. A leaf draws; a container
+//! places — that is `arrange=` and `custom_layout_probe.rs`, one file over. Here the app draws its own
+//! shapes.
+//!
+//! Two leaves in one module are also proven here, because the derive used to emit a **free** `build()`
+//! and two of those collide: an application discovered the limit by compiler error. `build()` is an
+//! associated function now, and the fluent setters a field opts into make an app's element configure
+//! the way a shipped one does.
 
 // The `spark` module below is private because this file is a test binary, not a library: an
 // application would write `pub mod spark` and get no warning. The demonstration is the same either
@@ -36,11 +41,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The application's own primitive, in a module of its own.
+/// The application's own primitives, in a module of their own.
 ///
-/// A module because `#[derive(LeafElement)]` emits `pub fn build()` — a free function, which is what
-/// the `view!` lowering calls for a built-in tag (`vec::build()`), and which two leaves in one module
-/// would therefore collide over.
+/// Two of them, on purpose: `build()` is an associated function, so a second leaf in this module is
+/// not a name collision.
 mod spark {
     use super::*;
 
@@ -134,20 +138,42 @@ mod spark {
     pub struct SparkElement {
         /// The layout and paint every leaf shares: `w`, `h`, `fill`, `rounded`, `clip`, `key`.
         pub props: PrimitiveProps,
-        #[prop(default = Vec::new())]
+        #[prop(default = Vec::new(), setter)]
         pub bars: Vec<Bar>,
-        #[prop(default = 40.0)]
+        #[prop(default = 40.0, setter)]
         pub height: f32,
-        #[prop(default = 2.0)]
+        #[prop(default = 2.0, setter)]
         pub gap: f32,
+    }
+
+    /// A second leaf in the same module: the spelling that used to collide.
+    #[derive(Clone, LeafElement)]
+    #[leaf_element(core = riode)]
+    pub struct EmberElement {
+        pub props: PrimitiveProps,
+        /// The heat, as a fraction of the box.
+        #[prop(default = 1.0, setter)]
+        pub heat: f32,
+    }
+
+    impl EmberElement {
+        /// The leaf the engine mounts — empty bars, so this second element is only a compile shape.
+        pub fn into_leaf(self) -> PrimitiveDef {
+            let config = SparkConfig {
+                bars: Vec::new(),
+                height: 0.0,
+                gap: 0.0,
+            };
+            let mut def = PrimitiveDef::new(PrimitiveAdapter::new(SparkShape, config));
+            def.props = self.props;
+            def
+        }
     }
 
     impl SparkElement {
         /// A chart from resolved data — the door an app's own primitive is built through.
         pub fn chart(bars: Vec<Bar>) -> Self {
-            let mut element = build();
-            element.bars = bars;
-            element
+            Self::build().bars(bars)
         }
 
         /// The leaf the engine mounts.
@@ -164,7 +190,7 @@ mod spark {
     }
 }
 
-use spark::{Bar, SparkElement};
+use spark::{Bar, EmberElement, SparkElement};
 
 /// Records the paths the compiled scene stamps, with the rect each was drawn in.
 #[derive(Default)]
@@ -267,4 +293,22 @@ fn a_declared_size_reaches_the_paint() {
 fn an_empty_leaf_paints_nothing() {
     let probe = run(|| SparkElement::chart(Vec::new()).into_element());
     assert!(probe.paths.is_empty());
+}
+
+/// The element an app writes is configured the way a shipped one is: `Self::build()` plus the fluent
+/// setters its fields opted into.
+#[test]
+fn an_application_leaf_takes_the_fluent_chain() {
+    let element = SparkElement::build().bars(bars()).height(40.0).gap(4.0);
+    assert_eq!(element.gap, 4.0, "the setter writes the field it is named for");
+    assert_eq!(element.bars.len(), 3);
+    let probe = run(move || element.into_element());
+    assert_eq!(probe.paths.len(), 3);
+}
+
+/// The same module holds a second leaf, which the free `build()` could not have.
+#[test]
+fn a_second_leaf_in_one_module_builds() {
+    let ember = EmberElement::build().heat(0.5);
+    assert_eq!(ember.heat, 0.5);
 }

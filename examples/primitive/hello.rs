@@ -23,8 +23,11 @@ fn greeting(name: &str, birth_date: Option<BirthDateSpec>) -> String {
     }
 }
 
+// `tag`: this leaf is reached as `<hello>` — an unknown lowercase tag is an element module in scope,
+// so the lowering calls this module's free `build()`. The associated `Element::build()` is the other
+// door, and the one two leaves in one module can share.
 #[derive(Clone, LeafElement)]
-#[leaf_element(core = riode)]
+#[leaf_element(core = riode, tag)]
 pub struct Element {
     props: PrimitiveProps,
     #[prop(default = HelloName::Static("World".to_owned()))]

@@ -209,9 +209,9 @@ impl PrimitiveShape for SparkShape {
 #[leaf_element(core = riode)]
 struct SparkElement {
     props: PrimitiveProps,        // `w`, `h`, `fill`, `rounded`, `clip`, `key`
-    #[prop(default = Vec::new())]
+    #[prop(default = Vec::new(), setter)]
     bars: Vec<Bar>,
-    #[prop(default = 2.0)]
+    #[prop(default = 2.0, setter)]
     gap: f32,
 }
 
@@ -224,15 +224,18 @@ impl SparkElement {
 }
 ```
 
-Four things are worth knowing before you write one:
+Five things are worth knowing before you write one:
 
-- **It is placed as an interpolated element**, not a tag: `view! { <row>{ spark::build() }</row> }`. The
-  `view!` vocabulary is closed — a tag it does not know is a tag that does not exist — so an element of
-  your own enters as a *value*, which is also what lets you configure it in Rust.
+- **It is placed as an interpolated element**, not a tag: `view! { <row>{ SparkElement::build() }</row> }`.
+  The `view!` vocabulary is closed, so an element of your own enters as a *value*, which is also what
+  lets you configure it in Rust. A leaf that does want a tag of its own adds `tag` to the derive
+  (`#[leaf_element(core = riode, tag)]`) and writes the setters each attribute needs — that is the one
+  spelling two leaves in one module cannot share, because a tag is reached by its module path.
 - **`#[leaf_element(core = riode)]`** is what makes the generated code name this crate's paths. Without
   it the derive names an internal one and the leaf only compiles inside the crates that define it.
-- **The derive emits a free `build()` function**, so one module holds one leaf (two would collide).
-  That is a wart, recorded in `roadmap/own-elements.md`.
+- **`build()` is an associated function** — `SparkElement::build()` — so one module holds as many leaves
+  as you like. A field marked `#[prop(default = 2.0, setter)]` also gets the fluent setter a shipped tag
+  has, which is what makes `SparkElement::build().bars(data).gap(4.0)` the whole configuration.
 - **A leaf has no children.** It draws; it does not lay anything out. When you need to *place* child
   elements at coordinates you compute, that is the next section — and it is a container, not a leaf.
 
