@@ -11,12 +11,15 @@ is macOS's split — **`pt` is a layout unit, `px` is a device unit** — plus t
 one-pixel line actually one pixel. This file is the investigation: what the tree does today, where a
 unit would have to be carried, and what breaks if it is carried badly.
 
-**Where the tree is now.** The unit is carried: `riode_grammar::length` holds `Measure`, `Bare`,
-`Measure::parse`, `laid_out`, `refusal` and the `layout` door, core re-exports the module, and every
-value grammar in the DSL reads through it — the size, track, spacing, gap, geometry, shadow, paint,
-stroke and type grammars, and the macro's former `px` grammar, which is now spelled `length`. A device
-unit on any of them is **refused** with one sentence, and the only place that accepts it is the stroke
-family, which resolves it at paint time. What remains is p2 and p3 below.
+**Where the tree is now.** The unit is carried end to end. `riode_grammar::length` holds `Measure`,
+`Bare`, `Measure::parse`, `laid_out`, `refusal` and the `layout` door, core re-exports the module, and
+every value grammar in the DSL reads through it — the size, track, spacing, gap, geometry, shadow,
+paint, stroke and type grammars, and the macro's former `px` grammar, which is now spelled `length`. A
+device unit on a laid-out property is **refused** with one sentence; on a painted one it is kept in the
+payload and resolved by the pass against `Geo::density`, so `stroke="1px"` is one pixel of the surface
+the frame is drawn on and `stroke="1pt"` is a point. A box also paints from a rect aligned to the
+device grid (`scene::snap::align_device_rect`, applied by the engine where a logical rect becomes a
+device region), which is what makes a one-pixel edge a crisp one. What remains is p3 below.
 
 ## What is true today
 
@@ -188,27 +191,7 @@ The inventory gate (`dsl-inventory.json`) is unaffected: a unit is a value, not 
 
 ## Staged plan
 
-- [ ] 🎨 **p2 — a `px` stroke width resolves against the surface.** The alignment half is landed:
-      `scene::snap::align_device_rect` moves each edge of a device rect to the nearest whole pixel,
-      `align_to_device` is the same rule in logical space, and the wgpu sink applies it in
-      `transform_region` — so a box's fill, side rules and clip all derive from one aligned rect, and
-      `integerize_damage` is a no-op on an aligned rect. Five probes in `scene::snap` cover the three
-      claims (one device pixel tall at dsf 1/1.25/1.5/2/3, one shared device edge for flush boxes, the
-      damage band equal to the paint).
-      **What remains is the unit itself.** A stroke's width is resolved at `dsf = 1` when the value is
-      parsed (`primitives/src/primitives/stroke/{mod,outset}.rs`), so `stroke="1px"` draws two device
-      pixels at `@2` instead of one. Making it right needs the *surface* density at `Pass::params`,
-      and there is nowhere to get it: `Geo` carries `size`, `corners` and `exponent`.
-  - Where: `foundation/geo.rs` gains `density` (the surface scale factor, **not** the supersample
-    dial — `1px` is `1 / dsf` points, and the shader's `geo.dpr` already folds render scale, so
-    passing the combined number would make a hairline `1 / render_scale` of a pixel); every site that
-    builds a `Geo` for a pass sets it (`pipeline/compile/hierarchy.rs:189`, the material runner's two
-    `write_group_uniforms` call sites); `Stroke`/`OutsetStroke` carry a `Measure` and resolve in
-    `params`/`reach`, with `Stroke::new(f32, …)` staying the points door.
-  - Gate: a probe asserts the width lane is `0.5` for `stroke="1px"` at density 2 and `1.0` for
-    `stroke="1pt"`, and that a full outline's `reach` grows by the device half-width.
-  - Only a person can judge the picture (`DESIGN.md` owns that).
-- [ ] 🧭 **p3 — the per-side spellings**, `stroke-t/r/b/l/x/y`, once p2 exists: the grammar accepts
+- [ ] 🧭 **p3 — the per-side spellings**, `stroke-t/r/b/l/x/y`, now that p2 exists: the grammar accepts
     them with `stroke`'s own value grammar, and the p2 alignment is proven on a single-side rule as well
     as on a full outline. The only spelling, since no `separator`/`border` property was wanted.
 

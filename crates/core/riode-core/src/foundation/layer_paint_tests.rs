@@ -7,6 +7,7 @@ const GEO: Geo = Geo {
     size: [100.0, 80.0],
     corners: [0.0; 4],
     exponent: 0.0,
+    density: 1.0,
 };
 
 /// A pass that paints `out` past every edge and samples `read` beyond that, which is what a frost

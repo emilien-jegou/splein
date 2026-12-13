@@ -170,8 +170,8 @@ namespace exists because `color` and `fill` on a box already mean paint. See
 | `squircle` | a px radius at exponent `4.0`; any other exponent is `superellipse` or `shape="squircle r e"` | Fills & shapes |
 | `superellipse` | a `(radius, exponent)` pair — `2.0` is a circle, larger is flatter | Fills & shapes |
 | `shape` | the fourth spelling of the same field: `"rounded a b c d"`, `"squircle r e"` or `"rect"`, or a `Shape` built in Rust (`shape=Shape::corners(4.0, 8.0, 16.0, 8.0)`, `Shape::squircle(12.0)`). `Shape` lives at `riode::paint`, and the prop takes a `ShapeContainer` | Fills & shapes |
-| `stroke` | a `(width, colour)` pair, painted **inside** the outline, so the border eats into the box — or `stroke!`'s grammar | Fills & shapes |
-| `outline` | a `(width, colour, gap)` triple; the gap is the space between the edge and the ring | Fills & shapes |
+| `stroke` | a `(width, colour)` pair, painted **inside** the outline, so the border eats into the box — or `stroke!`'s grammar. The width is a `Measure`: `"1"` and `"1px"` are one device pixel at every scale, `"1pt"` is a point | Fills & shapes |
+| `outline` | a `(width, colour, gap)` triple; the gap is the space between the edge and the ring. Both lengths are `Measure`s, with a stroke's units | Fills & shapes |
 | `shadow` | `"ox oy blur spread color"` | Shadows |
 | `mask` | a `Mask` value — the whole mask, not one stage: `mask={Mask::new(MaskBox::new(24.0)).subtract(…)}` | Paint model |
 | `opacity` | `0.0`–`1.0` | Opacity |

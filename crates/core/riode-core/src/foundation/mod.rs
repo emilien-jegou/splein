@@ -86,6 +86,9 @@ pub use solid::*;
 // `LineHeight::from`) needs `laid_out`, and core is the crate they may link.
 pub use riode_grammar::length;
 pub use riode_grammar::length::{Bare, Measure, MeasureError};
+// The number inside a `Measure`, so a payload can spell a stated value without naming the grammar
+// crate: `Measure::Pixels(Finite::constant(1.0))` is how `stroke="1px"` is held.
+pub use riode_grammar::Finite;
 pub use sizing::*;
 pub use slot::*;
 pub use flex::*;

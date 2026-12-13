@@ -221,7 +221,9 @@ impl<'a> MaterialRunner<'a> {
             draw.paint,
             draw.phase,
             draw.group,
-            &geo,
+            // The surface's factor travels with the geometry: a pass that holds a device unit
+            // resolves it here, and nothing earlier could have.
+            &geo.with_density(self.density),
             &mut lanes,
             self.fusion,
         );

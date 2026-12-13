@@ -34,6 +34,13 @@ pub struct Geo {
     pub corners: [f32; 4],
     /// Superellipse exponent of the shape (0 = use the engine global).
     pub exponent: f32,
+    /// The surface's device scale factor — `1px` is `1 / density` points.
+    ///
+    /// It is here because a *device* unit cannot be resolved anywhere earlier: a stroke written
+    /// `1px` is one pixel of whatever display the app is on, and the display is not known until the
+    /// frame is being compiled. `1.0` is the honest default for a `Geo` that came from layout alone
+    /// — a caller that paints must stamp the real number, or a hairline is a point.
+    pub density: f32,
 }
 
 impl Geo {
@@ -45,7 +52,22 @@ impl Geo {
             size: [width, height],
             corners,
             exponent,
+            density: 1.0,
         }
+    }
+
+    /// The same geometry, told what the surface's scale is.
+    ///
+    /// A builder rather than a fifth argument because nearly every `Geo` in the tree is a *size*:
+    /// layout, measurement and hit-testing never need the density, and only the frame that is about
+    /// to paint does.
+    pub fn with_density(mut self, density: f32) -> Self {
+        self.density = if density.is_finite() && density > 0.0 {
+            density
+        } else {
+            1.0
+        };
+        self
     }
 
     /// Width / height in logical px.

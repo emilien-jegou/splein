@@ -10,6 +10,7 @@ impl<'a> MaterialRunner<'a> {
             buffers: self.buffers,
             effect_sampler: self.effect_sampler,
             scale: self.scale,
+            density: self.density,
             // The paint pipeline's coordinate space is device px: the composed vertex stage
             // divides by this extent to reach clip space, so a target holding fewer texels than
             // device pixels normalises exactly like a 1:1 one (II.7.4).

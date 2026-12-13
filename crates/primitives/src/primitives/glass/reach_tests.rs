@@ -10,6 +10,7 @@ const GEO: Geo = Geo {
     size: [200.0, 120.0],
     corners: [0.0; 4],
     exponent: 0.0,
+    density: 1.0,
 };
 
 /// A glass with every displacement at zero: what is left is the one logical px of slack.

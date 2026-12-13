@@ -224,6 +224,8 @@ struct CompileInput<'a> {
     frame_damage: &'a mut DamageRegion,
     viewport: ResolvedRect,
     resize_window: bool,
+    /// The surface's device scale factor: what a `px` in a paint property is measured against.
+    scale_factor: f32,
     idle: bool,
 }
 
@@ -235,6 +237,7 @@ fn compile_pass(input: CompileInput<'_>) -> (bool, CompileResult, std::time::Dur
         frame_damage,
         viewport,
         resize_window,
+        scale_factor,
         idle,
     } = input;
     let t2 = std::time::Instant::now();
@@ -258,6 +261,8 @@ fn compile_pass(input: CompileInput<'_>) -> (bool, CompileResult, std::time::Dur
             view: crate::pipeline::compile::CompileView {
                 viewport,
                 resize_window,
+                // The surface's own factor, not the supersample dial: `1px` is `1 / dsf` points.
+                density: scale_factor,
             },
         })
     };
@@ -425,20 +430,18 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
         scale_factor,
     });
 
-    let viewport = ResolvedRect::new(0.0, 0.0, w as f32, h as f32);
-    // [STAGE0 #19] Idle skip: no layout, no damage, past first frame → reuse scene.
-    // Content settle backstop: runs mid-glide cannot advance while compilation
-    // pauses, so an otherwise-idle frame with unsettled content repaints their
-    // bounds instead of freezing them mid-nudge. Bounded: the glide
-    // converges in a frame or two, then idle stays idle.
+    // [STAGE0 #19] Idle skip: no layout, no damage, past first frame → reuse scene. Content settle
+    // backstop: a frame mid-glide cannot advance while compilation pauses, so unsettled content
+    // repaints its bounds rather than freezing mid-nudge; the glide converges, then idle stays idle.
     let idle = compute_idle(scheduler, frame_damage, frame_counter, stats.laid_out);
     let (_, comp, t_compile) = compile_pass(CompileInput {
         scheduler,
         root,
         scene,
         frame_damage,
-        viewport,
+        viewport: ResolvedRect::new(0.0, 0.0, w as f32, h as f32),
         resize_window,
+        scale_factor,
         idle,
     });
 

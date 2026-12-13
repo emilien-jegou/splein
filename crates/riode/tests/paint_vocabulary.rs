@@ -11,6 +11,7 @@ use riode::paint::{
     Blur, ColorMatrix, Fill, Gradient, LightEnvironment, Mask, MaskBox, OutsetStroke, Paint, PathStroke,
     Shadow, Stroke, Transform, LIGHT,
 };
+use riode::foundation::Measure;
 use riode::prelude::*;
 
 /// The bound a `fill=` slot states, spelled out so the probe compiles the same conversion the
@@ -89,7 +90,7 @@ fn the_panel_poses_compile_as_attributes() {
     // The spelling a page teaches, through the prelude and the paint namespace only.
     let panel = view! {
         <g w=200 h=120 fill={Paint::solid(0x1C1C22)}
-           stroke={(1.0, Color::hex(0x33333A))}>
+           stroke={(Measure::from(1.0), Color::hex(0x33333A))}>
             "panel"
         </g>
     };

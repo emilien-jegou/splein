@@ -100,7 +100,7 @@ mod probe {
             .h(100.0)
             .prop_when::<stroke_prop>(
                 move || measured.get() > 0.5,
-                (2.0, 0xFF0000_u32),
+                (riode_core::foundation::Measure::from(2.0), 0xFF0000_u32),
             );
         base.child(view! { <g on:click={move |_| bump.set(1.0)} w=20.0 h=20.0 fill=0x333333 /> })
     }

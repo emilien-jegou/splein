@@ -3,7 +3,14 @@
 
 #![allow(dead_code)]
 
+use riode::foundation::Measure;
 use riode::prelude::*;
+
+/// A device-pixel length, spelled the way the grammar spells it.
+fn pixels(value: f32) -> riode::foundation::Measure {
+    use riode::foundation::{Finite, Measure};
+    Measure::Pixels(Finite::constant(value))
+}
 
 /// The short hex form: `Color::from("#abc")` always accepted it, `fill="#abc"`
 /// did not — the literal grammar was the narrower of the two. It is the
@@ -40,14 +47,15 @@ fn the_paint_grammars_lower_to_their_values() {
         assert!(matches!(listed, Paint::List(materials) if materials.len() == 2));
     }
     let shadow: Shadow = shadow!("0 8 24 #00000066");
-    let stroke: (f32, Color) = stroke!("1 #FFFFFF11");
-    let outline: (f32, Color, f32) = outline!("2 #00000066");
+    let stroke: (Measure, Color) = stroke!("1 #FFFFFF11");
+    let outline: (Measure, Color, Measure) = outline!("2 #00000066");
     let transform: Transform = transform!("translate 0 4");
     let mask: Mask = mask!("box(24) minus band(45, 40)");
     let shape = shape!("squircle 12 2.4");
 
-    assert_eq!(stroke.0, 1.0);
-    assert_eq!(outline.0, 2.0);
+    // The unit survives the macro: a bare number on a stroke is a device pixel.
+    assert_eq!(stroke.0, pixels(1.0));
+    assert_eq!(outline.0, pixels(2.0));
     // The mask has a run-time twin now, and it reads the same grammar: `mask!` and
     // `primitives::mask::parse` build the same stage list.
     let from_text = riode::__primitives::primitives::parse_mask("box(24) minus band(45, 40)");

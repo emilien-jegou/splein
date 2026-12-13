@@ -98,7 +98,8 @@ pub(crate) fn field(ctx: FieldContext, spec: FieldSpec) -> GroupElement {
         // focus-within it lights the frame the run inside takes focus.
         .prop_when::<stroke_prop>(
             move || mask.has("focused"),
-            (FOCUS_RING_WIDTH, ACCENT),
+            // The ring is a theme number, so it is points; `1px` is the spelling for an author.
+            (riode_core::foundation::Measure::from(FOCUS_RING_WIDTH), ACCENT),
         );
     if let Some(w) = spec.w {
         field_box = field_box.w(w);

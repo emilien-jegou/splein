@@ -170,7 +170,7 @@ impl<'a> MaterialRunner<'a> {
             paint,
             GroupPhase::Composite,
             group,
-            &paint.resolve_shape_geo(geo),
+            &paint.resolve_shape_geo(geo.with_density(self.density)),
             &mut uniform_lanes,
             self.fusion,
         );

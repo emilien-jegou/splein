@@ -56,6 +56,18 @@ pub enum MeasureError {
     DeviceUnitOnLayout,
 }
 
+/// A computed number of points.
+///
+/// The door for a payload that holds a length the author did not spell — a theme's width, a computed
+/// inset. It is *points* because that is what a computed number always was, and a device unit cannot
+/// be computed: it is a spelling, not a value. A non-finite number is no length at all, which is the
+/// same answer [`Measure::parse`] gives it.
+impl From<f32> for Measure {
+    fn from(points: f32) -> Self {
+        Self::Points(Finite::new(points).unwrap_or(Finite::constant(0.0)))
+    }
+}
+
 impl Measure {
     /// No length at all.
     pub const ZERO: Self = Self::Points(Finite::constant(0.0));

@@ -49,7 +49,10 @@ impl GroupPaintProps for GroupProps {
         self
     }
 
+    /// A band `width` **points** wide; a device unit is spelled in the view (`stroke="1px"`), where
+    /// the payload can hold it.
     fn stroke(mut self, width: f32, color: Color) -> Self {
+        let width = riode_core::foundation::Measure::from(width);
         self.push_op(move |builder| builder.prop::<stroke>((width, color)));
         self
     }

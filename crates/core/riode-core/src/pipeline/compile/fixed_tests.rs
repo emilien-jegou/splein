@@ -62,6 +62,7 @@ fn a_fixed_box_is_not_clipped_by_the_page_it_is_written_in() {
         view: CompileView {
             viewport: ResolvedRect::new(0.0, 0.0, PAGE.0, 200.0),
             resize_window: false,
+            density: 1.0,
         },
     });
 

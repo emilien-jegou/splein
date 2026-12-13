@@ -1076,6 +1076,8 @@ pub(crate) struct ScenePassExecutor<'a> {
     pub(super) materials: &'a mut MaterialPipelineCache,
     pub(super) atlas: &'a GlyphAtlas,
     pub(super) scale: f32,
+    /// The surface's own factor, for a pass payload that states a device unit.
+    pub(super) density: f32,
     /// This renderer's reference arm: no layer is cached or retained, and every pass materialises
     /// in a group of its own.
     pub(super) reference: bool,
@@ -1160,6 +1162,7 @@ impl<'a> ScenePassExecutor<'a> {
             buffers: self.buffers,
             effect_sampler: &self.pipes.effect_sampler,
             scale: self.scale,
+            density: self.density,
             sw: self.sw,
             sh: self.sh,
             fusion: Fusion::of(self.reference),

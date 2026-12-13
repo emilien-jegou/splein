@@ -13,7 +13,7 @@ use crate::primitives::Shadow;
 use crate::primitives::Squircle;
 use crate::foundation::{LightEnvironment, LIGHT};
 use riode_core::dsl::ApplyGroupProp;
-use riode_core::foundation::{BlendMode, Color, LayerPaint, ShapeContainer};
+use riode_core::foundation::{BlendMode, Color, LayerPaint, Measure, ShapeContainer};
 use riode_core::impl_chain_group_prop;
 use riode_primitives_macros::ViewProps;
 
@@ -78,13 +78,22 @@ impl OpacityProp {
 impl_chain_group_prop!(OpacityProp, composite);
 
 /// A border stage applied above a group's children.
+///
+/// The tuple door takes a `Measure`, not an `f32`: `stroke="1px"` is a device pixel and a computed
+/// `1.0` is a point, and only the payload can hold that difference until a surface exists.
 #[derive(Clone, ViewProps)]
-#[prop(name = stroke, order = 900, ctor = new, args = (f32, Color))]
+#[prop(name = stroke, order = 900, ctor = stated, args = (Measure, Color))]
 pub struct StrokeProp(Stroke);
 
 impl StrokeProp {
+    /// A band `width` points wide — the door a computed number reaches.
     pub fn new(width: f32, color: Color) -> Self {
         Self(Stroke::new(width, color))
+    }
+
+    /// The door the `stroke=` value itself opens, which keeps the unit the author wrote.
+    pub fn stated(width: Measure, color: Color) -> Self {
+        Self(Stroke { width, color })
     }
 }
 
@@ -206,12 +215,23 @@ impl_chain_group_prop!(FilterProp, composite);
 /// `after_children`: a ring is drawn over the box and its contents, which is what makes it
 /// legible on a filled control.
 #[derive(Clone, ViewProps)]
-#[prop(name = outline, order = 900, ctor = new, args = (f32, Color, f32))]
+#[prop(name = outline, order = 900, ctor = stated, args = (Measure, Color, Measure))]
 pub struct OutlineProp(OutsetStroke);
 
 impl OutlineProp {
+    /// A ring `width` points wide, `gap` points out — the computed door.
     pub fn new(width: f32, color: Color, gap: f32) -> Self {
         Self(OutsetStroke::new(width, color, gap))
+    }
+
+    /// The door the `outline=` value itself opens, which keeps the units the author wrote.
+    pub fn stated(width: Measure, color: Color, gap: Measure) -> Self {
+        Self(OutsetStroke {
+            width,
+            color,
+            gap,
+            radius: 0.0,
+        })
     }
 }
 

@@ -98,6 +98,7 @@ pub(crate) fn compile_node_hierarchy(
     parent_tx: Transform,
     is_stacking_root: bool,
     resize_window: bool,
+    density: f32,
     counters: &mut CompileCounters,
 ) {
     let _component_compile_span = component_work_span(
@@ -186,7 +187,9 @@ pub(crate) fn compile_node_hierarchy(
         direct_paint,
         overlay,
         rect,
-        extent: rect.outset(paint.outsets(&node.geo())),
+        // The passes' geometry carries the surface's factor, so a `px` coverage band is measured in
+        // device pixels and the box grown for it is the box it needs.
+        extent: rect.outset(paint.outsets(&node.geo().with_density(density))),
         paint,
     };
     {
@@ -232,6 +235,7 @@ pub(crate) fn compile_node_hierarchy(
                 own_tx,
                 false,
                 resize_window,
+                density,
                 counters,
             );
         }

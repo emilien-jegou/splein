@@ -76,6 +76,12 @@ pub struct WgpuRenderer {
     blit_bg: wgpu::BindGroup,
     pub(crate) images: ImageCache,
     pub(crate) scale: f32,
+    /// The surface's device scale factor, **before** the supersample dial is folded in.
+    ///
+    /// `scale` answers "how many texels is a point"; this answers "how many pixels does the user
+    /// have", which is the only number a `px` in a paint property can resolve against — a hairline
+    /// must not get thinner because render scale went up.
+    pub(crate) density: f32,
     pub(crate) chunks: ChunkCache,
     /// The tile-to-chunk index the damage selection queries, retained across frames and rebuilt
     /// only when the chunk set it describes changes (see `scene_build/selection.rs`).

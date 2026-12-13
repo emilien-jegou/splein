@@ -65,7 +65,11 @@ fn the_other_slots_builders_arrive_with_the_tags() {
     // here so a peer needs no second import for them; the value's own fields are what proves the
     // imported name is the type rather than something that shares its spelling.
     let edge = Stroke::new(2.0, Color::hex(0x33333A));
-    assert_eq!(edge.width, 2.0, "the width a stroke was built with");
+    assert_eq!(
+        edge.width,
+        riode_core::foundation::Measure::from(2.0),
+        "the width a stroke was built with"
+    );
     assert_eq!(edge.color, Color::hex(0x33333A), "and its ink");
 
     // A spread record is the third: `{..props}` replays its ops onto a box, so a record with none

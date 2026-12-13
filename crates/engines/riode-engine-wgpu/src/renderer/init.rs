@@ -121,6 +121,7 @@ impl WgpuRenderer {
             blit_bg,
             images: ImageCache::new(&gpu.device, std::sync::Arc::clone(&meter)),
             scale: 1.0,
+            density: 1.0,
             chunks: ChunkCache::default(),
             selection: SelectionIndex::default(),
             clear_next: true,
@@ -190,6 +191,7 @@ impl WgpuRenderer {
         } else {
             1.0
         };
+        self.density = density;
         self.scale = density * self.gpu.render_scale;
         // The one approximation the *engine* chooses rather than a pass: at a scale other
         // than one, every node is rendered off the display grid and reconstructed by the

@@ -22,6 +22,9 @@ pub use crate::paint::{
     ColorMatrix, Fill, Gradient, LightEnvironment, MaskBand, MaskBox, MaskEllipse, Paint, Shadow,
     Stroke, LIGHT,
 };
+// A length with the unit it was written in. `stroke!` answers a `(Measure, Color)` pair and a
+// `Stroke` holds one, so an app that builds either by hand names this type.
+pub use riode_core::foundation::Measure;
 // The component attribute dispatches (T6.2): one `*_attr` macro per
 // component, invoked by every `view!` that instantiates the component.
 pub use riode_core::Provider_attr;

@@ -117,6 +117,7 @@ impl WgpuRenderer {
             materials: &mut self.materials,
             atlas: &self.atlas,
             scale: self.scale,
+            density: self.density,
             reference: self.reference,
             sw: self.gpu.target.0.max(1),
             sh: self.gpu.target.1.max(1),

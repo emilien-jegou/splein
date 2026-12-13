@@ -49,6 +49,26 @@ pub(super) fn parse_length(prop: &LitStr, input: &LitStr) -> syn::Result<TokenSt
     finite_number(points, input.span(), prop, input)
 }
 
+/// A length as the `Measure` expression a paint payload takes, **keeping its unit**.
+///
+/// The unit cannot be resolved while the macro expands: `1px` is one pixel of the surface the frame
+/// is drawn on, and no surface exists yet. So the token names the variant and the number, and the
+/// pass divides by `Geo::density` at paint time.
+pub(super) fn measure(
+    value: riode_grammar::Measure,
+    prop: &LitStr,
+    input: &LitStr,
+) -> syn::Result<TokenStream2> {
+    let (variant, number) = match value {
+        riode_grammar::Measure::Points(points) => (quote! { Points }, points.get()),
+        riode_grammar::Measure::Pixels(pixels) => (quote! { Pixels }, pixels.get()),
+    };
+    let number = finite_number(number, input.span(), prop, input)?;
+    Ok(quote! {
+        ::riode::foundation::Measure::#variant(::riode::foundation::Finite::constant(#number))
+    })
+}
+
 pub(super) fn parse_number(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
     let value = raw.trim().parse::<f32>().map_err(|_| {

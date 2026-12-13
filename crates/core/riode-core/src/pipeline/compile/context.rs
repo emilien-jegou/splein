@@ -69,6 +69,7 @@ pub(crate) fn compile_stacking_context(
     viewport: ResolvedRect,
     scratch: &mut FrameScratch,
     resize_window: bool,
+    density: f32,
     counters: &mut CompileCounters,
 ) {
     let replay_state = resolve_replay(arena, ctx, viewport);
@@ -83,6 +84,7 @@ pub(crate) fn compile_stacking_context(
         viewport,
         scratch,
         resize_window,
+        density,
         counters,
     );
 
@@ -98,6 +100,7 @@ pub(crate) fn compile_stacking_context(
             viewport,
             scratch,
             resize_window,
+            density,
             counters,
         ),
     }
@@ -110,6 +113,7 @@ pub(crate) fn compile_stacking_context(
         viewport,
         scratch,
         resize_window,
+        density,
         counters,
     );
 }
@@ -127,6 +131,7 @@ fn compile_contexts(
     viewport: ResolvedRect,
     scratch: &mut FrameScratch,
     resize_window: bool,
+    density: f32,
     counters: &mut CompileCounters,
 ) {
     for context in contexts {
@@ -138,6 +143,7 @@ fn compile_contexts(
             viewport,
             scratch,
             resize_window,
+            density,
             counters,
         );
     }
@@ -179,6 +185,7 @@ fn compile_fresh_chunk(
     viewport: ResolvedRect,
     scratch: &mut FrameScratch,
     resize_window: bool,
+    density: f32,
     counters: &mut CompileCounters,
 ) {
     let mut chunk = scene.new_chunk(
@@ -201,6 +208,7 @@ fn compile_fresh_chunk(
         Transform::from_translation(ctx.abs_origin.x, ctx.abs_origin.y),
         true,
         resize_window,
+        density,
         counters,
     );
 

@@ -475,7 +475,26 @@ macro_rules! impl_identity_prop {
 
 // `Span` and `At` are coordinates a placeholder record gathers (`span=(2, 1)`), where the value is
 // already the slot's own type — the identity shape, not a conversion.
-impl_identity_prop!(bool, f32, crate::foundation::Span, crate::foundation::At);
+// A `Measure` is the same shape: `stroke=(Measure::from(1.0), color)` needs no conversion, and the
+// unit is part of the value rather than a second prop beside it.
+impl_identity_prop!(
+    bool,
+    f32,
+    crate::foundation::Measure,
+    crate::foundation::Span,
+    crate::foundation::At
+);
+
+/// A computed number as a **points** length.
+///
+/// This is what keeps every `f32` spelling working now that a length carries its unit: a computed
+/// `1.0` was always a point, and a device unit is a *spelling* — `stroke="1px"` — that only a string
+/// can state. So `stroke=(1.0, color)` and `stroke=(Measure::from(1.0), color)` are one value.
+impl IntoProp<crate::foundation::Measure> for f32 {
+    fn into_prop(self) -> Prop<crate::foundation::Measure> {
+        Prop::Static(crate::foundation::Measure::from(self))
+    }
+}
 
 
 

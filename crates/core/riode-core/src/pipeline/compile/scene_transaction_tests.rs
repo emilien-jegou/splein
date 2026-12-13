@@ -95,6 +95,7 @@ fn compile(arena: &mut TreeArena, partition: &mut Partition, scene: &mut Scene, 
         view: CompileView {
             viewport: ResolvedRect::new(0.0, 0.0, 200.0, 200.0),
             resize_window: false,
+            density: 1.0,
         },
     })
 }

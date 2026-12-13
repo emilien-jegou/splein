@@ -79,6 +79,8 @@ pub(crate) struct MaterialRunner<'a> {
     pub buffers: &'a StagingBuffers,
     pub effect_sampler: &'a wgpu::Sampler,
     pub scale: f32,
+    /// The surface's own factor: what a `px` in a pass's payload resolves against.
+    pub density: f32,
     pub sw: u32,
     pub sh: u32,
     /// The fusion partition this renderer's arm asks for: the runner draws one pass per group

@@ -1,7 +1,7 @@
 // Single responsibility: A stroke drawn outside the shape with a gap, so the outline floats beside the box instead of straddling its edge.
 
 use super::imports::write_lanes;
-use riode_core::foundation::{Chain, Color, Geo, Outsets, Pass, Reach};
+use riode_core::foundation::{Chain, Color, Geo, Measure, Outsets, Pass, Reach};
 use riode_core::reactive::prop::{IntoProp, Prop};
 
 pub const OUTSET_STROKE_WGSL: &str = r#"// pass-uniforms: OutsetStrokeUniforms
@@ -45,22 +45,25 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: OutsetStrokeUni
 /// ring rather than a thicker border, and what keeps it legible over a filled control.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OutsetStroke {
-    /// Stroke width in logical px.
-    pub width: f32,
+    /// The band's width with the unit it was written in — `1px` is a device pixel of the surface
+    /// this frame is drawn on, resolved by the pass against `Geo::density`.
+    pub width: Measure,
     pub color: Color,
-    /// Distance from the shape edge to the *near* side of the stroke, in logical px. `0` reproduces
-    /// a centred stroke's outward half.
-    pub gap: f32,
+    /// Distance from the shape edge to the *near* side of the stroke, the same unit as `width`. `0`
+    /// reproduces a centred stroke's outward half.
+    pub gap: Measure,
     /// The shape's corner radius, in logical px, so the ring follows a rounded control.
     pub radius: f32,
 }
 
 impl OutsetStroke {
+    /// A ring `width` points wide, `gap` points outside the box — the computed door. An authored
+    /// `outline="2 #6366F1 2"` keeps whatever units it wrote through `FromStr`.
     pub fn new(width: f32, color: impl Into<Color>, gap: f32) -> Self {
         Self {
-            width,
+            width: width.into(),
             color: color.into(),
-            gap: gap.max(0.0),
+            gap: gap.max(0.0).into(),
             radius: 0.0,
         }
     }
@@ -80,15 +83,16 @@ impl std::str::FromStr for OutsetStroke {
     ///
     /// The parser is `riode_primitives_grammar::stroke`'s, the same one the attribute reads: the width, the
     /// required colour and the gap — zero when it is omitted, so a ring sits on the box's edge unless
-    /// the author moves it out. Both lengths are resolved at `dsf = 1` for the same reason as the
-    /// inset stroke: the surface's scale reaches a band in `roadmap/units.md`'s p2.
+    /// the author moves it out. Both lengths keep their unit and are resolved by the pass against the
+    /// surface's density, exactly as the inset stroke's width is.
     fn from_str(s: &str) -> Result<Self, String> {
         let spec = riode_primitives_grammar::stroke::parse_outset(s).map_err(|error| error.to_string())?;
-        Ok(OutsetStroke::new(
-            spec.width.points(1.0),
-            super::colour(spec.colour),
-            spec.gap.points(1.0),
-        ))
+        Ok(OutsetStroke {
+            width: spec.width,
+            color: super::colour(spec.colour),
+            gap: spec.gap,
+            radius: 0.0,
+        })
     }
 }
 
@@ -114,12 +118,14 @@ mod outset_grammar_tests {
 
     #[test]
     fn the_twin_agrees_with_the_constructor() {
-        let parsed = "2 #6366F1 2".parse::<OutsetStroke>().expect("a ring");
+        // `new` speaks points, and the grammar's bare default is a device pixel, so the twin is
+        // the `pt` spelling.
+        let parsed = "2pt #6366F1 2pt".parse::<OutsetStroke>().expect("a ring");
         let built = OutsetStroke::new(2.0, Color::hex(0x6366F1), 2.0);
         assert_eq!((parsed.width, parsed.color, parsed.gap), (built.width, built.color, built.gap));
         // The gap defaults to zero: a ring on the box's edge.
         let flush = "2 #6366F1".parse::<OutsetStroke>().expect("no gap");
-        assert_eq!(flush.gap, 0.0);
+        assert_eq!(flush.gap, Measure::ZERO);
     }
 
     #[test]
@@ -136,8 +142,11 @@ impl Pass for OutsetStroke {
 
     /// The whole band lives outside the node box, so the coverage region has to grow by the gap
     /// plus the outward half of the stroke — otherwise the ring is scissored at the box edge.
-    fn reach(&self, _geo: &Geo) -> Reach {
-        Reach::painting(Outsets::all((self.gap + self.width * 0.5).ceil()))
+    fn reach(&self, geo: &Geo) -> Reach {
+        let density = geo.density;
+        Reach::painting(Outsets::all(
+            (self.gap.points(density) + self.width.points(density) * 0.5).ceil(),
+        ))
     }
 
     fn param_lanes(&self) -> usize {
@@ -145,10 +154,21 @@ impl Pass for OutsetStroke {
         8
     }
 
-    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+    fn params(&self, geo: &Geo, lanes: &mut [f32]) {
         let lin = self.color.to_linear();
         write_lanes(lanes, 0, &[lin.r, lin.g, lin.b, lin.a]);
-        write_lanes(lanes, 4, &[self.width, self.gap, self.radius, 0.0]);
+        // Both lengths in points, for the reason the inset stroke states: the shader scales them by
+        // `geo.dpr`, so a device unit is `1 / density` points and stays one pixel.
+        write_lanes(
+            lanes,
+            4,
+            &[
+                self.width.points(geo.density),
+                self.gap.points(geo.density),
+                self.radius,
+                0.0,
+            ],
+        );
     }
 }
 

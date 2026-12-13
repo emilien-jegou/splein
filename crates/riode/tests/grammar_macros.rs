@@ -4,7 +4,14 @@
 #![allow(dead_code)]
 
 use riode::prelude::*;
+use riode::foundation::Measure;
 use std::str::FromStr;
+
+/// A device-pixel length, spelled the way the grammar spells it.
+fn pixels(value: f32) -> riode::foundation::Measure {
+    use riode::foundation::{Finite, Measure};
+    Measure::Pixels(Finite::constant(value))
+}
 
 #[test]
 fn the_transition_macro_is_the_from_str_twin() {
@@ -275,11 +282,13 @@ fn every_paint_prop_reads_the_same_colour_words() {
     let filled: Color = fill!("white");
     assert_eq!(filled, Color::WHITE);
 
-    let stroked: (f32, Color) = stroke!("1 white");
-    assert_eq!(stroked, (1.0, Color::WHITE));
+    // A stroke's bare number is a **device** pixel, so the payload holds a `Measure` rather than
+    // an `f32`: only the pass knows the surface it is drawn on.
+    let stroked: (Measure, Color) = stroke!("1 white");
+    assert_eq!(stroked, (pixels(1.0), Color::WHITE));
 
-    let outlined: (f32, Color, f32) = outline!("2 white");
-    assert_eq!(outlined, (2.0, Color::WHITE, 0.0));
+    let outlined: (Measure, Color, Measure) = outline!("2 white");
+    assert_eq!(outlined, (pixels(2.0), Color::WHITE, Measure::ZERO));
 
     let shadowed: Shadow = shadow!("0 2 4 white");
     let same_shadow: Shadow = shadow!("0 2 4 #ffffff");
@@ -287,17 +296,20 @@ fn every_paint_prop_reads_the_same_colour_words() {
 
     // The case-insensitive spelling, because a stylesheet-trained author writes
     // `White` as often as `white`.
-    let upper: (f32, Color) = stroke!("1.5 White");
-    assert_eq!(upper, (1.5, Color::WHITE));
+    let upper: (Measure, Color) = stroke!("1.5 White");
+    assert_eq!(upper, (pixels(1.5), Color::WHITE));
 
     // Both props have a run-time twin now, and it reads the same grammar the
     // attribute does: the tuple the macro returns is the value that built it.
     let stroke: Stroke =
         "1 #FFFFFF14".parse().expect("the grammar's own answer");
-    assert_eq!((stroke.width, stroke.color), (1.0, Color::rgba8(0xFF, 0xFF, 0xFF, 0x14)));
+    assert_eq!(
+        (stroke.width, stroke.color),
+        (pixels(1.0), Color::rgba8(0xFF, 0xFF, 0xFF, 0x14))
+    );
     let outline: riode::__primitives::primitives::OutsetStroke =
         "2 #6366F1 2".parse().expect("the grammar's own answer");
-    assert_eq!(outline.gap, 2.0);
+    assert_eq!(outline.gap, pixels(2.0));
 }
 
 /// The shadow grammar's two entry points, on one input list. `shadow=` and

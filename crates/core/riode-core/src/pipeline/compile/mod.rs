@@ -70,6 +70,10 @@ pub(crate) struct CompileRequest<'a> {
 pub(crate) struct CompileView {
     pub(crate) viewport: ResolvedRect,
     pub(crate) resize_window: bool,
+    /// The surface's device scale factor — what a `px` in a paint property is measured against.
+    /// It reaches the passes through `Geo::density`, because a coverage box that grew by the wrong
+    /// half-width scissor-cuts the band it was grown for.
+    pub(crate) density: f32,
 }
 
 impl CompileResult {
@@ -166,6 +170,7 @@ fn fill_scene(
     let CompileView {
         viewport,
         resize_window,
+        density,
     } = view;
     // The overlay pass and `clear` used to live here; both are the frame's *close* now
     // (`Scene::commit_compile`), because until the frame lands there is nothing to clear.
@@ -203,6 +208,7 @@ fn fill_scene(
         viewport,
         scratch,
         resize_window,
+        density,
         &mut counters,
     );
     // Per-frame compile ground truth: what re-emitted vs replayed, and what
