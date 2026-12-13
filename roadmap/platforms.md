@@ -118,10 +118,25 @@ the winit host. `Slots` routes by `SurfaceId`, the loop's skeleton is `runner::S
 `runner/host_fake_tests.rs`: two surfaces opened, one resized, both closed, the loop ended — no window,
 no device.
 
-What has not landed is the item below: the layer-shell host is still written beside the seam rather
-than over it.
+What has not landed is the two items below: the input a host hands core is still winit's, and the
+layer-shell host is still written beside the seam rather than over it.
 
 ## p1
+
+- [ ] 🧱 **The input a host hands core is core's too** — `HostEvent::Input` carries a
+      `winit::event::WindowEvent`, so every host that is not winit must link winit to say "the pointer
+      moved". The vocabulary a host actually has to produce is eleven variants read off
+      `runner/window_input.rs` and `pointer.rs`: pointer moved, pointer button, pointer left, wheel,
+      modifiers, key, IME, focus, and the file drag; `winit_host.rs` translates into them the way it
+      already translates a surface into the eight calls.
+  - Why: this is the same seam one layer down, and the layer-shell rewrite below is the first host
+    that would prove it — a proof that only holds because the second host linked winit is not a proof.
+    `docs/research/android-seam.md` is where the count came from.
+  - Where: `app/host.rs` (`HostEvent::Input`), a new `app/input_event.rs`, `runner/winit_host.rs`,
+    `runner/{window_input,pointer,slot}.rs`.
+  - Gate: the fake host in `runner/host_fake_tests.rs` moves a pointer, presses and types without
+    naming a winit type; the desktop demos still click and type.
+  - Needs: nothing. It is smaller than the surface seam and it is what the item below waits on.
 
 - [ ] 🧱 **The layer-shell host is written over the seam, not beside it** —
       `overlay_run`/`HostBoot`/`EngineFactory`/`reload.rs`/`poll.rs` are replaced by a `Host` impl plus
@@ -132,9 +147,10 @@ than over it.
   - Where: `crates/platforms/riode-platform-wayland/src/{runner,host,open,session,reload,poll}.rs`.
   - Gate: the overlay and the dock run through `riode::app::run` as two configurations of one app; the
     crate links `riode-core` + `riode-engine-wgpu` and no longer depends on `riode-devkit`.
-  - Needs: the crate in the workspace (the item below) — a host written against a seam `cargo lint`
-    cannot see is a host nobody checks. The pump half landed 2026-12-22, so nothing in core blocks
-    this any more.
+  - Needs: the input vocabulary above (a layer surface receives pointer and keyboard events, and
+    today saying so means depending on winit), and the crate in the workspace (the item below) — a
+    host written against a seam `cargo lint` cannot see is a host nobody checks. The pump half landed
+    2026-12-22, so nothing else in core blocks this.
 
 - [ ] 🐛 **The wayland crate joins the workspace** — add `crates/platforms/*` to `members` (keeping
       the four empty ones out until they hold something), inherit the workspace's `smithay-client-toolkit` /
@@ -174,18 +190,6 @@ than over it.
   - Where: `src/{item_hints,background_effect,stage}.rs`, and the plugin's client crate.
   - Gate: the overlay still sends the same stack to the same plugin, and nothing in the platform crate
     names a compositor.
-
-- [ ] 🔬 **Android's surface lifecycle, written against the seam** — the deliverable is knowledge, not
-      code: what a `Host` must answer that the eight calls do not cover, given a surface the OS creates
-      and destroys around a process that keeps running (lifecycle pause/resume, one Activity, no second
-      surface, IME as a distinct connection, input as `MotionEvent` batches).
-  - Why: Android is the target that will copy whatever the wayland crate became, and it is cheaper to
-    find the seam's gaps on paper than in a port.
-  - Where: this file, plus the `crates/platforms/riode-platform-android` README.
-  - Gate: a table of the events core must accept and the ones it must emit, each mapped to the
-    `Host`/`HostEvent` member that carries it — and either "no new member" or the member that is
-    missing, named.
-  - Needs: the two p1 items above.
 
 ## p3
 
