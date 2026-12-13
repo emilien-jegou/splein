@@ -118,13 +118,45 @@ window closing is not the app quitting.
 
 - **No popup leaves the window yet.** A menu, a tooltip or a right-click menu is a *popup*: a
   separate small surface that belongs to a window, placed against a box inside it, and free to hang
-  over the window's edge. riode now carries the whole of that — a view asks with
-  `use_window().popup(request, || view! { … })`, the loop opens the surface, draws it on its own,
-  and dismisses it without touching the window it came from (the content is built in that window's
-  runtime, so a menu item reads and writes the page's own signals). What is missing is a *host* that
-  can make such a surface: `winit` has no popup path, so the built-in host answers "no" and nothing
-  appears. Until the Wayland host grows `xdg_popup`, a menu that must stay inside its window is a
-  `<portal>`, which is what you should reach for today. `roadmap/platforms.md` has the order of work.
+  over the window's edge.
+
+  riode carries the whole of that except the last step. You write the tag, and presence is the DSL's
+  own `if` — there is no `open=` to set:
+
+  ```rust
+  // norun: a fragment — `Button` and `menu` are the app's, and what this shows is the tag's shape
+  view! {
+      <g>
+          <Button on:click={move |_| menu.set(true)} label="Rename…" />
+
+          if menu.get() {
+              <popup
+                  anchor={PopupAnchor::Rect { x: 40.0, y: 16.0, w: 120.0, h: 28.0 }}
+                  side="above"
+                  w=240
+                  h=180
+              >
+                  <col gap=2>
+                      <text>"Rename"</text>
+                      <text>"Delete"</text>
+                  </col>
+              </popup>
+          }
+      </g>
+  }
+  ```
+
+  The tag asks the event loop for one surface; the loop opens it, draws it with its own engine, and
+  hands that engine the *window's* runtime, so a menu item reads and writes the page's own signals
+  with no plumbing. A surface is one rectangle, so the tag wants `anchor=`, `w=`, `h=` and exactly one
+  child box, and it says which half is missing instead of showing nothing.
+
+  What is missing is a *host* that can make such a surface. `winit` has no popup path, so the
+  built-in host answers "no" and nothing appears; the Wayland host has no `xdg_popup` yet. Until one
+  does, a menu that must stay inside its window is a `<portal>`, which is what you should reach for
+  today. Two rules also do not hold yet, and both are recorded in `roadmap/platforms.md`: unmounting
+  the tag does not yet close the surface, and a dismissal by the compositor is not yet reported back
+  to the signal the `if` reads.
 - **Hot reload reaches one window per swap.** Extensions are process-wide today, so with two windows
   open a code swap updates the one that draws first. `roadmap/windows.md` has both, with the reason.
 </SectionShell>

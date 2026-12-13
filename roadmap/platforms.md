@@ -268,11 +268,9 @@ than over it.
     a `Gone` on it leaves the window drawing, and the window's `Gone` takes its popup with it —
     asserted on `Arc::strong_count`, so a slot left in the table fails the test. Mutation-checked:
     removing the cascade fails it.
-  - Owed here, in order: (1) the `<popup>` leaf in `primitives/` — the DSL side of the same feature,
-    which is shape 1's `<portal>` sibling and needs the popup's content built as a `RootFactory`
-    instead of inserted into the parent's child list; (2) a host that can say yes — `xdg_popup` in the
-    wayland crate, `None` staying the honest answer from winit; (3) the overlay fallback for a host
-    that declines, which is `<portal>` and not new code.
+  - Owed here, in order: (1) a host that can say yes — `xdg_popup` in the wayland crate, `None`
+    staying the honest answer from winit; (2) the two rules the leaf does not enforce yet, below;
+    (3) the overlay fallback for a host that declines, which is `<portal>` and not new code.
   - The one design question the leaf has to answer, recorded so it is not rediscovered: **a popup's
     size is unknown until its content is laid out, and the surface has to exist before that.** Three
     answers, in the order they should be tried. (a) Ask with the size the app states — `<popup w=…

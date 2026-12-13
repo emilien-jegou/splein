@@ -24,7 +24,8 @@ window, and extensions that know which window they are running for.
     on its own surface, dismisses it on `Gone` without touching its window, and takes it down with the
     window — `runner/popup_fake_tests.rs`, and `roadmap/platforms.md` carries the detail of the
     satellite engine and the `use_window().popup(…)` door. What remains here is `xdg_popup` in the
-    Wayland crate and the `<popup>` leaf that measures its content before it asks.
+    Wayland crate, and the leaf's two missing wires (closing on unmount, reporting a dismissal) that
+    `roadmap/platforms.md` records.
   - Gate: the developer opens a menu near the bottom edge of a short window and it draws outside it.
   - Needs: nothing. **Decided 2026-12-21 by the owner: Wayland only, and no winit story is planned.**
     So the Wayland backend implements it and the winit runner *refuses the declaration by name* rather
