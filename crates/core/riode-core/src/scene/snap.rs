@@ -76,9 +76,15 @@ pub fn integerize_damage(rect: &ResolvedRect) -> ResolvedRect {
 ///
 /// It is applied to what is **painted**, never to what is laid out: `ResolvedRect`s, glyph positions
 /// and hit-testing stay continuous, because a snapped layout would move text off its bearings and
-/// make a fractional animation stutter. One box aligns once — its fill, its four side rules and its
-/// clip all derive from the answer — so two boxes that share a logical edge land on the same device
+/// make a fractional animation stutter. One box aligns once — its fill, its side rules and its layer
+/// region all derive from the answer — so two boxes that share a logical edge land on the same device
 /// pixel and the seam closes for free.
+///
+/// What does **not** derive from it, deliberately: a clip, which is expanded *outward* by
+/// [`integerize_damage`] so a clip can only ever be conservative — an aligned clip would cut a
+/// fraction of a pixel off the paint it is meant to contain; glyphs, which are placed at a subpixel
+/// quantum instead; and image quads and vector paths, which are sampled or tessellated rather than
+/// stamped, so moving their corners to a whole pixel would shift a photograph and tear a curve.
 ///
 /// A scale that is not a positive finite number is a surface that reported nonsense; the rect is
 /// returned untouched rather than collapsed.

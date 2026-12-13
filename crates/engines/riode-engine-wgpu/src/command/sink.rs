@@ -50,7 +50,15 @@ struct WgpuSink<'a> {
 /// The box is then aligned to the device grid (`scene::snap::align_device_rect`): this is the rect a
 /// box's paint is stamped into, so it is the one place snapping belongs. Layout is untouched — the
 /// `ResolvedRect` a view resolved, its glyphs and its hit tests are all still continuous.
-fn transform_region(t: Transform, rect: &ResolvedRect) -> ResolvedRect {
+///
+/// Every stamped placement goes through here — a material, a layer's region and its content, an
+/// overlay chain — which is why "one box aligns once" holds for the whole box rather than for its
+/// fill alone. Two placements deliberately do not: [`WgpuSink::image`] and [`WgpuSink::path`], whose
+/// quads are sampled and tessellated in the continuous space they arrived in.
+///
+/// `command/sink_tests.rs` proves the grid this function lands on against a fractional box; the
+/// rounding rule itself is core's to state.
+pub(super) fn transform_region(t: Transform, rect: &ResolvedRect) -> ResolvedRect {
     let mut x0 = f32::INFINITY;
     let mut y0 = f32::INFINITY;
     let mut x1 = f32::NEG_INFINITY;

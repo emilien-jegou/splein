@@ -33,6 +33,10 @@ mod batch_tests;
 #[cfg(test)]
 mod text_tests;
 
+#[path = "sink_tests.rs"]
+#[cfg(test)]
+mod sink_tests;
+
 mod batch;
 mod draw;
 mod sink;
