@@ -413,6 +413,11 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
         }
     }
     if !el.children.is_empty() {
+        // Children are built here, inline, in the caller's own scope. Deferring them into a recipe
+        // would move every value the nested RSX consumes into a closure — `Data::held(inner)` becomes
+        // a `FnOnce` capture and a `Children` is not `FnOnce`, so the whole form stops compiling for
+        // the ordinary case. A component that wants reusable content takes `Children` and is handed it
+        // explicitly instead (`content={kids}`), which is opt-in and costs nobody a move.
         let kids = children_vec(&el.children, flow)?;
         chain = quote! { #chain.children(#kids) };
     }

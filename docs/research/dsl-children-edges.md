@@ -683,3 +683,40 @@ during a build feeds back into the rebuild that wrote it. The instrument that wo
 2. The sugar: `{children}` lowered to a placement, which needs the macro to number the interpolation
    site. Today the author writes `{content.place("site")}`, which is explicit but verbose.
 3. Duplicate-key diagnostics at materialise time (finding #2), now that placements have keys.
+
+### Evaluated and rejected: making the macro defer children
+
+The obvious way to make `{children}` work everywhere is to have the view macro wrap nested RSX in a
+recipe (`Children::new(move || vec![…])`) so that a component's `children` argument is already reusable.
+It was tried, and it does not survive the tree:
+
+```rust
+<Provider data={Data::held(outer)}>
+    <Provider data={Data::held(inner)}>   // moves `inner` inside the recipe
+        <ProvidedReader/>
+    </Provider>
+</Provider>
+```
+
+`Data::held(inner)` moves a value, so the closure is `FnOnce` — and a recipe must be `Fn`, because it
+may be built again. The compile error is `E0507` at the call site, in a file that has nothing to do
+with children (`context_declaration_probe.rs`). Deferring construction defers the caller's own moves,
+which is the review's §1.1 objection arriving from the other direction: it is not just interpolated
+expressions that cannot be hoisted, it is the whole child list.
+
+So the macro keeps building children inline, in the caller's scope, exactly as before, and the recipe
+is **opt-in**:
+
+| What the component declares | How the call site fills it | Reusable |
+| :--- | :--- | :--- |
+| `children: Vec<Element>` | nested RSX | no — one description, one scope |
+| `content: Children` | `content={kids}` | yes — `place("site")` per placement |
+
+Two knock-on decisions, both made rather than discovered later:
+
+- **A `Children` argument cannot be named `children`.** `view!` refuses a `children=` attribute on
+  purpose, so a recipe argument has to be called something else. `content` is the spelling used by the
+  probes, and `header`/`footer` are the slot names P4 will add.
+- **`From<Vec<Element>> for Children` is gone.** It was a one-line convenience that would hand two
+  placements the same descriptions — the `(2, 1)` defect through the front door. Filling a `Children`
+  argument is now only possible with a recipe, so the trap is unrepresentable rather than documented.

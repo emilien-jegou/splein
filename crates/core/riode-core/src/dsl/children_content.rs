@@ -103,13 +103,3 @@ impl fmt::Debug for Children {
         formatter.write_str("Children")
     }
 }
-
-impl From<Vec<Element>> for Children {
-    /// The distinct-description case: a list the caller built once and will only place once.
-    ///
-    /// Not an escape hatch for reuse — a shared `Vec<Element>` is exactly the description the recipe
-    /// exists to avoid, and converting one back is how the `(2, 1)` defect returns.
-    fn from(children: Vec<Element>) -> Self {
-        Self::new(move || children.clone())
-    }
-}
