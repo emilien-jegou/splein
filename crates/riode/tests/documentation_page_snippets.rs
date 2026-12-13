@@ -339,6 +339,9 @@ mod snippet_21autogrid {
 mod snippet_21autogrid_f6 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/21autogrid.f6.rs"));
 }
+mod snippet_21autogrid_f7 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/21autogrid.f7.rs"));
+}
 mod snippet_22selectabletext {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/22selectabletext.rs"));
 }

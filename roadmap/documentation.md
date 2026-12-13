@@ -1248,7 +1248,29 @@ signal through the compiled scene, a `None` stroke removes it, and a static leaf
   (margin rank precedence, no cascade, signal identity) the page says so in one sentence. A page never
   teaches React.
 
-## Queued 2026-12-21: the table, and the clip
+## The table page, 2026-12-22
 
-Two High rows in `missing-features.md` moved today, and neither is a page yet. One can be written now
-because its subject already works; the other cannot, and says so.
+The queue's last item, written. `missing-features.md` stopped calling a data grid a gap on 2026-12-21 —
+a table is one `<row>` that owns its tracks — and `roadmap/table.md` p3 decided the concept is documented
+rather than shipped as a component. What was missing was the page, and it belongs on `21AutoGrid` rather
+than on a page of its own: a table *is* the track list, and a second page would have to teach `cols` a
+second time.
+
+- **`21AutoGrid.mdx` §"A table is a `<row>`"** — the section a reader who searched for `<table>` lands on,
+  placed directly after "Why there is no `<grid>`" because the two questions arrive together. It is one
+  compiled fence (the header as the first line of cells, the body in a `for`, `auto-rows=40`) plus a
+  table of the HTML tags with no counterpart here: `<tr>` is "nothing, three cells fill a line",
+  `<th>` is "the same cell as any other — a header is a *position*, not a tag", `colspan` is
+  `span=(2, 1)`, `position: sticky` points at the three-quadrant viewport in `08Scroll`. The two
+  sentences that are the actual teaching: why no element per row (a `<tr>` exists so a `<td>` has
+  somewhere to sit, and placement is a cursor), and that the only thing a table needs is the *list* —
+  the live-`cols` section above, not a component.
+- **The owed navigation sentence** is on the same section, which is where it was filed (`table.md` p3):
+  focus follows declaration order, which for a table is left-to-right then top-to-bottom, so the keyboard
+  walk and the reading order agree without being declared twice — `pack="dense"` is the one thing that
+  can move a cell off it, and the run reports the divergence rather than leaving a focus ring to find it.
+- **The fence is compiled, not waived.** `python3 scripts/doc-snippets.py` regenerated (102 pages, 192
+  compiled here) and `-p riode --test documentation_page_snippets` passes. Writing it caught one thing
+  the macro refuses: a `for (a, b, c) in rows` tuple pattern is an "unsupported child node", so the
+  example indexes the row instead. Nothing on the page was confirmed by eye — the demo is the
+  developer's check.

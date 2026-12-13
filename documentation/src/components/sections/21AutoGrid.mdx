@@ -240,6 +240,56 @@ decides **which way the children run**, and the track list decides **whether the
 tag never changes meaning between the two. A second container would have to duplicate every prop the
 other one has — sizes, gaps, alignment, placement, `pack` — for no answer the list cannot give.
 
+## A table is a `<row>`
+
+The next thing the same reader looks for is `<table>`, or a `Table` component. There is neither, and
+this section is the whole of the reason: **a table is one `<row>` that owns its tracks and takes every
+cell as an ordinary child.**
+
+```rust
+let rows = [("Design", "Ada", "2.4 MB"), ("Engineering", "Grace", "18 MB")];
+
+<row cols="180 | fill | 100" auto-rows=40 gap=1 w="fill">
+    // The header is the first line of cells, not a special row.
+    <g p=8><text>"Team"</text></g>
+    <g p=8><text>"Owner"</text></g>
+    <g p=8><text>"Size"</text></g>
+    // The body follows in order: three cells fill a line, then placement wraps.
+    for row in rows {
+        <g p=8><text>{row.0}</text></g>
+        <g p=8><text>{row.1}</text></g>
+        <g p=8><text>{row.2}</text></g>
+    }
+</row>
+```
+
+That is the whole component. The tracks are stated **once**, on the container, and every cell —
+header or body — is placed by the same cursor.
+
+| Written on the web | Written here |
+| :--- | :--- |
+| `<table>` + `<colgroup>` | `<row cols="180 \| fill \| 100">` — one list |
+| `<tr>` | nothing: three cells fill a line, then wrap |
+| `<td>` | a child — a `<g>`, a `<text>`, a component |
+| `<td colspan=2>` | `span=(2, 1)` |
+| a detail row under a record | `span=(3, 1)`, and the band opens under it |
+| `<th>` | the same cell as any other; a header is a *position*, not a tag |
+| `position: sticky` | three viewports over one `ScrollHandle` (`08Scroll`) |
+
+**Why no element per row.** A `<tr>` exists in HTML because a `<td>` has to be positioned inside
+something. Nothing needs that here: placement is a cursor, so a row *is* the next three children. An
+element per row would be a second place the column structure lives, and the two would drift the first
+time a cell spanned two columns or a detail band appeared under one record.
+
+**What the table still needs is the list, not the tag.** A table whose columns the view rewrites — a
+frozen header, a resizable column, a split pane — passes `cols` a signal, which is the section above.
+A table is a partition plus data, and neither of those is a component.
+
+**Reading order is declaration order.** A keyboard walk visits the cells in the order you wrote them,
+which for a table is left-to-right then top-to-bottom, so the two agree and nothing has to be declared
+twice. `pack="dense"` is the one thing that can move a cell off that order, and the run reports the
+divergence instead of leaving a focus ring to land in the wrong place.
+
 ## Spanning a cell, and saying where
 
 The `fill` tracks share what the explicit ones leave, so `<row cols=3>` is three

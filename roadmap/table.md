@@ -145,15 +145,18 @@ conflate them.
 ## p3 — decided, recorded
 
 - **There is no table component, decided 2026-12-21 by the owner.** Not a tag, not a
-  `#[component] Table(columns, rows)`, not a hook. The concept is documented instead — the page is queued
-  in `roadmap/documentation.md` under *Queued 2026-12-21* — because a component would have to decide cell
-  types for the author (a `String` cell serves a settings panel and not a dashboard), while `<row cols>`
-  plus cells already says it. What the *framework* owes is one prop shape, which is p1 above, and it is
+  `#[component] Table(columns, rows)`, not a hook. The concept is documented instead — **written
+  2026-12-22** as `21AutoGrid.mdx` *"A table is a `<row>`"*, which is the page a reader arriving from
+  `<table>` needed: the container, the header-as-first-line, `auto-rows=44`, `at`/`span` for a pinned
+  cell and a detail band, and a table of the HTML tags that have no counterpart here — because a
+  component would have to decide cell types for the author (a `String` cell serves a settings panel and
+  not a dashboard), while `<row cols>` plus cells already says it. What the *framework* owes is one prop shape, which is p1 above, and it is
   filed as "a partition the view can rewrite" rather than as anything table-shaped.
 - **Virtualisation stays the viewport's business.** `ScrollWindow` already renders a window of rows from
   an index range; a table component that measured its own rows would fork that.
 - **Sorting, selection, editing and arrow-key navigation are app logic.** They read and write the app's
-  data. One docs sentence is owed on navigation, because the tab walk follows declaration order while a
-  grid is read left-to-right (`Grid::displaced` files exactly that divergence).
+  data. The navigation sentence is written: focus follows declaration order, which for a table is
+  left-to-right then top-to-bottom, and `pack="dense"` is the one thing that can move a cell off it
+  (`Grid::displaced` files the divergence and the run reports it).
 - **A tree is not a table.** Expand/collapse is a view of the app's data and shares nothing with the
   tracks above.
