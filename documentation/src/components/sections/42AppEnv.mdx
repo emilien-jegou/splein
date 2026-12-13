@@ -6,11 +6,17 @@ pub fn Page() -> impl IntoElement {
 }
 
 fn main() {
+    // Pixels, not a path: the app decodes its icon where it already has a decoder.
+    let icon = riode::app::WindowIcon::new(1, 1, vec![0, 0, 0, 255]).expect("1x1 RGBA");
+
     App::config()
         .title("Riode")
         .size(1200, 800)
         .background(0x101014)
         .resizable(true)                              // default
+        .min_size(640, 400)                           // how small the window may be dragged
+        .decorations(false)                           // draw your own title bar
+        .window_icon(icon)                            // WindowIcon::new(w, h, rgba)
         .font("Inter", riode::text::DEFAULT_FONT)     // the name font-family spells; or your own bytes
         .fps_limit(FpsLimit::Auto)                    // or a cap
         .hot_reload(true)                             // default in debug builds
@@ -64,6 +70,18 @@ cargo run -p my_app -- --width 800 --fps 30
 
 Those are `--width`, `--height`, `--fps` and `--uncapped`. `.parse_cli()` is the call that
 gives them a reader, so without it in the chain they do nothing.
+
+## Window chrome
+
+Three of the builder calls describe the window *before* it exists, so they are attributes of the
+window rather than calls on one that is already open: the smallest size the window manager may
+drag it to, whether the platform draws a title bar and frame, and the icon a task switcher shows.
+
+`decorations(false)` is the first half of drawing your own chrome — the window keeps its handles,
+and the app paints the bar. `window_icon` takes pixels, not a path: riode has no image decoder on
+this path, so an app that ships a PNG decodes it where it already depends on a decoder and hands
+over `WindowIcon::new(width, height, rgba)`, which refuses a buffer whose length does not match the
+size it states.
 
 ## The environment: the renderer's dials
 

@@ -6,7 +6,7 @@ use super::window::{RootFactory, WindowDecl, WindowOptions, Windows};
 
 impl AppConfig {
     /// The main window's options, from the builder calls that used to describe the only window.
-    fn main_options(&self) -> WindowOptions {
+    pub(crate) fn main_options(&self) -> WindowOptions {
         WindowOptions {
             title: self.title.clone(),
             width: self.width.max(1),
@@ -14,6 +14,10 @@ impl AppConfig {
             resizable: self.resizable,
             visible: self.visible,
             fullscreen: self.fullscreen,
+            min_width: self.min_width,
+            min_height: self.min_height,
+            decorated: self.decorated,
+            icon: self.icon.clone(),
         }
     }
 

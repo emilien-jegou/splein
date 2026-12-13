@@ -59,6 +59,51 @@ pub struct WindowOptions {
     pub visible: bool,
     /// Whether it opens fullscreen.
     pub fullscreen: bool,
+    /// Smallest width the window manager may resize it to, in logical px.
+    ///
+    /// A minimum is what stops a window whose content cannot reflow below a size from being dragged
+    /// into a size that shows nothing.
+    pub min_width: Option<u32>,
+    /// Smallest height, in logical px.
+    pub min_height: Option<u32>,
+    /// Whether the window manager draws its title bar and frame.
+    ///
+    /// `false` is how an app draws its own chrome: the window keeps its handles, and the app paints
+    /// and drags the bar itself.
+    pub decorated: bool,
+    /// The icon a window manager or a task switcher shows for this window.
+    pub icon: Option<WindowIcon>,
+}
+
+/// An icon, as the pixels a platform can hand to a window manager.
+///
+/// Straight RGBA8 in row-major order, with no decoder on this side: an app that ships a PNG decodes
+/// it where it already depends on a decoder, and a host hands the bytes to the platform. The length
+/// is checked once, at construction, because a short buffer is a platform-specific failure that reads
+/// as "the icon did not show".
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WindowIcon {
+    /// The pixels, RGBA8, row-major, `width * height * 4` bytes.
+    pub rgba: Vec<u8>,
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+}
+
+impl WindowIcon {
+    /// An icon from `width` × `height` RGBA8 pixels, or `None` when the buffer is the wrong size.
+    #[must_use]
+    pub fn new(width: u32, height: u32, rgba: Vec<u8>) -> Option<Self> {
+        let expected = (width as usize)
+            .checked_mul(height as usize)?
+            .checked_mul(4)?;
+        (width > 0 && height > 0 && rgba.len() == expected).then_some(Self {
+            rgba,
+            width,
+            height,
+        })
+    }
 }
 
 impl WindowOptions {
@@ -72,6 +117,10 @@ impl WindowOptions {
             resizable: true,
             visible: true,
             fullscreen: false,
+            min_width: None,
+            min_height: None,
+            decorated: true,
+            icon: None,
         }
     }
 }

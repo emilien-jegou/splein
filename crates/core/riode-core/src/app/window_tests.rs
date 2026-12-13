@@ -1,6 +1,7 @@
 // Responsibility: Proof that a window is declared, asked for, drained and published as the app describes.
 
-use super::{OpenWindows, WindowId, WindowOptions, WindowRequest, Windows};
+use super::{OpenWindows, WindowIcon, WindowId, WindowOptions, WindowRequest, Windows};
+use super::super::config::AppConfig;
 use crate::dsl::Element;
 use crate::reactive::{Cx, ReactiveRuntime, Signal};
 use std::cell::RefCell;
@@ -140,4 +141,44 @@ fn options_are_normalised_at_declaration() {
     assert!(options.resizable, "a window is resizable unless said otherwise");
     assert!(options.visible, "a window appears unless said otherwise");
     assert!(!options.fullscreen);
+}
+
+/// A window's chrome is a declaration, not a call on a live surface: the default is a framed,
+/// floorless window, and an app opts out of each part explicitly.
+#[test]
+fn the_default_window_is_decorated_and_floorless() {
+    let options = WindowOptions::new("Main", 800, 600);
+    assert!(options.decorated, "a window is framed unless it says otherwise");
+    assert_eq!(options.min_width, None, "no floor unless one is asked for");
+    assert_eq!(options.min_height, None);
+    assert_eq!(options.icon, None, "no icon unless one is given");
+}
+
+/// An icon states its own size, so a buffer of the wrong length is refused where it is built rather
+/// than at a platform call that answers differently on each one.
+#[test]
+fn an_icon_checks_its_buffer() {
+    let icon = WindowIcon::new(2, 2, vec![0u8; 16]).expect("2x2 RGBA is sixteen bytes");
+    assert_eq!((icon.width, icon.height), (2, 2));
+    assert_eq!(icon.rgba.len(), 16);
+
+    assert_eq!(WindowIcon::new(2, 2, vec![0u8; 15]), None, "a short buffer");
+    assert_eq!(WindowIcon::new(2, 2, vec![0u8; 17]), None, "a long one");
+    assert_eq!(WindowIcon::new(0, 2, Vec::new()), None, "an empty one");
+}
+
+/// What the builder is told reaches the declaration the loop opens: one path from `App::config()` to
+/// `WindowOptions`, so a property cannot be honoured for the main window and dropped for a second.
+#[test]
+fn the_builder_reaches_the_main_windows_options() {
+    let icon = WindowIcon::new(1, 1, vec![0, 0, 0, 255]).expect("1x1 RGBA");
+    let options = AppConfig::new()
+        .min_size(480, 320)
+        .decorations(false)
+        .window_icon(icon.clone())
+        .main_options();
+
+    assert_eq!((options.min_width, options.min_height), (Some(480), Some(320)));
+    assert!(!options.decorated);
+    assert_eq!(options.icon, Some(icon));
 }

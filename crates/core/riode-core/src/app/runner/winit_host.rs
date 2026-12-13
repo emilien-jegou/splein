@@ -82,20 +82,33 @@ struct WinitView<'a> {
 
 impl Host for WinitView<'_> {
     fn open(&mut self, options: &WindowOptions) -> Option<Arc<dyn Surface>> {
-        let window = Arc::new(
-            WindowBuilder::new()
-                .with_title(&options.title)
-                .with_inner_size(winit::dpi::LogicalSize::new(options.width, options.height))
-                .with_fullscreen(
-                    options
-                        .fullscreen
-                        .then(|| winit::window::Fullscreen::Borderless(None)),
-                )
-                .with_resizable(options.resizable)
-                .with_visible(options.visible)
-                .build(self.elwt)
-                .ok()?,
-        );
+        // Every creation-time property a declaration states, in one place: a window's chrome, its
+        // floor and its icon are decided before it exists, so they are attributes rather than calls
+        // on a surface the loop already has.
+        let mut attributes = WindowBuilder::new()
+            .with_title(&options.title)
+            .with_inner_size(winit::dpi::LogicalSize::new(options.width, options.height))
+            .with_fullscreen(
+                options
+                    .fullscreen
+                    .then(|| winit::window::Fullscreen::Borderless(None)),
+            )
+            .with_resizable(options.resizable)
+            .with_visible(options.visible)
+            .with_decorations(options.decorated);
+        if let (Some(width), Some(height)) = (options.min_width, options.min_height) {
+            attributes = attributes.with_min_inner_size(winit::dpi::LogicalSize::new(width, height));
+        }
+        // An icon the platform refuses is not a reason to fail the window: it is chrome.
+        if let Some(icon) = &options.icon {
+            attributes = attributes.with_window_icon(winit::window::Icon::from_rgba(
+                icon.rgba.clone(),
+                icon.width,
+                icon.height,
+            )
+            .ok());
+        }
+        let window = Arc::new(attributes.build(self.elwt).ok()?);
         let native = Arc::new(WinitSurface::new(window));
         let id = native.id();
         self.shared

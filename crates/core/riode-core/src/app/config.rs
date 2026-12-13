@@ -1,7 +1,7 @@
 // Responsibility: Declarative configuration builder for application windowing, backends, and live hot-reloading.
 
 use super::extension::AppExtension;
-use super::window::{RootFactory, WindowDecl, WindowOptions};
+use super::window::{RootFactory, WindowDecl, WindowIcon, WindowOptions};
 use crate::dsl::element::IntoElement;
 #[cfg(feature = "desktop")]
 use super::runner::BackendFactory;
@@ -21,6 +21,13 @@ pub struct AppConfig {
     pub(crate) fullscreen: bool,
     pub(crate) resizable: bool,
     pub(crate) visible: bool,
+    /// Smallest logical size the window manager may shrink the main window to.
+    pub(crate) min_width: Option<u32>,
+    pub(crate) min_height: Option<u32>,
+    /// Whether the window manager draws the main window's chrome.
+    pub(crate) decorated: bool,
+    /// The main window's icon, when it has one.
+    pub(crate) icon: Option<WindowIcon>,
     pub(crate) fonts: Vec<(String, Vec<u8>)>,
     pub(crate) background: Color,
     #[cfg(feature = "desktop")]
@@ -55,6 +62,10 @@ impl AppConfig {
             fullscreen: false,
             resizable: true,
             visible: true,
+            min_width: None,
+            min_height: None,
+            decorated: true,
+            icon: None,
             fonts: Vec::new(),
             background: Color::WHITE,
             #[cfg(feature = "desktop")]
@@ -159,6 +170,34 @@ impl AppConfig {
     /// Creates the window hidden, for an app that shows it when its first frame is ready.
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
+        self
+    }
+
+    /// Sets the smallest size the window manager may shrink the window to, in logical px.
+    ///
+    /// A minimum is for content that cannot reflow below a size: without one, dragging the edge
+    /// simply keeps going and the app draws into a window with nothing in it.
+    pub fn min_size(mut self, width: u32, height: u32) -> Self {
+        self.min_width = Some(width.max(1));
+        self.min_height = Some(height.max(1));
+        self
+    }
+
+    /// Whether the window manager draws the title bar and frame.
+    ///
+    /// `false` is the first half of drawing your own chrome: the app paints the bar and drags the
+    /// window, and the platform stops drawing a second one above it.
+    pub fn decorations(mut self, decorated: bool) -> Self {
+        self.decorated = decorated;
+        self
+    }
+
+    /// The icon a task switcher shows for the window.
+    ///
+    /// Pixels, not a file: riode has no decoder on this path, and an app that ships a PNG decodes it
+    /// where it already depends on one. See [`WindowIcon`](crate::app::window::WindowIcon).
+    pub fn window_icon(mut self, icon: WindowIcon) -> Self {
+        self.icon = Some(icon);
         self
     }
 

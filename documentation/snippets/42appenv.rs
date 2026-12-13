@@ -8,11 +8,17 @@ pub fn Pg42_Page() -> impl IntoElement {
 }
 
 fn Pg42_main() {
+    // Pixels, not a path: the app decodes its icon where it already has a decoder.
+    let icon = riode::app::WindowIcon::new(1, 1, vec![0, 0, 0, 255]).expect("1x1 RGBA");
+
     App::config()
         .title("Riode")
         .size(1200, 800)
         .background(0x101014)
         .resizable(true)                              // default
+        .min_size(640, 400)                           // how small the window may be dragged
+        .decorations(false)                           // draw your own title bar
+        .window_icon(icon)                            // WindowIcon::new(w, h, rgba)
         .font("Inter", riode::text::DEFAULT_FONT)     // the name font-family spells; or your own bytes
         .fps_limit(FpsLimit::Auto)                    // or a cap
         .hot_reload(true)                             // default in debug builds

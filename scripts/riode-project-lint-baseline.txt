@@ -217,7 +217,7 @@ module-import	crates/primitives/src/scroll/axis.rs
 module-import	crates/primitives/src/scroll/gesture.rs
 module-import	crates/primitives/src/text/syntax.rs
 panic-site	crates/core/riode-core/src/app/runner/boot.rs:99
-panic-site	crates/core/riode-core/src/app/window.rs:146
+panic-site	crates/core/riode-core/src/app/window.rs:195
 panic-site	crates/primitives/src/scroll/track_click.rs:37
 panic-site	crates/toolkit/riode-toolkit-query/src/persist.rs:198
 responsibility	bench/startup/main.rs

@@ -42,7 +42,7 @@
     (include_str!("../src/components/sections/39Gotchas.mdx"), "39Gotchas.mdx", 12623272257280874585, 7634831966589024442),
     (include_str!("../src/components/sections/40PropReference.mdx"), "40PropReference.mdx", 13021851007884487287, 1820324971329861499),
     (include_str!("../src/components/sections/41Testing.mdx"), "41Testing.mdx", 16569287798303521922, 11670073725464059872),
-    (include_str!("../src/components/sections/42AppEnv.mdx"), "42AppEnv.mdx", 8950424956205449174, 13691449557435489936),
+    (include_str!("../src/components/sections/42AppEnv.mdx"), "42AppEnv.mdx", 1366412905605953527, 13691449557435489936),
     (include_str!("../src/components/sections/43Toolkits.mdx"), "43Toolkits.mdx", 15647679890514153444, 16969425752725353734),
     (include_str!("../src/components/sections/44QueryStore.mdx"), "44QueryStore.mdx", 121045482615534583, 4873281641408417233),
     (include_str!("../src/components/sections/45Router.mdx"), "45Router.mdx", 16398469757169241881, 3383878351646705844),

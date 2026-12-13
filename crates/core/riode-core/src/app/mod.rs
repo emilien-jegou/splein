@@ -24,7 +24,9 @@ pub use input::{Button, InputEvent, WheelDelta};
 pub use painter::OverlayPainter;
 pub use runner::FpsLimit;
 pub use surface::{Surface, SurfaceId};
-pub use window::{OpenWindows, WindowHandle, WindowId, WindowOptions, WindowRequest, Windows};
+pub use window::{
+    OpenWindows, WindowHandle, WindowIcon, WindowId, WindowOptions, WindowRequest, Windows,
+};
 
 /// What the boot in `run` needs from outside this module, gathered once.
 mod imports {
