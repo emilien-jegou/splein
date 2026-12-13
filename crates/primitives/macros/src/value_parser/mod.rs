@@ -33,6 +33,13 @@ mod timeline;
 mod track;
 mod transition;
 
+/// The unit model at the attribute: one rule, and the doors that apply it. Declared here rather than
+/// beside one parser because it reads three of them — a size, a scalar length and a painted length —
+/// and the claim is that they agree.
+#[cfg(test)]
+#[path = "units_tests.rs"]
+mod units_tests;
+
 pub(crate) fn expand(input: proc_macro2::TokenStream) -> syn::Result<proc_macro2::TokenStream> {
     expand::expand(input)
 }

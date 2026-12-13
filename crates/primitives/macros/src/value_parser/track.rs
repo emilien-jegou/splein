@@ -110,18 +110,23 @@ mod track_tests {
         .map(|tokens| tokens.to_string().replace(' ', ""))
     }
 
-    /// A quoted number is a length, because a count is what the *unquoted* literal means and this
-    /// function only ever sees strings.
+    /// A quoted number is a length — and a track is **laid out**, so it is a length in points and a
+    /// device unit is refused, with the sentence every arranged length gives.
+    ///
+    /// This is the track half of the unit model: the number used to be read as pixels, which made
+    /// `cols="220"` a column that narrowed on a 2× display.
     #[test]
-    fn a_quoted_number_is_one_track_of_that_many_pixels() {
-        assert_eq!(
-            tracks("2").expect("a length parses"),
-            tracks("2px").expect("the same length parses"),
-            "`cols=\"2\"` and `cols=\"2px\"` are one layout"
+    fn a_quoted_number_is_a_point_track_and_a_device_unit_is_refused() {
+        let rendered = tracks("2").expect("a length parses");
+        assert!(
+            rendered.contains("Track::Fixed(2f32)"),
+            "`cols=\"2\"` is two points: {rendered}"
         );
-        assert!(tracks("2")
-            .expect("a length parses")
-            .contains("Track::Fixed(2f32)"));
+        let refused = tracks("2px").expect_err("a track is laid out");
+        assert!(
+            refused.to_string().contains("device unit"),
+            "the refusal says which unit is wrong: {refused}"
+        );
     }
 
     #[test]
