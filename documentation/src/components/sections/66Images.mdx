@@ -204,6 +204,55 @@ Playback is the handle, not a prop: `sticker.play()`, `pause()`, `toggle()`, `se
 
 **The delay rules are the browser's.** A frame whose stated delay is under 20 ms is read as 100 ms, because encoders write `0` for "as fast as possible" and honouring that literally asks for a thousand frames a second. A list that repeats wraps to its first frame; a `.once()` list holds its last one, since a finished clip that flicked back would read as a restart.
 
+## A clip
+
+`<video>` is the image leaf under a clip's name: pixels, no children, and one player's frames drawn as a live handle. The tag adds exactly three things to `<img>` — the name, a `Cover` default (a clip letterboxed inside its own box is the exception, and `fit="contain"` is how you ask for it), and one conversion from a player into the picture the leaf draws.
+
+```rust
+// norun: a fragment: the decoder is installed once, at startup
+riode_media_gst::install();
+```
+
+That call is the whole setup. A decoder is a **backend**, not a dependency of the vocabulary: `riode-media` holds the contract in about a hundred lines (`poll` without blocking, `seek`, `duration`, `size`) and never names a media library, so an app picks one. `riode-media-gst` is the shipped backend — GStreamer, because the packaging target is Flatpak, where the runtime and `codecs-extra` already carry it and the codec adds no binary to your image.
+
+```rust
+// norun: a fragment: the hook, the handle, the tag
+#[component]
+pub fn Player() -> impl IntoElement {
+    let clip = use_video(VideoSource::file("intro.webm"));
+
+    view! {
+        <col gap=8>
+            <video src={clip} w=640 h=360 />
+            <row gap=8 items="center">
+                <Button on:click={let c = clip.clone(); move |_| c.toggle()}>"Play / pause"</Button>
+                <Slider value={clip.position()} on:input={move |at| clip.seek(at)} />
+            </row>
+        </col>
+    }
+}
+```
+
+`use_video` is a hook, and what it returns is a handle — the same split `<scroll>` uses. `play()`, `pause()`, `toggle()`, `seek(Duration)`, then `position()`, `duration()`, `playing()`, `ended()` and `error()` when a control bar wants to follow. A player is remembered across re-renders, so a rebuild keeps the playhead; a *different* source at the same slot releases the old decoder and starts the new clip.
+
+**A control bar is yours.** `controls` is deliberately not a prop: put `play`, `seek` and `rate` on the handle and build the bar out of a row and a slider, as above. The one thing the tag knows about playback is nothing.
+
+**The clock is the stream's, and the rules are stated once:**
+
+| | behaviour |
+| :--- | :--- |
+| a frame whose timestamp is due | drawn |
+| a frame that is early | held, not shown |
+| a frame that is late | dropped — a slow machine shows *fewer* frames, never old ones |
+| the end of the stream | the last frame stays on screen |
+| a paused clip | asks for no frames, so the window idles like any other |
+
+`src={clip}` is one texture written in place — the same live handle an animated picture uses — so a 60 Hz repaint of a 24 fps clip costs one quad, not twenty-four textures and twenty-four mip chains.
+
+**What is not there yet.** There is no audio output, so a clip plays silent; subtitles are a `<text>` you place, not a `.vtt` the element parses; hardware decode (dmabuf import) is deferred; and a container handed over as **bytes** rather than a path decodes fine but cannot seek, because there is no index to reopen — `seek` answers with that reason instead of pretending.
+
+When nothing plays, `clip.error()` says why: `NoDecoder` (no backend installed — the call at the top of this section), `Unsupported` (a missing file, a codec your installation lacks) or `Failed`. The box still lays out and draws nothing, which is the same degradation an unloaded picture has.
+
 ## The one that bites
 
 **A shape on a `<img>` crops the picture; a shape on a wrapping `<g>` does not.** You move `rounded=12` from the wrapper onto the picture expecting the same result, and the picture is cut along the silhouette instead — right for an avatar, wrong if you were painting a frame.

@@ -1272,11 +1272,3 @@ fallback:
     own view, not a paraphrase of it.
   - Note for the writer: say plainly that sorting, selection, editing and arrow-key navigation are the
     app's, and that the tab walk follows declaration order while a grid is read left-to-right.
-
-Queued from `video.md`, nothing yet:
-
-- [!] **"Playing a clip"** — deferred with the reason: the code does not exist, and the spelling
-  (`<video src=… />` plus a `use_video()` handle) is an investigation, not a decision. A page written
-  from it now would teach an API that will move when the mutable image identity lands. It unblocks the
-  moment p1 of `video.md` does; it then joins `72Primitives.mdx`'s leaf section rather than taking a
-  page of its own, unless the audio and clock halves earn one.
