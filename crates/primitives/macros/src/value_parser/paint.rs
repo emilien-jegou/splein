@@ -37,8 +37,11 @@ pub(super) fn parse_outline(prop: &LitStr, input: &LitStr) -> syn::Result<TokenS
             format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
         )
     })?;
-    let width = finite_number(spec.width, input.span(), prop, input)?;
-    let gap = finite_number(spec.gap, input.span(), prop, input)?;
+    // The width and the gap keep their unit in the grammar and are resolved here at `@1x`: the
+    // surface's scale reaches a band at paint time (`roadmap/units.md` p2), and until then `1px` and
+    // `1` are the same band, which is exactly what they were before the unit existed.
+    let width = finite_number(spec.width.points(1.0), input.span(), prop, input)?;
+    let gap = finite_number(spec.gap.points(1.0), input.span(), prop, input)?;
     let color = render_colour(prop, input, spec.colour)?;
     // The args tuple: width, colour, gap — the stage ctor takes it expanded.
     Ok(quote! { (#width, #color, #gap) })
@@ -73,7 +76,7 @@ pub(super) fn parse_stroke(prop: &LitStr, input: &LitStr) -> syn::Result<TokenSt
             format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
         )
     })?;
-    let width = finite_number(spec.width, input.span(), prop, input)?;
+    let width = finite_number(spec.width.points(1.0), input.span(), prop, input)?;
     let color = render_colour(prop, input, spec.colour)?;
     // The args tuple: width, colour — the stage ctor takes it expanded.
     Ok(quote! { (#width, #color) })

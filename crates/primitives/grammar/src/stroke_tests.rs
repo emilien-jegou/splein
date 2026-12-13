@@ -3,6 +3,17 @@
 
 use super::{parse, parse_outset, Spec};
 use riode_grammar::colour::{Hex, Named};
+use riode_grammar::{Bare, Measure};
+
+/// One device pixel, the unit a stroke's bare number is.
+fn px(value: f32) -> Measure {
+    Measure::parse(&value.to_string(), Bare::Paint).expect("a bare number is a device unit")
+}
+
+/// One point, the unit a `pt` suffix states.
+fn pt(value: f32) -> Measure {
+    Measure::parse(&format!("{value}pt"), Bare::Paint).expect("a stated point")
+}
 
 /// A parsed spec, for the shorter assertions below.
 fn inset(input: &str) -> Spec {
@@ -18,19 +29,19 @@ fn an_inset_stroke_is_a_width_and_an_optional_colour() {
     assert_eq!(
         inset("1 #FFFFFF14"),
         Spec {
-            width: 1.0,
+            width: px(1.0),
             colour: riode_grammar::colour::Spec::Hex(Hex {
                 value: 0xFFFFFF14,
                 has_alpha: true,
             }),
-            gap: 0.0,
+            gap: Measure::ZERO,
         }
     );
     // No colour is black — CSS's initial `border-color`.
     let bare = inset("2");
-    assert_eq!((bare.width, bare.colour), (2.0, riode_grammar::colour::Spec::Named(Named::Black)));
+    assert_eq!((bare.width, bare.colour), (px(2.0), riode_grammar::colour::Spec::Named(Named::Black)));
     // `px`, like every other length in the DSL.
-    assert_eq!(inset("1px white").width, 1.0);
+    assert_eq!(inset("1px white").width, px(1.0));
 }
 
 /// The word `fill` accepts is the word `stroke` accepts: the three paint props read one colour
@@ -52,9 +63,9 @@ fn a_colour_word_means_the_same_in_every_paint_prop() {
 
 #[test]
 fn an_outset_ring_takes_a_gap_and_defaults_it_to_zero() {
-    assert_eq!(outset("2 #6366F1 2").gap, 2.0);
-    assert_eq!(outset("2 #6366F1").gap, 0.0, "a ring on the box's edge");
-    assert_eq!(outset("2px #6366F1 2px").gap, 2.0);
+    assert_eq!(outset("2 #6366F1 2").gap, px(2.0));
+    assert_eq!(outset("2 #6366F1").gap, Measure::ZERO, "a ring on the box's edge");
+    assert_eq!(outset("2px #6366F1 2px").gap, px(2.0));
 }
 
 #[test]
@@ -81,4 +92,14 @@ fn a_refusal_names_the_token_that_was_wrong() {
     assert!(error.message().contains("not a colour"), "{error}");
     let error = parse("1 white 2 3").expect_err("too many words");
     assert!(error.message().contains("one word too many"), "{error}");
+}
+
+#[test]
+fn a_stated_point_is_not_a_bare_pixel() {
+    // The unit is kept, not thrown away: these two parse to different values, which is the whole
+    // point of the change — at `@1x` they paint alike, and on a 2x surface `1pt` is two pixels wider
+    // than `1px`. Resolving them against the surface is the sink's job (`roadmap/units.md` p2).
+    assert_eq!(inset("1pt").width, pt(1.0));
+    assert_eq!(inset("1").width, px(1.0));
+    assert_ne!(inset("1pt").width, inset("1").width);
 }

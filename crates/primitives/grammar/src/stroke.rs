@@ -8,10 +8,11 @@
 //! outline="2 #6366F1 2"       // width colour [gap] — the ring drawn outside the box
 //! ```
 //!
-//! Both read their width as a length (`px` optional, like every other length in the DSL) and their
-//! colour through the shared colour grammar (`colour`), so `stroke="1 white"` works because
-//! `fill="white"` does. Before that, `stroke` and `outline` gated the colour on a leading `#` and the
-//! same word in the same box had two answers.
+//! Both read their width as a **length with a unit**, and a stroke is a *painted* property, so its bare
+//! number is `px`: `stroke="1"` is one device pixel, `stroke="1pt"` is one point. The colour goes
+//! through the shared colour grammar (`colour`), so `stroke="1 white"` works because `fill="white"`
+//! does. Before that, `stroke` and `outline` gated the colour on a leading `#` and the same word in the
+//! same box had two answers.
 //!
 //! The **defaults are filled here**, not by each renderer: a stroke with no colour is black (CSS's
 //! initial value for `border-color`), and an outline with no gap sits on the box's edge (`gap = 0`).
@@ -20,18 +21,21 @@
 
 use riode_grammar::colour::{self, Spec as Colour};
 use riode_grammar::error::{Error, Result};
+use riode_grammar::length::{self, Bare, Measure};
 use riode_grammar::text;
-use riode_grammar::Finite;
 
 /// A stroke or an outset ring, as written.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Spec {
-    /// The band's width in logical px.
-    pub width: f32,
+    /// The band's width, with the unit it was written in.
+    ///
+    /// Kept unresolved rather than collapsed to a number: a `1px` rule is one *surface* pixel, which
+    /// is `1 / dsf` points, and only whoever paints it knows the scale.
+    pub width: Measure,
     /// The colour: the written one, or black.
     pub colour: Colour,
-    /// How far outside the box the band is drawn. Always `0` for an inset stroke.
-    pub gap: f32,
+    /// How far outside the box the band is drawn. `ZERO` for an inset stroke.
+    pub gap: Measure,
 }
 
 /// Parses `stroke=` — a width and an optional colour.
@@ -46,11 +50,10 @@ pub fn parse(input: &str) -> Result<Spec> {
             ),
         ));
     }
-    let width = length(width, "a width")?;
     Ok(Spec {
-        width,
+        width: length(width, "a width")?,
         colour: parse_colour(colour)?,
-        gap: 0.0,
+        gap: Measure::ZERO,
     })
 }
 
@@ -71,7 +74,7 @@ pub fn parse_outset(input: &str) -> Result<Spec> {
         colour: parse_colour(Some(colour))?,
         gap: match gap {
             Some(gap) => length(Some(gap), "a gap")?,
-            None => 0.0,
+            None => Measure::ZERO,
         },
     })
 }
@@ -105,13 +108,10 @@ fn words<'a>(input: &'a str, grammar: &str) -> Result<Tokens<'a>> {
     ))
 }
 
-/// A length token: a number, `px` optional.
-fn length(token: Option<(usize, &str)>, expected: &str) -> Result<f32> {
-    let (at, token) = token.ok_or_else(|| Error::new(0, format!("expected {expected}")))?;
-    let bare = token.strip_suffix("px").unwrap_or(token).trim();
-    text::number(bare)
-        .map(Finite::get)
-        .ok_or_else(|| Error::new(at, format!("`{token}` is not {expected}")))
+/// A length token, through the one length grammar: bare is a device pixel here, `pt` overrides it.
+fn length(token: Option<(usize, &str)>, expected: &str) -> Result<Measure> {
+    let (_, token) = token.ok_or_else(|| Error::new(0, format!("expected {expected}")))?;
+    length::parse(token, Bare::Paint, expected)
 }
 
 /// The colour token, through the one colour grammar. `None` is black.

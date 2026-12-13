@@ -42,10 +42,6 @@ pub mod resample;
 pub mod shape;
 pub mod sharing;
 pub mod solid;
-#[cfg(test)]
-#[path = "stated_tests.rs"]
-mod stated_tests;
-pub mod stated;
 pub mod sizing;
 pub mod slot;
 pub mod snapshot;
@@ -86,7 +82,7 @@ pub use resample::*;
 pub use shape::*;
 pub use sharing::*;
 pub use solid::*;
-pub use stated::{Bare, Measure, MeasureError};
+pub use riode_grammar::length::{Bare, Measure, MeasureError};
 pub use sizing::*;
 pub use slot::*;
 pub use flex::*;

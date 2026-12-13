@@ -54,12 +54,16 @@ impl std::str::FromStr for Stroke {
 
     /// The `stroke=` grammar, read as a value — the twin of `stroke="1 white"` and of `stroke!`.
     ///
-    /// The parser is `riode_primitives_grammar::stroke`'s, the same one the attribute reads, so the width, the
-    /// `px` suffix, the colour words and the black default are one answer for both doors.
+    /// The parser is `riode_primitives_grammar::stroke`'s, the same one the attribute reads, so the width,
+    /// its unit, the colour words and the black default are one answer for both doors.
+    ///
+    /// The unit is resolved here at `dsf = 1`, which is exact at `@1x` and is the honest state until
+    /// the paint path carries the surface's scale: a `1px` rule is one device pixel only once the
+    /// band is measured against the surface, and that is `roadmap/units.md`'s p2.
     fn from_str(s: &str) -> Result<Self, String> {
         let spec = riode_primitives_grammar::stroke::parse(s).map_err(|error| error.to_string())?;
         Ok(Stroke {
-            width: spec.width,
+            width: spec.width.points(1.0),
             color: colour(spec.colour),
         })
     }

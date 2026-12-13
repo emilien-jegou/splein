@@ -35,6 +35,7 @@ pub mod error;
 pub mod finite;
 pub mod gap;
 pub mod geometry;
+pub mod length;
 pub mod namespace;
 pub mod place;
 pub mod phases;
@@ -47,3 +48,4 @@ pub mod transition;
 
 pub use error::{Error, Result};
 pub use finite::Finite;
+pub use length::{Bare, Measure, MeasureError};

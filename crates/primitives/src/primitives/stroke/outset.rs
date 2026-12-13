@@ -79,14 +79,15 @@ impl std::str::FromStr for OutsetStroke {
     /// `outline!`.
     ///
     /// The parser is `riode_primitives_grammar::stroke`'s, the same one the attribute reads: the width, the
-    /// required colour and the gap — `0` when it is omitted, so a ring sits on the box's edge unless
-    /// the author moves it out.
+    /// required colour and the gap — zero when it is omitted, so a ring sits on the box's edge unless
+    /// the author moves it out. Both lengths are resolved at `dsf = 1` for the same reason as the
+    /// inset stroke: the surface's scale reaches a band in `roadmap/units.md`'s p2.
     fn from_str(s: &str) -> Result<Self, String> {
         let spec = riode_primitives_grammar::stroke::parse_outset(s).map_err(|error| error.to_string())?;
         Ok(OutsetStroke::new(
-            spec.width,
+            spec.width.points(1.0),
             super::colour(spec.colour),
-            spec.gap,
+            spec.gap.points(1.0),
         ))
     }
 }

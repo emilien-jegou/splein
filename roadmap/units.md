@@ -181,19 +181,26 @@ The inventory gate (`dsl-inventory.json`) is unaffected: a unit is a value, not 
 
 ## Staged plan
 
-- [ ] 🧭 **p1 — the unit exists in the type system and is refused where it cannot work.** `foundation/stated.rs`
-      landed 2026-12-22: `Measure::{Points, Pixels}` with `parse(value, Bare::{Layout, Paint})`, `layout()`
-      as the refusal door (a device unit on a laid-out property is `None`, never a conversion),
-      `points(dsf)` / `pixels(dsf)` as the two resolutions, and a nonsense `dsf` resolving as `1.0`. Gated
-      by `stated_tests.rs`, 15 probes: a bare number takes its property's unit, a suffix overrides it,
-      `1px` is one surface pixel at 1, 1.5 and 2 while `16pt` moves not at all, and `8px` is refused for
-      a box. What p1 still owes is the wiring — every value grammar below consuming `Measure` instead of
-      a bare `f32`. `Length` in
-      `foundation/`, `parse_length` in the grammar, `Size::Fixed(Length)`, the diagnostic for `px` on a
-      layout property, and the docs sentence. No snapping, no visual change at @1x.
-  - Gate: a probe asserts `w="8"` and `w="8pt"` lower to the same value, `stroke="1"` and `stroke="1px"`
-    lower to the same painted value, `stroke="1pt"` does not, and `w="8px"` is a compile error naming the
-    reason.
+- [ ] 🧭 **p1 — every value grammar reads a length, not a bare `f32`.** The type and the door are in:
+      `riode_grammar::length` holds `Measure::{Points, Pixels}`, `Bare::{Layout, Paint}`,
+      `Measure::parse` and the two resolutions, `parse(token, bare, what)` for a grammar's message and
+      `layout(token, what)` as the refusal door; core re-exports the three names, so
+      `riode_core::foundation::Measure` is the same type. It lives in the grammar crate because it is a
+      *spelling* — a number and the unit it was written in — and the crate below core is the only one
+      every grammar can link. Gated by `length_tests.rs`, 9 probes.
+      What remains is the wiring, one grammar at a time; the stroke family is done
+      (`stroke=`/`outline=` carry a `Measure` and prove `1pt` ≠ `1` at the parse), and these are not:
+      - the size grammar (`w`, `h`, `min-*`, `max-*`, and the bound inside `min`/`max`) — `Bare::Layout`,
+        and `px` refused with the sentence `layout()` writes. **This one is breaking**: `h="120px"`,
+        `gap="8px"`, `p="2px"`, `rounded="8px"` appear in `examples/demo1/view.rs` and in the site's
+        snippets, so the refusal lands with a migration of those, not before it.
+      - the macro's scalar door (`p`, `m`, `gap`, `rounded`, `overscroll`), the track grammar
+        (`cols`/`rows`/`auto-*`), `shadow`'s offset/blur/spread, gradient stops, and `ls`/`lh`.
+      - the two resolutions currently collapse at `dsf = 1` (the stroke's `FromStr` doors and the macro's
+        render step), which is exact at `@1x` and is what p2 replaces with the surface's scale.
+  - Gate: `w="8"` and `w="8pt"` lower to the same value, `stroke="1"` and `stroke="1px"` are one
+    painted band while `stroke="1pt"` is a different value, and `w="8px"` is an error naming the
+    reason — the stroke half is met today, the sizing half is not.
 - [ ] 🎨 **p2 — the sink resolves `px` and aligns what it paints.** `align_to_device` in core, used by
       the sink for stroke quads and rect geometry; damage rounded with the same function.
   - Gate: a probe paints a 1px bottom rule at dsf 1, 1.5 and 2 and asserts the device quad is exactly one
