@@ -48,11 +48,15 @@ signal flips post-first-frame, so the disclosure works.
    `element.rs::with_key` (`KeyedElement { key, inner }`) and the key diff in `reconcile_children`.
    Ranked CRITICAL because it is silent.
 
-3. **Mounting the same `Element` twice is never stated as legal or illegal.** `Element` is
-   `Rc<dyn ElementNode>` and `reconcile` takes `&self`, so the same Rc can be reconciled into two
-   different parents. Nothing documents whether that shares state (it should not) or is undefined.
-   `Provider` reconciles `self.children.clone()` today, which is the same question asked of the
-   framework itself — a `Provider` whose children are used twice is in the same position.
+3. **Mounting the same `Element` twice shares its hook state — measured, not suspected.** Two
+   placements of one description produce **two nodes and one hook scope**: `placement_identity_probe`
+   reads `(2, 1)` where a correct answer is `(2, 2)`, while two *distinct* siblings of the same
+   component read `(2, 2)`. So it is the sharing of the description, not sibling identity, that
+   collapses the scope — which means `{children.clone()}` today hands two subtrees one set of signals.
+   This is the finding both reviews and I got wrong in opposite directions: the first called it
+   CRITICAL on principle, the second downgraded it to "high, if state isolation fails", and I
+   downgraded it to LOW on the strength of `reconcile(&self)` — which proves nothing, as the second
+   review said. It fails. `Provider`, which reconciles `self.children.clone()`, is exposed to it too.
 
 ### HIGH
 
