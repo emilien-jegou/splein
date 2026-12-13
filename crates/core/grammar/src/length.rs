@@ -71,11 +71,9 @@ impl Measure {
         let text = value.trim();
         let (number, unit) = split_unit(text);
         let number: f32 = number.parse().map_err(|_| MeasureError::NotALength)?;
-        // A length is finite and non-negative: `NaN` fails the first test and `-8pt` the second, so
-        // both reach one refusal here rather than a number the geometry would have to saturate.
-        if !number.is_finite() || number < 0.0 {
-            return Err(MeasureError::NotALength);
-        }
+        // A spelling is finite; whether it may be *negative* is the property's rule, not the unit's.
+        // `-8` is an offset in a `Place` and a nonsense width, and this module has no property to ask,
+        // so the sign is carried and the door that consumes the length decides.
         let length = Finite::new(number).ok_or(MeasureError::NotALength)?;
         match unit {
             "" => Ok(match bare {

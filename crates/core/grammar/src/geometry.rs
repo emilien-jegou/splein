@@ -20,9 +20,9 @@
 //!
 //! Three decisions the grammar makes so no consumer has to repeat them:
 //!
-//! - A `px` suffix is accepted on every length. Every other length in the DSL takes one
-//!   (`p="10px"`, `stroke="1px white"`), so a geometry grammar that refused it would be the one
-//!   place a stylesheet-trained author's habit failed.
+//! - A `px` suffix is accepted on every length. Each of these is painted or a distance, never a
+//!   laid-out size, so the suffix is a spelling a stylesheet-trained author will reach for — and a
+//!   transform that refused it would be the one place their habit failed.
 //! - `translate` fills a missing y with `0`, which is CSS's `translate(tx)`. The unconditionally
 //!   indexed second number here is what *panicked the proc macro* on `transform="translate 4"`.
 //! - `scale 1.2` is uniform: both axes get the one number, filled in here rather than by each

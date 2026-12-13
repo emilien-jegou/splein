@@ -75,7 +75,9 @@ fn a_device_unit_is_refused_where_a_box_is_laid_out() {
 
 #[test]
 fn a_value_that_is_not_a_length_says_which_part_was_wrong() {
-    assert_eq!(Measure::parse("-4", Bare::Layout), Err(MeasureError::NotALength));
+    // A sign is carried, not refused: `-8` is an offset in `Place` and a nonsense width, and the unit
+    // grammar has no property to ask which it is. What is refused is a number that is not one.
+    assert_eq!(Measure::parse("-4", Bare::Layout), Ok(Measure::Points(points(-4.0))));
     assert_eq!(Measure::parse("auto", Bare::Layout), Err(MeasureError::NotALength));
     assert_eq!(Measure::parse("8%", Bare::Layout), Err(MeasureError::UnknownUnit));
     assert_eq!(Measure::parse("8em", Bare::Layout), Err(MeasureError::UnknownUnit));

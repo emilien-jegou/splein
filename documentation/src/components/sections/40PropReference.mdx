@@ -61,7 +61,7 @@ view! {
 
 | Prop | What it does | Page |
 | :--- | :--- | :--- |
-| `w` / `h` | the size: a number of px, `"fill"` / `"fill(2)"`, `"fit"`, `"fit(min)"`, `"fit(max)"`, `"fold"`, `"50%"`, a viewport ratio (`"50vw"`, `"60vh"`, `"80vmin"`, `"50vmax"`), `"min(100%, 600)"` / `"max(200, 30%)"` for one bound, or the `clamp(min, size, max)` *function* as an expression. Default `fit`; takes a signal of `f32` or of `Sizing` | Sizing |
+| `w` / `h` | the size: a number of points (bare or `"8pt"`; `"8px"` is refused — a size may not follow the display), `"fill"` / `"fill(2)"`, `"fit"`, `"fit(min)"`, `"fit(max)"`, `"fold"`, `"50%"`, a viewport ratio (`"50vw"`, `"60vh"`, `"80vmin"`, `"50vmax"`), `"min(100%, 600)"` / `"max(200, 30%)"` for one bound, or the `clamp(min, size, max)` *function* as an expression. Default `fit`; takes a signal of `f32` or of `Sizing` | Sizing |
 | `aspect-ratio` | a number: width over height | Sizing |
 | `p` | padding: a number, or a whole `Padding` (`"10 20"`, `Padding::symmetric(…)`). Default `0` | Spacing |
 | `px`, `py`, `pt`/`pr`/`pb`/`pl` | one part of the same `Padding`, live if you pass a producer | Spacing |

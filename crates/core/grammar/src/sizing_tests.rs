@@ -52,11 +52,17 @@ fn every_unit_stores_a_ratio() {
     assert_eq!(parse("80vmax").expect("vmax"), Spec::Vmax(0.8));
 }
 
-/// The divergence this grammar closes: `w="100px"` compiled, and `Size::from("100px")` panicked.
+/// A size is laid out, so `100` and `100pt` are the same box and `100px` is refused rather than
+/// converted — the one place the unit model says no.
 #[test]
-fn a_px_suffix_is_a_fixed_size() {
-    assert_eq!(parse("100px").expect("suffixed"), Spec::Fixed(100.0));
-    assert_eq!(parse(" 24px ").expect("trimmed"), Spec::Fixed(24.0));
+fn a_size_takes_points_and_refuses_a_device_unit() {
+    assert_eq!(parse("100pt").expect("suffixed"), Spec::Fixed(100.0));
+    assert_eq!(parse(" 24pt ").expect("trimmed"), Spec::Fixed(24.0));
+    assert_eq!(parse("100").expect("bare"), Spec::Fixed(100.0));
+
+    let error = parse("100px").expect_err("a size cannot be a device unit");
+    assert!(error.message().contains("device unit"), "{error}");
+    assert!(error.message().contains("pt"), "the refusal names the fix: {error}");
 }
 
 #[test]
@@ -106,9 +112,16 @@ fn a_bound_states_one_side_of_a_size() {
             bound: 200.0
         }
     );
-    // The bound takes the `px` suffix every length in the DSL takes, and the size may be any word.
+    // The bound is a length in points like every other length here, and the size may be any word.
     assert_eq!(
-        parse("min(fill(2), 600px)").expect("a weighted size is a size"),
+        parse("min(fill(2), 600pt)").expect("a weighted size is a size"),
+        Spec::Min {
+            size: Box::new(Spec::Fill { weight: 2 }),
+            bound: 600.0
+        }
+    );
+    assert_eq!(
+        parse("min(fill(2), 600)").expect("a bare number is a point"),
         Spec::Min {
             size: Box::new(Spec::Fill { weight: 2 }),
             bound: 600.0

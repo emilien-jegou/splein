@@ -39,7 +39,7 @@ Think of `style={{ padding: 16 }}`: the value lives on the element, so nothing e
 | `m="8 16 24"` | 8 | 16 | 24 | 16 |
 | `m="8 16 24 32"` | 8 | 16 | 24 | 32 |
 
-A `px` suffix on a value is accepted and ignored, per value: `m="16px 8px"` is `m="16 8"` — vertical first, horizontal second, the order the table reads. Five values, or a bare word, is a compile error that quotes the form the prop accepts. The grammar is read while compiling, so `m="8 x 24"` never reaches the app.
+A `px` suffix on a value is accepted and ignored, per value: `m="16px 8px"` is `m="16 8"` — a padding is a layout length in points, so on a *padding* the suffix is a spelling, not a unit. On a **size** (`w=`, `h=`) it is refused instead, because a box's size that followed the display would be a different layout on every monitor; see `roadmap/units.md` — vertical first, horizontal second, the order the table reads. Five values, or a bare word, is a compile error that quotes the form the prop accepts. The grammar is read while compiling, so `m="8 x 24"` never reaches the app.
 
 ## One field, written in parts
 

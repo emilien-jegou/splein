@@ -189,10 +189,10 @@ impl FromStr for Size {
 
     /// The `w=`/`h=` grammar, read as a value — the same parser the attribute uses.
     ///
-    /// This was a second implementation and it was the *stricter* one in the one place that hurt:
-    /// `w="100px"` compiled (every other length in the DSL takes a suffix) and `Size::from("100px")`
-    /// parsed the whole token as a number and panicked. One parser now, so a theme file and a view
-    /// cannot disagree about the most common size in the language.
+    /// This was a second implementation once, and it was the *stricter* one in the one place that
+    /// hurt: `Size::from("100px")` parsed the whole token as a number and panicked while the attribute
+    /// compiled. One parser now, so a theme file and a view cannot disagree about the most common size
+    /// in the language — and both refuse a device unit, for the reason `riode_grammar::length` states.
     fn from_str(s: &str) -> Result<Self, String> {
         Ok(match riode_grammar::sizing::parse(s).map_err(|error| error.to_string())? {
             riode_grammar::sizing::Spec::Fixed(px) => Size::Fixed(px),

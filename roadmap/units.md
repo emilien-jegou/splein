@@ -190,12 +190,12 @@ The inventory gate (`dsl-inventory.json`) is unaffected: a unit is a value, not 
       every grammar can link. Gated by `length_tests.rs`, 9 probes.
       What remains is the wiring, one grammar at a time; the stroke family is done
       (`stroke=`/`outline=` carry a `Measure` and prove `1pt` ≠ `1` at the parse), and these are not:
-      - the size grammar (`w`, `h`, `min-*`, `max-*`, and the bound inside `min`/`max`) — `Bare::Layout`,
-        and `px` refused with the sentence `layout()` writes. **This one is breaking**: `h="120px"`,
-        `gap="8px"`, `p="2px"`, `rounded="8px"` appear in `examples/demo1/view.rs` and in the site's
-        snippets, so the refusal lands with a migration of those, not before it.
-      - the macro's scalar door (`p`, `m`, `gap`, `rounded`, `overscroll`), the track grammar
-        (`cols`/`rows`/`auto-*`), `shadow`'s offset/blur/spread, gradient stops, and `ls`/`lh`.
+      - the macro's scalar door (`p`, `m`, `gap`, `rounded`, `overscroll`) is still `parse_px`, which
+        strips the suffix: `p="8px"` is silently eight points. It is the widest door and the last one
+        left in the attribute layer, so the `px` refusal there lands with migrating every padding,
+        gap and radius in `examples/demo1/view.rs` and the site.
+      - the track grammar (`cols`/`rows`/`auto-*`), `shadow`'s offset/blur/spread, gradient stops, and
+        `ls`/`lh` — each reads a bare `f32` today.
       - the two resolutions currently collapse at `dsf = 1` (the stroke's `FromStr` doors and the macro's
         render step), which is exact at `@1x` and is what p2 replaces with the surface's scale.
   - Gate: `w="8"` and `w="8pt"` lower to the same value, `stroke="1"` and `stroke="1px"` are one

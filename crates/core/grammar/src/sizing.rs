@@ -4,7 +4,7 @@
 //! The `w=` / `h=` vocabulary.
 //!
 //! ```text
-//! w="100"      w="100px"     // fixed, logical px
+//! w="100"      w="100pt"     // fixed, in points — `100px` is refused, see below
 //! h="50%"                    // of the parent
 //! w="80vmin"   h="50vmax"    // of the window's smaller / larger side
 //! w="fill"     h="fit"       // `stretch`, `fold`/`fill-min`
@@ -18,15 +18,16 @@
 //! Three keywords and five units, and every unit stores a **ratio**, not a percentage: `50%` is
 //! `0.5`, because the layout pass multiplies and does not divide. The division happens here, once.
 //!
-//! This module is the fix for a live divergence rather than a tidy-up: the attribute accepted a `px`
-//! suffix (`w="100px"`) because every other length in the DSL does, and `Size::from("100px")` — the
-//! run-time twin — parsed the whole token as a number and **panicked**. A theme file and a view could
-//! not agree about the most common size in the DSL.
+//! A size is **laid out**, so its length is a layout length and a bare number is points. `px` is
+//! refused here rather than converted: a device unit would make a box's size a function of the
+//! display, and a layout is authored once per viewport. The refusal names the fix, and the unit itself
+//! is `riode_grammar::length`'s — one door for every length in the DSL.
 //!
 //! A malformed value is a sentence, not a zero: a size that silently becomes `0` collapses a box, and
 //! that reads as a layout bug rather than as a typo.
 
 use super::error::{Error, Result};
+use super::length;
 use super::text;
 use super::Finite;
 
@@ -36,7 +37,7 @@ use super::Finite;
 /// a pointer to one — the parse is a tree of at most two nodes and cloning it costs nothing.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Spec {
-    /// A fixed number of logical px.
+    /// A fixed length in points.
     Fixed(f32),
     /// A ratio of the parent's extent on this axis.
     Percent(f32),
@@ -159,16 +160,17 @@ pub fn parse(input: &str) -> Result<Spec> {
     if let Some(number) = raw.strip_suffix('%') {
         return ratio(number, Spec::Percent).map_err(|error| at(error, raw));
     }
-    // A bare number, with the `px` suffix every other length in the DSL takes.
-    let number = raw.strip_suffix("px").unwrap_or(raw).trim();
-    match text::number(number).map(Finite::get) {
-        Some(px) => Ok(Spec::Fixed(px)),
-        None => Err(Error::new(
+    // A bare number or a stated point — and `px` is refused with its reason, which is the one place a
+    // grammar says no to a unit the rest of the DSL takes.
+    match length::layout(raw, "a size") {
+        Ok(points) => Ok(Spec::Fixed(points)),
+        Err(error) if error.message().contains("device unit") => Err(error),
+        Err(_) => Err(Error::new(
             0,
             format!(
                 "`{raw}` is not a size: write `auto`, `fill` (`stretch`), `fit`, `fit(min)`, \
-                 `fit(max)`, `fold` (`fill-min`), `fill(<weight>)`, a pixel value, a percentage, or \
-                 `vw`/`vh`/`vmin`/`vmax`"
+                 `fit(max)`, `fold` (`fill-min`), `fill(<weight>)`, a length in `pt`, a percentage, \
+                 or `vw`/`vh`/`vmin`/`vmax`"
             ),
         )),
     }
@@ -225,12 +227,13 @@ fn bounded_size(argument: &str, ceiling: bool, raw: &str) -> Result<Spec> {
     })
 }
 
-/// A plain pixel length, which is the only thing a bound may be: a number with an optional `px`.
+/// A plain length, which is the only thing a bound may be: a number in points, never negative.
+///
+/// Read through the length door, so `min(100%, 600pt)` is spelled the same way as every other length
+/// and `600px` is refused rather than silently becoming a bound that moves with the display.
 fn px_length(part: &str) -> Option<f32> {
-    let text = part.trim();
-    let number = text.strip_suffix("px").unwrap_or(text).trim();
-    match text::number(number).map(Finite::get) {
-        Some(px) if px >= 0.0 => Some(px),
+    match length::layout(part.trim(), "a bound") {
+        Ok(points) if points >= 0.0 => Some(points),
         _ => None,
     }
 }
