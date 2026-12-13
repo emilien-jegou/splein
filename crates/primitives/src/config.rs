@@ -1,16 +1,16 @@
 // Single responsibility: Declarative image leaf data — source pixels and object-fit policy.
 
 use riode_core::foundation::{
-    Bound, Color, Constraints, Direction, ImageFit, IntrinsicSize, Px, ResolvedRect,
+    Bound, Color, Constraints, Direction, ImageCut, ImageFit, IntrinsicSize, Px, ResolvedRect,
 };
 use riode_core::scene::context::PaintContext;
-use riode_core::scene::image::ImageSource;
 use riode_core::tree::{PaintCall, PrimitiveShape, MeasureCtx, NodeState, NodeStyle};
 
 /// Declarative image leaf data: source pixels and object-fit policy.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImageConfig {
-    pub image: ImageSource,
+    /// What the box draws: a still, or a handle whose pixels are replaced in place.
+    pub image: crate::image::ImageData,
     pub fit: ImageFit,
     /// The colour the image is modulated by. White paints it as it is.
     pub tint: Color,
@@ -18,10 +18,8 @@ pub struct ImageConfig {
 
 impl ImageConfig {
     pub fn measure(&self, constraints: Constraints) -> IntrinsicSize {
-        let (iw, ih) = (
-            Px::from(self.image.width as f32),
-            Px::from(self.image.height as f32),
-        );
+        let (raw_w, raw_h) = self.image.size();
+        let (iw, ih) = (Px::from(raw_w as f32), Px::from(raw_h as f32));
         if iw.is_zero() || ih.is_zero() {
             return IntrinsicSize::default();
         }
@@ -37,7 +35,8 @@ impl ImageConfig {
     }
 
     pub fn min_content(&self, axis: Direction) -> f32 {
-        let (iw, ih) = (self.image.width as f32, self.image.height as f32);
+        let (raw_w, raw_h) = self.image.size();
+        let (iw, ih) = (raw_w as f32, raw_h as f32);
         if axis == Direction::Horizontal {
             iw
         } else {
@@ -46,7 +45,8 @@ impl ImageConfig {
     }
 
     pub fn paint(&self, style: &NodeStyle, ctx: &mut PaintContext, bounds: ResolvedRect) {
-        let (iw, ih) = (self.image.width as f32, self.image.height as f32);
+        let (raw_w, raw_h) = self.image.size();
+        let (iw, ih) = (raw_w as f32, raw_h as f32);
         if iw <= 0.0 || ih <= 0.0 || bounds.width <= 0.0 || bounds.height <= 0.0 {
             return;
         }
@@ -80,11 +80,25 @@ impl ImageConfig {
         // against — a `cover` fit paints past its box, and the corners belong to the box.
         let cut = style.paint.image_cut(bounds);
         if needs_clip {
-            ctx.with_clip(bounds, |c| {
-                c.draw_image(draw_rect, self.image.clone(), self.tint, cut);
-            });
+            ctx.with_clip(bounds, |c| self.draw(c, draw_rect, cut));
         } else {
-            ctx.draw_image(draw_rect, self.image.clone(), self.tint, cut);
+            self.draw(ctx, draw_rect, cut);
+        }
+    }
+
+    /// Stamps one quad: a still by its bytes, a handle by its identity.
+    ///
+    /// The two commands are the two identities. A still is keyed by its pixels, so drawing it again is
+    /// free; a handle is keyed by its id, so drawing it again picks up whatever frame it holds now
+    /// without the renderer allocating anything.
+    fn draw(&self, ctx: &mut PaintContext, rect: ResolvedRect, cut: Option<ImageCut>) {
+        match &self.image {
+            crate::image::ImageData::Still(source) => {
+                ctx.draw_image(rect, source.clone(), self.tint, cut);
+            }
+            crate::image::ImageData::Live(handle) => {
+                ctx.draw_scene_image(rect, handle.clone(), self.tint, cut);
+            }
         }
     }
 }

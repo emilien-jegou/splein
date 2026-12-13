@@ -22,7 +22,7 @@ pub use riode_core::prelude::*;
 // The tags. `g`/`group` are one tag under two spellings, and `col`/`row` are the axis-baked forms.
 pub use crate::{g, group, img, text};
 pub use crate::group::{col, row, GroupElement};
-pub use crate::image::ImageElement;
+pub use crate::image::{ImageData, ImageElement};
 pub use crate::text::TextElement;
 
 // The one tag family whose presence is a feature, so its name is gated with it.

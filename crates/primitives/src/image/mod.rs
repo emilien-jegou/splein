@@ -96,6 +96,10 @@ use crate::config::ImageConfig;
 use riode_core::dsl::primitive::PrimitiveProps;
 use riode_core::foundation::{Color, ImageFit};
 use riode_core::scene::image::ImageSource;
+
+mod data;
+
+pub use data::ImageData;
 use riode_core::tree::PrimitiveAdapter;
 use riode_primitives_macros::LeafElement;
 
@@ -104,7 +108,7 @@ use riode_primitives_macros::LeafElement;
 pub struct ImageElement {
     pub props: PrimitiveProps,
     #[prop(default = None)]
-    pub source: Option<ImageSource>,
+    pub source: Option<ImageData>,
     #[prop(default = ImageFit::Cover)]
     pub fit: ImageFit,
     /// The colour this image is modulated by: `tint=0x9CA3AF` makes one monochrome SVG serve every
@@ -113,13 +117,15 @@ pub struct ImageElement {
     pub tint: Color,
 }
 
-pub fn image(source: ImageSource) -> ImageElement {
+/// An image element over a still, a handle, or anything that converts to one.
+pub fn image(source: impl Into<ImageData>) -> ImageElement {
+    let data = source.into();
     ImageElement {
         props: PrimitiveProps {
-            aspect_ratio: source.aspect_ratio(),
+            aspect_ratio: data.still().and_then(ImageSource::aspect_ratio),
             ..PrimitiveProps::default()
         },
-        source: Some(source),
+        source: Some(data),
         fit: ImageFit::Cover,
         tint: Color::WHITE,
     }
@@ -139,9 +145,11 @@ impl ImageElement {
         self.tint = tint.into();
         self
     }
-    pub fn src(mut self, source: ImageSource) -> Self {
-        self.props.aspect_ratio = source.aspect_ratio();
-        self.source = Some(source);
+    /// Sets what this box draws: a still, or a handle whose pixels are replaced in place.
+    pub fn src(mut self, source: impl Into<ImageData>) -> Self {
+        let data = source.into();
+        self.props.aspect_ratio = data.still().and_then(ImageSource::aspect_ratio);
+        self.source = Some(data);
         self
     }
     /// Binds a `ref={...}` handle to this image leaf: its rect, and its typed event channel.
@@ -151,12 +159,17 @@ impl ImageElement {
     }
 
     pub fn into_leaf(mut self) -> riode_core::dsl::primitive_def::PrimitiveDef {
-        if let Some(source) = &self.source {
-            if self.props.width.is_none() && self.props.height.is_none() {
+        if let Some(item) = &self.source {
+            let (pw, ph) = item.size();
+            // A handle has no size before its first frame, so pinning one here would freeze the box
+            // at zero and the first frame would arrive with nowhere to land. Only a known size is
+            // stated; an unwritten handle is sized by its author or by the flow around it.
+            let known = pw > 0 && ph > 0;
+            if known && self.props.width.is_none() && self.props.height.is_none() {
                 // Bitmap pixels are *device* px: on a 2× display a 3000 px photo is
                 // 1500 logical px, and stating 3000 asked the layout for ten screens.
                 let scale = riode_core::foundation::scale_factor().max(1.0e-3);
-                let (w, h) = (source.width as f32 / scale, source.height as f32 / scale);
+                let (w, h) = (pw as f32 / scale, ph as f32 / scale);
                 self.props.width =
                     Some(riode_core::foundation::Sizing::of(riode_core::foundation::Size::fixed(w)));
                 self.props.height =
@@ -164,7 +177,7 @@ impl ImageElement {
             }
         }
         let config = ImageConfig {
-            image: self.source.clone().unwrap_or_else(ImageSource::empty),
+            image: self.source.clone().unwrap_or_default(),
             fit: self.fit,
             tint: self.tint,
         };
