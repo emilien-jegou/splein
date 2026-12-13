@@ -75,8 +75,6 @@ mod bake;
 #[cfg(feature = "image")]
 mod load;
 #[cfg(feature = "image")]
-mod pixels;
-#[cfg(feature = "image")]
 mod decode;
 
 /// Loads a baked image artifact, falling back to the build-time source when the baker has not run.

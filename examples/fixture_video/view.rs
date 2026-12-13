@@ -4,7 +4,7 @@
 // `riode` or `riode-macros` knows the tag: the generic lowercase lowering emits
 // `video::build()` and the call-site import resolves it.
 
-use fixture_video_elements::video;
+use fixture_video_elements::videoframe;
 use riode::prelude::*;
 
 pub const HOT_TITLE: &str = "Fixture — third-party <video>";
@@ -27,8 +27,8 @@ pub fn build_ui() -> impl IntoElement {
             justify="center"
             gap=12.0
         >
-            <text fs=15.0 color=Color::WHITE>"third-party <video> tag — letterboxed by its own Primitive"</text>
-            <video
+            <text fs=15.0 color=Color::WHITE>"third-party <videoframe> tag — letterboxed by its own Primitive"</text>
+            <videoframe
                 src={include_image!("../images-demo/assets/pexels-valentin-ivantsov-2154772556-39599882.jpg", 640, 427)}
                 w=400.0
                 h=225.0

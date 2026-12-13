@@ -33,6 +33,9 @@ riode-core = { path = "../core/riode-core", version = "0.2.0", default-features 
 # either consumer, which is what keeps this edge acyclic.
 riode-grammar = { path = "../core/grammar", version = "0.2.0" }
 riode-primitives-grammar = { path = "grammar", version = "0.2.0" }
+# The video seam: a decoder contract and the player a `<video>` draws. No codec — a backend crate
+# installs one, and this dependency is what lets `src={player}` convert into the image payload.
+riode-media = { path = "../core/riode-media", version = "0.2.0", optional = true }
 # The property half of the macro surface only: this crate writes paint stages, so it must not
 # compile a view parser, an SVG rasterizer or an image decoder to do it.
 
@@ -45,7 +48,7 @@ riode-vocabulary = { path = "vocabulary", version = "0.2.0" }
 # One flag per tag family, named for the tag, declared here because this crate owns the tags
 # (`roadmap/crate.md`, C9). Every crate above forwards these spellings without renaming them: an
 # app writes `features = ["text", "image"]` and so does a peer, and the two mean one thing.
-default = ["text", "image", "svg", "vec", "field", "scroll", "input"]
+default = ["text", "image", "svg", "vec", "field", "scroll", "input", "video"]
 # `<text>` shapes. Off, the tag is still there and the engine is a stub: content measures empty, and
 # a display-less or embedded build links no shaper.
 text = ["dep:parley", "dep:fontique"]
@@ -54,6 +57,9 @@ text = ["dep:parley", "dep:fontique"]
 image = ["dep:image", "dep:maio", "dep:maio-compiler", "dep:maio-core"]
 # `<svg>`: an icon is an image with a vector source, so it builds on the image tag's element.
 svg = ["image"]
+# `<video>`: a clip in a box. The tag, the player and the conversion into the image payload; the
+# decoder is a backend crate's, so this flag links no codec.
+video = ["dep:riode-media"]
 # `<vec>`: paths, and the `vector_anim` group that moves them. No dependency of its own.
 vec = []
 # `<field>`: the text-input box. No dependency of its own.

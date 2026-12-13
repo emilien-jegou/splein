@@ -85,6 +85,9 @@ pub static TAGS: &[Tag] = &[
     tag!("img", LEAF | IMAGE, "img"),
     tag!("image", LEAF | IMAGE, "img"),
     tag!("svg", LEAF | IMAGE | RAW_TEXT | BAKES_MARKUP, "svg"),
+    // `<video>` is the image leaf under a clip's name: pixels, no children, and a player's frames as
+    // one live handle. Playback is the handle's, so the tag carries no playback state.
+    tag!("video", LEAF | IMAGE, "video"),
     tag!("vec", LEAF, "vec"),
     tag!("portal", RUNTIME, "dsl::portal"),
     // `<scroll>` is the group, and the one thing it adds is the axis: a box that states one *is* a

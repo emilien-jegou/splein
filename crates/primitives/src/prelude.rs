@@ -28,6 +28,8 @@ pub use crate::text::TextElement;
 // The one tag family whose presence is a feature, so its name is gated with it.
 #[cfg(feature = "svg")]
 pub use crate::svg;
+#[cfg(feature = "video")]
+pub use crate::{media, video, use_video, VideoError, VideoPlayer, VideoSource};
 #[cfg(feature = "vec")]
 pub use crate::{vec, vector::VectorElement};
 // The two boxes, not `field::*`: the module also carries the palette constants a form kit is built

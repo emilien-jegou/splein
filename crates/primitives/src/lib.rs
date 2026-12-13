@@ -66,6 +66,8 @@ pub mod scroll;
 pub mod svg;
 #[cfg(feature = "vec")]
 pub mod vector;
+#[cfg(feature = "video")]
+pub mod video;
 #[cfg(feature = "vec")]
 #[path = "vector_anim.rs"]
 pub mod vector_anim;
@@ -86,4 +88,11 @@ pub use group::{col, group, row, GroupElement};
 pub use image as img;
 #[cfg(feature = "vec")]
 pub use vector as vec;
+// The video seam, unchanged: `use_video` is the hook, `VideoPlayer` the handle, and `media` the
+// decoder contract an app installs its backend through. One edge, so a peer crate that cannot decode
+// still compiles a view that names a clip.
+#[cfg(feature = "video")]
+pub use riode_media as media;
+#[cfg(feature = "video")]
+pub use riode_media::{use_video, VideoError, VideoPlayer, VideoSource};
 pub use text::text;

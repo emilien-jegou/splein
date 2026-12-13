@@ -11,7 +11,7 @@ readme = "README.md"
 # The feature table *is* the API (`roadmap/crate.md`, C9). The tag families are declared in
 # `riode-primitives`, which owns the tags; this table repeats those spellings verbatim and adds the
 # four doors only an app crate has. Nothing is renamed on the way up.
-default = ["desktop", "clipboard", "hot-reload", "text", "image", "svg", "vec", "field", "scroll", "input"]
+default = ["desktop", "clipboard", "hot-reload", "text", "image", "svg", "vec", "field", "scroll", "input", "video"]
 # ── the tag families, forwarded untouched ──
 text = ["riode-primitives/text"]
 image = ["riode-primitives/image"]
@@ -20,6 +20,7 @@ vec = ["riode-primitives/vec"]
 field = ["riode-primitives/field"]
 scroll = ["riode-primitives/scroll"]
 input = ["riode-primitives/input"]
+video = ["riode-primitives/video"]
 # Remote pictures: the fetch half of `<img src="https://…">`. The only feature that opens a socket,
 # and it is here rather than in the vocabulary on purpose — `riode-primitives` decodes the bytes it
 # is handed and links no transport, so a peer crate that takes the vocabulary cannot inherit a

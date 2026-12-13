@@ -13,6 +13,27 @@ pub struct ImageSource {
     pub data: Arc<Vec<u8>>,
 }
 
+/// Premultiplies the sRGB-encoded RGB channels by each pixel's alpha, in place.
+///
+/// The scene's convention, and the only conversion a backend owes it. Public because the decoders
+/// live outside this crate: a frame arriving from a video decoder is straight-alpha RGBA8, and a
+/// renderer handed that would blend it twice.
+pub fn premultiply_rgba8(pixels: &mut [u8]) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        let alpha = u32::from(pixel[3]);
+        // Multiply in `u32` so the product cannot overflow a byte, then narrow: the quotient is
+        // `0..=255` by construction, which `try_from` states.
+        pixel[0] = scale_channel(pixel[0], alpha);
+        pixel[1] = scale_channel(pixel[1], alpha);
+        pixel[2] = scale_channel(pixel[2], alpha);
+    }
+}
+
+/// One channel premultiplied by an alpha in `0..=255`.
+fn scale_channel(channel: u8, alpha: u32) -> u8 {
+    u8::try_from(u32::from(channel) * alpha / 255).unwrap_or(u8::MAX)
+}
+
 impl ImageSource {
     /// Builds an image source from bytes in the shared premultiplied RGBA8 sRGB convention.
     ///
@@ -42,6 +63,18 @@ impl ImageSource {
             height,
             data: Arc::new(bytes),
         })
+    }
+
+    /// Builds an image source from a decoder's **straight-alpha** RGBA8 bytes.
+    ///
+    /// Every decoder outside this tree — a GIF, a PNG, a video frame from GStreamer — hands back
+    /// straight alpha, so the conversion belongs here rather than in each of them: one place applies
+    /// it, and a backend that forgot would draw haloes around every translucent pixel. A buffer whose
+    /// length does not match its dimensions follows [`Self::from_rgba8`]'s rule.
+    #[must_use]
+    pub fn from_straight_rgba8(width: u32, height: u32, mut bytes: Vec<u8>) -> Self {
+        premultiply_rgba8(&mut bytes);
+        Self::from_rgba8(width, height, bytes)
     }
 
     /// Copies static bytes in the shared premultiplied RGBA8 sRGB convention.
@@ -110,6 +143,22 @@ mod tests {
     fn image_source_rejects_a_mismatched_pixel_buffer_without_panicking() {
         assert!(ImageSource::try_from_rgba8(1, 1, vec![0; 3]).is_none());
         assert!(ImageSource::try_from_rgba8(1, 1, vec![0; 4]).is_some());
+    }
+
+    #[test]
+    fn premultiplication_applies_alpha_to_rgb_and_clears_transparent_color() {
+        let mut pixels = [255, 64, 32, 128, 9, 8, 7, 0];
+
+        premultiply_rgba8(&mut pixels);
+
+        assert_eq!(pixels, [128, 32, 16, 128, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn straight_alpha_bytes_become_the_scene_convention() {
+        let image = ImageSource::from_straight_rgba8(1, 1, vec![255, 64, 32, 128]);
+
+        assert_eq!(*image.data, vec![128, 32, 16, 128]);
     }
 
     #[test]

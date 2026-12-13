@@ -1,0 +1,20 @@
+[package]
+name = "riode-media-gst"
+version = "0.2.0"
+edition = "2021"
+publish = true
+description = "Internal — the GStreamer backend for the video seam: one pipeline per clip"
+license.workspace = true
+
+[dependencies]
+riode-media = { path = "../../core/riode-media", version = "0.2.0" }
+riode-core = { path = "../../core/riode-core", version = "0.2.0", default-features = false }
+tracing = { workspace = true }
+# The platform's own codec stack. Free under Flatpak: `org.freedesktop.Platform` ships the runtime
+# and `org.freedesktop.Platform.codecs-extra` the patent-encumbered half, so this crate adds no
+# bundled codec to the image it is packaged in.
+gstreamer = "0.25"
+gstreamer-app = "0.25"
+
+[lints]
+workspace = true

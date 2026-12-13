@@ -1,0 +1,17 @@
+[package]
+name = "riode-media"
+version = "0.2.0"
+edition = "2021"
+publish = true
+description = "Internal — the video seam: a decoder contract and the player a `<video>` draws from"
+license.workspace = true
+
+[dependencies]
+# Everything a decoder hands back is a scene image, and every reactive primitive the player needs
+# (a signal, a ticker, a hook slot) lives there too. Nothing else: this crate names no media
+# library, which is what lets an app pick one without this crate knowing it did.
+riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

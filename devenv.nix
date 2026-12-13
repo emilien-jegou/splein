@@ -44,6 +44,17 @@ in {
     pkgs.pixman
     pkgs.libdrm
     pkgs.cairo
+    # `<video>`: the decoder is the *platform's* under Flatpak
+    # (`org.freedesktop.Platform` ships the GStreamer runtime and its codecs), so the
+    # devshell has to carry the same libraries the sandbox will. `gstreamer` is the
+    # core (with `gst-launch-1.0`), `gst-plugins-base` provides `gstreamer-app`,
+    # `-audio` and `-video` (what the Rust crates link), `-good` carries vp8/vp9/webp
+    # and `gst-libav` the mp4/h264 half that a chat app's clip needs.
+    pkgs.gst_all_1.gstreamer
+    pkgs.gst_all_1.gst-plugins-base
+    pkgs.gst_all_1.gst-plugins-good
+    pkgs.gst_all_1.gst-libav
+    pkgs.glib
     pkgs.libinput
     pkgs.glslang
     pkgs.xorg.libxcb
@@ -54,6 +65,11 @@ in {
   ];
 
   env.LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
+    pkgs.gst_all_1.gstreamer
+    pkgs.gst_all_1.gst-plugins-base
+    pkgs.gst_all_1.gst-plugins-good
+    pkgs.gst_all_1.gst-libav
+    pkgs.glib
     pkgs.wayland
     pkgs.libxkbcommon
     pkgs.libGL

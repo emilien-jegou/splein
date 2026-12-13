@@ -1,17 +1,22 @@
-// Responsibility: A third-party leaf element — the `video` tag — defined with
+// Responsibility: A third-party leaf element — the `videoframe` tag — defined with
 // zero support from `riode` or `riode-macros`. This is the entire extension
 // contract:
 //
 //   1. implement `Primitive` (`measure`, `paint`, `as_any`; everything else
 //      defaults to a no-op mapped to an engine phase),
 //   2. expose a `build()` entry point under a module named after the tag,
-//   3. `use` it — `view!` resolves `<video>` by plain name lookup at the call
-//      site, exactly like the built-in `text` / `img` / `svg`.
+//   3. `use` it — `view!` resolves `<videoframe>` by plain name lookup at the
+//      call site, exactly like the built-in `text` / `img` / `svg`.
+//
+// The tag is not called `video`: `riode` ships that name now (a clip in a box,
+// `riode::video`), and a built-in tag shadows an app's own module of the same
+// name silently. What this fixture proves is the open leaf path, which the name
+// is incidental to.
 //
 // The fixture plays one still frame; a real element would decode video. What
 // is under test is the open leaf path, not the codec.
 
-pub mod video {
+pub mod videoframe {
     use riode::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
     use riode::dsl::{Element, IntoElement, PrimitiveBuilder, PrimitiveDef, PrimitiveProps};
     use riode::foundation::{IntrinsicSize, Px, ResolvedRect};

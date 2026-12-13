@@ -4,9 +4,9 @@ use parking_lot::Mutex;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use super::pixels::premultiply_rgba8;
 use maio_core::AssetId;
 use maio_compiler::{AlphaKind, ArtifactKind};
+use riode_core::scene::image::premultiply_rgba8;
 use riode_core::scene::image::ImageSource;
 
 static IN_FLIGHT: Mutex<Option<HashSet<AssetId>>> = Mutex::new(None);

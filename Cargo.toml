@@ -16,6 +16,11 @@ members = [
   "crates/riode/devkit",
   "crates/engines/riode-engine-wgpu",
   "crates/toolkit/*",
+  # The video seam and its one backend. Two rungs, because they point two ways: the contract is read
+  # by the vocabulary, the backend reads the contract. `riode-media-gst` is not a default member, so
+  # a build that decodes no video links no codec.
+  "crates/core/riode-media",
+  "crates/engines/riode-media-gst",
   "crates/bench/riode-bench",
   "crates/lint/riode-lint",
   "crates/tools/*",
@@ -58,6 +63,7 @@ default-members = [
   "crates/core/grammar",
   "crates/core/grammar/macros",
   "crates/riode",
+  "crates/core/riode-media",
   "crates/core/riode-core/macros",
   "crates/riode/devkit",
   "crates/engines/riode-engine-wgpu",

@@ -3,10 +3,10 @@
 use std::io::Cursor;
 use std::time::Duration;
 
+use riode_core::scene::image::premultiply_rgba8;
 use riode_core::scene::image::ImageSource;
 
 use super::animation::{Animation, Frame};
-use super::pixels::premultiply_rgba8;
 
 /// What one remote picture may cost.
 ///

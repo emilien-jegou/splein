@@ -1,8 +1,8 @@
 // Responsibility: In-memory image decoding, Lanczos3/Triangle resampling, and RGBA8 pixel packing.
 
-use super::pixels::premultiply_rgba8;
 use image::imageops::FilterType;
 use maio_compiler::{ImageArtifact, ProcessorError, TaskProcessor};
+use riode_core::scene::image::premultiply_rgba8;
 use riode_primitives_image_task::ImageTask;
 use maio_core::AssetTask;
 

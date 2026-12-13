@@ -74,6 +74,12 @@ pub use riode_primitives::{g, group};
 pub use riode_primitives::svg;
 #[cfg(feature = "vec")]
 pub use riode_primitives::{vec, vector};
+// A clip in a box: the tag, the hook that owns a player, and the seam an app installs its decoder
+// backend through. Gated, so a build that shows no video has no path to decode one.
+#[cfg(feature = "video")]
+pub use riode_primitives::video;
+#[cfg(feature = "video")]
+pub use riode_primitives::{media, use_video, VideoError, VideoPlayer, VideoSource};
 // The call-site grammar macros. Every one of them parses its literal with the
 // same `riode-grammar` parser the matching `view!` attribute uses at startup, so
 // a typo is a build error here rather than a panic in the app.
