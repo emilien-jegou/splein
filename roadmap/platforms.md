@@ -130,6 +130,64 @@ than over it.
 
 ## p1
 
+- [ ] 🧭 **A transient surface in the seam — popups, menus and context menus** — the third kind of
+      surface, and the one the two High rows in `missing-features.md` are actually waiting on. A popup
+      is not a window: it has no frame and no task-switcher entry, it is positioned against a *rect*
+      inside its parent rather than against the screen, it is dismissed by a click outside it, it
+      follows its parent when the parent moves, and it dies with the parent. A right-click context menu
+      is the same thing with a grab; a tooltip is the same thing without one.
+
+      The request, one member on [`Host`](../../crates/core/riode-core/src/app/host.rs):
+
+      ```rust
+      fn open_transient(&mut self, request: &TransientRequest) -> Option<Arc<dyn Surface>>;
+      ```
+
+      ```rust
+      pub struct TransientRequest {
+          /// The surface it belongs to. A transient with no live parent is gone, not merely hidden.
+          pub parent: SurfaceId,
+          /// The rect inside the parent it is placed against, in the parent's logical px — the
+          /// trigger's own rect, which a view already has (`use_ref()`), not the pointer's position.
+          pub anchor: ResolvedRect,
+          /// Which edge of `anchor` the popup's own edge touches, and the gap between them.
+          pub side: PopupSide,
+          pub offset: (i32, i32),
+          /// The size the content wants. A host may clamp it to the region it must stay inside.
+          pub size: (u32, u32),
+          /// Whether the compositor grabs the seat for it: a menu takes the grab (a click outside
+          /// dismisses and is swallowed), a tooltip does not.
+          pub grab: bool,
+          /// What it may be moved inside when `size` does not fit where `side` asked for.
+          pub within: Constraint,
+      }
+      ```
+
+  - Why a request and not a `WindowOptions`: a window is *declared* by the app and opened by the loop
+    from a key. A transient is opened by a view, anchored to a rect the layout resolved in the same
+    frame, and lives exactly as long as the menu it shows. Folding it into `WindowOptions` would give
+    the window table a second lifecycle and a `WindowId` nobody can name.
+  - Placement policy, and where it lives: the host asks the platform. `xdg_positioner` carries an
+    anchor rect, an anchor/gravity pair, an offset and `constraint_adjustment`, and the compositor
+    flips and slides the popup itself — that is the same work twice if riode computes it. So the
+    ordered-fallback grammar the earlier DSL proposals carried is **not** in this item; it is a host's
+    private business, and the seam states only `side`, `offset`, `size` and `within`. A host with no
+    positioner (a future Android) implements the same four fields its own way.
+  - Lifecycle, in the seam's existing words: `HostEvent::Gone` when the platform dismissed it, the same
+    event as a window closing; a parent's `Gone` closes its transients first. `Surface::request_size`
+    re-asks for a size when the menu's content reflows, and the parent moving does not need an event at
+    all — the compositor moves the popup.
+  - What winit cannot do, stated so nobody waits for it: winit 0.29 exposes no popup path, so the winit
+    host answers `None` and a menu declared on a toplevel window stays inside it. That is why this item
+    sits behind the layer-shell host rather than beside it.
+  - Where: `app/host.rs` (the member and the request type), `app/window.rs` (the declaration a menu
+    names), `runner/session.rs` (a transient in the slot set is not a window: it has no engine of its
+    own), the wayland crate's `open.rs`/`surface.rs` for `xdg_popup`.
+  - Gate: the fake host opens a transient against a rect and drops it, and the session reports one
+    window with one transient alive rather than two windows; on the compositor side, a menu that
+    extends past its parent's edge and dismisses on an outside click.
+  - Needs: the layer-shell host below, because it is the only host that will implement it first.
+
 - [ ] 🧱 **The layer-shell host is written over the seam, not beside it** —
       `overlay_run`/`HostBoot`/`EngineFactory`/`reload.rs`/`poll.rs` are replaced by a `Host` impl plus
       `App::config().host(wayland::layer_shell(policy))`. `SurfaceSession` keeps the surface and the
