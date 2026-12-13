@@ -181,7 +181,14 @@ The inventory gate (`dsl-inventory.json`) is unaffected: a unit is a value, not 
 
 ## Staged plan
 
-- [ ] 🧭 **p1 — the unit exists in the type system and is refused where it cannot work.** `Length` in
+- [ ] 🧭 **p1 — the unit exists in the type system and is refused where it cannot work.** `foundation/stated.rs`
+      landed 2026-12-22: `Measure::{Points, Pixels}` with `parse(value, Bare::{Layout, Paint})`, `layout()`
+      as the refusal door (a device unit on a laid-out property is `None`, never a conversion),
+      `points(dsf)` / `pixels(dsf)` as the two resolutions, and a nonsense `dsf` resolving as `1.0`. Gated
+      by `stated_tests.rs`, 15 probes: a bare number takes its property's unit, a suffix overrides it,
+      `1px` is one surface pixel at 1, 1.5 and 2 while `16pt` moves not at all, and `8px` is refused for
+      a box. What p1 still owes is the wiring — every value grammar below consuming `Measure` instead of
+      a bare `f32`. `Length` in
       `foundation/`, `parse_length` in the grammar, `Size::Fixed(Length)`, the diagnostic for `px` on a
       layout property, and the docs sentence. No snapping, no visual change at @1x.
   - Gate: a probe asserts `w="8"` and `w="8pt"` lower to the same value, `stroke="1"` and `stroke="1px"`
