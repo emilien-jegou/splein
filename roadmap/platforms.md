@@ -184,7 +184,7 @@ than over it.
       the same signals as the page it belongs to; and `HostEvent::Gone { surface }` for a popup closes
       that popup only, while the parent's close closes its popups first.
 
-      **The DSL, and why `<popup>`.** A declaration, beside `<g>` and `<window>`-less windows:
+      **The DSL, and why `<popup>`.** A declaration, and presence is the DSL's own `if`:
       ```rust
       let trigger = use_ref();
       let menu = use_menu();
@@ -193,17 +193,28 @@ than over it.
           <g>
               <Button bind_ref={trigger}
                       on:click={move |_| menu.toggle(&trigger)} />
-              <popup when={menu.open()} anchor={trigger} side="below" grab>
-                  <MenuItem label="Rename" />
-                  <MenuItem label="Delete" />
-              </popup>
+              <Button on:context-menu={move |event| menu.at(event.position)} />
+
+              if menu.open {
+                  <popup anchor={trigger} side="below" grab>
+                      <MenuItem label="Rename" />
+                      <MenuItem label="Delete" />
+                  </popup>
+              }
           </g>
       }
       ```
-      and the imperative half, which is the context menu:
-      ```rust
-      <g on:context-menu={move |event| menu.open_at(event.position, || view! { <MenuItems /> })}>
-      ```
+      `if` is chosen over a `when=` attribute because `if` already means **mount and unmount** in
+      `view!`, which is exactly the popup's lifecycle: mounting builds the engine and asks the host for
+      the surface, unmounting closes it. A `when=` would have been a second spelling of presence
+      carrying its own remount rules.
+
+      The hook holds **state only** — `open`, `at(position)`, `toggle(&ref)`, `anchor()` — and never
+      content. There is therefore no imperative `open_at(position, || view! { … })` sibling: a builder
+      closure would have rebuilt the tree on every open and forced a second API for the same object.
+      A right-click context menu is the same declaration with a point anchor, so `anchor` accepts a
+      `use_ref()` box or a point from the hook and the two paths meet in `PopupAnchor`.
+
       `<popup>` is chosen over `<surface>` because `surface` is a synonym for all three kinds and names
       nothing; a popup is what a menu, a tooltip and a dropdown are. Layer surfaces stay a host policy
       (`SurfacePolicy` in the wayland crate) because an overlay app is a different composition root, and
