@@ -209,15 +209,20 @@ cargo run -p riode-lsp
 
 Point your editor's Rust client at that binary as an extra server (Neovim's `vim.lsp.start`,
 Helix's `[language-server.riode-lsp]`, VS Code's `restart language server` list — any client that can
-add a server for Rust). It answers three things:
+add a server for Rust). It answers four things:
 
 - **Tags** after `<`, filtered by what you have typed.
 - **Attributes** inside an element, for the tag you are in — a container's flow vocabulary (`gap`,
   `justify`, `cols`) appears on `<row>` and not on `<g>`, a namespaced name offers its prefix
   (`text:`), and an attribute you already wrote is not offered twice. Typing `text:` then completes the
   namespace's members.
-- **Hover** on a tag or an attribute: what it lowers to, and for a component argument its type, its
-  default and whether it is required.
+- **Values** after `=`: `cols="fi|` offers the words the track grammar accepts, `justify="ce|` offers
+  `center`, `w="|` offers `auto`, `fill`, `fit`, `fit(min)`, `fit(max)` and `fold`. The words are the
+  parser's own tables, not a copy, so a suggestion cannot be a spelling the compiler refuses. A value
+  whose vocabulary is open — a length, a colour, an expression — offers nothing, and inside `{…}` the
+  server says nothing at all: that is Rust, and your Rust analyzer owns it.
+- **Hover** on a tag, an attribute or a value: what it lowers to, the words it accepts, and for a
+  component argument its type, its default and whether it is required.
 - **Diagnostics** as you type: an element the vocabulary does not have (with the nearest one it does),
   an attribute the tag does not accept (`gap` on `<g>`), and the same attribute twice. The underline is
   the word, not the line, and fixing it withdraws the report immediately.
@@ -226,13 +231,40 @@ The diagnostics only look inside a `view!` block, and they skip attribute *value
 them, so `Vec<String>`, `a < b` and `fill="a < b"` are never flagged. That is deliberate: a linter that
 guesses at code it does not understand is a linter you turn off.
 
-Two honest limits. It completes from the vocabulary, not from your crate's types: a component of your
-own gets its arguments if it is in `components-inventory.json`, and nothing otherwise — the compiler is
-still the only thing that knows your `Props`. And it does not format; `cargo fmt` formats Rust, and a
-`view!` block is Rust once the macro has it.
+### One tag the editor cannot know
 
-The vocabulary it reads is the same file the docs are gated against (`dsl-inventory.json`), so a tag
-that completes is a tag the macro knows — and a tag the macro refuses never appears.
+The DSL's own tags are a table the `view!` macro lowers through, so the server reads that table
+directly: a tag it completes is a tag the macro knows, and a spelling the macro refuses can never
+appear. Your own components are the exception — their arguments live in *your* crate, and a language
+server never runs it. They arrive as a file your workspace writes:
+
+```text
+<workspace>/target/riode/vocabulary.json
+```
+
+with the same shape `components-inventory.json` uses:
+
+```json
+{
+  "components": [
+    { "tag": "Card", "arguments": [
+      { "name": "title", "type": "String", "required": true },
+      { "name": "children", "type": "Vec<Element>", "children": true }
+    ]}
+  ]
+}
+```
+
+Then `<Card` completes and `<Card ti|` offers `title`. A different location is
+`initializationOptions.vocabulary`, a list of paths, so a dependency's components and your own compose
+in one list. The server re-reads on a watched-file change, so a rebuild needs no restart.
+
+A workspace with no such file is the normal case, not a broken one: the editor completes the DSL and
+says nothing about your components, and a tag in neither table is never reported as unknown.
+
+Two honest limits. It completes from the vocabulary, not from your crate's types — the file above is
+the only door, and the compiler is still the only thing that knows your `Props` for sure. And it does
+not format; `cargo fmt` formats Rust, and a `view!` block is Rust once the macro has it.
 
 ## In React terms
 

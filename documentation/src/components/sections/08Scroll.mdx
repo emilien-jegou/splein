@@ -139,6 +139,32 @@ everything" switch:
 Handing every key to an enclosing page is `no-keybinds`, which registers none of them: the viewport
 still scrolls by wheel, gesture and code, and every key travels to whatever is around it.
 
+## Two viewports, one gesture
+
+A gallery inside a page is two `<scroll>` boxes, one inside the other, and the wheel or trackpad
+gesture that starts inside the gallery belongs to exactly one of them for as long as it lasts.
+
+The rule is a claim, made once per gesture:
+
+- The **innermost viewport that can still move** the way the gesture pushes takes it. From then on every
+  delta of that gesture is its — including the ones that arrive after it reaches its end, where the
+  content stops (or the band stretches, if `bounce` is on).
+- A viewport **already at that end** does not take it. The event travels outward, which is what makes the
+  page scroll under a gallery that has reached its last item.
+- A **bouncing** viewport always takes it: the band is how a viewport says it has nothing left, and
+  scrolling the page out from under a rubber band is worse than doing nothing.
+- A lift, or a new streak, releases the claim, so the next gesture is offered inward again.
+
+Why this is a claim and not a per-event handoff: a trackpad fling is many events carrying one velocity.
+Handing the *tail* of it outward frame by frame leaves the inner viewport mid-coast while the outer one
+accelerates from deltas the inner was still using — two scrollers fighting over one wrist.
+
+A **drag** needs none of this. The pointer went down inside the box, so the press decided it, and the
+enclosing viewport never sees the gesture at all.
+
+What it does not do yet: carving the event. If a gesture's dominant axis belongs to the inner viewport,
+its leftover on that same axis is not passed outward, because propagation carries no modified event.
+
 ## The bar, and why it fades
 
 The bar never takes layout space — none of the four styles do, and that is deliberate. AppKit's

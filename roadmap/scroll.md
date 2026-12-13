@@ -44,6 +44,36 @@ Two consequences the split forced, both deliberate:
   handler runs first and its propagation decides whether the viewport still sees the event — and
   `on:scroll` observes the result.
 
+### One gesture, one viewport — decided 2026-12-22
+
+Two nested viewports used to negotiate a wheel gesture event by event: each delta was offered inward,
+and the first viewport that could not use it bubbled it out. That reads correctly for one notch and
+wrongly for a fling, because a fling is many events carrying one velocity — the tail gets handed
+outward frame by frame, and the inner viewport is left mid-coast while the outer accelerates from
+deltas the interior was still using.
+
+The rule is now a claim on `ScrollGesture`. The first delta goes to the innermost viewport that can
+still move the way it pushes; that viewport takes the gesture, and every later delta of it is its —
+including the ones that arrive after it reaches an end, where it stops or bands in place. An unclaimed
+viewport bubbles, which is what lets a page scroll under a gallery once the gallery is at its last
+item. `Started` and a lift both release the claim, so a cancellation that never arrives cannot leave a
+stale one behind.
+
+Two deliberate details, both written in `bindings.rs`:
+
+- **A bouncing viewport always claims.** The band that stretches is how a viewport says it has nothing
+  left, and scrolling the page out from under a rubber band is worse than doing nothing.
+- **A drag needs none of this.** The pointer went down inside the box, so pointer capture already
+  decided it.
+
+The axis reading lives in one place (`ScrollBindings::travel`) because the claim decision and the pull
+must agree about which channel an event speaks to; a viewport that claimed a gesture it then did
+nothing with would swallow the page's scroll on `<scroll axis="x">`.
+
+What is still missing is the carve: a gesture whose dominant axis belongs to the inner viewport does
+not hand its *residual* on that axis outward, because propagation carries no modified event. That is
+`missing-features.md`'s remaining sentence on the row, and it would need `WheelInfo` to survive a hop.
+
 ### One handle, several viewports — decided 2026-12-21
 
 A `ScrollHandle` is `Clone`, and the clone shares the two channels, so several viewports can be given
