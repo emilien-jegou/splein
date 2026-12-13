@@ -273,6 +273,18 @@ than over it.
     instead of inserted into the parent's child list; (2) a host that can say yes — `xdg_popup` in the
     wayland crate, `None` staying the honest answer from winit; (3) the overlay fallback for a host
     that declines, which is `<portal>` and not new code.
+  - The one design question the leaf has to answer, recorded so it is not rediscovered: **a popup's
+    size is unknown until its content is laid out, and the surface has to exist before that.** Three
+    answers, in the order they should be tried. (a) Ask with the size the app states — `<popup w=…
+    h=…>` — and be done; a tooltip and a context menu both usually can. (b) Ask with a small
+    placeholder and grow into the content on the first frame with `Surface::request_size`, which
+    already exists and is already called (`hot_reload/component.rs:98` clamps a window to its minimum
+    the same way); a compositor that sizes a popup from its buffer takes the second size, and one that
+    sizes it from a positioner configure ignores the request, so this needs a real compositor to
+    confirm. (c) Build the content once into a headless probe to measure it, ask with that size, then
+    build it again in the popup's engine — correct and expensive, and the only option that survives a
+    host which cannot resize. (b) with (a) as the stated-size path is the design; (c) is the fallback
+    if a compositor proves (b) wrong.
 
 - [ ] 🧱 **The layer-shell host is written over the seam, not beside it** —
       `overlay_run`/`HostBoot`/`EngineFactory`/`reload.rs`/`poll.rs` are replaced by a `Host` impl plus
