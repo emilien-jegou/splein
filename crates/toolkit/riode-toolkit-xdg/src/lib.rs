@@ -1,9 +1,14 @@
 // Responsibility: Facade of riode-toolkit-xdg — portal appearance and trash.
 
+mod picker;
+mod picker_request;
 mod portal;
 mod trash;
 mod types;
+mod uri;
 
+pub use picker::{FileFilter, FilePicker, PickState, Picked, PickerOptions};
+pub use uri::file_uri_to_path;
 pub use portal::{read_appearance, watch_settings, PortalSettings, APPEARANCE_NS};
 mod trash_path;
 
@@ -56,6 +61,44 @@ pub fn use_portal_settings() -> PortalSettings {
         fallback.handle(&XdgEvent::Gone);
     }
     head.with_lease(lease)
+}
+
+/// The desktop's own file dialog, live: ask for a file, read what was chosen.
+///
+/// The dialog is `xdg-desktop-portal`'s, so it looks like every other file dialog on the machine,
+/// works inside a Flatpak sandbox, and hands back a path the sandbox would not otherwise let the app
+/// read. Without a portal the head degrades: `available()` turns false the first time a dialog cannot
+/// run, and `state()` carries a [`Picked::Failed`] with the reason — never a panic, never a silent
+/// no-op.
+///
+/// ```rust,no_run
+/// use riode_toolkit_xdg::{PickerOptions, Picked, PickState, use_file_picker};
+///
+/// let picker = use_file_picker();
+/// let choosing = picker.state();
+///
+/// // on a button
+/// picker.open(PickerOptions::new("Open a picture").filter("Images", &["*.png", "*.jpg"]));
+///
+/// // and wherever the answer matters
+/// if let PickState::Answered(Picked::Files(paths)) = choosing.get() {
+///     println!("{} chosen", paths.len());
+/// }
+/// ```
+///
+/// A save dialog is the same handle: `picker.save(PickerOptions::new("Save as").current_name("notes.txt"))`.
+pub fn use_file_picker() -> FilePicker {
+    let runtime = use_runtime();
+    let head = FilePicker::new(Rc::clone(&runtime));
+    let (bridge, sender) = Bridge::<Picked>::channel();
+    bridge.on_event({
+        let head = head.clone();
+        move |picked: &Picked| head.apply(picked)
+    });
+    // Keep the bridge alive and register its drain, or the answer queue would be
+    // dropped and the head would never hear that the user chose anything.
+    let lease = Subscription::new(&runtime, Rc::new(move || bridge.pump()));
+    head.with_sender(sender).with_lease(lease)
 }
 
 /// The home trash, as plain operations (the shell wraps them in its own

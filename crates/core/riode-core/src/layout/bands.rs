@@ -106,7 +106,7 @@ pub(crate) fn band(
         // each child exactly once.
         let mut end = |kind: Intrinsic, asked: bool| -> Option<f32> {
             (measured && asked).then(|| {
-                measure_cross_kind(arena, child, cell.size, sense, layout.content_w, kind)
+                measure_cross_kind(arena, child, (cell.size, layout.content_w), sense, kind)
             })
         };
         let low = end(Intrinsic::Min, want_min);
@@ -208,9 +208,8 @@ pub(crate) fn measure_cross(
 pub(crate) fn measure_cross_kind(
     arena: &mut TreeArena,
     child: NodeId,
-    cell: f32,
+    (cell, content_w): (f32, f32),
     sense: Sense,
-    content_w: f32,
     kind: Intrinsic,
 ) -> f32 {
     let cell = cell.max(0.0);

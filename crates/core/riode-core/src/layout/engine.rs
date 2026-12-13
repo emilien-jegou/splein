@@ -447,10 +447,8 @@ fn place_absolute(
         let slot = resolve_absolute_child(
             arena.get(child),
             insets,
-            bw,
-            bh,
-            d.width.get(),
-            d.height.get(),
+            (bw, bh),
+            (d.width.get(), d.height.get()),
         );
         // `resolved_rect` is parent-local: a fixed slot lives in window coords,
         // so store `slot - parent_abs` and descend with the window-anchored

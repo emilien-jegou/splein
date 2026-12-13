@@ -43,3 +43,20 @@ Two consequences the split forced, both deliberate:
   would be overwritten in silence. A box *inside* the viewport is the door that works — a child's
   handler runs first and its propagation decides whether the viewport still sees the event — and
   `on:scroll` observes the result.
+
+### One handle, several viewports — decided 2026-12-21
+
+A `ScrollHandle` is `Clone`, and the clone shares the two channels, so several viewports can be given
+one handle and move together. This is not a side effect that happened to be useful: it is what a table
+is made of (a header over a body, a first column beside it), and `crates/riode/tests/linked_scroll_probe.rs`
+pins it — the header follows the body sideways and not down, the column down and not sideways, the
+corner not at all. The reason it is safe is that a viewport only writes the channels its `axis` names,
+so an `axis="x"` binding cannot move a `y` one.
+
+What cannot be shared is *geometry*. `axes()`, `offset()`, `viewport_rect()` and `reveal()` describe one
+box, and that box is the most recent viewport to bind: last-writer rather than first, because a viewport
+rebuilt after a hot reload must not leave the handle pointing at the box it replaced. A second live
+binder is reported once at debug level from `publish_viewport`, and `ElementRef::same_target` is the
+question it asks — a clone shares the handle, a second `use_ref()` does not. The alternative, a union of
+the binders' travel ranges, is `roadmap/table.md`'s p2; a table never needs it because its quadrants
+describe the same content.

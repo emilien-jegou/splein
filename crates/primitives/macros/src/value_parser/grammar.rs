@@ -178,7 +178,9 @@ fn parse_track(grammar: &Ident, content: ParseStream<'_>) -> syn::Result<Grammar
     content.parse::<Token![,]>()?;
     content.parse::<Token![;]>()?;
     let value = content.parse()?;
-    Ok(if grammar.to_string() == "track_one" {
+    // `Ident` compares with a `&str` through `==` on its own `Display`, so nothing is allocated
+    // just to answer one question.
+    Ok(if grammar == "track_one" {
         Grammar::TrackOne { prop, value }
     } else {
         Grammar::Track { prop, value }
@@ -195,7 +197,7 @@ fn parse_pair(grammar: &Ident, content: ParseStream<'_>) -> syn::Result<Grammar>
     content.parse::<Token![,]>()?;
     content.parse::<Token![;]>()?;
     let value: proc_macro2::TokenStream = content.parse()?;
-    Ok(if grammar.to_string() == "at" {
+    Ok(if grammar == "at" {
         Grammar::At { prop, value }
     } else {
         Grammar::Span { prop, value }

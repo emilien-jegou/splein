@@ -18,12 +18,15 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use smithay_client_toolkit::compositor::CompositorState;
+use smithay_client_toolkit::data_device_manager::data_device::DataDevice;
+use smithay_client_toolkit::data_device_manager::DataDeviceManagerState;
 use smithay_client_toolkit::output::OutputState;
 use smithay_client_toolkit::registry::RegistryState;
 use smithay_client_toolkit::seat::SeatState;
 use smithay_client_toolkit::shell::wlr_layer::LayerShell;
 use smithay_client_toolkit::shell::WaylandSurface;
 use wayland_client::backend::ObjectId;
+use wayland_client::protocol::wl_data_device_manager::DndAction;
 use wayland_client::protocol::{wl_output, wl_surface::WlSurface};
 use wayland_client::{Connection, Proxy, QueueHandle};
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1;
@@ -35,6 +38,7 @@ use riode_shared::hot_reload::events::SupervisorEvent;
 use riode_shared::hot_reload::DevSupervisor;
 use riode_shared::runtime::Engine;
 
+use crate::drag_out::DragInFlight;
 use crate::item_hints::RiodeItemManagerV1;
 use crate::open::{open, SurfaceBoot};
 use crate::reload::{self, RootCell};
@@ -84,6 +88,8 @@ pub(crate) struct HostBoot {
     pub(crate) registry_state: RegistryState,
     pub(crate) seat_state: SeatState,
     pub(crate) output_state: OutputState,
+    /// The drag source's interface, when the compositor has one.
+    pub(crate) data_device_manager: Option<DataDeviceManagerState>,
     pub(crate) compositor_state: CompositorState,
     pub(crate) layer_shell: LayerShell,
     pub(crate) effect_manager: Option<ExtBackgroundEffectManagerV1>,
@@ -100,10 +106,19 @@ pub struct OverlayHost {
     pub(crate) registry_state: RegistryState,
     pub(crate) seat_state: SeatState,
     pub(crate) output_state: OutputState,
+    /// The drag source's interface, when the compositor has one.
+    data_device_manager: Option<DataDeviceManagerState>,
     pub(crate) compositor_state: CompositorState,
     layer_shell: LayerShell,
     effect_manager: Option<ExtBackgroundEffectManagerV1>,
     item_manager: Option<RiodeItemManagerV1>,
+    /// The seat, remembered because a drag begins at a pointer event and the data device belongs to
+    /// the seat — and no pointer event names it.
+    pub(crate) seat: Option<wayland_client::protocol::wl_seat::WlSeat>,
+    /// The seat's data device, made when the seat first offers a pointer.
+    data_device: Option<DataDevice>,
+    /// The drag in flight: what it carries, and the protocol object that must outlive it.
+    drag: Option<DragInFlight>,
     /// One session per presented surface, keyed by the `wl_surface` id every event routes by.
     pub(crate) surfaces: HashMap<ObjectId, SurfaceSession>,
     /// Outputs known but not yet opened. Opening builds a device, so it happens in the host's loop
@@ -125,16 +140,96 @@ impl OverlayHost {
             registry_state: boot.registry_state,
             seat_state: boot.seat_state,
             output_state: boot.output_state,
+            data_device_manager: boot.data_device_manager,
             compositor_state: boot.compositor_state,
             layer_shell: boot.layer_shell,
             effect_manager: boot.effect_manager,
             item_manager: boot.item_manager,
+            seat: None,
+            data_device: None,
+            drag: None,
             surfaces: HashMap::new(),
             pending,
             cfg: boot.cfg,
             build_engine: boot.build_engine,
             dev: boot.dev,
             shared_root: Rc::new(Cell::new(None)),
+        }
+    }
+
+    /// Whether a drag is being carried right now.
+    pub(crate) fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    /// Starts the drag a view queued, at the serial of the pointer event that asked for it.
+    ///
+    /// Answers whether a drag began. A view may queue a payload from any handler, so this is called
+    /// on every pointer event that carries a serial and does nothing when the queue is empty — which
+    /// is also what keeps a queued payload from being consumed by an unrelated motion later.
+    pub(crate) fn start_drag_out(
+        &mut self,
+        qh: &QueueHandle<Self>,
+        surface: &WlSurface,
+        seat: &wayland_client::protocol::wl_seat::WlSeat,
+        serial: u32,
+    ) -> bool {
+        let Some(payload) = self
+            .session_mut(surface)
+            .and_then(|session| session.engine.runtime().borrow_mut().take_drag_out())
+        else {
+            return false;
+        };
+        if self.data_device_manager.is_none() {
+            tracing::warn!(
+                "{}: a drag was asked for, but the compositor has no wl_data_device_manager",
+                self.cfg.namespace
+            );
+            return false;
+        }
+        if self.dragging() {
+            tracing::warn!(
+                "{}: a drag is already in flight; the new payload is dropped",
+                self.cfg.namespace
+            );
+            return false;
+        }
+        // The device is per seat and created once, on the first drag: a compositor may announce the
+        // seat after the first surface exists.
+        if self.data_device.is_none() {
+            self.data_device = self
+                .data_device_manager
+                .as_ref()
+                .map(|manager| manager.get_data_device(qh, seat));
+        }
+        let source = {
+            let Some(manager) = self.data_device_manager.as_ref() else {
+                return false;
+            };
+            manager.create_drag_and_drop_source(
+                qh,
+                payload.mime_types(),
+                DndAction::Copy | DndAction::Move,
+            )
+        };
+        let Some(device) = self.data_device.as_ref() else {
+            return false;
+        };
+        let started = DragInFlight { payload, source }.start(device, surface, serial);
+        self.drag = Some(started);
+        tracing::debug!("{}: drag started from {:?}", self.cfg.namespace, surface.id());
+        true
+    }
+
+    /// The drag in flight, for the source's event handlers.
+    pub(crate) fn drag(&self) -> Option<&DragInFlight> {
+        self.drag.as_ref()
+    }
+
+    /// Ends the drag in flight: the compositor is done with the source, so it may be destroyed.
+    pub(crate) fn end_drag(&mut self) {
+        if self.drag.take().is_some() {
+            tracing::debug!("{}: drag finished", self.cfg.namespace);
         }
     }
 

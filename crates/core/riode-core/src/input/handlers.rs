@@ -51,6 +51,19 @@ impl From<()> for Propagation {
 #[derive(Clone, Default)]
 pub struct HandlerSet {
     pub click: Handler<ClickInfo>,
+    /// Fired on the way **in**, before the press reaches the box it landed on.
+    ///
+    /// This is the engine's only root-first walk. Every box between the root and the target is
+    /// asked in that order before the target's own handlers, which is the one thing bubbling cannot
+    /// express: an ancestor that wants to decide what a press *means* — an overlay closing on an
+    /// outside click, a modal swallowing it, a surface claiming the gesture before a control inside
+    /// reads it as a click — has to see the press first.
+    ///
+    /// Returning [`Propagation::Stop`] claims the press outright: no descendant `pointer-down`,
+    /// `click` or drag ladder runs, and the engine's own press defaults (focus, selection) are
+    /// skipped with them. The `pressed` axis is not a default in that sense — the pointer *is* down
+    /// on those boxes, so their styling still says so.
+    pub capture_press: Handler<PointerEvent>,
     pub pointer_down: Handler<PointerEvent>,
     pub pointer_up: Handler<PointerEvent>,
     pub pointer_move: Handler<PointerEvent>,
@@ -129,6 +142,7 @@ impl HandlerSet {
     fn slots(&self) -> impl Iterator<Item = bool> + '_ {
         [
             self.click.is_some(),
+            self.capture_press.is_some(),
             self.pointer_down.is_some(),
             self.pointer_up.is_some(),
             self.pointer_move.is_some(),
@@ -234,6 +248,12 @@ impl HandlerSet {
     #[inline]
     pub fn fire_click(&self, event: &ClickInfo) -> Propagation {
         self.click.invoke(event)
+    }
+
+    /// Invokes the `capture-press` handler, or bubbles when this node declared none.
+    #[inline]
+    pub fn fire_capture_press(&self, event: &PointerEvent) -> Propagation {
+        self.capture_press.invoke(event)
     }
 
     /// Invokes the `pointer-down` handler, or bubbles when this node declared none.

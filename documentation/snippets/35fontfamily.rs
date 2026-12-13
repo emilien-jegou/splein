@@ -4,10 +4,8 @@ use riode::paint::props::*;
 
 #[component]
 pub fn Pg35_Page() -> impl IntoElement {
-    // register a font; the family name is what the text props ask for
-    riode::text::load_font_file("assets/inter-var.ttf").unwrap();
-
+    // the machine's own monospace, no download and no bytes
     view! {
-        <text fs=15 font-family="Inter">"Variable weight, any axis."</text>
+        <text fs=13 font-family="mono">"let x = 42;"</text>
     }
 }

@@ -27,39 +27,6 @@ condition reads — both landed with probes (`sizing_bound_probe`, `available_pr
 
 ## p1 — an app author meets this today
 
-- [PENDING] 🧭 **A stated pixel size is a guarantee, or it is a suggestion** — the one open behaviour
-  question in the vocabulary. Today a `w=200` box shrinks under pressure toward its min-content, so
-  the number is a starting point; tracks already do the opposite ("a track overflows rather than
-  shrinks"), which makes items the only place where a stated size yields. Two answers, and the owner
-  picks:
-  - **A. Nothing shrinks.** A line that does not fit overflows, in full, and `clip`/`<scroll>` are
-    the only answers. Simplest to state, deletes the shrink pass and the min-content floors with it,
-    and makes every label-beside-a-fixed-box layout overflow in a narrow window.
-  - **B. A stated `px` size does not shrink; content still yields.** `auto`/`fit` keep their
-    min-content floor, so text still wraps instead of being crushed, and items then agree with tracks
-    about what a stated size means. One line in the floor ladder.
-  - Why: whichever answer, it decides `min-w` semantics (`min-w` below a stated `w` becomes
-    meaningless), the meaning of overflow, and every existing layout.
-  - Where: `layout/min_size.rs` (the floor ladder), `layout/allocate_main.rs` (`distribute_shrink`).
-  - Gate: a probe per answer — the 300/200/200 case, a text run beside a fixed box, and
-    `layout/purity_tests` unchanged.
-  - Needs: the owner's decision; nothing else blocks on it.
-
-  ```rust
-  // before — 200 gives way, so the box that asked for 200 is 150
-  <row w=300>
-      <g w=200 />
-      <g w=200 />
-  </row>
-
-  // after (B) — the same spelling, 200 + 200 and 100px of overflow;
-  //              a `auto`/`fit` sibling would still shrink
-  <row w=300>
-      <g w=200 />
-      <g w=200 />
-  </row>
-  ```
-
 - [PENDING] 🧭 **Named regions on a tracked container** — `regions={ header: (0, 0, 2, 1), … }` on the
   container, `region="header"` on the child, resolved to the `at`/`span` pair it names. Regions
   create no boxes and allocate nothing.

@@ -34,23 +34,33 @@ enum Standing {
     Settled,
 }
 
+/// Everything the walk carries from one member to the next.
+///
+/// One value rather than three arguments, because the three are the walk: a member's standing, the
+/// path it was reached by, and the sequence being built. They are read and written together at every
+/// step, and `withhold` needs all three to record a loop.
+struct Walk<'a> {
+    /// Where each member stands in the walk.
+    standing: Vec<Standing>,
+    /// The path being explored, as member indexes.
+    path: Vec<usize>,
+    /// The answer being built.
+    order: &'a mut Order,
+}
+
 /// Orders `absolute` so that a box is placed after the boxes its coordinates read.
 pub(crate) fn resolve(arena: &TreeArena, absolute: &[NodeId]) -> Order {
     let mut order = Order {
         sequence: Vec::with_capacity(absolute.len()),
         cycles: Vec::new(),
     };
-    let mut standing = vec![Standing::Unvisited; absolute.len()];
-    let mut path: Vec<usize> = Vec::new();
+    let mut walk = Walk {
+        standing: vec![Standing::Unvisited; absolute.len()],
+        path: Vec::new(),
+        order: &mut order,
+    };
     for member in 0..absolute.len() {
-        visit(
-            arena,
-            absolute,
-            member,
-            &mut standing,
-            &mut path,
-            &mut order,
-        );
+        visit(arena, absolute, member, &mut walk);
     }
     order
 }
@@ -75,24 +85,17 @@ pub(crate) fn report(arena: &TreeArena, order: &Order) {
 }
 
 /// Walks one member depth-first, appending it once everything it reads is in the sequence.
-fn visit(
-    arena: &TreeArena,
-    absolute: &[NodeId],
-    member: usize,
-    standing: &mut [Standing],
-    path: &mut Vec<usize>,
-    order: &mut Order,
-) {
-    match standing[member] {
+fn visit(arena: &TreeArena, absolute: &[NodeId], member: usize, walk: &mut Walk<'_>) {
+    match walk.standing[member] {
         Standing::Settled => return,
         Standing::OnPath => {
-            withhold(absolute, path, member, standing, order);
+            withhold(absolute, member, walk);
             return;
         }
         Standing::Unvisited => {}
     }
-    standing[member] = Standing::OnPath;
-    path.push(member);
+    walk.standing[member] = Standing::OnPath;
+    walk.path.push(member);
     let style = &arena.get(absolute[member]).style;
     // A boundary is a dependency like a coordinate is: a box kept inside another box's rect has to be
     // placed after that box, and `a within b` with `b within a` is a loop the walk already knows how
@@ -107,39 +110,33 @@ fn visit(
         let Some(dependency) = member_of(arena, absolute, source) else {
             continue;
         };
-        visit(arena, absolute, dependency, standing, path, order);
+        visit(arena, absolute, dependency, walk);
     }
     // A loop closed while walking this member's dependencies already settled it — and truncated the
     // path past it — so the pop and the push only happen for a member that finished its own walk.
-    if path.last() == Some(&member) {
-        path.pop();
+    if walk.path.last() == Some(&member) {
+        walk.path.pop();
     }
-    if standing[member] != Standing::OnPath {
+    if walk.standing[member] != Standing::OnPath {
         return;
     }
-    standing[member] = Standing::Settled;
-    order.sequence.push(absolute[member]);
+    walk.standing[member] = Standing::Settled;
+    walk.order.sequence.push(absolute[member]);
 }
 
 /// Records the loop the walk just closed — from `closed` to the end of the path — and settles it.
 ///
 /// Settling rather than revisiting is what keeps the pass finite: a box on a loop is placed by nobody,
 /// so there is nothing left to order it against.
-fn withhold(
-    absolute: &[NodeId],
-    path: &mut Vec<usize>,
-    closed: usize,
-    standing: &mut [Standing],
-    order: &mut Order,
-) {
-    let Some(at) = path.iter().position(|member| *member == closed) else {
+fn withhold(absolute: &[NodeId], closed: usize, walk: &mut Walk<'_>) {
+    let Some(at) = walk.path.iter().position(|member| *member == closed) else {
         return;
     };
-    let cycle: Vec<usize> = path.split_off(at);
+    let cycle: Vec<usize> = walk.path.split_off(at);
     for &member in &cycle {
-        standing[member] = Standing::Settled;
+        walk.standing[member] = Standing::Settled;
     }
-    order
+    walk.order
         .cycles
         .push(cycle.into_iter().map(|member| absolute[member]).collect());
 }

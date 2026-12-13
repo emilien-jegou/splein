@@ -172,6 +172,71 @@ words that are only a viewport's:
 [Deeper: scrolling](/docs/scroll) — the bar's look, snapping, sticky headers, and lists
 long enough that you cannot build every row.
 
+## Your own leaf
+
+The five above are leaves the vocabulary ships. A leaf is also a door: an app can define its own —
+measure it, paint anything the scene can stamp, and place it in a layout like any other element.
+
+```rust
+// norun: a fragment; the full program is `crates/riode/tests/custom_leaf_probe.rs`
+use riode::prelude::*;
+use riode::dsl::primitive_def::PrimitiveDef;
+use riode::tree::{MeasureCtx, NodeState, NodeStyle, PaintCall};
+
+/// What the leaf keeps between frames.
+#[derive(Clone, PartialEq)]
+struct SparkConfig { bars: Vec<Bar>, gap: f32 }
+
+/// The code. A shape with no state of its own is every custom leaf.
+struct SparkShape;
+
+impl PrimitiveShape for SparkShape {
+    type Config = SparkConfig;
+
+    fn measure(&self, config: &Self::Config, _: &NodeStyle, _: &mut NodeState, _: &MeasureCtx)
+        -> IntrinsicSize
+    {
+        IntrinsicSize::of(Px::saturating(28.0), Px::saturating(40.0))
+    }
+
+    fn paint(&self, config: &Self::Config, input: PaintCall<'_, '_, '_, '_>) {
+        // `input.bounds` is the box the solver gave this leaf — draw inside it, not at your own size.
+        input.ctx.command(SceneCommand::DrawPath { /* rect, path, fill, stroke */ });
+    }
+}
+
+#[derive(Clone, LeafElement)]
+#[leaf_element(core = riode)]
+struct SparkElement {
+    props: PrimitiveProps,        // `w`, `h`, `fill`, `rounded`, `clip`, `key`
+    #[prop(default = Vec::new())]
+    bars: Vec<Bar>,
+    #[prop(default = 2.0)]
+    gap: f32,
+}
+
+impl SparkElement {
+    fn into_leaf(self) -> PrimitiveDef {
+        let mut def = PrimitiveDef::new(PrimitiveAdapter::new(SparkShape, SparkConfig { .. }));
+        def.props = self.props;
+        def
+    }
+}
+```
+
+Four things are worth knowing before you write one:
+
+- **It is placed as an interpolated element**, not a tag: `view! { <row>{ spark::build() }</row> }`. The
+  `view!` vocabulary is closed — a tag it does not know is a tag that does not exist — so an element of
+  your own enters as a *value*, which is also what lets you configure it in Rust.
+- **`#[leaf_element(core = riode)]`** is what makes the generated code name this crate's paths. Without
+  it the derive names an internal one and the leaf only compiles inside the crates that define it.
+- **The derive emits a free `build()` function**, so one module holds one leaf (two would collide).
+  That is a wart, recorded in `roadmap/own-elements.md`.
+- **A leaf has no children.** It draws; it does not lay anything out. Free-form *layout* — placing child
+  elements at coordinates you compute — is not expressible today; what you get is a canvas that draws
+  its own shapes, which is what a chart, a graph or a game surface actually needs.
+
 ## Which one do I reach for
 
 1. Something that draws, or groups other things: **`<g>`**.

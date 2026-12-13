@@ -36,6 +36,9 @@ use self::imports::*;
 mod devtools;
 #[cfg(feature = "devtools")]
 pub use devtools::DevAxis;
+#[cfg(test)]
+#[path = "file_drop_tests.rs"]
+mod file_drop_tests;
 mod frame;
 mod input;
 mod presentation;

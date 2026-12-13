@@ -1,4 +1,4 @@
-// Responsibility: Proof that `use_window_size()` and `use_clipboard()` reach the engine's own facts.
+// Responsibility: Proof that `use_window_size()`, `use_clipboard()` and `use_file_drop()` reach the engine's own facts.
 
 //! Both hooks are one field on the runtime and one method each, and both can fail silently in the
 //! same way: a signal nobody writes reports its seeded value forever, and a queued clipboard write
@@ -13,9 +13,11 @@ use std::rc::Rc;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Size, Viewport};
-use riode_core::input::ClipboardPayload;
+use riode_core::input::{ClipboardPayload, FileDrop};
 use riode_core::scene::image::ImageSource;
-use riode_core::reactive::{use_clipboard, use_window_size, Clipboard, Cx, ReactiveRuntime, Signal};
+use riode_core::reactive::{
+    use_clipboard, use_file_drop, use_window_size, Clipboard, Cx, ReactiveRuntime, Signal,
+};
 use riode_core::runtime::Engine;
 use riode_primitives::group::group;
 
@@ -24,6 +26,7 @@ use riode_primitives::group::group;
 struct Captured {
     window: Option<Signal<Viewport>>,
     clipboard: Option<Clipboard>,
+    drop: Option<Signal<FileDrop>>,
 }
 
 fn harness() -> (Engine, Rc<RefCell<Captured>>) {
@@ -36,6 +39,7 @@ fn harness() -> (Engine, Rc<RefCell<Captured>>) {
         let mut out = sink.borrow_mut();
         out.window = Some(use_window_size());
         out.clipboard = Some(use_clipboard());
+        out.drop = Some(use_file_drop());
         group()
             .col()
             .w(Size::Fixed(320.0))
@@ -118,3 +122,40 @@ fn a_text_copy_replaces_a_copied_picture_because_a_clipboard_holds_one_thing() {
         "the second copy is the whole clipboard, not a second slot"
     );
 }
+
+#[test]
+fn a_file_selection_copies_as_paths_and_survives_the_queue() {
+    let (mut engine, captured) = harness();
+    let clipboard = captured.borrow().clipboard.clone().expect("the hook ran");
+    clipboard.write_files(vec!["/tmp/a.png".into(), "/tmp/b.png".into()]);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    let payload = engine.clipboard_payload().expect("the list landed");
+    assert_eq!(
+        payload.files().map(<[_]>::len),
+        Some(2),
+        "a file selection is one payload, not two copies"
+    );
+    assert!(
+        payload.text().is_none() && payload.image().is_none(),
+        "the three shapes are exclusive"
+    );
+}
+
+#[test]
+fn an_empty_file_list_never_becomes_the_clipboard() {
+    let (mut engine, captured) = harness();
+    let clipboard = captured.borrow().clipboard.clone().expect("the hook ran");
+    clipboard.write("keep me");
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    clipboard.write_files(Vec::new());
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    assert_eq!(
+        engine.clipboard_text().as_deref(),
+        Some("keep me"),
+        "clearing a selection must not wipe a real copy"
+    );
+}
+

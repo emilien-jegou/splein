@@ -203,6 +203,21 @@ fn close_remainder(sizes: &mut [f32], weights: &[f32], space: f32) {
     }
 }
 
+/// What one axis is offered for a container: the extent to divide, the gap between tracks, and the
+/// window a viewport-relative track reads.
+///
+/// One value rather than three arguments because the same three travel together through every
+/// resolver in this module, and a caller that swaps `gap` for `extent` gets a plausible layout.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) struct Offered {
+    /// The content box on this axis, in logical px.
+    pub(crate) extent: f32,
+    /// The gap stated between tracks on this axis, already resolved.
+    pub(crate) gap: f32,
+    /// The window, for a `vw`/`vh`/`vmin`/`vmax` track.
+    pub(crate) window: (f32, f32),
+}
+
 /// The tracks past a stated list — the *implicit* ones — resolved to their sizes.
 ///
 /// A list sizes what it names; everything after its last entry is implicit, and content-sized unless
@@ -217,10 +232,9 @@ pub(crate) fn implicit(
     track: Option<&Track>,
     intrinsic: Intrinsics<'_>,
     stated_total: f32,
-    extent: f32,
-    gap: f32,
-    window: (f32, f32),
+    offered: Offered,
 ) -> SmallVec<[f32; 8]> {
+    let Offered { extent, gap, window } = offered;
     let count = intrinsic.len();
     if count == 0 {
         return SmallVec::new();

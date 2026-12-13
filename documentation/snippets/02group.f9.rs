@@ -4,6 +4,10 @@ use riode::paint::props::*;
 
 fn example() -> impl IntoElement {
     view! {
-        <g text:fs=9><g>"Hello"</g></g>        // "Hello" is 14px: the outer box has no run of its own
+        <col text:fs=40>
+            for i in 0..40 {
+                <text fs=13>{format!("row {i}")}</text>
+            }
+        </col>
     }
 }

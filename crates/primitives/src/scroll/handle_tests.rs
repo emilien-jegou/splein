@@ -24,6 +24,7 @@ fn setup(runtime: &Rc<RefCell<ReactiveRuntime>>) -> ScrollHandle {
         y: channel(runtime, Direction::Vertical),
         axes: Rc::new(Cell::new(ScrollAxes::Y)),
         viewport: Rc::new(RefCell::new(None)),
+        reported_shared: Rc::new(Cell::new(false)),
     }
 }
 

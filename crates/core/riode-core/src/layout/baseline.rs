@@ -50,7 +50,7 @@ impl Contender {
     }
 
     /// How far the baseline sits below the margin box's start.
-    fn from_start(self) -> Option<f32> {
+    fn baseline_offset(self) -> Option<f32> {
         self.baseline.map(|baseline| self.before + baseline)
     }
 }
@@ -75,7 +75,7 @@ impl Line {
         let mut descent = 0.0_f32;
         let mut found = false;
         for contender in contenders {
-            let Some(start) = contender.from_start() else {
+            let Some(start) = contender.baseline_offset() else {
                 continue;
             };
             ascent = ascent.max(start);

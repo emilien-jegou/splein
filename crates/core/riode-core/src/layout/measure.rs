@@ -162,9 +162,9 @@ pub(crate) fn intrinsic_for(
     node: NodeId,
     axis: Direction,
     kind: Intrinsic,
-    constraints: Constraints,
-    for_height: bool,
+    probe: (Constraints, bool),
 ) -> Px {
+    let (constraints, for_height) = probe;
     match kind {
         Intrinsic::Min => Px::from(super::min_size::compute_min_size(arena, node, axis)),
         Intrinsic::Max => {

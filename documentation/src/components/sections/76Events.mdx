@@ -52,6 +52,7 @@ Three consequences, and there is no second spelling for any of them:
 | Attribute | Fires | Argument |
 | :--- | :--- | :--- |
 | `on:click` | a completed press and release on this box | `ClickInfo` — where, and how many fingers |
+| `on:capture-press` | the press **on its way in**, before it reaches the box it landed on | `PointerEvent` |
 | `on:pointer-down`, `-up`, `-move` | the pointer's own phases | `PointerEvent` |
 | `on:pointer-enter`, `-leave` | the pointer crossing this box's edge | `PointerEvent` |
 | `on:pointer-cancel` | the press was taken away (window lost, gesture claimed) | `CancelInfo` |
@@ -84,6 +85,28 @@ handler belongs:
 A box is only hit if it can be hit: it must have a size and paint something. A bare `<g>`
 with no fill still counts if it has a background or a child, but an empty zero-sized box
 is invisible to the pointer — which is the usual reason a handler "doesn't fire".
+
+The shape counts too. A box with `rounded=` or `shape=` is hit only where it is drawn, so
+the pixels a rounded corner leaves transparent belong to whatever shows through them.
+
+## The other direction: `on:capture-press`
+
+Bubbling cannot express "I decide before the thing I contain does" — by the time an
+ancestor hears a press, the control under the pointer has already acted. `on:capture-press`
+is that missing direction: it is delivered from the outside in, before the box the press
+landed on, and it is the only event that does.
+
+```rust
+// norun: a fragment — an overlay that closes on an outside click and swallows what it covers
+<g if open { on:capture-press={move |_| { close(); Propagation::Stop }} }>
+    <g fill="#00000080" w="fill" h="fill" />   // the scrim
+</g>
+```
+
+Returning `Propagation::Stop` there **claims** the press: nothing inside sees it, no click
+is delivered when the pointer lifts, and focus does not move. Returning nothing leaves the
+press exactly as it was — an observer, not an interceptor — so a capture handler that only
+wants to know about presses costs the UI nothing.
 
 ## The three states, and `@`
 
@@ -147,6 +170,7 @@ started on the box will not produce a click.
 | `on:pointer-down` | `onPointerDown` |
 | returning `Propagation::Stop` | `e.stopPropagation()` |
 | bubbling to the parent | the same bubbling |
+| `on:capture-press` | `onPointerDownCapture`, and `preventDefault()` in one attribute |
 | `if @hovered { fill=… }` | `:hover { … }` |
 | `if @focused { … }` | `:focus-visible { … }` |
 | `cursor="pointer"` | `cursor: pointer` |

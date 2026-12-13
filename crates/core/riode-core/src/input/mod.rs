@@ -103,7 +103,9 @@ mod imports {
 pub mod click_burst;
 pub mod clipboard;
 pub mod clipboard_payload;
+pub mod drag_out;
 pub mod event;
+pub mod file_drop;
 pub mod gesture;
 pub mod handler;
 pub mod handlers;
@@ -154,6 +156,8 @@ pub mod tracker;
 pub use click_burst::{ClickBurst, CLICK_BURST_SECS};
 pub use clipboard::{join_parts, CutPayload};
 pub use clipboard_payload::ClipboardPayload;
+pub use drag_out::DragPayload;
+pub use file_drop::FileDrop;
 pub use event::{
     CancelInfo, ClickInfo, ContextInfo, CursorIcon, DragInfo, FocusInfo, GesturePhase, HoverInfo,
     InputInfo, LongPressInfo, PinchInfo, PointerButton, PointerEvent, PointerId, PointerKind, PointerPhase,

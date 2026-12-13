@@ -57,6 +57,85 @@ fn measure_child_mains(input: ChildIntrinsic<'_>) -> (Vec<f32>, Vec<f32>, f32, f
     (mains, crosses, main_total, cross_max)
 }
 
+/// One wrapping group's inputs, gathered so the wrapped measurement reads as one call.
+struct WrappedGroup<'a> {
+    /// The tree, for the per-line baseline room.
+    arena: &'a mut TreeArena,
+    /// Which way the group flows.
+    dir: Direction,
+    /// Its cross alignment, which the baseline room reads.
+    align: Alignment,
+    /// Its flow children, in authored order.
+    children: &'a [NodeId],
+    /// Each child's cross extent.
+    crosses: &'a [f32],
+    /// Each child's cross extent less its vertical margins, which a baseline adds to.
+    borders: &'a [f32],
+    /// Each child's main extent.
+    mains: &'a [f32],
+    /// The main and cross gaps.
+    gaps: (f32, f32),
+    /// The bounded axis a line is planned against.
+    bound: f32,
+    /// The outer ceilings the answer is capped by.
+    outer: (f32, f32),
+    /// The group's padding.
+    pad: Padding,
+}
+
+/// The intrinsic size of a wrapping group, or `None` when the axis it wraps against is unbounded —
+/// in which case the caller's single-line sum is already the answer.
+///
+/// Each line is measured as its own band: the widest line is the width, and the height stacks the
+/// lines' crosses with the cross gap. A horizontal line's baseline room is part of its band, exactly
+/// as it is at placement time, because a 24 px run beside a 14 px one is taller than either.
+fn wrapped_intrinsic(group: WrappedGroup<'_>) -> Option<IntrinsicSize> {
+    let WrappedGroup {
+        arena,
+        dir,
+        align,
+        children,
+        crosses,
+        borders,
+        mains,
+        gaps: (gap_main, gap_cross),
+        bound,
+        outer: (outer_max_width, outer_max_height),
+        pad,
+    } = group;
+    if !bound.is_finite() {
+        return None;
+    }
+    let lines = plan_lines(mains, bound, gap_main);
+    let mut wide = 0.0_f32;
+    let mut tall = 0.0_f32;
+    for (index, &(start, end)) in lines.iter().enumerate() {
+        let line_w: f32 =
+            mains[start..end].iter().sum::<f32>() + (end.saturating_sub(start + 1)) as f32 * gap_main;
+        wide = wide.max(line_w);
+        let line_c: f32 = crosses[start..end].iter().cloned().fold(0.0, f32::max);
+        let baseline_c = if dir == Direction::Horizontal {
+            baseline::room(arena, align, &children[start..end], &borders[start..end])
+        } else {
+            0.0
+        };
+        tall += line_c.max(baseline_c);
+        if index + 1 < lines.len() {
+            tall += gap_cross;
+        }
+    }
+    Some(match dir {
+        Direction::Horizontal => IntrinsicSize::of(
+            Px::from(wide + pad.horizontal()).at_most(outer_max_width),
+            Px::from(tall + pad.vertical()),
+        ),
+        Direction::Vertical => IntrinsicSize::of(
+            Px::from(tall + pad.horizontal()),
+            Px::from(wide + pad.vertical()).at_most(outer_max_height),
+        ),
+    })
+}
+
 pub(crate) fn measure_group_intrinsic(
     arena: &mut TreeArena,
     group_id: NodeId,
@@ -126,61 +205,44 @@ pub(crate) fn measure_group_intrinsic(
         cross_max = cross_max.max(baseline::room(arena, align, &children, &borders));
     }
 
-    // Wrapped intrinsic: bucket mains into lines against the bounded axis.
-    // Width is the widest line (capped by the offer); height stacks line
-    // crosses with the cross gap. Child crosses are measured at the offered
-    // width rather than the final line share — an approximation shared with
-    // the single-line path, which likewise measures before allocation.
-    // Unbounded wrapping degrades to the single-line sum below.
-    let wrapping = wrap == Wrap::Auto;
-    if wrapping {
-        let bound = match dir {
-            Direction::Horizontal => constraints.max_width,
-            Direction::Vertical => constraints.max_height,
-        };
-        if bound.is_finite() {
-            let lines = plan_lines(&mains, bound, gap_main);
-            let mut wide = 0.0_f32;
-            let mut tall = 0.0_f32;
-            for (li, &(s, e)) in lines.iter().enumerate() {
-                let line_w: f32 =
-                    mains[s..e].iter().sum::<f32>() + (e.saturating_sub(s + 1)) as f32 * gap_main;
-                wide = wide.max(line_w);
-                let line_c: f32 = crosses[s..e].iter().cloned().fold(0.0, f32::max);
-                // Each band is its own baseline group, exactly as it is at placement time.
-                let baseline_c = if dir == Direction::Horizontal {
-                    baseline::room(arena, align, &children[s..e], &borders[s..e])
-                } else {
-                    0.0
-                };
-                tall += line_c.max(baseline_c);
-                if li + 1 < lines.len() {
-                    tall += gap_cross;
-                }
-            }
-            return match dir {
-                Direction::Horizontal => IntrinsicSize::of(
-                    Px::from(wide + pad.horizontal()).at_most(outer_max_width),
-                    Px::from(tall + pad.vertical()),
-                ),
-                Direction::Vertical => IntrinsicSize::of(
-                    Px::from(tall + pad.horizontal()),
-                    Px::from(wide + pad.vertical()).at_most(outer_max_height),
-                ),
-            };
+    if wrap == Wrap::Auto {
+        if let Some(intrinsic) = wrapped_intrinsic(WrappedGroup {
+            arena,
+            dir,
+            align,
+            children: &children,
+            crosses: &crosses,
+            borders: &borders,
+            mains: &mains,
+            gaps: (gap_main, gap_cross),
+            bound: match dir {
+                Direction::Horizontal => constraints.max_width,
+                Direction::Vertical => constraints.max_height,
+            },
+            outer: (outer_max_width, outer_max_height),
+            pad,
+        }) {
+            return intrinsic;
         }
     }
 
     main_total += (children.len().saturating_sub(1) as f32) * gap_main;
+    single_line_intrinsic(dir, (main_total, cross_max), pad)
+}
 
+/// A group that fits on one line: the main extents plus their gaps, and the tallest cross.
+///
+/// The pair is the same pair however the group flows — only which of them becomes the width changes,
+/// and that is the one thing `dir` decides here.
+fn single_line_intrinsic(dir: Direction, (main, cross): (f32, f32), pad: Padding) -> IntrinsicSize {
     match dir {
         Direction::Horizontal => IntrinsicSize::of(
-            Px::from(main_total + pad.horizontal()),
-            Px::from(cross_max + pad.vertical()),
+            Px::from(main + pad.horizontal()),
+            Px::from(cross + pad.vertical()),
         ),
         Direction::Vertical => IntrinsicSize::of(
-            Px::from(cross_max + pad.horizontal()),
-            Px::from(main_total + pad.vertical()),
+            Px::from(cross + pad.horizontal()),
+            Px::from(main + pad.vertical()),
         ),
     }
 }

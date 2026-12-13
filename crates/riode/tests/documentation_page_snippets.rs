@@ -44,11 +44,11 @@ mod snippet_02group {
 mod snippet_02group_f2 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/02group.f2.rs"));
 }
-mod snippet_02group_f8 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/02group.f8.rs"));
-}
 mod snippet_02group_f9 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/02group.f9.rs"));
+}
+mod snippet_02group_f10 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/02group.f10.rs"));
 }
 mod snippet_03text {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/03text.rs"));
@@ -74,6 +74,9 @@ mod snippet_03text_f6 {
 }
 mod snippet_03text_f7 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/03text.f7.rs"));
+}
+mod snippet_03text_f8 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/03text.f8.rs"));
 }
 mod snippet_04marginpadding {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/04marginpadding.rs"));
@@ -645,6 +648,14 @@ mod snippet_77animation {
 
 mod snippet_79clipboard {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/79clipboard.rs"));
+}
+
+mod snippet_80componentreference {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/80componentreference.rs"));
+}
+
+mod snippet_82windows {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/82windows.rs"));
 }
 
 

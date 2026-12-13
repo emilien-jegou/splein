@@ -51,6 +51,12 @@ ticker, a gesture or `use_effect_post_layout`, never at build time.
 | `top_left()` … `bottom_right()` | one of the nine named points, `Option<Point>` |
 | `child_rects()` | the children's boxes, in child order |
 | `is_bound()` | whether reconciliation has run |
+| `same_target(&other)` | whether `other` is this same handle rather than another handle on the same box |
+
+`same_target` is for the one case where two handles can look identical: a clone shares the handle (so
+it answers `true`), while a second `use_ref()` bound to the same element — a different box laid out in
+the same place — does not. A shared scroll handle is the caller that needs the difference
+([Scroll](/docs/scroll), "A table with a frozen header and a frozen first column").
 
 A `Coord` is **not** a number, and that is the point: it is a number plus the
 box it came from, so it can be handed straight to a placement prop.

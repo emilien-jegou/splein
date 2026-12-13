@@ -1,57 +1,35 @@
-// Responsibility: The desktop boot — window, backend, engine, the reload loop and the event loop.
+// Responsibility: The desktop boot — declaring the windows, then handing the event loop what it drives.
 
 use super::imports::*;
+use super::runner::{boot::WindowBoot, Runner, StartupReport};
+use super::window::{RootFactory, WindowDecl, WindowOptions, Windows};
 
 impl AppConfig {
-    #[cfg(feature = "desktop")]
-    fn logical_size(window: &winit::window::Window) -> ((u32, u32), (u32, u32), f64) {
-        let physical = window.inner_size();
-        let (pw, ph) = (physical.width.max(1), physical.height.max(1));
-        let scale = window.scale_factor();
-        let scale = if scale.is_finite() && scale > 0.0 {
-            scale
-        } else {
-            1.0
-        };
-        // A logical size is a physical one divided by the scale: `narrow` rounds it
-        // and clamps it into a `u32`, and the floor of one logical pixel keeps a
-        // window from reporting a zero-sized surface.
-        let (lw, lh) = (
-            narrow::counted(pw as f64 / scale, u32::MAX, Rounding::Nearest).max(1),
-            narrow::counted(ph as f64 / scale, u32::MAX, Rounding::Nearest).max(1),
-        );
-        ((pw, ph), (lw, lh), scale)
+    /// The main window's options, from the builder calls that used to describe the only window.
+    fn main_options(&self) -> WindowOptions {
+        WindowOptions {
+            title: self.title.clone(),
+            width: self.width.max(1),
+            height: self.height.max(1),
+            resizable: self.resizable,
+            visible: self.visible,
+            fullscreen: self.fullscreen,
+        }
     }
 
-    fn create_window(
-        &self,
-        event_loop: &winit::event_loop::EventLoop<()>,
-    ) -> Arc<winit::window::Window> {
-        Arc::new(
-            WindowBuilder::new()
-                .with_title(&self.title)
-                .with_inner_size(winit::dpi::LogicalSize::new(self.width, self.height))
-                .with_fullscreen(
-                    self.fullscreen
-                        .then(|| winit::window::Fullscreen::Borderless(None)),
-                )
-                .with_resizable(self.resizable)
-                .with_visible(self.visible)
-                .build(event_loop)
-                .unwrap(),
-        )
-    }
-
-    fn create_backend(
-        &mut self,
-        window: &Arc<winit::window::Window>,
-        size: (u32, u32),
-    ) -> Box<dyn Backend> {
-        let factory = self
-            .backend_factory
-            .expect("pass `riode_engine_wgpu::create_backend` via `AppConfig::backend_factory`");
-        factory(Arc::clone(window), size.0, size.1)
-            .unwrap_or_else(|e| panic!("backend init failed: {e:?}"))
+    /// The app's declaration list, main window first.
+    ///
+    /// Main is index 0 because every other identity follows from it: `use_window().show("settings")`
+    /// resolves through the same table, and a log line or an a11y tree can name the window a process
+    /// was started to show without a special case.
+    fn declarations(&mut self, root_fn: RootFactory) -> Windows {
+        let mut windows = Windows::new();
+        windows.declare("main", self.main_options(), root_fn);
+        for decl in std::mem::take(&mut self.windows) {
+            let WindowDecl { key, options, root } = decl;
+            windows.declare(key, options, root);
+        }
+        windows
     }
 
     /// The code-swap loop's setup: whether it runs, which builder feeds it, what it watches.
@@ -104,45 +82,6 @@ impl AppConfig {
         (false, None, None)
     }
 
-    /// Builds the root under the boot's build window and hands back the engine that owns it.
-    ///
-    /// The factory is the value the reload loop re-runs; without the feature it is a
-    /// one-shot, because nothing else can ask for the root a second time.
-    fn boot_engine<E: IntoElement, F: Fn() -> E + 'static>(
-        &mut self,
-        root_fn: F,
-        logical: (u32, u32),
-        scale: f64,
-    ) -> Engine {
-        let phase_started = std::time::Instant::now();
-        let runtime = self
-            .runtime
-            .take()
-            .unwrap_or_else(|| Rc::new(RefCell::new(ReactiveRuntime::new())));
-        #[cfg(feature = "hot-reload")]
-        let root_factory: SharedFactory = Rc::new(move || root_fn().into_element());
-        #[cfg(not(feature = "hot-reload"))]
-        let root_factory: Rc<dyn Fn() -> crate::dsl::Element> =
-            Rc::new(move || root_fn().into_element());
-        let cx = Cx::new(Rc::clone(&runtime));
-
-        runtime.borrow_mut().begin_build_window();
-        let root = cx.enter_keyed("root", || root_factory()).into_element();
-        let (lw, lh) = logical;
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, lw, lh);
-        engine.set_scale_factor(narrow::factor(scale));
-        engine.set_background(self.background);
-        #[cfg(feature = "hot-reload")]
-        engine.set_root_factory(Rc::clone(&root_factory));
-        runtime.borrow_mut().end_build_window(true);
-        report_startup_phase(
-            &mut self.extensions,
-            StartupPhase::UiBuild,
-            phase_started.elapsed(),
-        );
-        engine
-    }
-
     pub fn run<E: IntoElement, F: Fn() -> E + 'static>(mut self, root_fn: F) {
         // The desktop's motion preference is asked once, here, and before the host's own hooks: a
         // host that sets the preference itself has the last word, and the platform's answer is the
@@ -181,41 +120,11 @@ impl AppConfig {
         let event_loop = EventLoopBuilder::with_user_event()
             .build()
             .unwrap_or_else(super::runner::fail_display_init);
-        let proxy = event_loop.create_proxy();
-        let window = self.create_window(&event_loop);
+        let root_factory: RootFactory = Rc::new(move || root_fn().into_element());
+        let windows = Rc::new(self.declarations(root_factory));
         report_startup_phase(
             &mut self.extensions,
             StartupPhase::Window,
-            phase_started.elapsed(),
-        );
-
-        let ((pw, ph), (lw, lh), scale) = Self::logical_size(&window);
-        let engine = self.boot_engine(root_fn, (lw, lh), scale);
-        engine.runtime().borrow_mut().set_on_dirty({
-            let proxy = proxy.clone();
-            move || {
-                _ = proxy.send_event(());
-            }
-        });
-        // A finished task has queued a result but written no signal, so `on_dirty` cannot fire for
-        // it: applying it needs a frame the completion has to ask for from the worker thread. The
-        // proxy is the ask; the mutex is only what makes it `Sync`, since `send_event` needs `&self`.
-        //
-        // `parking_lot`, because the only failure a `std` lock could report here is poison — and a
-        // wake handle that skips its wake because an unrelated panic poisoned the guard is a frame
-        // that is never drawn again (§5.2's "an `if let Ok(guard)` that silently skips work").
-        engine.runtime().borrow_mut().set_wake_handle({
-            let proxy = parking_lot::Mutex::new(proxy);
-            move || {
-                _ = proxy.lock().send_event(());
-            }
-        });
-
-        let phase_started = std::time::Instant::now();
-        let backend = self.create_backend(&window, (pw, ph));
-        report_startup_phase(
-            &mut self.extensions,
-            StartupPhase::Backend,
             phase_started.elapsed(),
         );
 
@@ -227,34 +136,30 @@ impl AppConfig {
             phase_started.elapsed(),
         );
 
-        let backend_info = backend.startup_info();
-        for extension in &mut self.extensions {
-            extension.on_backend_startup(&backend_info);
-        }
-        for timing in backend.startup_phases() {
-            for extension in &mut self.extensions {
-                extension.on_backend_startup_phase(timing);
-            }
-        }
-        console::startup(console::StartupInfo {
-            mode: dev_console,
-            title: &self.title,
-            build_engine,
-            backend: &backend_info,
-            watching: watch_dir.as_deref(),
-            hot_reload,
-            elapsed: startup_started.elapsed(),
-        });
-
+        let backend_factory = self
+            .backend_factory
+            .expect("pass `riode_engine_wgpu::create_backend` via `AppConfig::backend_factory`");
+        let boot = WindowBoot::new(
+            windows,
+            backend_factory,
+            self.background,
+            self.runtime.take(),
+        );
         run_event_loop(
             event_loop,
-            window,
-            engine,
-            backend,
-            self.extensions,
-            self.fps_limit,
-            dev_console,
-            hot_reload,
+            Runner {
+                boot,
+                extensions: std::mem::take(&mut self.extensions),
+                fps_limit: self.fps_limit,
+                dev_console,
+                hot_reload,
+                startup: StartupReport {
+                    title: self.title.clone(),
+                    build_engine,
+                    watch_dir,
+                    started: startup_started,
+                },
+            },
         );
     }
 }

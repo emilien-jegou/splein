@@ -96,6 +96,28 @@ the weight is part of the size — `w="fill(2)"` takes two shares against `w="fi
 | Prop | Meaning |
 | :--- | :--- |
 | `w`, `h` | a number (`400`), a word (`"fill"`, `"fit"`, `"fold"`), a percentage (`"50%"`) or a viewport unit (`"100vw"`) |
+
+A stated number is an **ask**, not a promise, and that is deliberate: it is the web's rule. In CSS a
+`width: 200px` flex item still gives way when the line is too narrow, and a box that must not give
+says so out loud. Here that word is `min-w` (or `min-h`):
+
+```rust
+// norun: fragments — two 200s in a 300 row
+<row w=300>
+    <g w=200 />                 // 150: the line is short, so both give a quarter
+    <g w=200 />
+</row>
+
+<row w=300>
+    <g w=200 min-w=200 />       // 200: the floor stops it, and the row overflows
+    <g w=200 />
+</row>
+```
+
+The floor is the content minimum by default — a text run wraps to its longest word rather than
+being crushed — so a *stated* size never becomes a reason text cannot be read. A track is the one
+place that answers differently: a column list that does not fit overflows rather than shrinking,
+because a track has no content of its own to protect.
 | `p`, `px`, `py`, `pt`… | padding, inside the box |
 | `m`, `mx`, `my`, `mt`… | margin, outside it |
 | `fill`, `rounded`, `stroke`, `shadow` | paint and shape |

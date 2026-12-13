@@ -109,11 +109,10 @@ and differenced per frame. What it settles, in the words the phases below use:
     `tests/glyph_colour.rs`, which paints a frame and reads it back: the emoji must change pixels
     **and** the pixels must be chromatic, because "drew nothing" and "drew a grey silhouette" are the
     two ways this path can look right in a counter and wrong on screen. Both pass.
-  - **The face, and what is still not automatic.** `primitives::text::EMOJI_FONT` exposes the vendored
-    CBDT face; an app registers it and names it per run. Per-cluster fallback does **not** happen:
-    `ordinary_text_keeps_an_emoji_as_notdef_because_fallback_is_not_per_cluster` pins that `"a😀b"`
-    shapes to one family and the emoji to `.notdef`, so mixing emoji into prose needs a split run.
-    That is a shaping item, not a glyph one, and it is the one thing this phase did not close.
+  - **The face.** `primitives::text::EMOJI_FONT` exposes the vendored CBDT face; an app registers it
+    and names it per run. Since the platform's fonts are in the collection, `"a😀b"` draws without it
+    — the shaper selects per cluster and chains the `emoji` generic — so the vendored face is for a
+    machine with no colour face of its own (`text/run_tests`, both halves pinned).
 
 
 - [!] ⚡ **Phase 3 — plot-based atlas with GPU-safe eviction** — replace "fill the newest page, then repack it" with independently allocatable plots/pages, locator invalidation on eviction, and a rule that a plot is never reused while submitted GPU work may still sample it. **Deferred 2026-12-14 on the baseline it names as its evidence**, not on its design.
@@ -205,27 +204,6 @@ and differenced per frame. What it settles, in the words the phases below use:
     separate from benchmarking.
 
 ## Cross-cutting questions that gate the phases above
-
-- [!] 🔬 **Font fallback, shaping and script correctness** — what a run does when its face has
-  nothing for a codepoint. **Deferred 2026-12-20 on the one thing it needs and the tree does not
-  have: a second face.**
-  - Landed, and now measured rather than assumed: fallback font identity and variation coordinates
-    survive into the keys (`glyph/raster.rs` `base_key` hashes the font allocation, face index, glyph
-    id, size quantum and `font.coords`; each (font file, axis set) pair is its own `FontRef`). And
-    `crates/primitives/src/text/script_coverage_tests.rs` pins which scripts the shipped Inter face
-    actually draws: latin, greek and cyrillic yes; **arabic, hebrew, han, emoji and devanagari all
-    `.notdef`**, with an undrawable run still shaping to one line of notdef glyphs and a real line
-    height rather than vanishing.
-  - Why it is not open: a fallback *path* cannot be exercised with one face. Every probe this item
-    wants — does a missing glyph reach the fallback face, does that face's identity land in the atlas
-    key, does bidi reorder a mixed run — needs a face the shipped one does not cover, and the
-    repository has none.
-  - Reopens by itself, and says so: `the_shipped_face_draws_only_the_scripts_it_ships` fails naming
-    the script that became drawable the day a second face is registered, which is the signal to build
-    the end-to-end probe instead of this table.
-  - Still unverified on the same axis, and named so it is not assumed: bidi. `text/min_content.rs`'s
-    note that bidi runs "may under- or over-report by one segment" stands, and no right-to-left script
-    ships in the face, so nothing here has ever shaped one.
 
 - [PENDING] 🔬 **Hinting, subpixel positioning and display policy** — two numbers in the raster path
   are defaults rather than policy, and both are the owner's call. The work is wanted; the question is

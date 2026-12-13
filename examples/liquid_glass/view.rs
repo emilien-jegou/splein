@@ -16,6 +16,27 @@ const CURSOR_BOX: f32 = 120.0;
 const TILE_HEIGHT: f32 = 84.0;
 const INK: u32 = 0x1A1D29;
 
+/// The label the glass bends, at the cursor.
+///
+/// It paints first, so it sits behind every tile and in front of the dark background — which is
+/// exactly what a tile's backdrop snapshot contains: a high-contrast edge for the lens to bend. Every
+/// row carries one handle set, identical across both backends, so a difference within a row is a
+/// difference in the optical model and in nothing else. The rows that are not about frost run at
+/// `frost: 0`: the verbatim backend has no diffusive stage at all, so a frosted body is not a
+/// like-for-like read of anything else.
+///
+/// The `<g>` places and the `<col>` centres: only a `<g>` takes `absolute x/y`, and only a flow tag
+/// centres its child.
+fn cursor_label(x: impl IntoProp<f32> + 'static, y: impl IntoProp<f32> + 'static) -> impl IntoElement {
+    view! {
+        <g absolute x=x y=y w=CURSOR_BOX h=CURSOR_BOX>
+            <col w="fill" h="fill" place="center">
+                <text fs=28.0 fw=700 color={0xFF8C00}>{"glass"}</text>
+            </col>
+        </g>
+    }
+}
+
 #[component(name = "liquid_glass::Page")]
 pub fn Page() -> impl IntoElement {
     // The label's centre, in window coordinates — the same space a pointer event
@@ -37,20 +58,7 @@ pub fn Page() -> impl IntoElement {
                 cursor_move.set(e.position);
             }}
         >
-            // The label paints first, so it sits behind every tile and in front of the
-            // dark background, which is exactly what a tile's backdrop snapshot
-            // contains: a high-contrast edge for the lens to bend. Every row carries one
-            // handle set, identical across both backends, so a difference within a row is
-            // a difference in the optical model and in nothing else. The rows that are not about frost run at
-            // `frost: 0`: the verbatim backend has no diffusive stage at all, so a
-            // frosted body is not a like-for-like read of anything else.
-            // The `<g>` places and the `<col>` centres: only a `<g>` takes `absolute x/y`, and
-            // only a flow tag centres its child.
-            <g absolute x=ox y=oy w=CURSOR_BOX h=CURSOR_BOX>
-                <col w="fill" h="fill" place="center">
-                    <text fs=28.0 fw=700 color={0xFF8C00}>{"glass"}</text>
-                </col>
-            </g>
+            {cursor_label(ox, oy)}
 
             <col absolute x=0.0 y=0.0 w="fill" p=16.0 gap=10.0>
                 <row w="fill" h=28.0 place="center">

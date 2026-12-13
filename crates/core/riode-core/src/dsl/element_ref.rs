@@ -119,6 +119,16 @@ impl ElementRef {
         true
     }
 
+    /// Whether `other` is this same handle, rather than another handle on the same node.
+    ///
+    /// The distinction a caller needs when one shared object can be handed several handles: a clone
+    /// of this handle answers `true`, and a second `use_ref()` bound to the same element — a different
+    /// box that is laid out at the same place — answers `false`. Both read identical geometry, so
+    /// nothing about *what it says* separates them; only their identity does.
+    pub fn same_target(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.node, &other.node)
+    }
+
     /// The runtime this handle reads from.
     pub fn runtime(&self) -> Rc<RefCell<ReactiveRuntime>> {
         Rc::clone(&self.runtime)

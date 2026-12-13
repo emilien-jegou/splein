@@ -182,7 +182,7 @@ pub(crate) fn shape_at_width(
         FontStyle::Italic => ParleyStyle::Italic,
         FontStyle::Oblique => ParleyStyle::Oblique(None),
     };
-    let family_name = engine.resolve_family(fcx, params.font, params.family);
+    let family = engine.resolve_family(fcx, params.font, params.family);
     // Owned variation settings: the builder only borrows them during `build`.
     // Automatic optical sizing: when the resolved family carries an `opsz`
     // axis the layout size drives it, clamped to the font's declared axis
@@ -191,7 +191,13 @@ pub(crate) fn shape_at_width(
     // wins. Fonts without the axis ignore the setting, and this never varies
     // for identical cache keys (size + family are both keyed), so cached
     // layouts stay consistent.
-    let parley_variations = variations_for(engine, fcx, params, safe_size, family_name.as_deref());
+    let parley_variations = variations_for(
+        engine,
+        fcx,
+        params,
+        safe_size,
+        family.canonical.as_deref(),
+    );
 
     // The built layout owns its data: the font context is released before
     // line extraction so remaining locks are never stacked inside it. The
@@ -216,8 +222,12 @@ pub(crate) fn shape_at_width(
         if spacing > 0.0 {
             builder.push_default(StyleProperty::LetterSpacing(spacing));
         }
-        if let Some(name) = family_name.as_deref() {
-            builder.push_default(StyleProperty::FontFamily(FontFamily::named(name)));
+        if !family.stack.is_empty() {
+            // The lowered list, not one name: a request that resolved to a face still carries the
+            // generic that face belongs to, so a glyph the face lacks has a documented landing.
+            builder.push_default(StyleProperty::FontFamily(FontFamily::Source(
+                family.stack.as_str().into(),
+            )));
         }
         if !parley_variations.is_empty() {
             builder.push_default(StyleProperty::FontVariations(

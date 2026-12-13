@@ -34,6 +34,8 @@ pub mod config;
 pub mod context;
 pub mod decoration;
 pub mod engine;
+#[cfg(feature = "text")]
+pub(crate) mod family;
 pub mod fonts;
 pub mod glyph;
 pub mod layout;
@@ -152,6 +154,21 @@ pub fn load_font_named(name: &str, bytes: &[u8]) {
 /// Loads a font file from disk into the retained shaping context.
 pub fn load_font_file(path: impl AsRef<std::path::Path>) -> std::io::Result<()> {
     shared_text().load_font_file(path)
+}
+
+/// Adds the platform's own fonts to the retained shaping context, once.
+///
+/// This is what makes text belong to the machine it renders on: a run with no `font-family` draws
+/// in the platform's UI face, `font-family="mono"` reaches the reader's monospace, and a script the
+/// bundled Inter does not cover — Han, Arabic, Hebrew, Devanagari — reaches a face that does.
+///
+/// An application calls it once at startup, before the first frame; `App::config()` does that for
+/// you. It is deliberately **not** the default: a context that scans the platform answers differently
+/// on every machine, and a test that measures type should not move with the reviewer's desktop. The
+/// cost is the platform's font enumeration, paid once — tens of milliseconds on Linux, bounded by
+/// the machine's font count.
+pub fn use_system_fonts() {
+    shared_text().use_system_fonts();
 }
 
 /// Whether Y placement of resting glyph runs snaps to whole pixels
@@ -468,8 +485,13 @@ mod interpolation_tests;
 mod font_mutation_tests;
 
 #[cfg(all(test, feature = "text"))]
+#[path = "family_tests.rs"]
+mod family_tests;
+
+#[cfg(all(test, feature = "text"))]
 mod run_tests {
     use super::*;
+    use parley::fontique::GenericFamily;
     use riode_core::foundation::Constraints;
 
     /// A name declared when the bytes load is a family `font-family` can spell:
@@ -490,7 +512,9 @@ mod run_tests {
         );
         let mut fcx = ctx.engine.font_ctx.lock();
         assert_eq!(
-            ctx.engine.resolve_family(&mut fcx, None, Some("Display")),
+            ctx.engine
+                .resolve_family(&mut fcx, None, Some("Display"))
+                .canonical,
             Some(canonical),
             "a declared name does not resolve to its face"
         );
@@ -534,36 +558,48 @@ mod run_tests {
         assert_ne!(glyph.id, 0, "the emoji is `.notdef`: the face did not map it");
     }
 
-    /// Ordinary text does **not** fall back to a second face per glyph, and that is recorded rather
-    /// than assumed away.
+    /// An emoji inside a Latin sentence reaches a face **when the collection has one**, and this is
+    /// the side that used to be a limitation: the shaper selects per cluster, chaining the `emoji`
+    /// generic after the run's families and the platform's per-script fallbacks behind them.
     ///
-    /// A colour emoji inside a Latin run stays `.notdef` even with the colour face loaded, because the
-    /// assembler resolves one family for the run. So an app that mixes emoji into prose needs a split
-    /// run (an `inline` emoji element, or a `font-family` span), and the day shaping learns
-    /// per-cluster fallback this probe fails — which is the day it should assert the opposite.
+    /// What a *registered* face cannot do is be found that way — bytes handed over at startup join no
+    /// generic list, so a colour face loaded by an app is reachable by name or not at all. That half is
+    /// hermetic and states exactly it; the platform half is the machine's business and says so.
     #[test]
-    fn ordinary_text_keeps_an_emoji_as_notdef_because_fallback_is_not_per_cluster() {
-        let ctx = TextContext::new();
-        ctx.load_font(include_bytes!("../../assets/inter-var.ttf"));
-        ctx.load_font(EMOJI_FONT);
+    fn an_emoji_inside_a_latin_run_reaches_a_face_when_the_collection_has_one() {
         let cfg = TextConfig {
             content: "a\u{1F600}b".to_string(),
             size: 16.0,
             ..TextConfig::default()
         };
-        let layout = ctx.shape_config(&cfg, Constraints::loose(400.0, f32::INFINITY), false);
+        let shapes_to_notdef = |ctx: &TextContext| {
+            let layout = ctx.shape_config(&cfg, Constraints::loose(400.0, f32::INFINITY), false);
+            layout.run.lines[0].glyphs.iter().any(|glyph| glyph.id == 0)
+        };
 
-        assert_eq!(
-            layout.run.fonts.len(),
-            1,
-            "one family for the run: this is the limitation, stated"
+        let hermetic = TextContext::new();
+        hermetic.load_font(DEFAULT_FONT);
+        hermetic.load_font(EMOJI_FONT);
+        assert!(
+            shapes_to_notdef(&hermetic),
+            "a registered colour face joined a generic list, which it cannot do: this probe is stale"
         );
-        let emoji = layout.run.lines[0]
-            .glyphs
-            .iter()
-            .find(|glyph| glyph.id == 0)
-            .expect("the emoji shaped to `.notdef`, which is what needs a split run");
-        assert_eq!(emoji.font, 0);
+
+        let platform = TextContext::with_system_fonts();
+        let has_emoji = {
+            let mut fcx = platform.engine.font_ctx.lock();
+            let first = fcx
+                .collection
+                .generic_families(GenericFamily::Emoji)
+                .next();
+            first.is_some()
+        };
+        if has_emoji {
+            assert!(
+                !shapes_to_notdef(&platform),
+                "the platform has an emoji family and the sentence still lost its emoji"
+            );
+        }
     }
 
     /// The full run-construction path: a loaded font must reach the scene
@@ -637,6 +673,10 @@ mod run_tests {
 
     /// A span's style reaches the shaper: the bytes inside the span shape to
     /// different glyphs than the same text at the base weight (T5.3).
+    ///
+    /// The witness is a *variable* axis, and the face that carries one here is the loaded Inter: a
+    /// context that scanned the platform would answer with whatever face the machine prefers, and a
+    /// static one makes every weight the same glyph.
     #[test]
     fn a_span_weights_its_own_bytes_only() {
         let ctx = TextContext::new();

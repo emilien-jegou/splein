@@ -8,11 +8,13 @@ pub mod painter;
 pub mod run;
 pub mod runner;
 pub mod telemetry;
+pub mod window;
 
 pub use config::AppConfig;
 pub use extension::{AppExtension, OverlayCaps, StartupPhase};
 pub use painter::OverlayPainter;
 pub use runner::FpsLimit;
+pub use window::{OpenWindows, WindowHandle, WindowId, WindowOptions, WindowRequest, Windows};
 
 /// What the boot in `run` needs from outside this module, gathered once.
 mod imports {
@@ -21,31 +23,17 @@ mod imports {
     #[cfg(feature = "desktop")]
     pub(super) use super::extension::{AppExtension, StartupPhase};
     #[cfg(feature = "desktop")]
-    pub(super) use super::runner::{run_event_loop, Backend};
+    pub(super) use super::runner::run_event_loop;
     #[cfg(feature = "desktop")]
-    pub(super) use crate::dev::{console, DevConsole};
+    pub(super) use crate::dev::DevConsole;
     #[cfg(feature = "desktop")]
     pub(super) use crate::dsl::element::IntoElement;
-    #[cfg(feature = "desktop")]
-    pub(super) use crate::foundation::narrow::{self, Rounding};
-    #[cfg(all(feature = "desktop", feature = "hot-reload"))]
-    pub(super) use crate::hot_reload::SharedFactory;
     #[cfg(all(feature = "desktop", feature = "hot-reload"))]
     pub(super) use crate::hot_reload::{BuildRunner, CargoRunner, ComponentReloadExtension};
     #[cfg(feature = "desktop")]
-    pub(super) use crate::reactive::{Cx, ReactiveRuntime};
-    #[cfg(feature = "desktop")]
-    pub(super) use crate::runtime::Engine;
-    #[cfg(feature = "desktop")]
-    pub(super) use std::cell::RefCell;
-    #[cfg(feature = "desktop")]
     pub(super) use std::rc::Rc;
     #[cfg(feature = "desktop")]
-    pub(super) use std::sync::Arc;
-    #[cfg(feature = "desktop")]
     pub(super) use winit::event_loop::EventLoopBuilder;
-    #[cfg(feature = "desktop")]
-    pub(super) use winit::window::WindowBuilder;
 }
 
 pub struct App;

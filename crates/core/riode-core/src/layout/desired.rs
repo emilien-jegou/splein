@@ -57,16 +57,14 @@ pub(crate) fn compute_child_desired_for_height(
 fn axis_desire(
     arena: &mut TreeArena,
     child: NodeId,
-    size: Size,
-    axis: Direction,
-    preferred: Px,
-    parent: Option<f32>,
+    (size, axis): (Size, Direction),
+    held: (Px, Option<f32>),
     probe: (Constraints, bool),
 ) -> Px {
-    let (constraints, for_height) = probe;
+    let (preferred, parent) = held;
     let measured = match size.intrinsic_kind() {
         Intrinsic::Preferred => preferred,
-        kind => intrinsic_for(arena, child, axis, kind, constraints, for_height),
+        kind => intrinsic_for(arena, child, axis, kind, probe),
     };
     resolve_desired_dimension(size, measured, parent)
 }
@@ -102,19 +100,15 @@ fn compute_child_desired_inner(
         axis_desire(
             arena,
             child_id,
-            w_size,
-            Direction::Horizontal,
-            intrinsic.width,
-            parent_width,
+            (w_size, Direction::Horizontal),
+            (intrinsic.width, parent_width),
             (constraints, for_height),
         ),
         axis_desire(
             arena,
             child_id,
-            h_size,
-            Direction::Vertical,
-            intrinsic.height,
-            parent_height,
+            (h_size, Direction::Vertical),
+            (intrinsic.height, parent_height),
             (constraints, for_height),
         ),
     );

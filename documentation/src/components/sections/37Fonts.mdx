@@ -8,7 +8,7 @@ use riode::text::{load_font, load_font_file};
 pub fn Page() -> impl IntoElement {
     view! {
         <col gap=8>
-            <text font-family="Inter">"the default face"</text>
+            <text>"the machine's own face"</text>
             <text font-family="Commit Mono">"a second face, loaded at startup"</text>
         </col>
     }
@@ -18,9 +18,10 @@ pub fn Page() -> impl IntoElement {
   description="Load a face once at startup, then pick it by family name on any run in the tree."
   code={code}
 >
-Text renders before you load anything, because the engine embeds one face. This page is about
-the others: bytes registered once at startup, then a family name any run can ask for — a
-`@font-face` plus a registry, with the loading done before the first frame.
+Text renders before you load anything: an app asks the platform for its fonts at startup, so the
+first run already draws in the machine's own face. This page is about everything past that — bytes
+registered once at startup, then a family name any run can ask for, which is a `@font-face` plus a
+registry with the loading done before the first frame.
 
 ## Loading faces
 
@@ -48,7 +49,7 @@ suits faces the user installed.
 ## Switching faces
 
 `font-family=` picks which registry entry a run renders with. Nothing is inherited, so a run
-that does not ask for a family gets the embedded default.
+that does not ask for a family draws in the machine's own UI font.
 
 ```rust
 // norun: a fragment: two faces compared
@@ -112,14 +113,48 @@ the wrong look. If text seems off, check the spelling first, then these two:
   `Inter-Bold.ttf`), they are different families: pick them with `font-family=`, or use one
   variable face and set the weight with `variations=`.
 
+## Scripts your app does not ship
+
+Latin, Greek and Cyrillic are what the bundled face draws. Everything else — Han, Arabic, Hebrew,
+Devanagari, Thai — comes from **the machine**, and it comes for free: the app asks the platform for
+its fonts at startup, and the shaper falls back per script, so `"漢字"` and `"שלום"` draw on any
+machine that has a font for them.
+
+```rust
+// norun: a fragment: no font loaded, no font named
+view! {
+    <col gap=6>
+        <text fs=15>"Plain Latin"</text>
+        <text fs=18>"漢字"</text>
+        <text fs=18>"شكرا"</text>
+        <text fs=18>"नमस्ते"</text>
+    </col>
+}
+```
+
+Two consequences worth knowing:
+
+- **A machine with no font for a script draws boxes.** A container image built with no fonts at all
+  is a real deployment, and there the glyph is `.notdef` — a visible box rather than nothing, which
+  is the failure you want because it is the one you can see. Install `fontconfig` and a font or two
+  in that image, or load a face yourself.
+- **A face you load is not in that chain.** Bytes handed over at startup join no platform list, so
+  they are reachable by `font-family=` and not by fallback. If your app ships its own colour emoji
+  face, name it on the runs that need it.
+
 ## Emoji, and colour glyphs
 
-An emoji is not a shape in the UI face — the embedded Inter maps no emoji, so a plain run reaches one
-as `.notdef`. Emoji need a **colour face**, and the engine draws those: a colour glyph is a picture,
-not coverage, so it lives in its own atlas page and is drawn by a shader that keeps its colours
-instead of tinting them.
+Emoji are drawn by a **colour face**: a colour glyph is a picture, not coverage, so it lives in its
+own atlas page and is painted by a shader that keeps its colours instead of tinting them. The
+machine almost always has one, so a mixed sentence works with nothing loaded:
 
-The project vendors one, Noto Color Emoji (SIL OFL 1.1, a CBDT face). Register it once at startup and
+```rust
+// norun: a fragment: the platform's emoji face answers
+<text fs=18>"hello 🚀"</text>
+```
+
+The project also vendors one, Noto Color Emoji (SIL OFL 1.1, a CBDT face), for the machines that do
+not — a bare container, a kiosk image, a target with no font service. Register it once at startup and
 name it on any run that should be emoji:
 
 ```rust
@@ -134,15 +169,8 @@ load_font(EMOJI_FONT);
 <text font-family="Noto Color Emoji" fs=24>"🚀"</text>
 ```
 
-Two things to know, and neither is a detail you can skip:
-
-- **It costs 10 MB** inside the binary that references `EMOJI_FONT`, which is why nothing registers it
-  for you. An app that has no emoji pays nothing; an app that has them pays once.
-- **A run has one family.** Emoji mixed into a sentence do *not* fall back per character: `"hello 🚀"`
-  in Inter shapes the rocket to `.notdef` even with the colour face loaded, because the shaper picks
-  one family for the run. Split the run instead — an `inline` emoji element, or a span with its own
-  `font-family` — and both halves draw. That limitation is pinned by a test rather than assumed: the
-  day shaping learns per-cluster fallback, the test fails and the docs change.
+It costs 10 MB inside the binary that references `EMOJI_FONT`, which is why nothing registers it for
+you. An app that has no emoji pays nothing; an app that has them pays once.
 
 Until 2026-12-13 an emoji painted **nothing at all**, with any font: the pipeline asked the shaper for
 a colour payload and then discarded it. `GlyphCounters::colour_glyphs` in a frame trace was the counter
@@ -152,6 +180,7 @@ that said so, and it still counts colour glyphs now that they are drawn.
 
 | riode | web |
 | :--- | :--- |
+| the platform's own fonts | the browser default font |
 | an embedded face | a base64 `@font-face` |
 | `load_font(bytes)` at startup | `document.fonts.add(…)` |
 | loading is a frame fact | `document.fonts.ready` |

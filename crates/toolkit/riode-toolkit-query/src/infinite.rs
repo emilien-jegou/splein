@@ -181,7 +181,6 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseInfiniteCall<K, T> {
         // `Computed` and a component reading it wakes on a page landing and on nothing else.
         let pages = query.data;
         let flattened = {
-            let pages = pages;
             Computed::new(runtime.clone(), move || {
                 pages
                     .get()
@@ -192,7 +191,6 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseInfiniteCall<K, T> {
             })
         };
         let has_more = {
-            let pages = pages;
             Computed::new(runtime.clone(), move || {
                 pages
                     .get()
@@ -204,7 +202,6 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseInfiniteCall<K, T> {
         // apart — but "is the list already up, and is another page coming" is a projection, not a
         // second flag to keep in step.
         let fetching_next = {
-            let pages = pages;
             let fetching = query.fetching;
             Computed::new(runtime, move || {
                 fetching.get() && pages.get().is_some_and(|pages| !pages.is_empty())

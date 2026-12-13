@@ -37,7 +37,7 @@ pixels it affects. riode's costs get their own section at the bottom, and they a
 | Styling | compile-time prop grammars; no cascade | runtime-styled builders, `styled()` helpers | CSS, Tailwind classes (or inline) |
 | Layout | own flex solver, one pass | Taffy (flexbox/grid) | depends on renderer (web CSS, or Blitz's Taffy) |
 | Paint | named stages (shape, underlay, surface, after_children, composite); glass, blur, masks as props | paint passes, Entity, hitbox blending | delegated to the renderer (DOM/CSS on web, Blitz elsewhere) |
-| Text | own shaping stack; Inter embedded, extra faces via `load_font_file` | platform shapers, font fallback lists | renderer-dependent |
+| Text | own shaping stack; the platform's fonts by default, per-script fallback, Inter embedded as the fallback, extra faces via `load_font_file` | platform shapers, font fallback lists | renderer-dependent |
 | Animation | springs/transitions as hooks driving props; paint props do not relayout | imperative animation via effects, entity layout notifications | imperative, per renderer |
 | Hot reload | first-party: rebuilds the crate as a dylib and swaps the view with state kept | none first-party | hot-reload tooling exists per platform, not a single story |
 | Targets | native: Wayland, Windows, macOS, iOS, Android — no web/wasm | native, at Zed's scale | web, desktop, mobile, Tauri, LiveView |

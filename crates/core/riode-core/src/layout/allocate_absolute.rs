@@ -48,10 +48,8 @@ pub(crate) fn report_oversized(node: NodeId, boundary: &Boundary, size: (f32, f3
 pub(crate) fn resolve_absolute_child(
     node: &LayoutNode,
     insets: Anchors,
-    parent_width: f32,
-    parent_height: f32,
-    desired_w: f32,
-    desired_h: f32,
+    (parent_width, parent_height): (f32, f32),
+    (desired_w, desired_h): (f32, f32),
 ) -> ResolvedRect {
     let m = node.style.margin;
     let anchor = node.style.anchor.unwrap_or(Anchor::TopLeft);
@@ -88,7 +86,7 @@ mod tests {
         node.style.anchor = Some(Anchor::BottomRight);
         node.style.margin = Margin::sides(6.0, 0.0, 0.0, 4.0);
 
-        let rect = resolve_absolute_child(&node, Anchors::default(), 20.0, 20.0, 30.0, 40.0);
+        let rect = resolve_absolute_child(&node, Anchors::default(), (20.0, 20.0), (30.0, 40.0));
 
         assert_eq!(rect.x, 4.0);
         assert_eq!(rect.y, 6.0);
@@ -99,7 +97,7 @@ mod tests {
         let mut node = LayoutNode::default();
         node.style.anchor = Some(Anchor::Center);
 
-        let rect = resolve_absolute_child(&node, Anchors::default(), 20.0, 20.0, 30.0, 40.0);
+        let rect = resolve_absolute_child(&node, Anchors::default(), (20.0, 20.0), (30.0, 40.0));
 
         assert_eq!(rect.x, 0.0);
         assert_eq!(rect.y, 0.0);

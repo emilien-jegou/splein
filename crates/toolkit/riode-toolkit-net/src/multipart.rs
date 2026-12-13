@@ -51,7 +51,7 @@ impl Multipart {
         // the same nanosecond apart. Both are hex, so the boundary survives any transport.
         let since = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_nanos() as u64)
+            .map(|elapsed| u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX))
             .unwrap_or(0);
         let boundary = format!("riode-{since:016x}-{serial:08x}");
         debug_assert!(boundary.len() <= MAX_BOUNDARY);
@@ -85,7 +85,7 @@ impl Multipart {
     /// The filename is checked the same way a field name is: it lands inside a quoted parameter in
     /// a header, and a quote or a newline in it would end the parameter early and let the caller
     /// write headers.
-    pub fn file(mut self, name: &str, filename: &str, body: impl Into<Vec<u8>>) -> Self {
+    pub fn file(self, name: &str, filename: &str, body: impl Into<Vec<u8>>) -> Self {
         self.file_as(name, filename, "application/octet-stream", body)
     }
 

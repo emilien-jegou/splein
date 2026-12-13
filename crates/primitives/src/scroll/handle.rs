@@ -44,6 +44,8 @@ pub struct ScrollHandle {
     pub y: ScrollAxisChannel,
     axes: Rc<Cell<ScrollAxes>>,
     viewport: Rc<RefCell<Option<ScrollViewport>>>,
+    /// Whether the one-time report for a handle bound by more than one viewport has been printed.
+    reported_shared: Rc<Cell<bool>>,
 }
 
 impl ScrollHandle {
@@ -170,7 +172,24 @@ impl ScrollHandle {
     }
 
     /// Publishes the viewport geometry. Called by the scroll view once it owns its refs.
+    ///
+    /// One handle may be bound by several viewports — that is how a table keeps its header over its
+    /// body — and the channels are shared, so the *offset* needs no arbitration. The convenience
+    /// readings do: `axes()`, `offset()`, `viewport_rect()` and `reveal()` describe **one** box, and
+    /// the box they describe is the most recent one to bind, because a viewport rebuilt after a hot
+    /// reload must not leave the handle pointing at the box it replaced. A second live viewport is
+    /// therefore reported once, at debug level, rather than silently re-pointing the reading.
     pub(crate) fn publish_viewport(&self, viewport: ElementRef, axes: ScrollAxes) {
+        let previous = self.viewport.borrow().as_ref().map(|v| v.viewport.clone());
+        if let Some(previous) = previous {
+            if !previous.same_target(&viewport) && !self.reported_shared.replace(true) {
+                tracing::debug!(
+                    "riode: one ScrollHandle is bound by more than one viewport; the offset is \
+                     shared, and `axes`, `viewport_rect` and `reveal` speak for the most recent one \
+                     — read `handle.x` and `handle.y` to be unambiguous"
+                );
+            }
+        }
         self.axes.set(axes);
         *self.viewport.borrow_mut() = Some(ScrollViewport { viewport, axes });
     }
@@ -218,6 +237,7 @@ pub fn use_scroll(initial: f32) -> ScrollHandle {
         y: use_scroll_channel(Direction::Vertical, initial),
         axes: Rc::new(Cell::new(ScrollAxes::Y)),
         viewport: Rc::new(RefCell::new(None)),
+        reported_shared: Rc::new(Cell::new(false)),
     }
 }
 

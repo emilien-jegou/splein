@@ -34,7 +34,11 @@ struct Persisted<T> {
 ///
 /// Owned rather than borrowed, because the pattern outlives the call that stated it: it is checked on
 /// every build of every opted-in call site, not once at install.
-struct Allowed(Box<dyn Fn(&dyn Any) -> bool>);
+struct Allowed(KeyPredicate);
+
+/// A predicate over a key that has been erased to `Any`, because the pattern is built before the
+/// entry it will be asked about.
+type KeyPredicate = Box<dyn Fn(&dyn Any) -> bool>;
 
 impl Allowed {
     fn of<K: Key + Send + 'static, P: KeyPattern<K> + 'static>(pattern: P) -> Self {
@@ -210,7 +214,7 @@ impl QueryPersisterBuilder {
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as u64)
+        .map(|elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
         .unwrap_or(0)
 }
 
@@ -221,11 +225,14 @@ fn now_ms() -> u64 {
 /// [`UseQueryCall::call`](crate::UseQueryCall) has no such bound on `T` and must not grow one — most
 /// cached values are never written to disk, and requiring `serde` of all of them would put a bound on
 /// every read in the app.
+/// One side of a plan: everything a restore or a save knows, which is the persister and the entry.
+type PlanStep<K, T> = Rc<dyn Fn(&QueryPersister, &Entry<K, T>)>;
+
 pub(crate) struct PersistPlan<K: Key + Send, T: Clone + Send + 'static> {
     /// Reads disk into the entry, if there is anything young enough to use.
-    pub(crate) restore: Rc<dyn Fn(&QueryPersister, &Entry<K, T>)>,
+    pub(crate) restore: PlanStep<K, T>,
     /// Writes the entry's current value to disk.
-    pub(crate) save: Rc<dyn Fn(&QueryPersister, &Entry<K, T>)>,
+    pub(crate) save: PlanStep<K, T>,
     /// Whether this key is one the persister admits.
     pub(crate) allows: Rc<dyn Fn(&QueryPersister) -> bool>,
 }

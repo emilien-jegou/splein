@@ -10,11 +10,12 @@ use crate::foundation::*;
 use crate::input::handlers::NodeHandlers;
 use crate::input::{HandlerSet, HitTest};
 use crate::reactive::context::{CtxId, Data, ProviderValue};
-use crate::reactive::Observer;
+use crate::reactive::{Observer, ReactiveRuntime};
 use crate::tree::binding::{DynamicBindings, ContainerLayoutTarget, NodeBindings};
 use crate::tree::{DirtyFlags, LayoutNode, NodeId, NodeKind, TreeArena};
 #[cfg(test)]
 use crate::tree::SubscriberRouter;
+use std::cell::RefCell;
 use std::rc::Rc;
 
 /// The erased container element: layout constraints, paint chain, and child segments.
@@ -113,6 +114,49 @@ impl CoreElement for ContainerDef {
     #[inline(always)]
     fn core_props_mut(&mut self) -> &mut CoreProps {
         &mut self.core
+    }
+}
+
+/// The two observers a group evaluates under before its children are reconciled.
+///
+/// Two rather than three: a paint binding and a scroll offset drain through the same arm, so a group
+/// with only a scroll offset has one too — and a `None` is a domain with nothing dynamic to read.
+struct Domains {
+    /// The LAYOUT|MEASURE observer, when that domain is bound.
+    measure: Option<Observer>,
+    /// The PAINT observer, when the paint or the scroll domain is bound.
+    paint: Option<Observer>,
+}
+
+/// One evaluation per dynamic domain, under that domain's observer.
+///
+/// The returned change flags are not acted on: a reconcile has already marked MEASURE|LAYOUT|PAINT,
+/// which is a superset of everything these three can report.
+fn eval_first(
+    id: NodeId,
+    arena: &mut TreeArena,
+    runtime: &Rc<RefCell<ReactiveRuntime>>,
+    domains: Domains,
+) {
+    let Domains { measure, paint } = domains;
+    if let Some(sub) = measure {
+        runtime.borrow_mut().push_observer(sub);
+        let n = arena.get_mut(id);
+        let b = n.state.core.bindings.clone();
+        let _ = b.update_layout(&mut n.style);
+        let _ = b.update_group_layout(&mut ContainerLayoutTarget::of(&mut n.style));
+        let _ = b.update_presence(&mut n.state.core.presence);
+        runtime.borrow_mut().pop_observer();
+    }
+    if let Some(sub) = paint {
+        runtime.borrow_mut().push_observer(sub);
+        let n = arena.get_mut(id);
+        let b = n.state.core.bindings.clone();
+        let _ = b.update_transform(n.state.core.declared_transform, &mut n.transform);
+        let _ = b.update_paint(&mut n.style.paint);
+        let _ = b.update_z(&mut n.style.z_index);
+        let _ = b.update_visible(&mut n.style.visible);
+        runtime.borrow_mut().pop_observer();
     }
 }
 
@@ -317,45 +361,19 @@ impl ContainerDef {
         );
 
         // ── First evaluation of the dynamic props ───────────────────────
-        // Each domain evals once under its subscriber's observer, so the
-        // signal reads attach to the sub that later writes route through,
-        // and the FIRST composed values commit like `apply_node_binding`
-        // would. The returned change flags are not acted on: this reconcile
-        // already marked MEASURE|LAYOUT|PAINT above, which is a superset.
-        // Without this eval the reads escape untracked and the node never
+        // Each domain evals once under its subscriber's observer, so the signal reads attach to the
+        // sub that later writes route through, and the FIRST composed values commit like
+        // `apply_node_binding` would. Without it the reads escape untracked and the node never
         // drains — every group-attached dynamic prop would freeze.
-        if has_dyn_measure {
-            let n = arena.get_mut(id);
-            if let Some(sub) = m_sub {
-                runtime
-                    .borrow_mut()
-                    .push_observer(Observer::Subscriber(sub));
-            }
-            let b = n.state.core.bindings.clone();
-            let _ = b.update_layout(&mut n.style);
-            let _ = b.update_group_layout(&mut ContainerLayoutTarget::of(&mut n.style));
-            let _ = b.update_presence(&mut n.state.core.presence);
-            if m_sub.is_some() {
-                runtime.borrow_mut().pop_observer();
-            }
-        }
-        if has_dyn_paint || has_dyn_scroll {
-            let paint_sub = p_sub.or(s_sub);
-            let n = arena.get_mut(id);
-            if let Some(sub) = paint_sub {
-                runtime
-                    .borrow_mut()
-                    .push_observer(Observer::Subscriber(sub));
-            }
-            let b = n.state.core.bindings.clone();
-            let _ = b.update_transform(n.state.core.declared_transform, &mut n.transform);
-            let _ = b.update_paint(&mut n.style.paint);
-            let _ = b.update_z(&mut n.style.z_index);
-            let _ = b.update_visible(&mut n.style.visible);
-            if paint_sub.is_some() {
-                runtime.borrow_mut().pop_observer();
-            }
-        }
+        eval_first(
+            id,
+            arena,
+            runtime,
+            Domains {
+                measure: m_sub.map(Observer::Subscriber),
+                paint: p_sub.or(s_sub).map(Observer::Subscriber),
+            },
+        );
 
         // ── Children ─────────────────────────────────────────────────────
         // Deferred segments flatten HERE, at reconcile time — outside any

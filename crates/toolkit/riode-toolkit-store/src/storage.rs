@@ -281,7 +281,7 @@ impl Storage {
     /// `scope` still decides the *lifetime* the handle reports ([`Storage::scope`]), but nothing is derived
     /// from it: this is the door for a test that must not write into the developer's real cache directory,
     /// and for an app that keeps its data somewhere the platform does not dictate.
-    pub fn at(dir: std::path::PathBuf, scope: Scope) -> Rc<Storage> {
+    pub fn at(dir: PathBuf, scope: Scope) -> Rc<Storage> {
         Rc::new(Storage::open(dir, scope))
     }
 }

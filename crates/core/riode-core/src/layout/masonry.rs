@@ -130,10 +130,8 @@ pub(crate) fn place(
             .max(0.0);
         let rect = sense.rect(
             pad,
-            main_offset + main.start,
-            offset + margin.start,
-            main_len,
-            cross_len.max(0.0),
+            (main_offset + main.start, offset + margin.start),
+            (main_len, cross_len.max(0.0)),
         );
         place_child(arena, child, rect);
         layout_node_full(
@@ -144,9 +142,7 @@ pub(crate) fn place(
             node_abs,
         );
         let end = offset + cross_len + margin.start + margin.end + gap.max(0.0);
-        for covered in lane..lane + span {
-            used[covered] = end;
-        }
+        used[lane..lane + span].fill(end);
     }
     // The stack ends where the deepest lane does: that is where a collapsed child lands.
     used.iter().copied().fold(0.0, f32::max)

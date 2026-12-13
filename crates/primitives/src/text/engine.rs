@@ -12,6 +12,9 @@ use parley::FontContext;
 use rustc_hash::FxHashMap;
 
 #[cfg(feature = "text")]
+use super::family::{FamilyChoice, FamilySources};
+
+#[cfg(feature = "text")]
 use crate::text::config::TextShapeParams;
 #[cfg(feature = "text")]
 use crate::text::glyph::GlyphKey;
@@ -65,13 +68,14 @@ pub(crate) const KEY_MAP_SWEEP_THRESHOLD: usize = 16384;
 pub(crate) const KEY_MAP_SWEEP_FRAMES: u64 = 300;
 
 /// Style inputs that determine family resolution: same key, same faces.
+#[cfg(feature = "text")]
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ResolvedStyleKey {
     pub font: Option<u32>,
     pub family: Option<String>,
 }
 
-/// Production text layout shaper wrapping Parley with zero system font scanning.
+/// Production text layout shaper wrapping Parley over the platform's fonts and the app's own.
 #[cfg(feature = "text")]
 #[derive(Clone)]
 pub struct ParleyEngine {
@@ -99,7 +103,7 @@ pub struct ParleyEngine {
     /// Registration blob id → blob index: O(1) font resolution without memcmp.
     pub(crate) blob_ids: Arc<Mutex<FxHashMap<u64, usize>>>,
     /// Family resolution hoisted out of the per-string shaping path.
-    pub(crate) resolved_styles: Arc<Mutex<FxHashMap<ResolvedStyleKey, Option<String>>>>,
+    pub(crate) resolved_styles: Arc<Mutex<FxHashMap<ResolvedStyleKey, FamilyChoice>>>,
     /// Raw font binaries by registration index, shared with `TextContext::font_data`.
     pub(crate) font_blobs: Arc<Mutex<Vec<Arc<Vec<u8>>>>>,
     /// Per-family `opsz` axis range `(min, max)`, cached out of the shaping
@@ -113,13 +117,43 @@ type OpszRangeMap = FxHashMap<String, Option<(f32, f32)>>;
 
 #[cfg(feature = "text")]
 impl ParleyEngine {
-    /// Constructs a clean shaper with an empty font database for 0.00ms boot time.
+    /// Constructs a shaper over exactly the faces the caller registers.
+    ///
+    /// No platform font is scanned: what this shaper measures and draws is a statement about the
+    /// bytes handed to it, which is what makes a test, a probe and a bundled build reproducible.
+    /// An application asks for the platform's fonts with
+    /// [`with_system_fonts`](Self::with_system_fonts), and does so once at bootstrap.
     #[cfg(feature = "text")]
     pub fn new() -> Self {
-        let collection = Collection::new(CollectionOptions {
+        Self::with_options(CollectionOptions {
             shared: false,
             system_fonts: false,
-        });
+        })
+    }
+
+    /// Constructs a shaper over the platform's fonts plus the app's own.
+    ///
+    /// This is the collection an application renders with: a run that names no family belongs to
+    /// the platform's UI face, `font-family="mono"` reaches the reader's own monospace, and a CJK,
+    /// Arabic, Hebrew or emoji glyph has to reach *some* face — the embedded
+    /// [`DEFAULT_FONT`](crate::text::DEFAULT_FONT) covers Latin, Greek and Cyrillic only, and Parley
+    /// picks a per-script fallback out of this collection.
+    ///
+    /// The cost is the platform's enumeration, paid once: a fontconfig scan on Linux — tens of
+    /// milliseconds warm, more on a cold cache, bounded by the machine's font count. Nothing
+    /// re-scans afterwards.
+    #[cfg(feature = "text")]
+    pub fn with_system_fonts() -> Self {
+        Self::with_options(CollectionOptions {
+            shared: false,
+            system_fonts: true,
+        })
+    }
+
+    /// The shared constructor: everything but the collection options is the same either way.
+    #[cfg(feature = "text")]
+    fn with_options(options: CollectionOptions) -> Self {
+        let collection = Collection::new(options);
         Self {
             font_ctx: Arc::new(Mutex::new(FontContext {
                 collection,
@@ -133,6 +167,21 @@ impl ParleyEngine {
             font_blobs: Arc::new(Mutex::new(Vec::new())),
             opsz_ranges: Arc::new(Mutex::new(FxHashMap::default())),
         }
+    }
+
+    /// Adds the platform's fonts to this shaper, once.
+    ///
+    /// Called at bootstrap, before the first frame, and idempotent: a second call finds the platform
+    /// already loaded. Everything the engine derived from the faces it had — resolutions and the
+    /// per-family `opsz` ranges — is dropped, because those answers were about a collection without
+    /// the platform in it.
+    #[cfg(feature = "text")]
+    pub fn enable_system_fonts(&self) {
+        {
+            let mut fcx = self.font_ctx.lock();
+            fcx.collection.load_system_fonts();
+        }
+        self.forget_resolved_families();
     }
 
     /// Loads TrueType/OpenType font bytes and records the blob's family names.
@@ -193,24 +242,21 @@ impl ParleyEngine {
         self.blob_ids.lock().insert(blob_id, blob_index);
     }
 
-    /// Resolves the requested family name, preferring an explicit family (a name
-    /// a call site declared, then a family the collection knows), then the
-    /// `FontId` blob's first family, then the first registered family.
+    /// Lowers a `font-family` request to the family it means and the CSS list to shape with.
     ///
-    /// Resolution depends only on style inputs (not on the string), so it is
-    /// cached per style: hundreds of labels in one style scan the collection
-    /// once instead of once per string.
+    /// The ladder itself is [`super::family::resolve`]'s; this method is the cache in front of it.
+    /// Resolution depends only on style inputs (not on the string), so it is cached per style:
+    /// hundreds of labels in one style scan the collection once instead of once per string.
     ///
-    /// Takes the font collection by mutable reference: callers pass the
-    /// context they already hold (shared guard or worker-local clone) so this
-    /// never nests a collection lock inside itself — `std::Mutex` is not
-    /// reentrant and that nesting self-deadlocks.
+    /// Takes the font collection by mutable reference: callers pass the context they already hold
+    /// (shared guard or worker-local clone) so this never nests a collection lock inside itself —
+    /// `std::Mutex` is not reentrant and that nesting self-deadlocks.
     pub(crate) fn resolve_family(
         &self,
         fcx: &mut FontContext,
         font: Option<crate::text::fonts::FontId>,
         family: Option<&str>,
-    ) -> Option<String> {
+    ) -> FamilyChoice {
         let style_key = ResolvedStyleKey {
             font: font.map(|f| f.0),
             family: family.map(str::to_string),
@@ -218,7 +264,7 @@ impl ParleyEngine {
         if let Some(hit) = self.resolved_styles.lock().get(&style_key) {
             return hit.clone();
         }
-        let resolved = Self::resolve_family_uncached(self, fcx, font, family);
+        let resolved = self.resolve_family_uncached(fcx, font, family);
         // Styles in flight are bounded (fonts x families actually used); skip
         // caching past the cap rather than thrashing it.
         let mut cache = self.resolved_styles.lock();
@@ -239,36 +285,23 @@ impl ParleyEngine {
         resolved
     }
 
-    /// Uncached family resolution against the given font collection.
+    /// Uncached family resolution: the one place the app's declarations are read.
+    ///
+    /// The ladder itself lives in [`super::family`], which knows nothing about shaping or caches;
+    /// this method only hands it the two indices a load maintains.
     fn resolve_family_uncached(
         &self,
         fcx: &mut FontContext,
         font: Option<crate::text::fonts::FontId>,
         family: Option<&str>,
-    ) -> Option<String> {
-        if let Some(name) = family {
-            // A declared name first: it is the caller's word for the face, so it is the one a
-            // `font-family` in their view will spell.
-            if let Some(canonical) = self.declared_families.lock().get(name).cloned() {
-                if fcx.collection.family_id(&canonical).is_some() {
-                    return Some(canonical);
-                }
-            }
-            if fcx.collection.family_id(name).is_some() {
-                return Some(name.to_string());
-            }
-        }
-        if let Some(crate::text::fonts::FontId(id)) = font {
-            if let Some(names) = self.blob_families.lock().get(id as usize) {
-                if let Some(first) = names.first() {
-                    return Some(first.clone());
-                }
-            }
-        }
-        fcx.collection
-            .family_names()
-            .map(|name| name.to_string())
-            .next()
+    ) -> FamilyChoice {
+        let declared = self.declared_families.lock();
+        let loaded = self.blob_families.lock();
+        let sources = FamilySources {
+            declared: &declared,
+            loaded: &loaded,
+        };
+        super::family::resolve(fcx, &sources, font.map(|f| f.0 as usize), family)
     }
 
     /// Drops everything derived from the faces the collection held.
@@ -381,7 +414,6 @@ pub struct ParleyEngine {
     pub(crate) key_map: Arc<Mutex<HashMap<crate::text::glyph::GlyphKey, RasterKey>>>,
     pub(crate) blob_families: Arc<Mutex<Vec<Vec<String>>>>,
     pub(crate) blob_ids: Arc<Mutex<FxHashMap<u64, usize>>>,
-    pub(crate) resolved_styles: Arc<Mutex<FxHashMap<ResolvedStyleKey, Option<String>>>>,
     pub(crate) font_blobs: Arc<Mutex<Vec<Arc<Vec<u8>>>>>,
 }
 
@@ -393,10 +425,17 @@ impl ParleyEngine {
             key_map: Arc::new(Mutex::new(HashMap::new())),
             blob_families: Arc::new(Mutex::new(Vec::new())),
             blob_ids: Arc::new(Mutex::new(FxHashMap::default())),
-            resolved_styles: Arc::new(Mutex::new(FxHashMap::default())),
             font_blobs: Arc::new(Mutex::new(Vec::new())),
         }
     }
+
+    /// Stub counterpart: there is no font database, so there is nothing to scan either.
+    pub fn with_system_fonts() -> Self {
+        Self::new()
+    }
+
+    /// Stub counterpart: no collection, so no platform fonts to add.
+    pub fn enable_system_fonts(&self) {}
 
     pub fn load_font(&self, bytes: &[u8], blob_index: usize) {
         drop(bytes);
@@ -424,15 +463,6 @@ impl ParleyEngine {
         };
         self.blob_ids.lock().insert(id, blob_index);
         self.font_blobs.lock().push(bytes);
-    }
-
-    pub(crate) fn resolve_family(
-        &self,
-        _fcx: &mut (),
-        _font: Option<crate::text::fonts::FontId>,
-        _family: Option<&str>,
-    ) -> Option<String> {
-        None
     }
 
     pub(crate) fn shape_with(

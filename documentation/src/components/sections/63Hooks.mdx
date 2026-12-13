@@ -88,7 +88,11 @@ the hook scope, recalled by call order:
 | `Transition::playback(from, to)` | a `(Signal<f32>, ControllerHandle)` pair to play, pause and scrub; `playback_on` is the runtime-taking half, for a test or a driver outside a component |
 | `ScrollTrack::uniform(24.0).bind()` | a windowing track over a uniformly sized run, as a value |
 | `use_window_size()` | a `Signal<Viewport>` of the window, live through resizes |
-| `use_clipboard()` | a handle whose `.write(text)` / `.write_image(image)` queue to the system clipboard, and whose `.read()` is a `Signal<Option<ClipboardPayload>>` — see [The clipboard](/clipboard) |
+| `use_window_focused()` | a `Signal<bool>` for whether the app is in front |
+| `use_window()` | the app's windows: `.show(key)` / `.hide(key)` ask for one, `.is_open(key)` is the reactive answer — see [More than one window](/windows) |
+| `use_clipboard()` | a handle whose `.write(text)` / `.write_image(image)` / `.write_files(paths)` queue to the system clipboard, and whose `.read()` is a `Signal<Option<ClipboardPayload>>` — see [The clipboard](/clipboard) |
+| `use_drag_out()` | the other direction: `.files(paths)` / `.text(str)` queue a payload the platform carries out of the window (Wayland layer shell only) — see [The clipboard](/clipboard) |
+| `use_file_drop()` | a `Signal<FileDrop>` of what a drag from another application is doing over the window — `is_hovering()` for a drop zone, `dropped()` for what landed |
 | `handle.shared_from("hero")` | the shared-id hand-off — one call after the flip, for the one case the engine cannot diff: an unmount followed by a mount |
 | `use_observer(\|o\| o.on_down(…).on_up(…).tolerance(10.0))` | one wheel/pointer detector for the app; dropping the handle unregisters it |
 | `use_motion_config()` / `use_reduced_motion()` | the app's motion policy, and whether the platform asked for less motion |

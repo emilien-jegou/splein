@@ -12,23 +12,12 @@
 /// can honour without losing content. A factor beside either was a second mechanism for one fact:
 /// how much overflow a box takes is decided by how big it is (CSS's scaled shrink), and the one box
 /// that must not give way states that with a minimum.
-#[derive(Copy, Clone, Debug, PartialEq)]
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct Flex {
     pub min_width: Option<f32>,
     pub max_width: Option<f32>,
     pub min_height: Option<f32>,
     pub max_height: Option<f32>,
-}
-
-impl Default for Flex {
-    fn default() -> Self {
-        Self {
-            min_width: None,
-            max_width: None,
-            min_height: None,
-            max_height: None,
-        }
-    }
 }
 
 impl Flex {

@@ -1,0 +1,13 @@
+[package]
+name = "riode-lsp"
+version = "0.2.0"
+edition = "2021"
+description = "Internal — the language server for `view!`: tag and attribute completion, and hover, from the vocabulary tables"
+license.workspace = true
+publish = true
+
+[dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

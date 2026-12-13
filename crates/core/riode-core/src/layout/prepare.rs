@@ -103,106 +103,165 @@ pub(crate) fn max_mains(
         .collect()
 }
 
+/// What one direction's arm needs: the tree, the children it measures, the content box, and the two
+/// container settings that decide the cross axis.
+///
+/// One value because both arms take exactly these, and passing them as five arguments twice is the
+/// warning this split answers.
+struct Arm<'a> {
+    /// The tree, mutably: measuring a child writes its measurement cache.
+    arena: &'a mut TreeArena,
+    /// The container's flow children, in authored order.
+    normal: &'a [NodeId],
+    /// The content box: the offer every child is measured against.
+    content: (f32, f32),
+    /// The container's padding, which a cross offset is relative to.
+    pad: Padding,
+    /// The container's cross alignment, overridden per child by `self-align`.
+    align: Alignment,
+}
+
+impl Arm<'_> {
+    /// An empty prep, with every lane reserved for the children an arm will push.
+    fn prep(&self) -> AxisPrep {
+        AxisPrep {
+            cross_content: SmallVec::with_capacity(self.normal.len()),
+            cross_offset: SmallVec::with_capacity(self.normal.len()),
+            desired_main: SmallVec::with_capacity(self.normal.len()),
+            is_fills: SmallVec::with_capacity(self.normal.len()),
+            weights: SmallVec::with_capacity(self.normal.len()),
+            margins: SmallVec::with_capacity(self.normal.len()),
+            min_mains: SmallVec::with_capacity(self.normal.len()),
+            stated: SmallVec::with_capacity(self.normal.len()),
+            claims: SmallVec::with_capacity(self.normal.len()),
+        }
+    }
+}
+
+/// The vertical arm: the cross axis is the width, so each child is measured at the width it will get.
+fn vertical_arm(arm: Arm<'_>) -> AxisPrep {
+    let mut prep = arm.prep();
+    let Arm {
+        arena,
+        normal,
+        content: (content_w, content_h),
+        pad,
+        align,
+    } = arm;
+    for &child in normal {
+        let (m, width_intent) = {
+            let n = arena.get(child);
+            (n.style.margin, n.style.width)
+        };
+        let intrinsic_cross = if width_intent.measures_content() || width_intent.is_fold() {
+            let probe = Constraints::loose(content_w, f32::INFINITY);
+            compute_intrinsic_with_constraints(arena, child, probe, false)
+                .width
+                .get()
+        } else {
+            0.0
+        };
+        let (content, offset) = resolve_child_cross(
+            child_alignment(arena, child, align),
+            content_w,
+            width_intent,
+            intrinsic_cross,
+            CrossMargins {
+                start: m.left.get(),
+                end: m.right.get(),
+            },
+        );
+        prep.cross_content.push(content);
+        prep.cross_offset.push(pad.left.get() + offset);
+        let d = compute_child_desired(
+            arena,
+            child,
+            Constraints::tight_width(content),
+            Some(content_w),
+            Some(content_h),
+        );
+        let (height_intent, margin, flex) = {
+            let n = arena.get(child);
+            (n.style.height, n.style.margin, n.style.flex())
+        };
+        let floor = compute_min_size(arena, child, Direction::Vertical);
+        prep.desired_main.push(d.height.get() + margin.vertical());
+        prep.is_fills
+            .push(height_intent.is_fill() || height_intent.is_fold());
+        prep.weights.push(height_intent.weight());
+        prep.margins.push(margin.vertical());
+        prep.min_mains.push(floor + margin.vertical());
+        prep.stated
+            .push(stated_outer(flex.min_height, flex.max_height, margin.vertical()));
+        prep.claims
+            .push(child_justification(arena, child).is_some());
+    }
+    prep
+}
+
+/// The horizontal arm: the cross axis is the height, and nothing is measured across it.
+fn horizontal_arm(arm: Arm<'_>) -> AxisPrep {
+    let mut prep = arm.prep();
+    // The cross axis is the height here, and nothing is measured across it: no padding offset and no
+    // alignment, because every child fills its line's height.
+    let Arm {
+        arena,
+        normal,
+        content: (content_w, content_h),
+        ..
+    } = arm;
+    for &child in normal {
+        let d = compute_child_desired(
+            arena,
+            child,
+            Constraints::loose(content_w, content_h),
+            Some(content_w),
+            Some(content_h),
+        );
+        let (width_intent, margin, flex) = {
+            let n = arena.get(child);
+            (n.style.width, n.style.margin, n.style.flex())
+        };
+        let floor = compute_min_size(arena, child, Direction::Horizontal);
+        prep.desired_main
+            .push(d.width.get() + margin.horizontal());
+        prep.is_fills
+            .push(width_intent.is_fill() || width_intent.is_fold());
+        prep.weights.push(width_intent.weight());
+        prep.margins.push(margin.horizontal());
+        prep.min_mains.push(floor + margin.horizontal());
+        prep.stated
+            .push(stated_outer(flex.min_width, flex.max_width, margin.horizontal()));
+        prep.claims
+            .push(child_justification(arena, child).is_some());
+        prep.cross_content.push(0.0);
+        prep.cross_offset.push(0.0);
+    }
+    prep
+}
+
+/// Reads one container's children into the numbers the main-axis allocator divides.
+///
+/// The two directions are two arms and nothing else: what the pass owes is that a box measured at a
+/// width and one measured at a height state the same seven facts, and the arms are where they differ.
 pub(crate) fn prepare_axis(input: AxisInput<'_>) -> AxisPrep {
     let AxisInput {
         arena,
         normal,
         dir,
-        content: (content_w, content_h),
+        content,
         pad,
         align,
     } = input;
-    let mut prep = AxisPrep {
-        cross_content: SmallVec::with_capacity(normal.len()),
-        cross_offset: SmallVec::with_capacity(normal.len()),
-        desired_main: SmallVec::with_capacity(normal.len()),
-        is_fills: SmallVec::with_capacity(normal.len()),
-        weights: SmallVec::with_capacity(normal.len()),
-        margins: SmallVec::with_capacity(normal.len()),
-        min_mains: SmallVec::with_capacity(normal.len()),
-        stated: SmallVec::with_capacity(normal.len()),
-        claims: SmallVec::with_capacity(normal.len()),
+    let arm = Arm {
+        arena,
+        normal,
+        content,
+        pad,
+        align,
     };
     match dir {
-        Direction::Vertical => {
-            for &child in normal {
-                let (m, width_intent) = {
-                    let n = arena.get(child);
-                    (n.style.margin, n.style.width)
-                };
-                let intrinsic_cross = if width_intent.measures_content() || width_intent.is_fold() {
-                    let probe = Constraints::loose(content_w, f32::INFINITY);
-                    compute_intrinsic_with_constraints(arena, child, probe, false)
-                        .width
-                        .get()
-                } else {
-                    0.0
-                };
-                let (content, offset) = resolve_child_cross(
-                    child_alignment(arena, child, align),
-                    content_w,
-                    width_intent,
-                    intrinsic_cross,
-                    CrossMargins {
-                        start: m.left.get(),
-                        end: m.right.get(),
-                    },
-                );
-                prep.cross_content.push(content);
-                prep.cross_offset.push(pad.left.get() + offset);
-                let d = compute_child_desired(
-                    arena,
-                    child,
-                    Constraints::tight_width(content),
-                    Some(content_w),
-                    Some(content_h),
-                );
-                let (height_intent, margin, flex) = {
-                    let n = arena.get(child);
-                    (n.style.height, n.style.margin, n.style.flex())
-                };
-                let floor = compute_min_size(arena, child, Direction::Vertical);
-                prep.desired_main.push(d.height.get() + margin.vertical());
-                prep.is_fills
-                    .push(height_intent.is_fill() || height_intent.is_fold());
-                prep.weights.push(height_intent.weight());
-                prep.margins.push(margin.vertical());
-                prep.min_mains.push(floor + margin.vertical());
-                prep.stated
-                    .push(stated_outer(flex.min_height, flex.max_height, margin.vertical()));
-                prep.claims
-                    .push(child_justification(arena, child).is_some());
-            }
-        }
-        Direction::Horizontal => {
-            for &child in normal {
-                let d = compute_child_desired(
-                    arena,
-                    child,
-                    Constraints::loose(content_w, content_h),
-                    Some(content_w),
-                    Some(content_h),
-                );
-                let (width_intent, margin, flex) = {
-                    let n = arena.get(child);
-                    (n.style.width, n.style.margin, n.style.flex())
-                };
-                let floor = compute_min_size(arena, child, Direction::Horizontal);
-                prep.desired_main
-                    .push(d.width.get() + margin.horizontal());
-                prep.is_fills
-                    .push(width_intent.is_fill() || width_intent.is_fold());
-                prep.weights.push(width_intent.weight());
-                prep.margins.push(margin.horizontal());
-                prep.min_mains.push(floor + margin.horizontal());
-                prep.stated
-                    .push(stated_outer(flex.min_width, flex.max_width, margin.horizontal()));
-                prep.claims
-                    .push(child_justification(arena, child).is_some());
-                prep.cross_content.push(0.0);
-                prep.cross_offset.push(0.0);
-            }
-        }
+        Direction::Vertical => vertical_arm(arm),
+        Direction::Horizontal => horizontal_arm(arm),
     }
-    prep
 }

@@ -12,8 +12,12 @@ time, with the code quoted as evidence. What that pass changed: 21 items had alr
 five files had no work left and moved to `keep_dont_delete/archive/` (records in
 `docs/status-archives.md`), one review moved to `docs/research/`, fourteen `toolkit.md` deferrals lost
 their premise and are open again, and roughly forty claims that the tree now contradicts were
-corrected in place. Re-counted again on 2026-12-20 when `toolkit.md` left: the ledger is
-26 files: **76 open, 7 unverified, 88 deferred**.
+corrected in place. Re-counted 2026-12-20 when `toolkit.md` left, and again 2026-12-21 when
+`own-elements.md` and `table.md` joined — which is also when the totals were brought back into
+agreement with the rows they sum. Re-counted 2026-12-21 when `video.md` joined, when `inline-flow.md` became
+`rich-text.md`, and when five rows had drifted from their files. The ledger is 37 files: **104 open, 7
+unverified, 88 deferred**, and every row is now the count of its own file rather than of what the session
+remembered.
 The long per-row history this table used to carry is `git log -p roadmap/status.md` — a ledger that
 argues with the code is the thing this pass existed to remove.
 
@@ -77,57 +81,65 @@ The four tiers, in the order they are decided:
    the DSL: whether a stated pixel size is a guarantee or a suggestion. Today `layout/min_size.rs`
    says a `Fixed` size is the flex *basis*, so `w=200` yields under pressure — which decides `min-w`,
    every layout written after the answer, and what `fit(min)` reads off a box that states a size.
-3. **`documentation.md`** — one item queued: the layer-shell host has no page at all, so the site never
-   says a riode app can be an overlay rather than a window. The other seven page items closed in one
-   session (the track vocabulary with `fit(min)`/`fit(max)`, the child-side alignment props and the
-   sharing groups, `#[prop(...)]`, the viewport's bar/keys/wheel, one-draw batching, what publishes the
-   a11y tree). The site is the front door; it now says what the tree does.
-4. **`frame-integrity.md`** — nothing open as of 2026-12-20: the `fixed` box inside a scrolled clip is
+3. **`windows.md`** — a second window landed, popups and per-window extensions did not. The registry
+   is real (`WindowSlot` per declaration, events routed by surface), a view asks with
+   `use_window().show(key)`, each window owns a runtime, and windows open lazily because `winit` hands
+   out the window target inside the loop and nowhere else. Left: `xdg_popup` past the native surface
+   (p2, blocked on the platform crate — `winit` has no popup path), and extensions that know which
+   window they run for (p3, which is also why a code swap reaches one window at a time).
+4. **`documentation.md`** — nothing queued from `wayland-outputs.md`: the layer-shell host has its page
+   ("A dock, not a window", `81LayerShell.mdx`), which says what a layer surface is, the two surface
+   policies, `ExclusiveZone` and its three answers, one surface per output, and the two limits (one GPU
+   device per surface, no output chosen by name). Eight page items closed in two sessions (the track
+   vocabulary with `fit(min)`/`fit(max)`, the child-side alignment props and the sharing groups,
+   `#[prop(...)]`, the viewport's bar/keys/wheel, one-draw batching, what publishes the a11y tree). The
+   site is the front door; it now says what the tree does.
+5. **`frame-integrity.md`** — nothing open as of 2026-12-20: the `fixed` box inside a scrolled clip is
    now repainted by right, and `damage_tests.rs` is the two-frame proof.
-5. **`wayland-outputs.md`** — the layer-shell host keeps one session per output now, so a bar covers
+6. **`wayland-outputs.md`** — the layer-shell host keeps one session per output now, so a bar covers
    every screen and a hotplugged one joins on its own. What is left is cost and choice: one `wgpu`
    device per surface, and no way to name the output a shell wants.
 
 ### P2 — the instrument, or a decision the rest waits on
 
-6. **`glass.md`** — the harness first. `reach_calibration`'s own `Tap` control is blind and two of
+7. **`glass.md`** — the harness first. `reach_calibration`'s own `Tap` control is blind and two of
    the six ports are outside it, so *no* declared reach in the lab is verified. G1/G3 (the appearance
    flag and the mode selector) come next because they gate the rest of the audit; the fifteen
    per-shader findings are mechanical once the harness can tell a short reach from a generous one.
-7. **`presence.md`** — two of five landed on 2026-12-20: `use_enter` closes the asymmetry the exit hook
+8. **`presence.md`** — two of five landed on 2026-12-20: `use_enter` closes the asymmetry the exit hook
    had, and a pending removal is now a fact the inspector states (`leaving 0.12s · clock · blocks the
    swap`) rather than something only the trace log knew. Three `[PENDING]` remain, all one subject:
    what the exit contract is allowed to wait for. They are cheap to answer and expensive to leave,
    because every removal in every app obeys whichever answer is current.
-8. **`architecture-text.md`** — colour glyphs (Phase 4) and the capability table (Phase 7) are the
-   open code; the caret now steps by the shaper's clusters and the script-coverage table is measured
-   rather than assumed (2026-12-20). One `[PENDING]`: the hinting threshold and the moving-Y phase are
-   product policy, and only an eye on a real display can settle them. Two `[?]` want a read of a
-   written policy, not code.
-9. **`render-contract.md`** — two of three landed 2026-12-20: the paint ABI lost its only value type
+9. **`architecture-text.md`** — the capability table (Phase 7) is the open code; the platform's fonts
+   are the default now (2026-12-21), which closed the parked fallback item — a script the bundled face
+   does not cover reaches the machine's own face, and the emoji-in-prose limitation went with it. One
+   `[PENDING]`: the hinting threshold and the moving-Y phase are product policy, and only an eye on a
+   real display can settle them. Two `[?]` want a read of a written policy, not code.
+10. **`render-contract.md`** — two of three landed 2026-12-20: the paint ABI lost its only value type
     (`Pass: Any` + `concrete::<T>`), and the composer no longer enumerates the shipped paints — it reads
     `riode_primitives::ships()`. One item left: a glyph shadow that should be a pass, not a payload.
 
 ### P3 — fidelity and coverage, cost known
 
-10. **`caveats.md`** — twelve accepted gaps. The counts and the doc-gate numbers were corrected on
+11. **`caveats.md`** — twelve accepted gaps. The counts and the doc-gate numbers were corrected on
     2026-12-19 and are cheap; the 63 baselined files are a campaign.
-11. **`animation-engine.md`** — two measurements before any code: one release mid-drag phase line,
+12. **`animation-engine.md`** — two measurements before any code: one release mid-drag phase line,
     and the scope the culling costing already produced (>100-draw subtrees).
-12. **`toolkit-system.md`** — the whole `wayland` crate and a real per-channel pipewire peak backend.
-13. **`scroll.md`** — nothing open as of 2026-12-20: a click reads the bar it landed on (the bottom
+13. **`toolkit-system.md`** — the whole `wayland` crate and a real per-channel pipewire peak backend.
+14. **`scroll.md`** — nothing open as of 2026-12-20: a click reads the bar it landed on (the bottom
     bar no longer pages `y`), `track-click="page|spot"` states the two platform behaviours, and
     Option inverts whichever is configured. The file keeps the decisions.
-14. **`never-crash.md`** — nothing open as of 2026-12-20: the dev console's sixteen locks, the callback
+15. **`never-crash.md`** — nothing open as of 2026-12-20: the dev console's sixteen locks, the callback
     budget's warning list, the toolkit's `Backlog` and the runner's wake handle all moved to
     `parking_lot`, so the poison spellings are gone from every non-test file. The file keeps the policy.
 
 ### P4 — blocked on a person
 
-15. **`justify.md`** — no flags at all and genuinely undone: `word-align` does not exist, and
+16. **`justify.md`** — no flags at all and genuinely undone: `word-align` does not exist, and
     `TextAlign::Justify` still only redistributes slack. The file is the plan and the research.
-16. **`crate.md`** — one `[PENDING]`: two repository directories are unclassified.
-17. **`dsl-control-flow.md`** — one item, and it is an eye: run the demo and confirm the parser's
+17. **`crate.md`** — one `[PENDING]`: two repository directories are unclassified.
+18. **`dsl-control-flow.md`** — one item, and it is an eye: run the demo and confirm the parser's
     refusals read right where an author meets them.
 
 ## Status
@@ -135,23 +147,33 @@ The four tiers, in the order they are decided:
 | P | File | What it is | Open | `[?]` | `[!]` | Now |
 | :-: | :--- | :--- | --: | --: | --: | :--- |
 | P1 | `glass-renderer.md` | the effect execution model — capture, the ordered pass chain, damage | 31 | 4 | 5 | the plan and the executor still disagree in a dozen places, and the picture is the only witness; plus the atlas and ring paths |
-| P1 | `layout-dsl.md` | the flexbox/grid/masonry vocabulary on `row`/`col` | 0 | 0 | 1 | the vocabulary is complete (`fit(min)`/`fit(max)` landed 2026-12-20 on both axes); two `[PENDING]`: a stated pixel size is a guarantee or a suggestion — the answer decides `min-w` and every layout written after it — and named regions |
-| P1 | `documentation.md` | the end-user site, and the queue features feed page work into | 1 | 0 | 0 | one page queued from `wayland-outputs.md`: the layer-shell host, which the site never mentions. Seven pages closed on 2026-12-20 (tracks, the child-side alignment props, how a prop is declared, the viewport's bar/keys/wheel, one-draw batching, what publishes the a11y tree, the `shape` row). The file keeps its audits as prose |
-| P1 | `frame-integrity.md` | what a repaint must cover, and the two shapes it fails in (hole, ghost) | 0 | 0 | 1 | nothing open: the `fixed` box inside a scrolled clip is damaged by right on every shifted frame (2026-12-20, `damage_tests.rs`) |
+| P1 | `layout-dsl.md` | the flexbox/grid/masonry vocabulary on `row`/`col` | 0 | 0 | 1 | the vocabulary is complete (`fit(min)`/`fit(max)` landed 2026-12-20 on both axes). The stated-size question was answered 2026-12-21: a stated pixel size is a **basis**, not a guarantee — CSS's own rule for a `width` on a flex item — so nothing shrinks *past* its floor and `min-w` is how a box refuses. `02Group.mdx` teaches it; `distribute_shrink` already said so in code. One `[PENDING]` left: named regions |
+| P1 | `documentation.md` | the end-user site, and the queue features feed page work into | 1 | 0 | 1 | nothing written today, two queued: **"A table is a `<row>`"** (write it now — every shape in it already works, and a reader arriving from CSS Grid looks for `<table>`), and "Playing a clip", deferred because `video.md` p1 is not code yet. The layer-shell host got its page on 2026-12-21 ("A dock, not a window"); seven pages closed on 2026-12-20 (tracks, the child-side alignment props, how a prop is declared, the viewport's bar/keys/wheel, one-draw batching, what publishes the a11y tree, the `shape` row) | nothing queued: the layer-shell host got its page on 2026-12-21 ("A dock, not a window"). Seven pages closed on 2026-12-20 (tracks, the child-side alignment props, how a prop is declared, the viewport's bar/keys/wheel, one-draw batching, what publishes the a11y tree, the `shape` row). The file keeps its audits as prose |
+| P1 | `frame-integrity.md` | what a repaint must cover, and the two shapes it fails in (hole, ghost) | 0 | 0 | 0 | nothing open: the `fixed` box inside a scrolled clip is damaged by right on every shifted frame (2026-12-20, `damage_tests.rs`) |
+| P1 | `windows.md` | a second window, and popups past the native surface | 2 | 0 | 0 | a second window landed on 2026-12-21: `WindowSlot` per declaration, `App::config().window(key, options, root)`, `use_window().show`/`.hide`/`.is_open`, one runtime per window, lazy open, five probes. Left: `xdg_popup` (p2), per-window extensions (p3) |
 | P1 | `wayland-outputs.md` | the layer-shell host — a session per monitor, and what that costs | 2 | 0 | 0 | one session per output landed: keyed by `wl_surface.id()`, opened on hotplug, dropped with its output, and it now sends the buffer scale `wgpu` never sends. Left: one device per surface, and an output chosen by name |
+| P1 | `units.md` | `pt` by default, `px` for hairlines, and the pixel grid | 3 | 0 | 0 | investigated 2026-12-21, no code changed: today `parse_px` throws the suffix away (`scalar.rs:35`), `Size::Fixed` is a bare `f32`, `Batch::scale` folds dsf × render_scale into one multiplier (`init.rs:193`) and **nothing anywhere rounds**, so a 1-unit border is crisp only by luck. The model that came out of it: `pt` is the layout unit, `px` is a *device* unit and therefore paint-only, resolvable with `1/dsf` — which needs the dsf and **not** the supersample dial, so the dial never invalidates a layout. Left: p1 (`Length` in the type system + refuse `px` on a layout prop), p2 (sink resolves `px` and `align_to_device` snaps what it paints, damage rounded the same way), p3 (the hairline spelling). Four decisions are the owner's, listed in the file |
 | P2 | `glass.md` | the six upstream glass stages, shader for shader | 21 | 0 | 0 | the harness comes first: `reach_calibration`'s own control is blind and two of six ports are outside it, so no declared reach is verified |
 | P2 | `presence.md` | the exit contract — what a removal waits for | 3 | 1 | 0 | two of five landed 2026-12-20 (`use_enter`, and the pending removal now visible in the inspector); three `[PENDING]` remain, all one subject: one door for `exit=`/`use_exit`, whether an arbitrary completion is accepted, and the in-flow ghost's spelling |
-| P2 | `architecture-text.md` | the glyph pipeline — atlas, bearings, shaping handoff, the caret | 2 | 2 | 4 | **colour glyphs landed 2026-12-13** (Phase 4: typed pages, `Rgba8UnormSrgb`, `fs_colour`, a pixel probe that reads the emoji back off the target); what it did not close is per-cluster fallback, so emoji mixed into Latin prose still needs a split run. The capability table (Phase 7) is the other open code; hinting and subpixel phase are one `[PENDING]` for the owner; the caret's cluster call site landed 2026-12-20 |
+| P2 | `architecture-text.md` | the glyph pipeline — atlas, bearings, shaping handoff, the caret | 1 | 2 | 3 | **the platform's fonts are the default** (2026-12-21): `App::config()` enables them, a request lowers to a CSS list, and a per-script fallback draws Han/Arabic/Hebrew/Indic/emoji — pinned by `text/script_coverage_tests.rs` and `text/family_tests.rs`. That closed the parked fallback item. The capability table (Phase 7) is the open code; hinting and subpixel phase are one `[PENDING]` for the owner; the caret's cluster call site landed 2026-12-20 |
 | P2 | `render-contract.md` | program identity, the paint ABI, and the boundary around them | 1 | 0 | 1 | two of the three landed 2026-12-20: the ABI names no value type (`Pass: Any` + `concrete::<T>`) and the shipped paints are discovered (`primitives::ships`). Left: a glyph shadow is still a payload where it should be a pass |
+| P2 | `editor.md` | what an editor knows about `view!` | 4 | 0 | 0 | `riode-lsp` answers completion, hover and **diagnostics** (2026-12-21): unknown element, unknown attribute with a suggestion, one written twice — inside `view!` bodies only, values skipped. 43 probes. **Re-architected 2026-12-21**: the server completes against two JSON snapshots compiled in from four directories above its own manifest (a `publish = true` crate that cannot be packaged) and re-derives one of the macro's rules by hand (`Tag::states_axis`). The plan is now `riode-vocabulary`, a `syn`-free leaf crate both halves link, one `accepts(tag, name)` predicate three readers share, value grammars read out of `riode-grammar`, and a discovery overlay for an app's own components |
+| P2 | `drag-out.md` | carrying a drag out of the window | 3 | 0 | 0 | drag-out landed 2026-12-21 on the Wayland layer shell: `use_drag_out()` queues `.files`/`.text`, the host starts `start_drag` at the press serial and serves the pipe, three probes. Left: a result signal (copy vs move), and a drag icon — plus incoming drops on a layer surface at p2 |
+| P2 | `own-elements.md` | an element an application defines | 2 | 0 | 0 | the leaf door landed 2026-12-21 and is proven from outside the crates: `#[derive(LeafElement)]` + `PrimitiveShape` measure and paint, four probes in `crates/riode/tests/custom_leaf_probe.rs`, taught in `72Primitives.mdx`. Left: a children-layout hook (the missing node kind — a container that arranges children by an app's rule), and the derive's ergonomics (free `build()`, no fluent setters) |
+| P2 | `table.md` | a data grid: the concept, and the one prop it needs | 2 | 0 | 0 | **answered 2026-12-21, and the component is dropped by the owner's decision**: a table is `<row cols=… auto-rows=…>` with the cells as children — one container owns the tracks, auto-placement wraps, `span=(3, 1)` is a detail band, the frozen quadrants are one handle in three viewports. The concept is documented instead of shipped; the page is queued in `documentation.md`. Left: the one generic prop shape — a **live** track list (`IntoProp<TrackList> for Signal<TrackList>`, `dsl/prop.rs:119,183,397`), now filed in `missing-features.md` as "a partition the view can rewrite" — and column resize on top of it |
+| P2 | `video.md` | a clip in a box: the four gaps, and the one that is ours | 3 | 0 | 2 | opened 2026-12-21 with the row promoted to High. The codec is the *smallest* gap: a texture is keyed by `Arc::as_ptr(&image.data)` (`image.rs:104`), so a frame is a new texture and a fresh CPU mip chain, and nothing paces a 24 fps clip under a 60 Hz loop. p1 is a **mutable image identity**, the same primitive animated images need; p2 the decoder/audio seam in a component crate (GStreamer, because the target is Flatpak and the runtime ships it); p3 the presentation clock. Hardware decode and subtitles deferred with reasons |
+| P2 | `stroke.md` | a stroke vocabulary: dashes, caps, joins, edge sets | 3 | 0 | 0 | investigated, then **re-investigated 2026-12-21** and corrected: a `Pass` is a fragment body over existing geometry and cannot draw a path (`pass.rs:196`), and no shape→path exists (`PathData` has no constructors; a shape is a `Geo`), so the second backend is a **lowering to a `BoundaryStroke` leaf** — the same shape of answer as `image-fill.md` — and the boundary geometry (lines, arcs, superellipse flattening) is new work. Also: dashes are unreachable from the DSL *anywhere*, and joins are already implemented and tested. Left: the grammar's clause tail, caps/offset in the tessellator, `BoundaryStroke` + `edges` |
+| P2 | `image-fill.md` | an image as a paint, not as an element | 2 | 0 | 0 | investigated 2026-12-21, no code changed: an image *stage* is rejected on structure (the `Pass` ABI carries no resources, and `reach` would grow for every box), so the recommendation is a **lowering** — `fill={hero}` becomes an absolute clipped `<image>` child, the way `<scroll>` already proves a box may add children — plus `ImageFit::Tile` for patterns. `url(#…)` is refused by decision |
 | P3 | `caveats.md` | the shortcuts and unverified claims this branch accepted | 12 | 0 | 0 | twelve known gaps; the counts are an afternoon, the 63 baselined files are not |
 | P3 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2 | 0 | 1 | two measurements before any code: a release mid-drag phase line, and the scope the culling costing already produced |
 | P3 | `toolkit-system.md` | desktop/system integration — wayland, sound, tray, polkit, store | 2 | 0 | 10 | the `wayland` crate and a real pipewire peak backend |
 | P3 | `scroll.md` | the viewport: publication, windowing, the components that leave | 0 | 0 | 0 | nothing open: a track click reads the bar it landed on and honours `track-click="page|spot"` with Option inverting it (2026-12-20); the file keeps the decisions
 | P3 | `never-crash.md` | the panic policy — what may panic and what must not | 0 | 0 | 0 | nothing open: the dev console's locks and the two others outside it went to `parking_lot` on 2026-12-20, so no non-test file in the tree names `std::sync::Mutex` and no poison spelling survives |
+| P3 | `rich-text.md` | the cursor tools are the framework's, the document is a toolkit's | 3 | 0 | 0 | **re-scoped 2026-12-21 on the owner's word**: rich text is a toolkit built on the primitives, and the framework half is already public — shaping, per-glyph geometry, `draw_glyphs`, point→byte, caret and word motion, blink, IME, clipboard, and a leaf that owns its paint (`custom_leaf_probe.rs`). The file is now a table of those doors with their file, so "can a toolkit be written" has an answer instead of an opinion. Left: the toolkit crate itself (p1), hover on a clickable span (the leaf hit-tests already), and a span's accessibility identity. An element inside a paragraph is no longer a framework item — it is `own-elements.md` p1 |
 | P4 | `justify.md` | fast-justify-backed text alignment through `<text word-align>` | 0 | 0 | 0 | no flags, and live: the prop does not exist and `TextAlign::Justify` still only redistributes slack. The file is the plan |
 | P4 | `crate.md` | the crate ladder — what each crate is, and what may extend it | 0 | 0 | 0 | one `[PENDING]`: two repo directories are unclassified |
 | P4 | `dsl-control-flow.md` | Rust-style control flow as expressions | 1 | 0 | 0 | one item, and it is a person's eye: run the demo and confirm the parser's refusals read right in situ |
-| — | `dsl-deferred.md` | parked DSL surface, each with its reason | 0 | 0 | 20 | nothing open; re-check the reason before picking one up (one left on 2026-12-20: `tab_index` is honoured by the tab walk) |
+| — | `dsl-deferred.md` | parked DSL surface, each with its reason | 0 | 0 | 19 | nothing open; re-check the reason before picking one up (one left on 2026-12-20: `tab_index` is honoured by the tab walk) |
 | — | `odds-deferred.md` | the odds audit below the triage line | 0 | 0 | 22 | nothing open; each entry names what would reopen it |
 | — | `animation.md` | the motion API — springs, transitions, phases, presence | 0 | 0 | 7 | nothing open |
 | — | `architecture.md` | workspace and engine structure | 0 | 0 | 5 | nothing open; the two that closed on 2026-12-19 left |
@@ -161,7 +183,7 @@ The four tiers, in the order they are decided:
 | — | `dsl.md` | the view macro, prop grammar and inventory | 0 | 0 | 2 | nothing open |
 | — | `axes.md` | a component's reactive output — the axes DSL | 0 | 0 | 1 | nothing open |
 | — | `gestures.md` | the named gesture — pinch, swipe, cancel, press-and-hold | 0 | 0 | 1 | nothing open |
-| | **27 files** | | **79** | **7** | **88** | |
+| | **37 files** | | **104** | **7** | **88** | |
 
 ## Reading these numbers
 

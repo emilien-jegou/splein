@@ -604,6 +604,23 @@ pub fn selection_rects(
     selection: &TextSelection,
 ) -> Vec<ResolvedRect> {
     let (start, end) = selection.normalized();
+    range_rects(layout, content, start, end)
+}
+
+/// The rectangles a byte range covers, one per line it crosses, behind the glyphs.
+///
+/// This is the one piece of arithmetic three callers share — a selection, a span's own highlight and
+/// a span's own background — because all three ask the same question: *which boxes does
+/// `start..end` occupy?* Edges are snapped outward to cluster boundaries before they become x
+/// positions, so a range ending inside an emoji or a combining sequence covers the whole cluster
+/// instead of stretching to the next glyph's edge. A range that crosses a line break produces one
+/// rect per line; an empty or reversed range produces none.
+pub fn range_rects(
+    layout: &TextLayout,
+    content: &str,
+    start: usize,
+    end: usize,
+) -> Vec<ResolvedRect> {
     if start >= end || layout.lines.is_empty() {
         return vec![];
     }
@@ -626,10 +643,11 @@ pub fn selection_rects(
     rects
 }
 
-/// A selection band, tagged with the span whose highlight colours it.
+/// A band behind a run's bytes, tagged with the span that colours it.
 ///
-/// `span` is the index into the run's `TextSpan` list, or `None` for a piece
-/// the run's own `selection_fill` (or the engine default) paints.
+/// `span` is the index into the run's `TextSpan` list, or `None` for a piece the run itself paints —
+/// a selection band with no span of its own, which takes the run's `selection_fill` or the engine
+/// default. A span's own background also produces bands, and those always name their span.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpanBand {
     pub rect: ResolvedRect,
@@ -657,32 +675,43 @@ pub fn selection_bands(
     if sel_start >= sel_end || layout.lines.is_empty() {
         return bands;
     }
-    let ranges = line_byte_ranges(layout, content);
-    let (sel_start, sel_end) = (cluster_floor(content, sel_start), cluster_ceil(content, sel_end));
     for (index, span) in spans.iter().enumerate() {
         if span.selection_fill.is_none() {
             continue;
         }
-        let (start, end) = (sel_start, sel_end);
-        let span_start = span.start.max(start);
-        let span_end = span.end.min(end);
-        if span_start >= span_end {
+        let start = span.start.max(sel_start);
+        let end = span.end.min(sel_end);
+        for rect in range_rects(layout, content, start, end) {
+            bands.push(SpanBand {
+                rect,
+                span: Some(index),
+            });
+        }
+    }
+    bands
+}
+
+/// The bands painted behind styled spans that state their own `background`.
+///
+/// Declaration order is paint order, so an overlap is decided by the same rule the style cascade
+/// uses: the later span wins. The colour is not resolved here — the caller reads
+/// `spans[band.span].background` — so this stays geometry, and a paragraph whose only change is a
+/// highlight colour paints from the layout it already shaped.
+pub fn background_bands(
+    layout: &TextLayout,
+    content: &str,
+    spans: &[super::config::TextSpan],
+) -> Vec<SpanBand> {
+    let mut bands = Vec::new();
+    for (index, span) in spans.iter().enumerate() {
+        if span.background.is_none() {
             continue;
         }
-        for (i, line) in layout.lines.iter().enumerate() {
-            let (ls, le) = ranges[i];
-            if span_end <= ls || span_start >= le {
-                continue;
-            }
-            let x0 = caret_x_in_line(line, ls, le, span_start.max(ls));
-            let x1 = caret_x_in_line(line, ls, le, span_end.min(le));
-            let top = line_top(layout, i);
-            if let Some(rect) = band_from_edges(x0, x1, top, line.height) {
-                bands.push(SpanBand {
-                    rect,
-                    span: Some(index),
-                });
-            }
+        for rect in range_rects(layout, content, span.start, span.end) {
+            bands.push(SpanBand {
+                rect,
+                span: Some(index),
+            });
         }
     }
     bands
@@ -1004,6 +1033,52 @@ mod span_band_tests {
         assert!(piece.rect.width < base.rect.width, "the piece is the span's bytes only");
         assert!(piece.rect.x > base.rect.x, "the piece starts where the span starts");
         assert!(piece.rect.width > 0.0);
+    }
+
+    #[test]
+    fn a_background_covers_its_bytes_and_nothing_else() {
+        // The same arithmetic a selection uses, asked about a span instead: a paragraph marks one word
+        // and the band it stamps is that word, not the line.
+        let (_ctx, layout) = shape("hello world", 400.0);
+        let spans = vec![TextSpan::new(6, 11).background(riode_core::foundation::Chain::collect([
+            Solid::new(Color::BLACK),
+        ]))];
+        let bands = background_bands(&layout, "hello world", &spans);
+        assert_eq!(bands.len(), 1, "one line, one band: {bands:?}");
+        assert_eq!(bands[0].span, Some(0), "the band names the span that colours it");
+        let whole = range_rects(&layout, "hello world", 0, 11);
+        assert!(
+            bands[0].rect.width < whole[0].width,
+            "the band covered the whole line ({:?}) instead of the word",
+            bands[0].rect
+        );
+        assert!(bands[0].rect.x > whole[0].x, "the band starts where the word starts");
+    }
+
+    #[test]
+    fn a_span_without_a_background_bands_nothing() {
+        let (_ctx, layout) = shape("hello world", 400.0);
+        let spans = vec![TextSpan::new(6, 11).weight(700)];
+        assert!(background_bands(&layout, "hello world", &spans).is_empty());
+    }
+
+    #[test]
+    fn a_background_across_a_line_break_bands_each_line() {
+        // A highlight that wraps is one span and two boxes; a caller that painted one would leave the
+        // second line bare.
+        let content = "one two three four five six seven eight nine ten eleven twelve thirteen";
+        let (_ctx, layout) = shape(content, 90.0);
+        assert!(layout.lines.len() > 1, "the paragraph must wrap for this to mean anything");
+        let spans = vec![TextSpan::new(0, content.len()).background(
+            riode_core::foundation::Chain::collect([Solid::new(Color::BLACK)]),
+        )];
+        let bands = background_bands(&layout, content, &spans);
+        assert_eq!(
+            bands.len(),
+            layout.lines.len(),
+            "one band per crossed line, {} lines",
+            layout.lines.len()
+        );
     }
 
     #[test]

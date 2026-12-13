@@ -19,6 +19,7 @@ mod background_effect;
 mod backend;
 mod foreign_surface;
 mod handlers;
+mod drag_out;
 mod host;
 mod item_hints;
 mod open;
@@ -37,5 +38,7 @@ pub use item_hints::{
     RiodeItemManagerV1, RiodeItemV1, Stage,
 };
 pub use stage::{stages_for, ComposedStage};
-pub use runner::{overlay_run, HotConfig, OutputPolicy, OverlayConfig, SurfacePolicy};
+pub use runner::{
+    overlay_run, ExclusiveZone, HotConfig, OutputPolicy, OverlayConfig, SurfacePolicy,
+};
 pub use surface::{create_bottom_surface, create_overlay_surface, set_passthrough};

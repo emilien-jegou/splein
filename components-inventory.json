@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "components": [
+    {
+      "tag": "FocusScope",
+      "crate": "riode-primitives",
+      "arguments": [
+        { "name": "input", "type": "Rc<InputController>", "default": null, "required": true, "children": false, "expand": false, "grammar": null },
+        { "name": "scope", "type": "ScopeId", "default": null, "required": true, "children": false, "expand": false, "grammar": null },
+        { "name": "trap", "type": "bool", "default": "false", "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "restore", "type": "bool", "default": "false", "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "autofocus", "type": "bool", "default": "false", "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "opaque", "type": "bool", "default": "false", "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "on-dismiss", "type": "Option<Rc<dyn Fn()>>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "children", "type": "Vec<Element>", "default": null, "required": false, "children": true, "expand": false, "grammar": null }
+      ]
+    },
+    {
+      "tag": "Focusable",
+      "crate": "riode-primitives",
+      "arguments": [
+        { "name": "input", "type": "Rc<InputController>", "default": null, "required": true, "children": false, "expand": false, "grammar": null },
+        { "name": "name", "type": "&'static str", "default": null, "required": true, "children": false, "expand": false, "grammar": null },
+        { "name": "control", "type": "Option<ControlRef>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "tab-index", "type": "TabIndex", "default": "TabIndex::Auto", "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "on-activate", "type": "Option<Rc<dyn Fn()>>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "scrollers", "type": "Vec<super::super::scroll::ScrollHandle>", "default": "Vec::new()", "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "ring-radius", "type": "f32", "default": "0.0", "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "scope", "type": "Option<ScopeId>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "enabled", "type": "Option<Rc<dyn Fn()->bool>>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "order", "type": "Option<i32>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "children", "type": "Vec<Element>", "default": null, "required": false, "children": true, "expand": false, "grammar": null }
+      ]
+    },
+    {
+      "tag": "Input",
+      "crate": "riode-primitives",
+      "arguments": [
+        { "name": "value", "type": "Option<String>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "placeholder", "type": "Option<String>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "on-input", "type": "Option<OnInput>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "s", "type": "Option<f32>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "lh", "type": "Option<LineHeight>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "weight", "type": "Option<u16>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "color", "type": "Option<Color>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "caret-fill", "type": "Option<Chain>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "selection-fill", "type": "Option<Chain>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "max-chars", "type": "Option<u32>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "w", "type": "Option<Sizing>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "h", "type": "Option<Sizing>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "fill", "type": "Option<Paint>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "p", "type": "Option<f32>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "rounded", "type": "Option<f32>", "default": null, "required": false, "children": false, "expand": false, "grammar": null }
+      ]
+    },
+    {
+      "tag": "Provider",
+      "crate": "riode-core",
+      "arguments": [
+        { "name": "data", "type": "crate::reactive::context::Data", "default": null, "required": true, "children": false, "expand": false, "grammar": null },
+        { "name": "children", "type": "Vec<Element>", "default": null, "required": false, "children": true, "expand": false, "grammar": null }
+      ]
+    },
+    {
+      "tag": "TextArea",
+      "crate": "riode-primitives",
+      "arguments": [
+        { "name": "value", "type": "Option<String>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "placeholder", "type": "Option<String>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "on-input", "type": "Option<OnInput>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "s", "type": "Option<f32>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "lh", "type": "Option<LineHeight>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "weight", "type": "Option<u16>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "color", "type": "Option<Color>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "caret-fill", "type": "Option<Chain>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "selection-fill", "type": "Option<Chain>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "max-chars", "type": "Option<u32>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "w", "type": "Option<Sizing>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "h", "type": "Option<Sizing>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "fill", "type": "Option<Paint>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "p", "type": "Option<f32>", "default": null, "required": false, "children": false, "expand": false, "grammar": null },
+        { "name": "rounded", "type": "Option<f32>", "default": null, "required": false, "children": false, "expand": false, "grammar": null }
+      ]
+    }
+  ]
+}

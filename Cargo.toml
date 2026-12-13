@@ -17,6 +17,7 @@ members = [
   "crates/toolkit/*",
   "crates/bench/riode-bench",
   "crates/lint/riode-lint",
+  "crates/tools/*",
   "crates/lint/riode-project-lint",
   "crates/maio/*",
   "plugins/hyprland-plugin-riode/shader-glue",

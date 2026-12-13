@@ -62,6 +62,13 @@ macro_rules! handlers {
 handlers! {
     /// A completed press-and-release on this box or anything inside it.
     on_click => click : ClickInfo,
+    /// The press on its way **in**, before it reaches the box it landed on.
+    ///
+    /// The engine's only root-first walk: an ancestor is asked before the target, which is how an
+    /// overlay closes on an outside click or a surface claims a gesture before a control inside
+    /// reads it. Returning `Stop` claims the press outright — no descendant handler runs, and
+    /// focus and selection are not taken.
+    on_capture_press => capture_press : PointerEvent,
     /// The pointer going down, before any drag threshold is crossed.
     on_pointer_down => pointer_down : PointerEvent,
     /// The pointer coming back up, wherever it is.

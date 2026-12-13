@@ -1,11 +1,20 @@
-export const meta = { title: "riode-toolkit-xdg", blurb: "Portal appearance and the home trash, as plain heads and commands" }
+export const meta = { title: "riode-toolkit-xdg", blurb: "Portal appearance, the desktop's file dialog, and the home trash" }
 
-The desktop already knows how it wants to look and where deleted files go.
-`riode-toolkit-xdg` reads both: the `org.freedesktop.appearance` namespace of
-the xdg-desktop-portal Settings interface, and the home trash at
+The desktop already knows how it wants to look, which file the user meant, and
+where deleted files go. `riode-toolkit-xdg` asks it: the
+`org.freedesktop.appearance` namespace of the xdg-desktop-portal Settings
+interface, the portal's FileChooser, and the home trash at
 `$XDG_DATA_HOME/Trash`.
 
 - `use_portal_settings()`: `use_portal_settings() -> PortalSettings`. A live head — `appearance()` yields the `Signal<Appearance>` (`color_scheme` plus an optional `accent` RGB triple), `color_scheme()` a computed `ColorScheme` (NoPreference / Dark / Light), `available()` the `Availability`.
+- `use_file_picker()`: `use_file_picker() -> FilePicker`. The desktop's own file dialog. `picker.open(PickerOptions::new("Open a picture").filter("Images", &["*.png", "*.jpg"]))` shows it, `picker.save(..)` picks a place to write, and `picker.state() -> Signal<PickState>` is what happened: `Idle`, `Choosing`, or `Answered(Picked)`. `Picked` is `Files(Vec<PathBuf>)`, `Cancelled` (the user dismissed — not an error) or `Failed(reason)`, and `Picked::file()` / `Picked::files()` read it the way a view wants.
+
+  Two reasons this is the desktop's dialog and not a drawn one: inside a Flatpak the app cannot read
+  a path the user never chose, and the portal's dialog is the one that *grants* it; and a dialog that
+  looks like every other window's is a dialog users already know how to use. `available()` turns
+  false the first time a dialog cannot run, so an app on a machine with no portal can fall back to a
+  typed path.
+
 - `Trash`: plain operations, not a subscription — `Trash::home()`, then `list() -> Vec<TrashEntry>`, `trash(&Path) -> io::Result<TrashEntry>`, `restore(&TrashId) -> io::Result<()>`, `empty() -> io::Result<()>`, each `io::Result` where it can fail. The shell wraps them in its own reactive state; trashing is a command.
 
   An entry is named by a `TrashId`, which only `list()` or `trash()` issues: it
@@ -43,6 +52,36 @@ pub fn Page() -> impl IntoElement {
     }
 }
 ```
+
+## A file dialog
+
+```rust,no_run
+use riode_toolkit_xdg::{PickerOptions, Picked, PickState, use_file_picker};
+
+#[component]
+pub fn OpenButton() -> impl IntoElement {
+    let picker = use_file_picker();
+    let choosing = picker.state();
+
+    let label = match choosing.get() {
+        PickState::Choosing => "Choosing…".to_string(),
+        PickState::Answered(Picked::Files(paths)) => format!("{} chosen", paths.len()),
+        PickState::Answered(Picked::Cancelled) => "Nothing chosen".to_string(),
+        PickState::Answered(Picked::Failed(reason)) => format!("No dialog: {reason}"),
+        PickState::Idle => "Open…".to_string(),
+    };
+
+    view! {
+        <g on:click={move |_| {
+            picker.open(PickerOptions::new("Open a picture").filter("Images", &["*.png", "*.jpg"]));
+        }}>{label}</g>
+    }
+}
+```
+
+The state is one signal, not three booleans, so a view cannot render a result
+while a second dialog is still opening. A request while one dialog is up is
+dropped with a warning.
 
 Maps to `useAppearance()` in React desktop shells — a context provider reading
 the portal scheme; here the head is the state and the degrade is a boolean.

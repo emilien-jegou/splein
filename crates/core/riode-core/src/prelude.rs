@@ -3,7 +3,10 @@
 pub use crate::anim::{
     ControllerHandle, Ease, Millis, PlayState, Repeat, Segment, Spring, Transition, Tween,
 };
-pub use crate::app::{App, AppConfig, AppExtension, FpsLimit, OverlayCaps, OverlayPainter};
+pub use crate::app::{
+    App, AppConfig, AppExtension, FpsLimit, OpenWindows, OverlayCaps, OverlayPainter, WindowHandle,
+    WindowId, WindowOptions, Windows,
+};
 pub use crate::computed;
 pub use crate::dsl::{
     ApplyGroupProp, Boundary, Component, Element, FlipHandle, PaintSlot, IntoElement,
@@ -25,19 +28,21 @@ pub use crate::foundation::authoring::*;
 // prelude is the app author's namespace; the names are reached through
 // `hot_reload::` when a dev tool needs them.
 pub use crate::input::{
-    Callback, CancelInfo, ClickInfo, ClipboardPayload, ContextInfo, CursorIcon, DragInfo, FocusInfo,
+    Callback, CancelInfo, ClickInfo, ClipboardPayload, ContextInfo, CursorIcon, DragInfo,
+    DragPayload, FileDrop, FocusInfo,
     GesturePhase, Handler, HitTest, HoverInfo, InputInfo, KeyCode,
     KeyEvent, LongPressInfo, Mods,
     PinchInfo, PointerButton, PointerEvent, PointerKind, PointerPhase, Propagation, SwipeDirection,
     SwipeInfo, WheelInfo,
 };
 pub use crate::reactive::{
-    ambient_guard, batch, pump_tasks, spawn_task, use_async, use_clipboard, use_effect,
-    use_effect_post_layout, use_frame_clock, use_interval, use_interval_toggle,
-    use_service, use_signal, use_signal_keyed, use_timeout, use_window_focused, use_window_size,
+    ambient_guard, batch, pump_tasks, spawn_task, use_async, use_clipboard, use_drag_out, use_effect,
+    use_effect_post_layout, use_file_drop, use_frame_clock, use_interval, use_interval_toggle,
+    use_service, use_signal, use_signal_keyed, use_timeout, use_window, use_window_focused,
+    use_window_size,
     AmbientGuard,
     AsyncValue,
-    Computed, Ctx, Data,
+    Computed, Ctx, Data, DragOut,
     Cx, Effect, IntoProp, PostLayoutId, Prop, PropDefault, Signal, SignalRead,
     TaskHandle,
 };

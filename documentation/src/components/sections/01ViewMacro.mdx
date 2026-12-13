@@ -197,6 +197,43 @@ and everything else follows the same rule — a tag, a set of validated props,
 and a builder behind it. Components you write slot in beside them: a function
 returning `impl IntoElement`, called as `<YourThing />`.
 
+## In the editor
+
+The vocabulary is data, and `riode-lsp` reads it: a language server that completes tags and attributes
+inside a `view!` block and explains them on hover.
+
+```bash
+# norun: a shell command, not Rust
+cargo run -p riode-lsp
+```
+
+Point your editor's Rust client at that binary as an extra server (Neovim's `vim.lsp.start`,
+Helix's `[language-server.riode-lsp]`, VS Code's `restart language server` list — any client that can
+add a server for Rust). It answers three things:
+
+- **Tags** after `<`, filtered by what you have typed.
+- **Attributes** inside an element, for the tag you are in — a container's flow vocabulary (`gap`,
+  `justify`, `cols`) appears on `<row>` and not on `<g>`, a namespaced name offers its prefix
+  (`text:`), and an attribute you already wrote is not offered twice. Typing `text:` then completes the
+  namespace's members.
+- **Hover** on a tag or an attribute: what it lowers to, and for a component argument its type, its
+  default and whether it is required.
+- **Diagnostics** as you type: an element the vocabulary does not have (with the nearest one it does),
+  an attribute the tag does not accept (`gap` on `<g>`), and the same attribute twice. The underline is
+  the word, not the line, and fixing it withdraws the report immediately.
+
+The diagnostics only look inside a `view!` block, and they skip attribute *values* rather than reading
+them, so `Vec<String>`, `a < b` and `fill="a < b"` are never flagged. That is deliberate: a linter that
+guesses at code it does not understand is a linter you turn off.
+
+Two honest limits. It completes from the vocabulary, not from your crate's types: a component of your
+own gets its arguments if it is in `components-inventory.json`, and nothing otherwise — the compiler is
+still the only thing that knows your `Props`. And it does not format; `cargo fmt` formats Rust, and a
+`view!` block is Rust once the macro has it.
+
+The vocabulary it reads is the same file the docs are gated against (`dsl-inventory.json`), so a tag
+that completes is a tag the macro knows — and a tag the macro refuses never appears.
+
 ## In React terms
 
 | riode | web |

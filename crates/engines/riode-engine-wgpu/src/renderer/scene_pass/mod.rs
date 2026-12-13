@@ -237,6 +237,7 @@ impl<'a> ScenePassExecutor<'a> {
             cache,
             capture,
         } = begin;
+        // A retained hit leaves the parent pass open; `EndLayer` composites the cached texture.
         if self.begin_retained(RetainedHit {
             cache,
             region,
@@ -265,9 +266,7 @@ impl<'a> ScenePassExecutor<'a> {
             capture,
         );
         if hit {
-            // Content is retained; leave the parent pass open and let the
-            // op loop skip the layer body until its EndLayer composites the
-            // cached texture.
+            // Retained by the executor rather than by the probe above; same consequence.
             return true;
         }
         let Some(layer_view) = self

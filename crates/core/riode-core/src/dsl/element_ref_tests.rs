@@ -122,3 +122,13 @@ fn a_reading_follows_the_box_when_it_moves() {
     assert_eq!(right.value(), Some(150.0), "the same reading, the new box");
     assert_eq!(handle.top_left(), Some(Point::new(50.0, 20.0)));
 }
+
+#[test]
+fn a_clone_is_the_same_target_and_a_second_handle_is_not() {
+    // What a shared scroll handle asks before it reports a re-bind: two viewports must be told apart
+    // from one viewport publishing twice, and geometry cannot tell them apart — both have boxes.
+    let first = handle();
+    let second = handle();
+    assert!(first.same_target(&first.clone()));
+    assert!(!first.same_target(&second));
+}

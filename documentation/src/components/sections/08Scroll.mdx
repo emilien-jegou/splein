@@ -374,6 +374,59 @@ let shown = r.viewport_progress().map(|v| v >= 0.3).once();   // latches: never 
 
 `ScrollInfoExt::scroll_info(max)` packs an axis's signals into a `ScrollInfo` — `offset`, a `progress` in `0.0..=1.0` and a `dir` of `1.0`/`-1.0` — so a custom scrollbar paints from one read and never resets when a wheel retargets mid-fling. It is a method on the offset signal: `handle.offset().scroll_info(handle.max())`.
 
+## A table with a frozen header and a frozen first column
+
+A viewport takes a `ScrollHandle`, and a handle is `Clone` — the clone shares the channels, so two
+viewports that hold it move together. That is the whole trick behind a table: the header is a
+sideways viewport, the first column is a downward one, and they both hold the handle the body holds.
+
+```rust
+// norun: a sketch — the four quadrants in full, and what they are asserted to draw, are
+// `crates/riode/tests/linked_scroll_probe.rs`.
+#[component]
+fn Table() -> impl IntoElement {
+    // One handle for the whole table: `x` is the header's relationship with the body,
+    // `y` is the first column's.
+    let s = use_scroll(0.0);
+    view! {
+        <col w="fill" h=300>
+            <row h=40>
+                // The corner: a plain box, so nothing about it can scroll.
+                <g w=220 h=40 fill="#101014" />
+                <scroll axis="x" w="fill" h=40 handle={s.clone()}>
+                    <row cols="220 | 220 | 220" h=40>…headers…</row>
+                </scroll>
+            </row>
+            <row h="fill">
+                <scroll axis="y" w=220 h="fill" handle={s.clone()}>
+                    <col>…the first cell of every row…</col>
+                </scroll>
+                <scroll axis="both" w="fill" h="fill" handle={s.clone()}>
+                    <col>…every row…</col>
+                </scroll>
+            </row>
+        </col>
+    }
+}
+```
+
+Four things make it work, and each one is a property you can check rather than trust:
+
+- **A viewport only moves the channels its `axis` names.** The header binds `axis="x"`, so it cannot
+  write `y` — that is why it stays at the top while the body scrolls down. The first column is the
+  mirror of it.
+- **The clone is the sharing.** `handle={s.clone()}` twice is not a copy of the state: the channels
+  inside a handle are shared, and the offset lives in them.
+- **The quadrants must describe the same content.** The travel range is published per channel, so a
+  header shorter than its body would publish a shorter range than the body needs. A table's header and
+  body span the same columns, which is what makes the one range they share correct.
+- **`offset()`, `axis()`, `viewport_rect()` and `reveal()` describe one box** — the most recent viewport
+  to bind the handle — because those readings are geometry, not offset. Read `handle.x` and `handle.y`
+  when it matters; a table does.
+
+`crates/riode/tests/linked_scroll_probe.rs` is the gate: it mounts this table and asserts where each
+quadrant's content was drawn, which is the only place the two relationships are visible at once.
+
 ## The one that bites
 
 **The viewport is the box, not the content.** You wrap `<scroll>` around what should scroll, then go looking for the element that scrolls — the one you would measure, style or hang a ref on in the DOM. There isn't one. The tag is the box *and* the clamping, fling, thumb, snap and keys that follow from being a viewport.

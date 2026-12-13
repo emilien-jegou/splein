@@ -25,6 +25,12 @@ pub use crate::paint::{
 // The component attribute dispatches (T6.2): one `*_attr` macro per
 // component, invoked by every `view!` that instantiates the component.
 pub use riode_core::Provider_attr;
+// The two field components' dispatch macros. `#[macro_export]` puts them at the vocabulary's crate
+// root, and a `macro_export` the `Props` derive generated cannot be re-exported from the crate that
+// defines it, so the door is here — the same reason `SlotProps_attrs` is. Without them a page that
+// writes `<Input>` fails with "cannot find macro `Input_attr`", a name no author can guess.
+#[cfg(feature = "field")]
+pub use riode_primitives::{Input_attr, TextArea_attr};
 // The placement surface a component opts into (`#[prop(expand)] placement: SlotProps`), and the
 // dispatch a tag writing `span=`/`at=`/`self-*` resolves. It has to be re-exported from *here*
 // rather than from the vocabulary: a `#[macro_export]` macro the `Props` derive generated cannot be

@@ -102,7 +102,7 @@ impl Want {
     /// the next line at that coordinate — which is CSS's rule for a partially positioned item, and
     /// the reason such an item does **not** reserve its cell ahead of the boxes before it: a
     /// coordinate is not a place in the reading order, a *cell* is.
-    fn from_cursor(self, cursor: (usize, usize)) -> (usize, usize) {
+    fn cursor_after(self, cursor: (usize, usize)) -> (usize, usize) {
         match self.at_main {
             Some(main) if main < cursor.1 => (cursor.0 + 1, main),
             Some(main) => (cursor.0, main),
@@ -396,7 +396,7 @@ pub(crate) fn plan(main: usize, bound: Option<usize>, wants: &[Want], pack: Pack
     let dense = pack.is_dense();
     let mut cursor = (0, 0);
     for (item, want) in pending {
-        let start = if dense { (0, 0) } else { want.from_cursor(cursor) };
+        let start = if dense { (0, 0) } else { want.cursor_after(cursor) };
         let mut refusal = None;
         // A stated line is the only line this box may take.
         let placed = match want.at_cross {

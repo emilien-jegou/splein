@@ -1,0 +1,118 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+use riode_platform_wayland::runner::{
+    overlay_run, ExclusiveZone, HotConfig, OutputPolicy, OverlayConfig, SurfacePolicy,
+};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    overlay_run(&OverlayConfig {
+        namespace: "my-dock",
+        hot: HotConfig {
+            package: "my-dock",
+            example: None,
+            watch_dir: Some("apps/my-dock/src"),
+        },
+        // a bar along the bottom edge that maximised windows stop at
+        surface: SurfacePolicy::BottomFixed { reserve: ExclusiveZone::SelfSize },
+        outputs: OutputPolicy::EveryOutput,
+        interactive: true,
+        font_bytes: include_bytes!("../../../crates/core/riode/assets/inter-var.ttf"),
+        backdrop: None,
+    })
+}`
+
+<SectionShell
+  description="A riode app can be a bar, a dock or a desktop overlay instead of a window: one surface per monitor, drawn straight onto the compositor's layer stack."
+  code={code}
+>
+Everything up to here assumed a window. A window is what a desktop's window manager frames, moves,
+stacks and closes — and some programs should not be one. A taskbar, a dock, a desktop widget layer,
+an on-screen display: they live *outside* the window stack, on a surface the compositor draws over
+ordinary windows.
+
+That is what `overlay_run` builds, and it is the second half of `riode`'s Wayland backend. It needs a
+compositor that speaks `wlr-layer-shell` — a wlroots-based one, or a shell that implements the same
+protocol. On anything else this entry point is not available; use the ordinary window and get on with
+it.
+
+## A surface, not a window
+
+The difference is who decides the geometry. A window is placed by the user. A layer surface states
+its own edge, its own size and its own layer, and the compositor honours it.
+
+`overlay_run` takes an `OverlayConfig` and never returns until the connection drops. The one field
+that shapes the program is `surface`:
+
+| `SurfacePolicy` | What it makes | Anchored | Takes pointer |
+|---|---|---|---|
+| `Fullscreen` | a full-output overlay — a desktop glass effect, a HUD | all four edges | only if `interactive` |
+| `BottomFixed { reserve }` | a bar or dock, fixed size, pinned to the bottom edge | bottom only | only if `interactive` |
+
+`Fullscreen` covers the whole monitor. `BottomFixed` covers a strip. Both begin at the bottom layer
+and neither takes the keyboard — pointer input is a separate, explicit choice (`interactive`), and a
+surface that opts out is click-through from its very first commit, so a stray click while booting
+does not land on it.
+
+## Reserving space is the whole difference
+
+An overlay floats over the desktop and displaces nothing. A **dock** is the same program with one
+number changed, and that number is `ExclusiveZone`:
+
+```rust
+// norun: a config value, not a program
+let floats = SurfacePolicy::BottomFixed { reserve: ExclusiveZone::None };
+let dock   = SurfacePolicy::BottomFixed { reserve: ExclusiveZone::SelfSize };
+let short  = SurfacePolicy::BottomFixed { reserve: ExclusiveZone::Pixels(48) };
+```
+
+- `None` — reserve nothing. The surface floats, and a maximised window keeps its full height and
+  slides underneath. This is the default.
+- `SelfSize` — reserve the surface's own height. The compositor shrinks every window's usable area,
+  so a maximised window now stops at the dock's edge instead of behind it. The dock cannot disagree
+  with itself when the UI resizes, because the two numbers are the same number.
+- `Pixels(n)` — reserve `n` px regardless of how tall the surface is. For a bar that keeps a hidden
+  hover strip below its visible part: the user sees 48 px, the reservation says 48, and the extra
+  strip is a surface that overlaps the desktop without stealing its space.
+
+A stated `0` collapses to "reserve nothing" rather than asking the compositor for a degenerate zone,
+and a fullscreen policy has no zone at all — a surface pinned to all four edges leaves no edge for the
+compositor to shrink the desktop towards, so there is nothing honest to reserve.
+
+## One surface per monitor
+
+`outputs` decides how many monitors the program covers.
+
+`OutputPolicy::EveryOutput` opens a surface on every monitor the compositor advertises, *including*
+monitors plugged in while the program runs: a monitor appearing creates its surface, a monitor
+disappearing takes its surface down with it. This is the right answer for a bar, a dock or a desktop
+overlay, because a shell that covers one screen is not a shell.
+
+`OutputPolicy::FirstOutput` opens exactly one, on the first monitor offered. For a widget that is
+meaningful once.
+
+Each surface is a full session — its own GPU device and its own copy of the UI. That is not an
+inefficiency to fix, it is what makes hotplug work: a monitor that appears after boot needs an engine
+that was built for its size, so the device is built when the surface opens.
+
+There is no way yet to name an output ("put the bar on the left screen only"). You get every monitor
+or the first one.
+
+## What the app still has to do
+
+Almost nothing, and that is the point:
+
+- **The UI is an ordinary riode view.** No layer-shell-specific tags exist. `view!` renders into the
+  surface the same way it renders into a window, and it is hot-reloaded the same way: `hot` names the
+  crate whose `cdylib` holds the UI.
+- **Sizing is the UI's job in `BottomFixed`.** The boot size comes from the chrome the UI image
+  reports, and the compositor's configure can change it afterwards.
+- **`backdrop` is the compositor's blur.** Leave it `None` and the compositor draws its own fallback
+  behind the surface — which is what a plain overlay wants. Set it to a `LayerPaint` and the engine
+  composites that paint's chain into the backdrop instead.
+- **The glass is not yours to fake.** `overlay_run` tells the view that the compositor is doing the
+  background, so a demo view should not paint its own window-like rectangle over it.
+
+For a full walkthrough of a dock, the dock example in `keep_dont_delete/apps/dock` is the smallest
+complete program: one `OverlayConfig`, one UI crate, forty lines.
+</SectionShell>

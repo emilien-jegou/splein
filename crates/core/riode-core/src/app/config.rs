@@ -1,6 +1,8 @@
 // Responsibility: Declarative configuration builder for application windowing, backends, and live hot-reloading.
 
 use super::extension::AppExtension;
+use super::window::{RootFactory, WindowDecl, WindowOptions};
+use crate::dsl::element::IntoElement;
 #[cfg(feature = "desktop")]
 use super::runner::BackendFactory;
 use super::runner::FpsLimit;
@@ -34,6 +36,11 @@ pub struct AppConfig {
     pub(crate) hot_reload_runner: Option<Box<dyn BuildRunner>>,
     pub(crate) dev_console: Option<crate::dev::DevConsole>,
     pub(crate) before_run: Vec<BeforeRunHook>,
+    /// The windows declared beside the main one, in declaration order.
+    ///
+    /// Filled by [`AppConfig::window`] and turned into the app's [`Windows`](super::window::Windows)
+    /// at boot, with the main window — the one `run(|| …)` declares — placed first.
+    pub(crate) windows: Vec<WindowDecl>,
 }
 
 /// A hook the runtime invokes once before the first root build.
@@ -61,6 +68,7 @@ impl AppConfig {
             hot_reload_runner: None,
             dev_console: None,
             before_run: Vec::new(),
+            windows: Vec::new(),
         }
     }
 
@@ -87,6 +95,38 @@ impl AppConfig {
     /// font-agnostic).
     pub fn fonts(&self) -> &[(String, Vec<u8>)] {
         &self.fonts
+    }
+
+    /// Declares a second window: what `use_window().show(key)` opens.
+    ///
+    /// The window is a *declaration*, not an object: nothing is built until a view asks for it
+    /// (`windows.md`), and its root function is the code that builds it, so every pane is a
+    /// `Fn() -> impl IntoElement` the compiler checked, exactly like the main one.
+    ///
+    /// The root runs in the new window's own reactive runtime. State that has to cross a window
+    /// boundary is therefore the app's own `Rc` captured by both closures — a framework-blessed
+    /// shared scope would be a channel later, not an ambient today.
+    ///
+    /// ```ignore
+    /// App::config()
+    ///     .window("settings", WindowOptions::new("Settings", 480, 360), || Settings())
+    ///     .run(|| Page());
+    /// ```
+    ///
+    /// Declaring the same key twice keeps the first: a key that resolved to two windows would make
+    /// `show(key)` a coin toss.
+    pub fn window<E, F>(mut self, key: &'static str, options: WindowOptions, root: F) -> Self
+    where
+        E: IntoElement,
+        F: Fn() -> E + 'static,
+    {
+        if self.windows.iter().any(|decl| decl.key == key) {
+            tracing::warn!("riode: window key {key:?} declared twice; the first declaration wins");
+            return self;
+        }
+        let root: RootFactory = Rc::new(move || root().into_element());
+        self.windows.push(WindowDecl { key, options, root });
+        self
     }
 
     /// Registers an integration hook to run before application startup begins.

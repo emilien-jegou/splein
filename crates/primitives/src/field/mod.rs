@@ -19,5 +19,5 @@ pub mod input;
 pub mod text_area;
 
 pub use defaults::{ACCENT, FOCUS_RING_WIDTH, PLACEHOLDER_MUTED};
-pub use input::Input;
-pub use text_area::TextArea;
+pub use input::{Input, InputProps};
+pub use text_area::{TextArea, TextAreaProps};

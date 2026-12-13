@@ -14,8 +14,8 @@ pub const VIRTUAL_ROW_COUNT: usize = 100_000;
 pub const VIRTUAL_ROW_HEIGHT: f32 = 36.0;
 pub const AUTO_SCROLL_HZ: u32 = 120;
 pub const AUTO_SCROLL_STEP_PX: f32 = 2.0;
-pub const WIDE_COLS: usize = 14;
-pub const WIDE_ROWS: usize = 24;
+pub const WIDE_COLS: u32 = 14;
+pub const WIDE_ROWS: u32 = 24;
 pub const WIDE_CELL_W: f32 = 160.0;
 pub const WIDE_CELL_H: f32 = 64.0;
 pub const WIDE_ROW_W: f32 = 1440.0;
@@ -171,7 +171,7 @@ pub fn TwoAxisRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
 #[component]
 pub fn WideContent() -> impl IntoElement {
     view! {
-        <col w={WIDE_COLS as f32 * WIDE_CELL_W} cols={WIDE_COLS as u32} gap=0>
+        <col w={WIDE_COLS as f32 * WIDE_CELL_W} cols={WIDE_COLS} gap=0>
             for i in 0..(WIDE_COLS * WIDE_ROWS) {
                 <col
                     w=WIDE_CELL_W

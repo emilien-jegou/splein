@@ -1,0 +1,174 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let name = use_signal(String::new());
+    // `on_input` is an \`Rc<dyn Fn(&str)>\`: name the typed handle, then pass it.
+    let typed: std::rc::Rc<dyn Fn(&str)> =
+        std::rc::Rc::new(move |value: &str| name.set(value.to_owned()));
+
+    view! {
+        <col gap=12 p=24 w="fill" h="fill" fill="#101014">
+            <Input value=name.get() placeholder="Your name" on-input=typed w="fill" p=8 rounded=6 />
+        </col>
+    }
+}`
+
+<SectionShell
+  description="The five components riode ships, with every argument each one takes — read off the source, not off a second list."
+  code={code}
+>
+<br />
+
+There is no component library here, and this page is not the beginning of one. Five components ship:
+`Provider`, `FocusScope`, `Focusable`, `Input` and `TextArea`. Everything else you see on screen is a
+tag (`<g>`, `<col>`, `<row>`, `<text>`, `<img>`, `<svg>`, `<vec>`, `<scroll>`) or a component you wrote.
+The tags are in [the attribute reference](/docs/prop-reference); this page is the other vocabulary.
+
+The table under each component is generated from the component's own `MANIFEST` — the constant its
+`#[component]` annotation writes into its props type — so it cannot drift from the arguments that are
+actually there. `components-inventory.json` at the repository root is that same list for a tool, and a
+test in `crates/riode/tests/components_inventory.rs` fails when either one falls behind the source.
+
+## How to read a row
+
+| Column | Means |
+| :--- | :--- |
+| **argument** | the attribute you write at the call site, kebab-case. `on_input` in the source is `on-input` in a view. |
+| **type** | the Rust type, as the component declares it. `Option<T>` means you may leave it out; `T` means you must write it. |
+| **default** | what the component uses when you leave the argument out. A blank default with `Option<T>` means "absent". |
+
+Two argument names are taken by the framework and are not in any table: `key=` (identity) and the
+universal surface props every `#[component]` accepts — `w`, `h`, `p`, `m`, `fill`, `rounded`, `gap`,
+the six edge coordinates, `if @…` conditions. Those are [the attribute
+reference](/docs/prop-reference)'s subject and mean the same thing on a component as on a tag.
+
+## Provider
+
+Supplies one value to every component below it in the tree. There is one argument and it is the
+payload: `data`. Its children are the subtree that may read it.
+
+```rust
+// norun: needs a page component around it
+use riode::dsl::Provider;
+
+let level = use_signal(3u32);
+view! {
+    <Provider data={level}>
+        <Child />
+    </Provider>
+}
+```
+
+| argument | type | default |
+| :--- | :--- | :--- |
+| `data` | `crate::reactive::context::Data` | — (required) |
+| `children` | `Vec<Element>` | — (nesting) |
+
+`Data` is the type-erased box the context router keys on, so a provider's value is read through the
+same hook that wrote it — see [Context](/docs/context). A second `Provider` with the same value type
+under the first shadows it, which is how a theme is overridden in one corner of a screen.
+
+## FocusScope
+
+A region of the tab order: keys pressed inside it stay inside it, and the scope can be dismissed as a
+unit. A dialog, a menu or a sidebar is one.
+
+| argument | type | default |
+| :--- | :--- | :--- |
+| `input` | `Rc<InputController>` | — (required) |
+| `scope` | `ScopeId` | — (required) |
+| `trap` | `bool` | `false` |
+| `restore` | `bool` | `false` |
+| `autofocus` | `bool` | `false` |
+| `opaque` | `bool` | `false` |
+| `on-dismiss` | `Option<Rc<dyn Fn()>>` | — (optional) |
+| `children` | `Vec<Element>` | — (nesting) |
+
+`trap` wraps Tab inside the scope, `restore` puts focus back where it was when the scope goes,
+`autofocus` moves focus to the first stop on mount, and `opaque` hides the scopes below from the key
+router — that last one is what makes Escape in a dialog reach the dialog and not the page under it.
+`scope` is the identity: two scopes sharing an id are one scope.
+
+## Focusable
+
+One tab stop. It wraps content, takes focus on Tab or on a click, and reports activation.
+
+| argument | type | default |
+| :--- | :--- | :--- |
+| `input` | `Rc<InputController>` | — (required) |
+| `name` | `&'static str` | — (required) |
+| `control` | `Option<ControlRef>` | — (optional) |
+| `tab-index` | `TabIndex` | `TabIndex::Auto` |
+| `on-activate` | `Option<Rc<dyn Fn()>>` | — (optional) |
+| `scrollers` | `Vec<ScrollHandle>` | `Vec::new()` |
+| `ring-radius` | `f32` | `0.0` |
+| `scope` | `Option<ScopeId>` | — (optional) |
+| `enabled` | `Option<Rc<dyn Fn() -> bool>>` | — (optional) |
+| `order` | `Option<i32>` | — (optional) |
+| `children` | `Vec<Element>` | — (nesting) |
+
+`name` is a diagnostic label — it reads in a log line and nothing compares it; the identity is
+`control`, minted once per instance. `tab-index` is the platform's three values (`Auto`, `None`, a
+number), `order` breaks ties inside one index, and `scrollers` is the list of scroll handles the focus
+should keep visible, so tabbing to an off-screen child scrolls it in.
+
+## Input
+
+A single-line editable field. The run owns the string after mount: `value` is the text it *starts*
+with, `on_input` reports every edit, and setting the signal again does not replace the buffer.
+
+| argument | type | default |
+| :--- | :--- | :--- |
+| `value` | `Option<String>` | — (optional) |
+| `placeholder` | `Option<String>` | — (optional) |
+| `on-input` | `Option<OnInput>` | — (optional) |
+| `s` | `Option<f32>` | — (optional) |
+| `lh` | `Option<LineHeight>` | — (optional) |
+| `weight` | `Option<u16>` | — (optional) |
+| `color` | `Option<Color>` | — (optional) |
+| `caret-fill` | `Option<Chain>` | — (optional) |
+| `selection-fill` | `Option<Chain>` | — (optional) |
+| `max-chars` | `Option<u32>` | — (optional) |
+| `w` | `Option<Sizing>` | — (optional) |
+| `h` | `Option<Sizing>` | — (optional) |
+| `fill` | `Option<Paint>` | — (optional) |
+| `p` | `Option<f32>` | — (optional) |
+| `rounded` | `Option<f32>` | — (optional) |
+
+`OnInput` is `Rc<dyn Fn(&str)>`. The field publishes one axis, `@focused`, so a focus ring is a
+condition rather than a second component. There is no validation and no label: those compose.
+
+## TextArea
+
+The same field, wrapping. Enter inserts a newline instead of reporting.
+
+| argument | type | default |
+| :--- | :--- | :--- |
+| `value` | `Option<String>` | — (optional) |
+| `placeholder` | `Option<String>` | — (optional) |
+| `on-input` | `Option<OnInput>` | — (optional) |
+| `s` | `Option<f32>` | — (optional) |
+| `lh` | `Option<LineHeight>` | — (optional) |
+| `weight` | `Option<u16>` | — (optional) |
+| `color` | `Option<Color>` | — (optional) |
+| `caret-fill` | `Option<Chain>` | — (optional) |
+| `selection-fill` | `Option<Chain>` | — (optional) |
+| `max-chars` | `Option<u32>` | — (optional) |
+| `w` | `Option<Sizing>` | — (optional) |
+| `h` | `Option<Sizing>` | — (optional) |
+| `fill` | `Option<Paint>` | — (optional) |
+| `p` | `Option<f32>` | — (optional) |
+| `rounded` | `Option<f32>` | — (optional) |
+
+## What is not here
+
+A button, a checkbox, a dialog, a menu, a dropdown, a table, a date picker, a virtualized list and a
+tooltip are all tags and hooks you compose — [components in depth](/docs/components) shows a button in
+fifteen lines, and [press feedback](/docs/press-feedback), [focus](/docs/focus) and
+[overlay](/docs/overlay) are the three pieces it needs. A widget kit is a crate that ships components
+like these five; riode does not ship one.
+
+</SectionShell>

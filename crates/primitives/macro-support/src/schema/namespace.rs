@@ -32,6 +32,7 @@ use riode_grammar::namespace::{flatten, Namespace};
 /// is also why `text:on-input` is not a member of the `text` namespace.
 pub const ON_MEMBERS: &[&str] = &[
     "blur",
+    "capture-press",
     "click",
     "context-menu",
     "drag-end",

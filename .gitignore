@@ -11,6 +11,15 @@
 !explanation.md
 !benchmark.md
 !dsl-change.md
+# The two capability documents at the root: `questions.md` is what a React developer could not
+# answer, and `missing-features.md` is the inventory read against the tree — the critical list
+# the roadmap and `status.md` both cite. Neither is generated, so both are committed.
+!questions.md
+!missing-features.md
+# The two generated inventories: the DSL's vocabulary and the components' props. Both are
+# committed, because a gate compares the file with the code and a reader needs the file.
+!dsl-inventory.json
+!components-inventory.json
 !bugs.md
 !benchmark.ron
 !plan_wgpu.md

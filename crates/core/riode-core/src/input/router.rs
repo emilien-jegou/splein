@@ -36,6 +36,12 @@ pub struct PointerRouter {
     /// this is that point.
     hover_position: Option<Point>,
     pub(crate) press_chain: Vec<NodeId>,
+    /// Whether an ancestor claimed the live press through the capture pass.
+    ///
+    /// A claimed press is not a press as far as anything downstream is concerned: the release that
+    /// ends it delivers no `pointer-up` and no `click`, because a scrim or a modal that swallowed
+    /// the press would otherwise hand the button underneath a click when the user let go.
+    press_claimed: bool,
     /// The chain nodes a live press turned `pressed` on, which is not the same list as the press
     /// chain: see [`Self::answer_press_axes`].
     pressed_axes: Vec<NodeId>,
@@ -93,6 +99,7 @@ impl PointerRouter {
             hovered: None,
             hover_position: None,
             press_chain: Vec::new(),
+            press_claimed: false,
             pressed_axes: Vec::new(),
             gesture_target: None,
             hold: None,
@@ -598,6 +605,22 @@ impl PointerRouter {
     /// walk, so firing typed listeners per node would deliver an ancestor's event once per descendant
     /// that happened to be in the chain; one walk is the same bubble, said once. `true` means a
     /// listener claimed it: the event is handled and no slot runs.
+    /// Delivers the press to `capture-press` handlers, outermost first.
+    ///
+    /// The press chain is stored topmost-first (the target, then its ancestors), so the walk runs
+    /// backwards: the outermost declaration is asked first, and it is the one that wins. Returns
+    /// whether an ancestor claimed the press.
+    fn press_capture(&self, arena: &TreeArena, event: &PointerEvent) -> bool {
+        for index in (0..self.press_chain.len()).rev() {
+            let id = self.press_chain[index];
+            let (_, stopped) = fire(arena, id, |h| h.fire_capture_press(event));
+            if stopped {
+                return true;
+            }
+        }
+        false
+    }
+
     fn typed_claims<T: 'static>(
         &self,
         arena: &TreeArena,
@@ -649,8 +672,7 @@ impl PointerRouter {
             .filter(|id| presses(arena, *id))
             .collect();
         let mut handled = false;
-        for index in 0..self.pressed_axes.len() {
-            let id = self.pressed_axes[index];
+        for &id in &self.pressed_axes {
             handled |= write_axis_bit(arena, id, AxisTarget::Pressed, true);
         }
         handled
@@ -716,6 +738,17 @@ impl PointerRouter {
             }
         }
         self.press_chain = press_chain;
+        // The capture pass, and the only walk in the engine that goes root-first. An ancestor that
+        // wants to decide what a press *means* has to see it before the box it landed on does, and
+        // a claim ends the press here: no descendant handler runs, and focus and the selection
+        // ladder below are the defaults that claim skips.
+        if self.press_capture(&*arena, event) {
+            self.press_claimed = true;
+            // Nothing inside a claimed press may turn into a drag either: the ancestor took the
+            // gesture, and the drag ladder is the last thing that could still hand it back.
+            self.tracker.set_drag_enabled(false);
+            return true;
+        }
         let draggable = self.press_chain.iter().any(|id| {
             let handlers = &arena.get(*id).state.input.handlers;
             handlers.handles_drag() || handlers.handles_swipe() || selectable(&*arena, *id)
@@ -756,6 +789,13 @@ impl PointerRouter {
         click: u32,
         contacts: u8,
     ) -> bool {
+        if std::mem::take(&mut self.press_claimed) {
+            // The press was claimed on the way in, so the release is only housekeeping: give back
+            // the `pressed` axes and the hover, and hand nobody a click they never earned.
+            let handled = self.release_press(arena);
+            let handled = handled | self.update_hover(arena, event);
+            return handled;
+        }
         let mut handled = false;
         let origin = self.press_chain.first().copied();
         let released = self.typed_claims(&*arena, origin, event);

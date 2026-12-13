@@ -102,20 +102,6 @@ back as a design, with a user.
   <g w={w.get()} opacity={shown} transition="w 180 ease-out, opacity 300 ease-in-out" />
   ```
 
-- [!] 🧭 **Multi-window** (`App::config().window(…)` per window) — nothing in the runtime is
-  per-window.
-
-  ```rust
-  // before — one window per process, so a second surface means a second `App`
-  App::config().title("Aurora").size(800, 600).run(|| Page(PropsWhen::new()));
-
-  // after — one config, one entry per window
-  App::config()
-      .window(AppConfig::new().title("Aurora").size(800, 600))
-      .window(AppConfig::new().title("Palette").size(320, 200))
-      .run(|| Page(PropsWhen::new()));
-  ```
-
 - [!] 🧱 **Window decorations, icon, min size** — platform layer, not DSL; worth it only when a
   shipping app asks.
 - [!] 🧱 **Web / wasm target** — no story for the GPU path.

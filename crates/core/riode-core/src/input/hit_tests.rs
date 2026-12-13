@@ -2,7 +2,7 @@
 
 use super::{contains_clipped, node_bounds};
 use super::super::imports::{ClipAxes, Point, ResolvedRect, Transform};
-use super::super::imports::{LayoutNode, TreeArena};
+use super::super::imports::{LayoutNode, NodeKind, TreeArena};
 
 #[test]
 fn empty_visual_bounds_never_hit_the_window_origin() {
@@ -56,4 +56,58 @@ fn a_non_empty_clip_still_admits_its_inside() {
 
     assert!(contains_clipped(&bounds, Some(clip), Point::ZERO));
     assert!(!contains_clipped(&bounds, Some(clip), Point::new(40.0, 0.0)));
+}
+
+/// The smallest pass that states corners: it is the shape a `rounded=`/`shape=` prop lowers to, cut
+/// down to the one thing hit testing reads.
+struct Corners(f32);
+
+impl crate::foundation::Pass for Corners {
+    fn param_lanes(&self) -> usize {
+        0
+    }
+
+    fn params(&self, _geo: &crate::foundation::Geo, _lanes: &mut [f32]) {}
+
+    fn resolve_geo(&self, geo: &mut crate::foundation::Geo) {
+        geo.corners = [self.0; 4];
+    }
+}
+
+/// A rounded box is hit only where it paints. The corner of a card is transparent, so the click on
+/// it belongs to whatever the corner reveals — and before this, it belonged to the card, which is
+/// the one thing a rectangular test cannot get right.
+#[test]
+fn a_rounded_box_hands_its_cut_corner_to_what_is_underneath() {
+    let mut arena = TreeArena::new();
+    let backdrop = arena.insert({
+        let mut node = LayoutNode::new(NodeKind::Group);
+        node.resolved_rect = ResolvedRect::new(0.0, 0.0, 200.0, 200.0);
+        node
+    });
+    let card = arena.insert({
+        let mut node = LayoutNode::new(NodeKind::Group);
+        node.resolved_rect = ResolvedRect::new(0.0, 0.0, 100.0, 100.0);
+        node.style.paint.shape = Some(crate::foundation::ShapeContainer::new(Corners(32.0)));
+        node
+    });
+    arena.set_children(backdrop, vec![card]);
+
+    let corner = super::hit_chain(&arena, backdrop, Point::new(2.0, 2.0));
+    assert!(
+        corner.iter().all(|hit| hit.id != card),
+        "the cut corner is not painted, so the card is not hit there"
+    );
+    assert_eq!(
+        corner.first().map(|hit| hit.id),
+        Some(backdrop),
+        "the click belongs to what shows through the corner"
+    );
+
+    let middle = super::hit_chain(&arena, backdrop, Point::new(50.0, 50.0));
+    assert_eq!(
+        middle.first().map(|hit| hit.id),
+        Some(card),
+        "inside the silhouette the card is on top, as painted"
+    );
 }

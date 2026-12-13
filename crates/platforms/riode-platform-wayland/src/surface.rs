@@ -6,6 +6,7 @@
 // and commit live in [`WaylandBackend`](crate::backend::WaylandBackend).
 
 use smithay_client_toolkit::compositor::{CompositorState, SurfaceData};
+use crate::runner::ExclusiveZone;
 use smithay_client_toolkit::reexports::protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
 use smithay_client_toolkit::shell::wlr_layer::{
     Anchor, KeyboardInteractivity, Layer, LayerShell, LayerSurface, LayerSurfaceData,
@@ -55,10 +56,13 @@ where
 
 /// Creates a bottom-anchored, fixed-size layer surface and commits it.
 ///
-/// The dock shape: the surface *is* the dock, so it takes its own size instead of the output's,
-/// keeps out of the exclusive zone (`-1`, so nothing is displaced) and never takes the keyboard.
-/// Its input region is empty on creation; the first configure installs the real one, so clicks
-/// outside the dock pass through even before the first frame.
+/// The dock shape: the surface *is* the dock, so it takes its own size instead of the output's and
+/// never takes the keyboard. Its input region is empty on creation; the first configure installs the
+/// real one, so clicks outside the dock pass through even before the first frame.
+///
+/// `reserve` is what decides whether this is a dock or a floating bar. Reserving space is the one
+/// thing a compositor needs in order to stop maximised windows at the surface's edge, and it can
+/// only be stated on an edge-anchored surface — which is why the fullscreen policy has no zone.
 pub fn create_bottom_surface<State>(
     compositor: &CompositorState,
     layer_shell: &LayerShell,
@@ -66,6 +70,7 @@ pub fn create_bottom_surface<State>(
     qh: &QueueHandle<State>,
     namespace: &str,
     (width, height): (u32, u32),
+    reserve: ExclusiveZone,
 ) -> LayerSurface
 where
     State: Dispatch<WlSurface, SurfaceData>
@@ -83,7 +88,9 @@ where
     );
     layer.set_anchor(Anchor::BOTTOM);
     layer.set_size(width, height);
-    layer.set_exclusive_zone(-1);
+    // The size is whatever the UI booted at, and the zone is what the compositor keeps clear — two
+    // different numbers for a bar whose visible part is shorter than its box.
+    layer.set_exclusive_zone(reserve.value(height));
     layer.set_keyboard_interactivity(KeyboardInteractivity::None);
 
     let empty_region = compositor.wl_compositor().create_region(qh, ());

@@ -22,6 +22,11 @@ pub fn Pg79_Page() -> impl IntoElement {
                     Some(ClipboardPayload::Image(image)) => {
                         format!("a {}x{} picture", image.width, image.height)
                     }
+                    Some(ClipboardPayload::Files(paths)) => {
+                        format!("{} file(s)", paths.len())
+                    }
+                    // rich text answers with its plain rendering: a run takes words
+                    Some(ClipboardPayload::Html { plain, .. }) => plain,
                     None => "nothing copied yet".to_string(),
                 }}
             </text>

@@ -199,6 +199,13 @@ pub struct TextSpan {
     /// style comparison but not the shaping cache key: a colour change
     /// re-uses the shaped layout (same rule as the handler).
     pub selection_fill: Option<Chain>,
+    /// The paint stamped *behind* this span's bytes, or `None` for bare text.
+    ///
+    /// A background is not layout and not ink: it is one `DrawSurface` per line the span crosses,
+    /// emitted before the selection band and before the glyphs. It re-uses the shaped layout the same
+    /// way a colour does — the run's own bytes are measured, not re-shaped — which is what lets a
+    /// paragraph mark a word without the paragraph re-breaking.
+    pub background: Option<Chain>,
 }
 
 impl PartialEq for TextSpan {
@@ -211,6 +218,7 @@ impl PartialEq for TextSpan {
             && self.color == other.color
             && self.on_click == other.on_click
             && self.selection_fill == other.selection_fill
+            && self.background == other.background
     }
 }
 
@@ -256,6 +264,16 @@ impl TextSpan {
     /// Sets the span's foreground colour.
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
+        self
+    }
+
+    /// Sets the paint stamped behind this span's bytes — a highlight, a diff band, a search hit.
+    ///
+    /// One surface per line the span crosses, painted under the selection and the glyphs. The chain
+    /// is the same material vocabulary a box states with `fill=`, so a span highlight can be a glass
+    /// or a gradient rather than always a flat colour.
+    pub fn background(mut self, fill: impl Into<Chain>) -> Self {
+        self.background = Some(fill.into());
         self
     }
 

@@ -2,26 +2,62 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
-    // register a font; the family name is what the text props ask for
-    riode::text::load_font_file("assets/inter-var.ttf").unwrap();
-
+    // the machine's own monospace, no download and no bytes
     view! {
-        <text fs=15 font-family="Inter">"Variable weight, any axis."</text>
+        <text fs=13 font-family="mono">"let x = 42;"</text>
     }
 }`
 
 <SectionShell
-  description="How a face gets the name a run asks for, and which spellings of that name reach it."
+  description="Which face a run draws with: the machine's own fonts by default, your own bytes when you bring them, and where a glyph goes when the chosen face does not have it."
   code={code}
 >
-A face has a name, and `font-family=` is how a run asks for it: register bytes, then name the
-family a run renders with. Every font file carries two names; here is which one wins.
+Text has no inheritance, so every run answers one question for itself: which face draws me? The
+answer is a **family name**, written `font-family=`.
 
-## Register, then name
+## What you get without asking
 
-One typeface ships with the engine: an **Inter variable**, embedded and loaded at bootstrap,
-so text renders before you register anything. Registering a face declares the name
-`font-family` selects it by, as CSS `@font-face { font-family: … }` does:
+A run that says nothing draws in **the machine's own UI font** — the same face the rest of the
+desktop uses. So the first screenshot of your app already looks native, and no font file ships in
+your binary.
+
+Behind that choice is a short list, in order:
+
+1. `system-ui` — the platform's UI face.
+2. `sans-serif` — its default sans face, when the platform names no UI font.
+3. the app's own face, when the platform has no fonts at all. That is the case a container image or
+   a bare CI box hits: text still draws instead of vanishing.
+
+You can spell the middle rungs yourself, and that is the whole vocabulary for asking for a class of
+face rather than one face:
+
+| `font-family=` | means |
+| :--- | :--- |
+| `mono` or `monospace` | the machine's monospace |
+| `sans` or `sans-serif` | the machine's sans face |
+| `serif` | the machine's serif face |
+| `emoji` | the machine's emoji face |
+| `cursive`, `fantasy`, `math`, `system-ui`, `ui-serif`, `ui-monospace` | the same CSS words |
+
+`mono` and `sans` are the two short forms worth remembering; the rest are CSS spellings, which is
+what someone coming from the web already types.
+
+```rust
+// norun: a fragment: three classes of face, no files loaded
+view! {
+    <col gap=6>
+        <text fs=15>"body text, in whatever the machine uses"</text>
+        <text fs=13 font-family="mono">"let x = 42;"</text>
+        <text fs=22 font-family="serif">"A heading in the machine's serif"</text>
+    </col>
+}
+```
+
+## Bringing your own face
+
+Registering bytes declares the name `font-family` selects them by, exactly as CSS `@font-face`
+does. `App::config().font(name, bytes)` is the startup form, and it takes effect before the first
+frame:
 
 ```rust
 // norun: a fragment: `include_bytes!` reads a file the app keeps, not the site
@@ -31,34 +67,27 @@ App::config().font("Commit Mono", font).run(App);
 <text fs=15 font-family="Commit Mono">"Loaded face."</text>
 ```
 
-Declaring any face replaces the embedded default. The face's own `name` table keeps resolving
-too, so `font-family="CommitMono"` and `font-family="Commit Mono"` reach the same face; where
-they collide with another registered family, the declared name wins. Loading bytes without a
-name skips the declaration, and the `name` table is then the only spelling:
+A face carries its own name in its file; a declared name is a **second** spelling for it, next to
+the one it already has. Where the two collide with another family, the declared name wins — the
+caller's word is the one they will write in a view. Loading bytes without a name skips the
+declaration, and then the name inside the file is the only spelling:
 
 ```rust
 // norun: a fragment: it continues the code above
-riode::text::load_font(bytes);          // load_font_file(path) reads from disk
+riode::text::load_font(bytes);                 // the name the file carries
 riode::text::load_font_named("Mono", bytes);   // same, plus a name you choose
 ```
 
-```rust
-// norun: a fragment, run on the page above
-#[component]
-pub fn Page() -> impl IntoElement {
-    view! {
-        <text fs=15 font-family="Commit Mono">"the declared name"</text>
-        <text fs=15 font-family="CommitMono">"the name table, same face"</text>
-        <text fs=15 fw=640>"Inter, at a variable weight."</text>
-    }
-}
-```
+Naming a face you registered replaces the class of face for that run, and the web's habit still
+applies: **the name you write is one name plus a generic**. `font-family="Commit Mono"` reaches
+that face first and falls back to `sans-serif` for anything the face cannot draw, so a stray glyph
+is drawn by the machine rather than as an empty box.
 
 ## The attribute is `font-family`
 
 There is no `family` short form: short names exist for `fs` and `lh`, but the face is always
-spelled `font-family`. A face that ships a true italic is picked with `italic=true`, which
-selects that italic.
+spelled `font-family`. A face that ships a true italic is picked with `italic=true`, which selects
+that italic.
 
 | Prop | Takes |
 | :--- | :--- |
@@ -67,23 +96,30 @@ selects that italic.
 | `variations` | the variable-font axis list, e.g. `"opsz 32, wght 320"` |
 | `features` | OpenType feature tags, e.g. `"ss01"` |
 
+The weight only changes the picture when the face has the axis to change, and that is worth knowing
+before you blame the renderer: `fw` on a static face selects the bold *file* if the family has one,
+while `variations="wght 650"` needs a variable face. The machine's UI font is usually static, so an
+app that cares about exact weights names its own variable face.
+
 ## The one that bites
 
-Text has no inheritance: `font-family` is per run, like `fs` and `color`. Set it on the page
-root and the run three boxes down still paints in the embedded default. The fix is
-`text:font-family` on the container that owns the runs, or a `<text>` wrapper if the face should
-be the default everywhere.
+Text has no inheritance: `font-family` is per run, like `fs` and `color`. Set it on the page root
+and the run three boxes down still draws in the machine's font. The fix is `text:font-family` on the
+container that owns the runs, or a `<text>` wrapper if the face should be the default everywhere.
 
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
-| `font-family="Inter"` | `font-family: Inter` |
+| `font-family="mono"` | `font-family: monospace` |
+| `font-family="Inter"` | `font-family: Inter, sans-serif` |
+| a run that names nothing | the browser default font |
 | `variations="wght 650"` | `font-variation-settings: "wght" 650` |
 | `features="smcp, tabular-nums"` | `font-feature-settings` |
 | a family loaded at startup | `@font-face` + `document.fonts.ready` |
 
-The one that bites: **a family is a name, not a fallback list** — there is no
-`Inter, system-ui, sans-serif`, so the face either registered or the run paints in the default.
+The one that bites: **a family you loaded is not the default**. In the browser, loading a font does
+not change what unstyled text looks like, and the same is true here — name the family on the run, or
+through `text:font-family` on the box that owns it.
 
 </SectionShell>

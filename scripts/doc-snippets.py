@@ -96,6 +96,7 @@ TOOLKIT_PAGES = {
 # nobody has. Kept deliberately short — every entry is a page the gate does not see.
 NOT_COMPILED = {
     "00Setup.mdx": "instantiates the app's own `my_app_ui` and the wgpu backend's window",
+    "81LayerShell.mdx": "boots a layer-shell host, which lives in the parked `riode-platform-wayland` crate",
 }
 
 

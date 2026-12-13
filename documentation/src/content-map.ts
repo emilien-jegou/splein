@@ -69,9 +69,12 @@ export const CONTENT: Record<string, string> = {
   // Reference
   "gotchas": "../../components/sections/39Gotchas.mdx",
   "prop-reference": "../../components/sections/40PropReference.mdx",
+  "component-reference": "../../components/sections/80ComponentReference.mdx",
   "testing": "../../components/sections/41Testing.mdx",
   "app-env": "../../components/sections/42AppEnv.mdx",
   "shipping": "../../components/sections/78Shipping.mdx",
+  "layer-shell": "../../components/sections/81LayerShell.mdx",
+  "windows": "../../components/sections/82Windows.mdx",
   "clipboard": "../../components/sections/79Clipboard.mdx",
   "coming-from-react": "../../components/sections/61ComingFromReact.mdx",
   "framework-comparison": "../../components/sections/62FrameworkComparison.mdx",

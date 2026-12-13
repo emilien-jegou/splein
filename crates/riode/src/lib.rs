@@ -166,8 +166,13 @@ impl App {
     /// Creates the facade's core application builder and installs text-font setup.
     pub fn config() -> app::AppConfig {
         app::AppConfig::new().before_run(|config| {
+            // The platform's fonts come first: an application's text belongs to the machine it
+            // renders on, and the bundled face is the fallback for a machine with none.
+            text::use_system_fonts();
             if config.fonts().is_empty() {
-                text::load_font(text::DEFAULT_FONT);
+                // Under a name the docs and the views spell: the face's own table says
+                // "Inter Variable", and nobody writes that.
+                text::load_font_named("Inter", text::DEFAULT_FONT);
             } else {
                 for (name, bytes) in config.fonts() {
                     text::load_font_named(name, bytes);

@@ -26,9 +26,35 @@ pub struct TextContext {
 }
 
 impl TextContext {
-    /// Constructs a clean shaping context with an empty font database.
+    /// Constructs a shaping context over exactly the faces it loads.
+    ///
+    /// No platform font is scanned, so what this context shapes is a statement about the bytes
+    /// handed to it — which is what a test and a probe need. An application asks for the platform's
+    /// fonts instead, through [`with_system_fonts`](Self::with_system_fonts).
     pub fn new() -> Self {
-        let engine = ParleyEngine::new();
+        Self::over(ParleyEngine::new())
+    }
+
+    /// Constructs a shaping context over the platform's fonts plus the ones it loads.
+    ///
+    /// The platform enumerates its font set once, here — that is the price of
+    /// `font-family="mono"` reaching the reader's own monospace, and of a CJK or emoji glyph
+    /// reaching any face at all.
+    pub fn with_system_fonts() -> Self {
+        Self::over(ParleyEngine::with_system_fonts())
+    }
+
+    /// Adds the platform's fonts to this context, once, and re-shapes what was shaped without them.
+    ///
+    /// The enabling seam for an application: it runs at bootstrap, before the first frame, so no
+    /// layout is ever served from a collection that lacked the platform's faces.
+    pub fn use_system_fonts(&self) {
+        self.engine.enable_system_fonts();
+        self.cache.clear();
+    }
+
+    /// The one constructor body, over an engine built either way.
+    fn over(engine: ParleyEngine) -> Self {
         let font_blobs = Arc::clone(&engine.font_blobs);
         Self {
             engine,

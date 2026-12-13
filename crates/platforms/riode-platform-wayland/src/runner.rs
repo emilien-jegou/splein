@@ -13,6 +13,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use smithay_client_toolkit::compositor::CompositorState;
+use smithay_client_toolkit::data_device_manager::DataDeviceManagerState;
 use smithay_client_toolkit::output::OutputState;
 use smithay_client_toolkit::registry::RegistryState;
 use smithay_client_toolkit::seat::SeatState;
@@ -41,10 +42,62 @@ use crate::bind_manager;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum SurfacePolicy {
     /// Fullscreen click-through layer (desktop-glass shape).
+    ///
+    /// A surface pinned to all four edges cannot reserve anything — there is no edge left for the
+    /// compositor to shrink the desktop towards — so a fullscreen policy states no zone at all.
     Fullscreen,
     /// Fixed-size bottom-anchored layer (dock shape); the size comes from
     /// the hot window chrome at boot and layer-shell configure after.
-    BottomFixed,
+    BottomFixed {
+        /// What the compositor keeps clear for it. See [`ExclusiveZone`].
+        reserve: ExclusiveZone,
+    },
+}
+
+/// What a surface asks the compositor to keep clear for it.
+///
+/// This is the one property that turns an overlay into a **dock**. A surface that reserves space
+/// makes the compositor shrink the usable area for every other window, so a maximised window stops
+/// at the dock's edge instead of sliding underneath it. An overlay reserves nothing — it floats over
+/// the desktop and displaces nobody — which is why [`None`](Self::None) is the default and why the
+/// glass demo and the dock are one runner with one flag between them.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum ExclusiveZone {
+    /// Displace nothing: the surface floats over whatever is underneath.
+    #[default]
+    None,
+    /// Reserve the surface's own size, on the edge it is anchored to.
+    ///
+    /// The dock's answer: the surface *is* the reserved space, so it cannot disagree with itself
+    /// when the UI resizes.
+    SelfSize,
+    /// Reserve exactly this many logical px.
+    ///
+    /// For a surface whose visible height is smaller than its box — a bar with a hidden hover strip
+    /// below it, a dock that grows a popup anchor — the reservation is the part the user sees.
+    Pixels(u32),
+}
+
+impl ExclusiveZone {
+    /// The layer-shell value for a surface `height` logical px tall.
+    ///
+    /// `-1` is the protocol's "reserve nothing", and it is also what a stated `0` means: a zero
+    /// reservation is not a request the protocol can express (`0` would be a degenerate zone), so
+    /// the two spellings collapse rather than asking the compositor for something meaningless.
+    #[must_use]
+    pub fn value(self, height: u32) -> i32 {
+        let reserved = match self {
+            Self::None => 0,
+            Self::SelfSize => height,
+            Self::Pixels(reserved) => reserved,
+        };
+        // Zero is not a reservation the protocol can express, and neither is a number wider than the
+        // field: both fall to "reserve nothing" rather than to a degenerate zone or a wrapped one.
+        match i32::try_from(reserved) {
+            Ok(px) if px > 0 => px,
+            _ => -1,
+        }
+    }
 }
 
 /// Which outputs this app covers.
@@ -169,6 +222,12 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
     let layer_shell = LayerShell::bind(&globals, &qh)?;
     let seat_state = SeatState::new(&globals, &qh);
     let output_state = OutputState::new(&globals, &qh);
+    // The drag source's door: `wl_data_device_manager` is how a drag leaves this surface. Optional
+    // only in theory — a compositor without it cannot accept a drag from any client — so a missing
+    // global is a warning and a dead drag button, not a boot failure.
+    let data_device_manager = DataDeviceManagerState::bind(&globals, &qh)
+        .map_err(|e| tracing::warn!("{}: no wl_data_device_manager ({e:?})", cfg.namespace))
+        .ok();
 
     // Glass is a hint on each surface. Both managers are optional: without the plugin the overlay
     // renders, it just has no refraction.
@@ -188,6 +247,7 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
         registry_state: RegistryState::new(&globals),
         seat_state,
         output_state,
+        data_device_manager,
         compositor_state,
         layer_shell,
         effect_manager,
@@ -267,4 +327,39 @@ fn boot_size(runner: &dyn BuildRunner) -> (u32, u32) {
             HotWindowInfo::fallback()
         });
     (info.width.max(1), info.height.max(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ExclusiveZone;
+
+    /// The overlay's answer: `-1` is layer-shell's "reserve nothing", and a surface that reserves
+    /// nothing is the whole difference between a glass layer and a dock.
+    #[test]
+    fn an_overlay_reserves_nothing() {
+        assert_eq!(ExclusiveZone::None.value(48), -1);
+    }
+
+    /// The dock's answer: the surface is the reserved space, so the zone follows the size the UI
+    /// booted at rather than a number somebody has to keep in step.
+    #[test]
+    fn a_dock_reserves_its_own_height() {
+        assert_eq!(ExclusiveZone::SelfSize.value(48), 48);
+        assert_eq!(ExclusiveZone::SelfSize.value(120), 120);
+    }
+
+    /// A stated reservation is independent of the surface height — the bar whose visible part is
+    /// shorter than its box.
+    #[test]
+    fn a_stated_reservation_ignores_the_surface_size() {
+        assert_eq!(ExclusiveZone::Pixels(32).value(200), 32);
+    }
+
+    /// Zero is not a reservation the protocol can express, so it collapses to "none" rather than
+    /// asking the compositor for a degenerate zone.
+    #[test]
+    fn a_zero_reservation_is_no_reservation() {
+        assert_eq!(ExclusiveZone::Pixels(0).value(48), -1);
+        assert_eq!(ExclusiveZone::SelfSize.value(0), -1);
+    }
 }

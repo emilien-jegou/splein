@@ -11,7 +11,7 @@ use smallvec::SmallVec;
 use super::bands::Band;
 use super::imports::*;
 use super::intrinsics::Measured;
-use super::tracks::{asks, asks_track, implicit, resolve, Resolved, TrackInput};
+use super::tracks::{asks, asks_track, implicit, resolve, Offered, Resolved, TrackInput};
 
 /// The bands of a container with a stated cross-axis list.
 ///
@@ -22,11 +22,10 @@ use super::tracks::{asks, asks_track, implicit, resolve, Resolved, TrackInput};
 pub(crate) fn cross_tracks(
     list: &TrackList,
     bands: &[Band],
-    extent: f32,
-    gap: f32,
+    offered: Offered,
     distribution: Option<Distribution>,
-    window: (f32, f32),
 ) -> Resolved {
+    let Offered { extent, gap, window } = offered;
     let available = extent.is_finite().then_some(extent);
     let expanded = list.expanded(available, gap);
     let readings = readings(bands, asks(list, Intrinsic::Min), asks(list, Intrinsic::Max));
@@ -68,13 +67,12 @@ fn readings(bands: &[Band], min: bool, max: bool) -> Measured {
 pub(crate) fn cross_layout(
     bands: &[Band],
     cross: Option<&TrackList>,
-    extent: f32,
-    gap: f32,
+    offered: Offered,
     content: Option<Distribution>,
-    window: (f32, f32),
 ) -> (Option<Resolved>, f32, f32) {
+    let Offered { extent, gap, .. } = offered;
     if let Some(list) = cross {
-        return (Some(cross_tracks(list, bands, extent, gap, content, window)), 0.0, 0.0);
+        return (Some(cross_tracks(list, bands, offered, content)), 0.0, 0.0);
     }
     let Some(distribution) = content else {
         return (None, 0.0, 0.0);
@@ -100,10 +98,9 @@ pub(crate) fn implicit_bands(
     bands: &[Band],
     stack: Option<&Resolved>,
     track: Option<&Track>,
-    extent: f32,
-    gap: f32,
-    window: (f32, f32),
+    offered: Offered,
 ) -> SmallVec<[f32; 8]> {
+    let gap = offered.gap;
     let Some(track) = track else {
         return SmallVec::new();
     };
@@ -123,7 +120,7 @@ pub(crate) fn implicit_bands(
         (0..stack.len()).map(|index| stack.size(index)).sum::<f32>()
             + gap.max(0.0) * stack.len().saturating_sub(1) as f32
     });
-    implicit(Some(track), readings.as_intrinsics(), used, extent, gap, window)
+    implicit(Some(track), readings.as_intrinsics(), used, offered)
 }
 
 /// Where a declared `content=` puts the band stack, and the extra gap it opens between bands.

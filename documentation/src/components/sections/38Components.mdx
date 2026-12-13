@@ -586,7 +586,7 @@ the precedence above.
 
 ```rust
 // norun: a fragment: the two signatures side by side
-use riode_widgets::Input;
+use riode::prelude::{Input, TextArea};
 
 let name = use_signal(String::new());
 // `on_input` is an `Rc<dyn Fn(&str)>`: name the typed handle, then pass it.
@@ -595,7 +595,7 @@ let on_input: std::rc::Rc<dyn Fn(&str)> =
 view! {
     <Input
         value=name.get()
-        on_input=on_input
+        on-input=on_input
     />
 }
 ```

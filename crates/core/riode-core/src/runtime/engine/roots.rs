@@ -175,6 +175,18 @@ impl Engine {
         }
     }
 
+    /// Publishes what a drag from another application is doing over this window.
+    ///
+    /// Called by the runner: the window's file-drop events are the platform's, and the runtime is
+    /// the only channel a view has. The write happens after the borrow, for the reason
+    /// [`Self::publish_viewport`] states — a `Signal::write` re-enters the runtime.
+    pub(crate) fn publish_file_drop(&self, state: crate::input::FileDrop) {
+        let signal = { self.scheduler.runtime.borrow().file_drop_slot() };
+        if let Some(signal) = signal {
+            signal.set(state);
+        }
+    }
+
     /// Tells the runtime what window it is laying out in, so `use_window_size()` answers.
     ///
     /// The write happens after the borrow: a `Signal::write` re-enters the runtime, so setting the

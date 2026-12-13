@@ -14,6 +14,28 @@ Pages are `documentation/src/components/sections/*.mdx`; a new page exists only 
 in three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path), and
 `documentation/src/sections.ts` (`SECTIONS` entry plus a `TOPICS` row).
 
+## The component reference, and the clipboard's third shape
+
+Two critical rows landed with a page each, because a capability nobody can read about is not shipped.
+
+- **`80ComponentReference.mdx` — the five components, generated.** The site could teach how to *write* a
+  component and never said which ones ship. The page is a table per component, and the table is rendered
+  from each one's `MANIFEST` rather than written by hand: `components-inventory.json` at the repository
+  root is that same walk for a tool, and `crates/riode/tests/components_inventory.rs` fails when the file,
+  the source or the page falls behind. Writing it found two API gaps a page flushes out immediately and a
+  test does not: `Input`/`TextArea` needed their props types *and* their dispatch macros in the prelude,
+  or a reader's first `<Input>` fails with "cannot find macro `Input_attr`". Also corrected a stale
+  `riode_widgets::Input` import on `38Components`, a crate that was folded into the vocabulary.
+- **`79Clipboard.mdx` — files, and a drag coming in.** The payload is three shapes now, and the page says
+  why a file list is a list of *references* rather than bytes, why an empty list is never written, and why
+  the read tries files before text (a file manager puts both a `text/uri-list` and a plain-text rendering
+  on the clipboard, so a text-first read hands an app `/home/me/a.png` as a string). `use_file_drop()` gets
+  its own section and a row in the hooks table: `is_hovering()` is state a view maps, `dropped()` is a
+  delivery an effect handles, and a multi-file drop arrives as one list because the runner folds the
+  platform's per-file events at the frame boundary.
+- **Registered in the three places** for the new page: `.mdx`, `content-map.ts`, `sections.ts` (in
+  *Reference*, after the attribute reference). Fences compiled: `99 pages, 0 stale`.
+
 ## Two pages the critical list forced out, 2026-12-13
 
 The critical rows in `missing-features.md` are not features a page can precede: a release story and a
@@ -52,20 +74,15 @@ written rather than queued.
   stated with the same weight as the capability: 10 MB in the binary that references the face, and no
   per-cluster fallback, so `"hello 🚀"` in Inter still shapes the rocket to `.notdef` and needs a split
   run. Both are pinned by tests (`text::run_tests`), so the page and the code cannot drift apart
-  quietly.
+  quietly. *(Both limits are gone as of 2026-12-21: the machine's fonts are the default and selection
+  is per cluster, so the page was rewritten rather than patched — see the `37Fonts` / `35FontFamily`
+  diff.)*
 - **Queued from features:**
   - [!] When drag and drop across the window edge lands, `79Clipboard`'s "what is not supported" list
     loses its third bullet, and the drag page gains the cross-window half — the two pages currently
     split one story.
   - [!] If files ever join the clipboard, the payload section stops saying "text or a picture" in three
     places on that page.
-  - [ ] The layer-shell host has no page at all — the site never mentions that a riode app can be an
-    overlay instead of a window. Queued from `wayland-outputs.md`, and it needs one page, not a section:
-    what a layer surface is (an overlay on the desktop rather than a window in it), the two shapes
-    (`SurfacePolicy::Fullscreen` for glass, `BottomFixed` for a dock), that **one surface per output** is
-    the default and what `OutputPolicy::FirstOutput` is for, that a hotplugged monitor joins without a
-    restart, and the two limits: one GPU device per surface, and no way yet to name an output. Written
-    for a reader coming from CSS, so the "it is not a window" difference is the first paragraph.
 
 ## The anchors page teaches placement, and the ref page stops lying, 2026-12-19
 
@@ -1230,3 +1247,36 @@ signal through the compiled scene, a `None` stroke removes it, and a static leaf
 - The web term is the hook, not the definition: riode's semantics win, and where they differ
   (margin rank precedence, no cascade, signal identity) the page says so in one sentence. A page never
   teaches React.
+
+## Queued 2026-12-21: the table, and the clip
+
+Two High rows in `missing-features.md` moved today, and neither is a page yet. One can be written now
+because its subject already works; the other cannot, and says so.
+
+Queued from `table.md`, a page that teaches a table as what it is — **because there is no table component
+and none is planned** (owner's decision, 2026-12-21), so the page is the whole answer rather than a
+fallback:
+
+- [ ] 🧭 **"A table is a `<row>`"** — four snippets and no component: the plain table
+      (`cols="220 | fill | 120" auto-rows=44` with the cells as children, and the sentence that says
+      *why* the columns line up — one container owns the tracks and placement wraps), a frozen header
+      and first column over one `scroll handle`, a row that expands into a detail band
+      (`span=(3, 1)` starting its own line), and a selected row.
+  - Why now: every shape in it works today, and a reader arriving from CSS Grid looks for `<table>` and
+    finds nothing. This page is the cheapest possible answer to the most common "does it do X" question,
+    and with the component dropped on purpose it is the *only* answer, so it must not read as a
+    placeholder.
+  - Where: a new page beside `08Scroll.mdx`'s frozen-quadrant section, or a section on that page if the
+    two together read as one idea. Register it in the three places.
+  - Gate: every fence compiles under `scripts/doc-snippets.py`; the frozen-table snippet is the probe's
+    own view, not a paraphrase of it.
+  - Note for the writer: say plainly that sorting, selection, editing and arrow-key navigation are the
+    app's, and that the tab walk follows declaration order while a grid is read left-to-right.
+
+Queued from `video.md`, nothing yet:
+
+- [!] **"Playing a clip"** — deferred with the reason: the code does not exist, and the spelling
+  (`<video src=… />` plus a `use_video()` handle) is an investigation, not a decision. A page written
+  from it now would teach an API that will move when the mutable image identity lands. It unblocks the
+  moment p1 of `video.md` does; it then joins `72Primitives.mdx`'s leaf section rather than taking a
+  page of its own, unless the audio and clock halves earn one.

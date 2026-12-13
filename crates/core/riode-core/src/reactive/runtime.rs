@@ -250,6 +250,32 @@ pub struct ReactiveRuntime {
     /// The mirror of `clipboard_out`: that is a view writing, this is a view reading, and a paste of
     /// an image has no other way to reach one — nothing in core inserts pixels into a run.
     clipboard_signal: Option<crate::reactive::Signal<Option<crate::input::ClipboardPayload>>>,
+    /// A drag a view wants to carry out of the window, waiting for the next frame.
+    ///
+    /// The same seam a clipboard write crosses: a view cannot start a drag — only the platform holds
+    /// the pointer serial a drag begins with — so the request is queued here and the host drains it
+    /// at the moment the gesture that asked for it is being handled.
+    drag_out: Option<crate::input::DragPayload>,
+    /// What a drag from another application is doing over this window.
+    ///
+    /// Written by the runner from the window's own file-drop events, read by `use_file_drop()`. One
+    /// signal rather than four: a hover and a drop are the same gesture seen at two moments, and a
+    /// drop zone that read the pair from two signals could draw a highlight for a drag that already
+    /// landed.
+    file_drop_signal: Option<crate::reactive::Signal<crate::input::FileDrop>>,
+    /// Every window the app declared, shared with the other windows' runtimes.
+    ///
+    /// Set by the boot for every window, main one included. The hub is what a view reaches through
+    /// `use_window()`: it holds the declarations a key resolves against and the queue the event loop
+    /// drains, both of which must be the same objects in every window — a view in one window asks for
+    /// another, and the window that opens is a fact all of them read.
+    windows: Option<Rc<crate::app::window::Windows>>,
+    /// The set of open windows as `use_window()` reads it, created on first use.
+    ///
+    /// Per runtime rather than in the hub, because a signal belongs to one reactive graph: the runner
+    /// writes whichever signal each window carries, so a view that asks late still sees the current
+    /// set and every change after it.
+    windows_signal: Option<crate::reactive::Signal<crate::app::window::OpenWindows>>,
     /// Motion hand-off attached to the next write of each signal, consumed once.
     ///
     /// The reactive graph stores this as an opaque number and never interprets it: only a
@@ -575,6 +601,10 @@ impl ReactiveRuntime {
             focus_signal: None,
             clipboard_out: None,
             clipboard_signal: None,
+            file_drop_signal: None,
+            drag_out: None,
+            windows: None,
+            windows_signal: None,
             motion_handoff: FxHashMap::default(),
             hook_states: FxHashMap::default(),
             keyed_hook_states: FxHashMap::default(),
@@ -1367,6 +1397,26 @@ impl ReactiveRuntime {
         self.clipboard_signal = Some(signal);
     }
 
+    /// Queues a payload to drag out of the window, for the host to start.
+    pub fn write_drag_out(&mut self, payload: crate::input::DragPayload) {
+        self.drag_out = Some(payload);
+    }
+
+    /// Takes the queued drag-out, if a view left one.
+    pub fn take_drag_out(&mut self) -> Option<crate::input::DragPayload> {
+        self.drag_out.take()
+    }
+
+    /// The signal `use_file_drop()` hands out, created on first use.
+    pub fn file_drop_slot(&self) -> Option<crate::reactive::Signal<crate::input::FileDrop>> {
+        self.file_drop_signal
+    }
+
+    /// Installs the signal a view asked for, so the next drag event reaches it.
+    pub fn set_file_drop_signal(&mut self, signal: crate::reactive::Signal<crate::input::FileDrop>) {
+        self.file_drop_signal = Some(signal);
+    }
+
     /// The window this runtime lays out in.
     pub fn viewport(&self) -> crate::foundation::Viewport {
         self.viewport
@@ -1383,6 +1433,31 @@ impl ReactiveRuntime {
     ) -> Option<crate::reactive::Signal<crate::foundation::Viewport>> {
         self.viewport = viewport;
         self.viewport_signal
+    }
+
+    /// The app's declared windows, or `None` in a runtime no app booted.
+    pub fn windows(&self) -> Option<Rc<crate::app::window::Windows>> {
+        self.windows.clone()
+    }
+
+    /// Installs the app's declarations, so a view can ask for another window.
+    pub fn set_windows(&mut self, windows: Rc<crate::app::window::Windows>) {
+        self.windows = Some(windows);
+    }
+
+    /// The signal `use_window().is_open()` reads, created on first use.
+    pub fn windows_slot(
+        &self,
+    ) -> Option<crate::reactive::Signal<crate::app::window::OpenWindows>> {
+        self.windows_signal
+    }
+
+    /// Installs the signal a view asked for, so the runner's next window change reaches it.
+    pub fn set_windows_signal(
+        &mut self,
+        signal: crate::reactive::Signal<crate::app::window::OpenWindows>,
+    ) {
+        self.windows_signal = Some(signal);
     }
 
     /// The signal `use_window_size()` reads, created on first use.

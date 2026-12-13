@@ -5,9 +5,11 @@
 // server, compositor denying data-control, …) — a failed push only skips the push, a failed
 // read falls back to the engine's own clipboard instead of pasting nothing.
 //
-// A payload is text or a picture, and both directions handle both. The picture half needs a
-// conversion at the boundary and nothing else: core speaks premultiplied RGBA8, the platform speaks
-// straight alpha, and `clipboard_pixels` is the one place that knows it.
+// A payload is text, a picture or a file list, and both directions handle all three. The picture half
+// needs a conversion at the boundary and nothing else: core speaks premultiplied RGBA8, the platform
+// speaks straight alpha, and `clipboard_pixels` is the one place that knows it. A file list needs no
+// conversion at all: `arboard` writes it as `text/uri-list` and reads it back as paths, and what a
+// path means is the app's business.
 
 use crate::input::ClipboardPayload;
 use crate::runtime::Engine;
@@ -93,6 +95,13 @@ impl OsClipboardSync {
                         drop(clipboard.set_image(owned));
                     }
                 }
+                ClipboardPayload::Files(paths) => drop(clipboard.set().file_list(paths)),
+                // Both formats go over in one call: the platform publishes the markup and the plain
+                // rendering together, so a target that speaks HTML and one that does not both paste
+                // the same thing.
+                ClipboardPayload::Html { html, plain } => {
+                    drop(clipboard.set_html(html.clone(), Some(plain.clone())))
+                }
             }
         }
     }
@@ -112,7 +121,10 @@ impl OsClipboardSync {
     ///
     /// Text wins over a picture when the clipboard offers both: an app pasting into a field wants
     /// the words, and the platform offering a picture beside them is a source application being
-    /// generous with formats rather than the user asking for it.
+    /// generous with formats rather than the user asking for it. A file list sits between them,
+    /// because a file manager copies `text/uri-list` *and* a plain-text rendering of the paths — the
+    /// text is the fallback for a target that cannot take files, and for an app that has a file-drop
+    /// zone it is the wrong answer.
     ///
     /// `None` is not an error to report: it sends the caller to the engine's internal clipboard,
     /// which is what a headless app has and what a denied compositor leaves as the only option.
@@ -127,10 +139,30 @@ impl OsClipboardSync {
         found
     }
 
-    /// The platform half of [`Self::read`]: text first, then a picture.
+    /// The platform half of [`Self::read`]: files, then text, then a picture.
+    ///
+    /// Files first, then markup, then text: each earlier format is one a later one also renders, so
+    /// the richer answer wins. A file manager puts a `text/uri-list` *and* a plain-text rendering of
+    /// the same paths on the clipboard, so a text-first read would hand an app `/home/me/a.png` as a
+    /// string and never as a file; a browser copies `text/html` *and* `text/plain`, so a text-first
+    /// read would silently downgrade every rich copy in the session.
     #[cfg(feature = "os-clipboard")]
     fn read_platform(&mut self) -> Option<ClipboardPayload> {
         let clipboard = self.handle()?;
+        if let Ok(paths) = clipboard.get().file_list() {
+            if !paths.is_empty() {
+                return Some(ClipboardPayload::Files(paths));
+            }
+        }
+        if let Ok(html) = clipboard.get().html() {
+            if !html.is_empty() {
+                // The plain rendering is a second read of the same clipboard: arboard exposes the
+                // formats separately, and a target that wants the words should not have to strip
+                // tags to get them.
+                let plain = clipboard.get_text().unwrap_or_default();
+                return Some(ClipboardPayload::Html { html, plain });
+            }
+        }
         if let Ok(text) = clipboard.get_text() {
             if !text.is_empty() {
                 return Some(ClipboardPayload::Text(text));

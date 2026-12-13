@@ -33,8 +33,11 @@ pub use crate::{vec, vector::VectorElement};
 // The two boxes, not `field::*`: the module also carries the palette constants a form kit is built
 // from (`ACCENT`, `FOCUS_RING_WIDTH`), and a glob of those made `ACCENT` ambiguous in every example
 // that already had one. A prelude names types; a palette is imported where it is used.
+// The props types ride with them: a `view!` arm builds `InputProps` by name, so a page that writes
+// `<Input>` needs the type in scope as much as the component. `Focusable`/`FocusScope` state theirs
+// below for the same reason.
 #[cfg(feature = "field")]
-pub use crate::field::{Input, TextArea};
+pub use crate::field::{Input, InputProps, TextArea, TextAreaProps};
 
 // The paint values every painted slot takes: `fill={Paint::solid(0x1C1C22)}` needs no second
 // import. The grammar macro for each of them stays at the crate root (see the module note).

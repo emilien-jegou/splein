@@ -1,7 +1,7 @@
 // Single responsibility: Painter-ordered pointer hit resolution producing a bubbling hit chain.
 
 use crate::dsl::axis::AxisBits;
-use crate::foundation::{Clip, Point, ResolvedRect, Transform};
+use crate::foundation::{Clip, Geo, Point, ResolvedRect, Transform};
 use crate::tree::node::PaintLayer;
 use crate::tree::NodeId;
 use crate::tree::TreeArena;
@@ -48,6 +48,24 @@ pub fn hit_chain(arena: &TreeArena, root: NodeId, point: Point) -> Vec<HitNode> 
         );
     }
     out
+}
+
+/// Whether the point is inside the silhouette the box paints, `point` being in the box's own frame.
+///
+/// A rectangle is the common case and costs one comparison: a box that states no shape answers from
+/// its bounds alone, which is what every node did before this existed. A box that *does* state one —
+/// `rounded=12`, `shape="squircle 24"`, four different corners — is hit only where it is drawn, so a
+/// click on the visual corner of a rounded card belongs to whatever shows through it. The geometry is
+/// resolved by the same call the painter makes ([`crate::foundation::LayerPaint::resolve_shape_geo`]),
+/// because a hit region that disagreed with the paint would be a second, differently-wrong answer.
+fn inside_shape(style: &crate::tree::style::NodeStyle, local: Point, size: ResolvedRect) -> bool {
+    if style.paint.shape.is_none() {
+        return true;
+    }
+    let geo = style
+        .paint
+        .resolve_shape_geo(Geo::new(size.width, size.height, [0.0; 4], 0.0));
+    geo.contains_point(local)
 }
 
 /// Whether a point falls inside a node once its clip is applied.
@@ -227,7 +245,10 @@ fn collect(
     if deepest.is_some() {
         // A descendant was hit. Join the chain behind it if this node is under the point too,
         // which is what lets the event reach ancestors. Passthrough nodes never join.
-        if !passthrough && contains_clipped(&bounds, active_clip, point) {
+        if !passthrough
+            && contains_clipped(&bounds, active_clip, point)
+            && inside_shape(&arena.get(id).style, local_point(child_tx, point), bounds)
+        {
             out.push(HitNode { id, bounds });
         }
         return true;
@@ -250,11 +271,25 @@ fn collect(
         return false;
     }
 
-    if contains_clipped(&bounds, active_clip, point) {
+    if contains_clipped(&bounds, active_clip, point)
+        && inside_shape(&arena.get(id).style, local_point(child_tx, point), bounds)
+    {
         out.push(HitNode { id, bounds });
         return true;
     }
     false
+}
+
+/// The window point as the box sees it: origin at its own top-left corner, before its own transform.
+///
+/// A rotated or scaled box is hit where it is *drawn*, so the test runs in the frame the shape is
+/// declared in. An uninvertible transform (a degenerate scale) leaves the point where it is: the
+/// silhouette is then collapsed to nothing anyway, and answering from the rectangle is the safer
+/// error — a box that vanishes should not take the clicks of everything behind it with it.
+fn local_point(child_tx: Transform, point: Point) -> Point {
+    child_tx
+        .inverse()
+        .map_or(point, |inverse| inverse.transform_point(point))
 }
 
 /// The keyed node on top at a point, for callers that only need the target.

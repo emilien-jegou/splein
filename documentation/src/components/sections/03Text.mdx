@@ -209,6 +209,71 @@ doubling their digits — plus six words (`transparent`, `black`, `white`, `red`
 not "50% white", it is refused where it is written, telling you to write the string form or
 drop the last two digits.
 
+## Part of a paragraph, styled
+
+A paragraph is one run of text with **spans** inside it: byte ranges that carry their own weight,
+size, style, colour, background or behaviour. You build them by appending to the run, because that is
+what makes the ranges right — you never count bytes yourself.
+
+```rust
+use riode::text::config::TextSpan;
+
+#[component]
+pub fn Terms() -> impl IntoElement {
+    let paragraph = text("By continuing you agree to the ")
+        .fs(14)
+        .color("#9CA3AF")
+        .append_span("Terms of Service", TextSpan::default().weight(600).color(Color::from(0x6366F1)))
+        .append(" and the ")
+        .append_span("Privacy Policy", TextSpan::default().weight(600).color(Color::from(0x6366F1)))
+        .append(".");
+
+    view! { <col w="fill">{paragraph}</col> }
+}
+```
+
+`append` adds plain text, `append_span` adds text with a style. Each call records where its own text
+starts and ends, so the style covers exactly what that call added — which means the paragraph can be
+rearranged without any offset arithmetic.
+
+The style of a span is a `TextSpan`, imported from `riode::text::config`:
+
+| On a span | Does |
+| :--- | :--- |
+| `weight(u16)`, `size(f32)`, `style(FontStyle)` | shape those bytes differently — a real re-shape, because the glyphs change |
+| `color(Color)` | ink those bytes differently, with **no** re-shape |
+| `background(chain)` | paint behind those bytes — a highlight, one box per line the span crosses |
+| `selection_fill(chain)` | recolour the selection band over those bytes |
+| `on_click(f)` | make those bytes a target: the handler receives the click, everywhere else does not |
+
+Two things follow from *how* they are built, and both are worth knowing before you reach for one:
+
+- **Span text must be static.** A span's range is a byte offset, so interpolating a value inside a
+  paragraph would shift every range after it. Build the paragraph from fixed pieces and interpolate a
+  value *outside* it. Trying it anyway is refused loudly in a debug build rather than silently
+  miscolouring the second half.
+- **Only the shaping properties cost anything.** Weight, size and style change the glyphs and therefore
+  re-shape. Colour and background are paint, so a paragraph that changes them paints from the layout it
+  already shaped — which is what makes hover and search highlighting cheap.
+
+A highlight is a band over the **line box**, not the ink: it is as tall as the line is, so two
+highlights side by side line up even when one of them holds a descender and the other does not. That is
+also why a span crossing a line break paints one band per line rather than one tall rectangle.
+
+A link, then, is a span with three things at once — a colour, a decoration and a handler:
+
+```rust
+// norun: the same shape as the paragraph above; only the span's style differs
+.append_span("read the docs", TextSpan::default()
+    .color(Color::from(0x6366F1))
+    .decoration(riode::text::TextDecoration::underline())
+    .on_click(|_| { /* open it */ }))
+```
+
+What a span cannot do is hold an *element*: a badge, an icon or a differently-shaped box in the middle
+of a sentence is not expressible, because a paragraph is one leaf with one shaped layout. An inline
+chip is a `<row>` of a run, the chip, and another run — three flex items, not one paragraph.
+
 ## The one that bites
 
 Typography looks like a poster you hang once; here it is per run. Put a `<text>` inside three

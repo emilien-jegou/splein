@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::config::TextConfig;
 use super::layout::TextLayout;
-use super::selection::{caret_rect_at, selection_bands, TextSelection};
+use super::selection::{background_bands, caret_rect_at, selection_bands, TextSelection};
 use riode_core::foundation::{LayerPaint, Point};
 use riode_core::input::{CaretAffinity, selection::ContentSpan};
 use riode_core::scene::context::PaintContext;
@@ -56,6 +56,26 @@ pub(super) fn emit(
     chunk_ctx: &mut PaintContext,
     content: ContentPaint,
 ) {
+    // A span's own background goes down first: it is the ground those bytes stand on, so the
+    // selection band and the glyphs both land over it. Declaration order is paint order, which is the
+    // same rule a span's colour follows, so two overlapping highlights resolve the way an author
+    // expects rather than the way the shaper happened to emit them.
+    for band in background_bands(layout, &config.content, &config.spans) {
+        let Some(fill) = band
+            .span
+            .and_then(|index| config.spans[index].background.clone())
+        else {
+            continue;
+        };
+        chunk_ctx.command(SceneCommand::DrawSurface {
+            rect: band.rect,
+            extent: band.rect,
+            paint: LayerPaint {
+                surface: Some(fill),
+                ..LayerPaint::default()
+            },
+        });
+    }
     if let Some(sel) = content.selection {
         // A run with a span and no material still highlights: the engine's own solid band is the
         // fallback, because an invisible selection is the one defect this project cannot see. A
@@ -189,3 +209,7 @@ fn emit_split(
 #[cfg(test)]
 #[path = "split_paint_tests.rs"]
 mod split_paint_tests;
+
+#[cfg(test)]
+#[path = "background_paint_tests.rs"]
+mod background_paint_tests;

@@ -1,0 +1,124 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Settings() -> impl IntoElement {
+    view! { <col gap=8><text>"Settings"</text></col> }
+}
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let windows = use_window();
+    let open = windows.is_open("settings");
+
+    view! {
+        <col gap=8 p=16>
+            <g on:click={move |_| { windows.show("settings"); }}>"Open settings"</g>
+            <text fs=12>{if open { "settings is open" } else { "settings is closed" }}</text>
+        </col>
+    }
+}
+
+fn main() {
+    App::config()
+        .title("Aurora")
+        .size(800, 600)
+        .window("settings", WindowOptions::new("Settings", 480, 360), || Settings())
+        .run(|| Page());
+}`
+
+<SectionShell
+  description="A second window, declared once in the config and opened by a view: settings panes, about boxes, detached tools, each with its own state."
+  code={code}
+>
+A riode process used to have exactly one window. That is the right default and the wrong rule: a
+settings pane, an about box or a detached tool window had nowhere to go except inside the main
+window or into a second process.
+
+Now the app **declares** its windows and a view **asks** for one.
+
+## Declare, then ask
+
+Two calls, and the second one is the interesting one:
+
+- `App::config().window(key, options, root)` declares a window. `key` is a `&'static str`, `options`
+  is title, size and the three flags, and `root` is an ordinary `Fn() -> impl IntoElement` — the
+  same shape as the main view, so the compiler checks it like any other view.
+- `use_window()` gives a view a handle: `.show(key)`, `.hide(key)`, `.is_open(key)`, `.open()`.
+
+Nothing is built until a view asks. A declared window costs a string and a closure, so declaring an
+about box you may never open is free.
+
+## `is_open` is the fact, `show` is the ask
+
+`show` and `hide` queue a request. A view cannot create a native surface — the event loop owns the
+only thing that can, and it acts after the frame — so what `show` returns is *"that key exists"*, not
+*"a window appeared"*.
+
+The reactive fact is `is_open(key)`, and reading it in a body subscribes that view:
+
+```rust
+// norun: a fragment, shown for the shape of the call
+let windows = use_window();
+let label = if windows.is_open("settings") { "Close" } else { "Settings" };
+
+let toggle = {
+    let windows = windows;
+    move |_| {
+        if windows.is_open("settings") { windows.hide("settings"); }
+        else { windows.show("settings"); }
+    }
+};
+```
+
+Three consequences worth knowing up front:
+
+- **Opening is lazy.** The first `show` pays for the window's engine — a rasterizer device and a UI
+  build, tens to a couple of hundred milliseconds. `is_open` only turns true once the window is on
+  screen, so a "opening…" state is readable rather than guessed.
+- **A key nobody declared is reported, not silently ignored.** Asking for `"settigns"` logs a
+  warning that lists the keys you did declare, and `show` returns `false`. A silent no-op is how a
+  button "does nothing" for an afternoon.
+- **Closing and reopening starts fresh.** A window owns its state, so closing drops it. A half-typed
+  settings form does not come back; the pane re-reads its source, like a page reload.
+
+## Each window has its own state
+
+This is the part that decides how you share data, so it is worth being exact about. Every hook —
+`use_signal`, `use_window_size`, the focus tree, the clipboard mirror — belongs to *one window's*
+runtime. Two windows on one runtime would answer `use_window_size()` with whichever window resized
+last, which is a class of bug nobody can debug.
+
+So state that crosses a window boundary is yours, captured by both closures:
+
+```rust
+// norun: a fragment, shown for the shape of the call
+let shared = Rc::new(RefCell::new(Counter::default()));
+let for_main = Rc::clone(&shared);
+let for_pane = Rc::clone(&shared);
+
+App::config()
+    .window("settings", WindowOptions::new("Settings", 480, 360), move || Pane(for_pane.clone()))
+    .run(move || Page(for_main.clone()));
+```
+
+An `Rc` written by two windows does not notify the other one — a signal does. When you need
+cross-window reactivity, the honest shape is a channel or an `Rc<Signal>`-free store the app owns,
+not a framework-blessed ambient shared scope. That is a deliberate omission, not an oversight: the
+reactive graph is the one place in riode that is worth keeping window-agnostic.
+
+## What closing means
+
+Close the last window and the process exits — that is what a user expects from the X button.
+Close the main window while a settings pane is still open and the app keeps running, because a
+window closing is not the app quitting.
+
+## Two things it does not do yet
+
+- **No popups past the window edge.** A menu or tooltip that needs to extend outside its parent
+  window needs `xdg_popup` (or the Windows equivalent), and `winit` exposes no popup path. On a
+  layer-shell surface the platform crate can do it; a plain window cannot.
+- **Hot reload reaches one window per swap.** Extensions are process-wide today, so with two windows
+  open a code swap updates the one that draws first. `roadmap/windows.md` has both, with the reason.
+</SectionShell>

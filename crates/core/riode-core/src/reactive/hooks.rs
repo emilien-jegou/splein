@@ -367,6 +367,47 @@ impl Cx {
         out
     }
 
+    /// Every window the app declared, or `None` in a runtime no app booted.
+    pub fn windows(&self) -> Option<Rc<crate::app::window::Windows>> {
+        self.0.borrow().runtime.borrow().windows()
+    }
+
+    /// The set of open windows, as one signal the runner writes on every open and close.
+    ///
+    /// Created on first use and installed on the runtime, the same way [`Cx::window_size`] is: the
+    /// runner writes whichever signal the runtime carries, so a view that asks late still sees the
+    /// current set and every change after it.
+    pub fn open_windows(&self) -> Signal<crate::app::window::OpenWindows> {
+        let runtime = self.0.borrow().runtime.clone();
+        if let Some(existing) = runtime.borrow().windows_slot() {
+            return existing;
+        }
+        let current = runtime
+            .borrow()
+            .windows()
+            .map_or_else(crate::app::window::OpenWindows::default, |hub| {
+                crate::app::window::OpenWindows::new(hub.open_keys())
+            });
+        let out = Signal::new(runtime.clone(), current);
+        runtime.borrow_mut().set_windows_signal(out);
+        out
+    }
+
+    /// The signal a drop zone reads: what a drag from another application is doing over the window.
+    ///
+    /// Created on first use and owned by the runtime, because the writer is the runner — it is the
+    /// only place that hears the window's file-drop events — and the reader is a view that may not
+    /// exist yet.
+    pub fn file_drop(&self) -> Signal<crate::input::FileDrop> {
+        let runtime = self.0.borrow().runtime.clone();
+        if let Some(existing) = runtime.borrow().file_drop_slot() {
+            return existing;
+        }
+        let out = Signal::new(runtime.clone(), crate::input::FileDrop::empty());
+        runtime.borrow_mut().set_file_drop_signal(out);
+        out
+    }
+
     /// Signal holding monotonic seconds, advanced once per frame and shared per app.
     pub fn frame_clock(&self) -> Signal<f64> {
         if let Some(existing) = *self.0.borrow().frame_signal.borrow() {
@@ -623,7 +664,8 @@ impl Ticker for Timer {
 }
 
 /// A clipboard handle: `clip.write("…")` copies text the way `Ctrl+C` would,
-/// `clip.write_image(bytes)` copies a picture, and `clip.read()` is what is there now.
+/// `clip.write_image(bytes)` copies a picture, `clip.write_files(paths)` copies a file selection, and
+/// `clip.read()` is what is there now.
 ///
 /// The write is queued, not immediate: the router owns the clipboard and syncs it to the OS after
 /// each frame, and a view cannot borrow either. Queuing keeps that ownership where it is while
@@ -655,6 +697,35 @@ impl Clipboard {
             .write_clipboard(crate::input::ClipboardPayload::Image(image));
     }
 
+    /// Queues a file selection for the system clipboard.
+    ///
+    /// This is the file manager's copy: the platform hands other applications the paths, not the
+    /// bytes, so a paste in another app is a paste of *references*. An empty list is ignored — it
+    /// would clear a real selection.
+    pub fn write_files(&self, paths: Vec<std::path::PathBuf>) {
+        if paths.is_empty() {
+            return;
+        }
+        self.runtime
+            .borrow_mut()
+            .write_clipboard(crate::input::ClipboardPayload::Files(paths));
+    }
+
+    /// Queues rich text: the markup a word processor pastes, and the plain rendering everything
+    /// else gets.
+    ///
+    /// Both are required, and that is the whole contract. A rich copy that named only its markup
+    /// would paste as nothing into a text field, and one that named only its plain rendering would
+    /// not be rich at all — so the two travel together and no call site has to remember the second.
+    pub fn write_html(&self, html: impl Into<String>, plain: impl Into<String>) {
+        self.runtime.borrow_mut().write_clipboard(
+            crate::input::ClipboardPayload::Html {
+                html: html.into(),
+                plain: plain.into(),
+            },
+        );
+    }
+
     /// What the clipboard holds, as a signal: updated by a copy, and by a paste from another app.
     pub fn read(&self) -> Signal<Option<crate::input::ClipboardPayload>> {
         self.read
@@ -667,6 +738,130 @@ pub fn use_clipboard() -> Clipboard {
     let runtime = Rc::clone(&cx.0.borrow().runtime);
     let read = cx.clipboard();
     Clipboard { runtime, read }
+}
+
+/// A drag this view starts, carrying a payload out of the window.
+///
+/// The other half of [`use_file_drop`]: that one is what another application drags *in*, this is what
+/// the app drags *out*. Both are one gesture seen from two sides, and neither implies the other — a
+/// drop area needs no drag source, and a draggable row needs no drop zone.
+///
+/// ```ignore
+/// let drag = use_drag_out();
+/// let files: Vec<PathBuf> = selection.iter().cloned().collect();
+/// // inside the handler for the press that begins the gesture
+/// <g on:press={move |_| { drag.files(files.clone()); }}>"Drag me"</g>
+/// ```
+///
+/// It is a *request*, not a running drag: the payload is queued and the platform starts the drag at
+/// the press that asked for it, because only the platform holds the pointer serial a drag begins
+/// with. So the call belongs in the handler of the press or the release that begins the gesture — not
+/// in an effect, not on the frame after.
+///
+/// Backends differ, and the difference is honest: a Wayland layer surface serves the drag itself
+/// (`wl_data_device.start_drag`), and the winit window backend cannot start one at all — `winit`
+/// exposes no drag source. There, the request is reported and dropped, which is why the app-facing
+/// shape is a request the host may refuse rather than a call that claims success.
+pub fn use_drag_out() -> DragOut {
+    DragOut {
+        runtime: Cx::expect_current().runtime(),
+    }
+}
+
+/// The handle [`use_drag_out`] hands out: one method per payload a drag can carry.
+#[derive(Clone)]
+pub struct DragOut {
+    runtime: Rc<RefCell<ReactiveRuntime>>,
+}
+
+impl DragOut {
+    /// Drags `paths` out of the window, as a file selection.
+    ///
+    /// An empty list queues nothing: a drag that carries no files would still take over the pointer
+    /// and then drop nothing, which reads as a broken app.
+    pub fn files(&self, paths: impl IntoIterator<Item = std::path::PathBuf>) {
+        let paths: Vec<std::path::PathBuf> = paths.into_iter().collect();
+        if paths.is_empty() {
+            return;
+        }
+        self.runtime
+            .borrow_mut()
+            .write_drag_out(crate::input::DragPayload::Files(paths));
+    }
+
+    /// Drags `text` out of the window, as UTF-8.
+    pub fn text(&self, text: impl Into<String>) {
+        let text = text.into();
+        if text.is_empty() {
+            return;
+        }
+        self.runtime
+            .borrow_mut()
+            .write_drag_out(crate::input::DragPayload::Text(text));
+    }
+}
+
+/// What a drag from another file-carrying application is doing over this window.
+///
+/// The desktop hands a window *incoming* drags only: a file manager starts the gesture, the
+/// compositor notices the pointer entered with data, and this signal says so. There is no outgoing
+/// half — a drag that leaves your window needs a drag source the window backend does not expose.
+///
+/// ```ignore
+/// let drop = use_file_drop();
+/// let highlighted = drop.map(|state| state.is_hovering());
+/// use_effect(move || {
+///     if let Some(path) = drop.get().dropped().first() {
+///         open(path.clone());
+///     }
+/// });
+/// ```
+///
+/// Read it in an effect rather than in the view body: a body runs once per mount, so a drop that
+/// arrives later would never be handled there. `is_hovering()` is the exception — it is state, and a
+/// view that maps it repaints the highlight.
+pub fn use_file_drop() -> Signal<crate::input::FileDrop> {
+    Cx::expect_current().file_drop()
+}
+
+/// The app's windows: ask for one by key, and read which are on screen.
+///
+/// One window per process used to be a fact, so a settings pane, an about box or a detached tool
+/// window had nowhere to go. Now the app declares them and a view asks for one:
+///
+/// ```ignore
+/// App::config()
+///     .title("Aurora")
+///     .size(800, 600)
+///     .window("settings", WindowOptions::new("Settings", 480, 360), || Settings())
+///     .run(|| Page());
+///
+/// // …and inside `Page`, however deep:
+/// let windows = use_window();
+/// let open = windows.is_open("settings");     // reactive: repaints when it opens
+/// let show = move |_| { windows.show("settings"); };
+/// ```
+///
+/// `show` and `hide` *queue* a request — a view cannot open a native surface, the event loop owns
+/// the only thing that can — so the answer they return is about the key, not the window.
+/// `is_open` is the fact to read, and it is a signal: reading it in a body subscribes that view.
+///
+/// Windows are opened lazily: a declared window costs nothing until it is asked for, and its state
+/// is dropped when it closes, so reopening rebuilds it from scratch.
+///
+/// A key nobody declared is reported and does nothing: an app that asks for `"settigns"` finds out,
+/// rather than getting a silent no-op.
+pub fn use_window() -> crate::app::window::WindowHandle {
+    let cx = Cx::expect_current();
+    let windows = cx.windows().unwrap_or_else(|| {
+        tracing::warn!("riode: use_window() in a runtime no app booted; no window is declared");
+        thread_local! {
+            static NONE: Rc<crate::app::window::Windows> =
+                Rc::new(crate::app::window::Windows::new());
+        }
+        NONE.with(Rc::clone)
+    });
+    crate::app::window::WindowHandle::new(windows, cx.open_windows())
 }
 
 /// The window's geometry: logical size, device-pixel ratio, and the band the platform reserves.

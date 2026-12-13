@@ -66,13 +66,14 @@ pub(crate) fn open(boot: SurfaceBoot<'_>) -> Result<SurfaceSession, String> {
             qh,
             &cfg.namespace,
         ),
-        SurfacePolicy::BottomFixed => create_bottom_surface(
+        SurfacePolicy::BottomFixed { reserve } => create_bottom_surface(
             compositor,
             layer_shell,
             output.as_ref(),
             qh,
             &cfg.namespace,
             cfg.boot_size,
+            reserve,
         ),
     };
     let scale = scale.max(1);

@@ -139,9 +139,10 @@ pub use context_scope::in_scope;
 pub use service::use_service;
 pub use effect::Effect;
 pub use hooks::{
-    use_async, use_clipboard, use_effect, use_effect_post_layout, use_frame_clock, use_interval,
-    use_interval_toggle, use_signal, use_signal_keyed, use_timeout, use_window_focused,
-    use_window_size, Clipboard, Cx, Teardown,
+    use_async, use_clipboard, use_drag_out, use_effect, use_effect_post_layout, use_file_drop,
+    use_frame_clock,
+    use_interval, use_interval_toggle, use_signal, use_signal_keyed, use_timeout, use_window,
+    use_window_focused, use_window_size, Clipboard, Cx, DragOut, Teardown,
 };
 pub use id::{SignalId, SubscriberId};
 pub use observer::Observer;

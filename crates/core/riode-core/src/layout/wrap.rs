@@ -28,7 +28,7 @@ use super::engine::{layout_node_full, place_child};
 use super::grid::Grid;
 use super::imports::*;
 use super::report::LayoutResult;
-use super::tracks::Resolved;
+use super::tracks::{Offered, Resolved};
 
 /// Which way a wrapped flow runs, and the four style readers that follow from it.
 ///
@@ -115,14 +115,15 @@ impl Sense {
         }
     }
 
-    /// The content rect from a leading main offset, a leading cross offset, and the two lengths.
+    /// The content rect from a leading offset and a size, both in this sense's axes.
+    ///
+    /// Two pairs rather than four numbers: a caller that mixes `main_len` with `cross` gets a
+    /// plausible rect, and `(main, cross)` names which is which at every call site.
     pub(crate) fn rect(
         self,
         pad: Padding,
-        main: f32,
-        cross: f32,
-        main_len: f32,
-        cross_len: f32,
+        (main, cross): (f32, f32),
+        (main_len, cross_len): (f32, f32),
     ) -> ResolvedRect {
         match self {
             Self::Horizontal => ResolvedRect::new(
@@ -354,24 +355,20 @@ pub(crate) fn layout_wrapped(
         .map(|row| band(arena, layout, &row.cells, sense))
         .collect();
     let bands: Vec<Band> = measured.iter().map(|(band, _)| *band).collect();
-    let (cross_stack, stack_offset, extra_between) =
-        cross_layout(&bands, cross, content_cross, gap_cross, content, window);
-    let beyond = implicit_bands(
-        &bands,
-        cross_stack.as_ref(),
-        auto_cross,
-        content_cross,
-        gap_cross,
+    let offered = Offered {
+        extent: content_cross,
+        gap: gap_cross,
         window,
-    );
+    };
+    let (cross_stack, stack_offset, extra_between) =
+        cross_layout(&bands, cross, offered, content);
+    let beyond = implicit_bands(&bands, cross_stack.as_ref(), auto_cross, offered);
     let (tops, heights) = stack(
         &bands,
         cross_stack.as_ref(),
         stated_len(&cross_stack),
         &beyond,
-        stack_offset,
-        gap_cross,
-        extra_between,
+        (stack_offset, gap_cross, extra_between),
     );
     let mut last_end = 0.0_f32;
     for (index, row) in rows.iter().enumerate() {
@@ -438,10 +435,14 @@ pub(crate) fn layout_wrapped(
                 + justified_offset(child_justification(arena, child), cell.size, cell.box_size);
             let rect = sense.rect(
                 pad,
-                main_offset + sense.main_margin(&margin),
-                tops.get(index).copied().unwrap_or(0.0) + offset,
-                (cell.box_size - margins[cell.child]).max(0.0),
-                content_len.max(0.0),
+                (
+                    main_offset + sense.main_margin(&margin),
+                    tops.get(index).copied().unwrap_or(0.0) + offset,
+                ),
+                (
+                    (cell.box_size - margins[cell.child]).max(0.0),
+                    content_len.max(0.0),
+                ),
             );
             place_child(arena, child, rect);
             layout_node_full(
@@ -471,10 +472,11 @@ fn stack(
     cross_stack: Option<&Resolved>,
     stated: usize,
     beyond: &[f32],
-    offset: f32,
-    gap: f32,
-    extra: f32,
+    (offset, gap, extra): (f32, f32, f32),
 ) -> (SmallVec<[f32; 8]>, SmallVec<[f32; 8]>) {
+    // `offset` is the lead before the first band, `gap` the stated cross gap, and `extra` what a
+    // `content=` distribution opens between two bands. Three numbers that only ever travel together.
+
     let mut tops: SmallVec<[f32; 8]> = SmallVec::with_capacity(bands.len());
     let mut heights: SmallVec<[f32; 8]> = SmallVec::with_capacity(bands.len());
     let mut cursor = offset;
