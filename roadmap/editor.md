@@ -85,6 +85,19 @@ table.
 
 ## p1
 
+- [x] 🧭 **One predicate for "does this tag take this name"** — done 2026-12-22.
+      `riode_vocabulary::accepts(tag, name) -> Verdict { Accepted, Elsewhere(Mismatch), Unknown }`,
+      and `Mismatch::reason(tag, name)` is the one sentence. Three readers, one string: the macro
+      prefixes `view!: `, the hover wraps it in a card, the diagnostic prints it bare — so the answer
+      to "`gap` on `<g>`" is byte-identical in a compile error, a card and an underline.
+  - It is honest about its scope: the flow/axis family is what drifted, and that is what it judges.
+    `Unknown` is *not* a refusal — a component's argument, `on:click` and an element's own field are
+    all outside the tables — which is why the macro ignores it and only the editor's nearest-spelling
+    message uses it. `<video>` joined `leaf_owned` while this landed, or its own `fit` would have
+    been "unknown" to its own tag.
+  - Gate: `accepts_tests` pins the three refusals and the silence; `complete_tests` and
+    `diagnose_tests` assert their text *is* `Mismatch::reason`, not a paraphrase of it.
+
 - [x] 🧱 **Extract `riode-vocabulary` and delete the snapshots** — done 2026-12-22. The tables, the
       lookups, the grammar routes and the inventory renderer live in `crates/primitives/vocabulary`;
       `riode-macro-support` is down to hole scanning and runtime paths; the server reads the tables and
@@ -97,18 +110,6 @@ table.
     read any more. (`cargo package --no-verify` cannot pass while `riode-vocabulary` is unpublished: the
     rewrite of a path dependency to a registry version needs the registry. The `--list` gate is the
     property that was actually broken.)
-
-- [ ] 🧭 **One predicate for "does this tag take this name"** — `Verdict { Accepted(kind), Elsewhere(why),
-      Unknown { nearest } }`, read by the macro, the server and the inventory renderer.
-  - Why: `Tag::states_axis` is the copy that already drifted once (the bare-namespace rule), and every
-    new prop category would add another. **Half done:** the server now asks the table's own predicates
-    (`group_tag` + `axisless_group_tag`) instead of carrying its own copy, so the drift is gone for the
-    flow vocabulary. What is still missing is the *reverse* direction — the macro's refusal message and
-    the server's diagnostic are two sentences built from two questions.
-  - Where: `riode-vocabulary` (the predicate), `primitives/src/group/props.rs` + the element macro's
-    error paths (the reader), `riode-lsp/src/{complete,diagnose}.rs` (the second reader).
-  - Gate: the macro's refusal message for `gap` on `<g>` and the server's hover text for `gap` on `<g>`
-    come from one function; a probe asserts they name the same reason.
 
 ## p2
 

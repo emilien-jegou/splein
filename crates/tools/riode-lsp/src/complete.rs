@@ -109,10 +109,21 @@ pub(crate) fn hover(vocabulary: &Vocabulary, text: &str, offset: usize) -> Optio
                 return None;
             }
             let candidates = vocabulary.attributes(&tag);
-            let attribute = candidates
+            let found = candidates
                 .iter()
                 .find(|attribute| attribute.name == prefix)
-                .or_else(|| unique_attribute(&candidates, &prefix))?;
+                .or_else(|| unique_attribute(&candidates, &prefix));
+            let Some(attribute) = found else {
+                // Not this tag's — say where it belongs, in the vocabulary's own words, so the card
+                // and the compile error are one sentence rather than two opinions.
+                return match riode_vocabulary::accepts(&tag, &prefix) {
+                    riode_vocabulary::Verdict::Elsewhere(mismatch) => Some(format!(
+                        "```riode\n{prefix}\n```\n{}",
+                        mismatch.reason(&tag, &prefix)
+                    )),
+                    _ => None,
+                };
+            };
             Some(format!(
                 "```riode\n{}\n```\n{}",
                 attribute.name, attribute.documentation

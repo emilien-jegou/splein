@@ -9,6 +9,7 @@
     { "name": "img", "item": "img", "kinds": ["leaf", "image"], "main_track": null },
     { "name": "image", "item": "img", "kinds": ["leaf", "image"], "main_track": null },
     { "name": "svg", "item": "svg", "kinds": ["leaf", "raw-text", "bakes-markup", "image"], "main_track": null },
+    { "name": "video", "item": "video", "kinds": ["leaf", "image"], "main_track": null },
     { "name": "vec", "item": "vec", "kinds": ["leaf"], "main_track": null },
     { "name": "portal", "item": "dsl::portal", "kinds": ["runtime"], "main_track": null },
     { "name": "scroll", "item": "group", "kinds": ["group", "viewport"], "main_track": null }
@@ -57,6 +58,7 @@
     { "name": "fill", "setter": "fill", "takes_value": true, "kinds": ["literal"] },
     { "name": "wrap", "setter": "wrap", "takes_value": true, "kinds": ["builtin", "literal", "flow", "gated"] },
     { "name": "pack", "setter": "pack", "takes_value": true, "kinds": ["builtin", "literal", "flow", "gated"] },
+    { "name": "arrange", "setter": "arrange", "takes_value": true, "kinds": ["builtin"] },
     { "name": "gap", "setter": "gap", "takes_value": true, "kinds": ["builtin", "literal", "flow", "gated"] },
     { "name": "gap_x", "setter": "gap_x", "takes_value": true, "kinds": ["builtin", "literal", "flow", "gated"] },
     { "name": "gap_y", "setter": "gap_y", "takes_value": true, "kinds": ["builtin", "literal", "flow", "gated"] },

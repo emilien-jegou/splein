@@ -225,7 +225,9 @@ add a server for Rust). It answers four things:
   component argument its type, its default and whether it is required.
 - **Diagnostics** as you type: an element the vocabulary does not have (with the nearest one it does),
   an attribute the tag does not accept (`gap` on `<g>`), and the same attribute twice. The underline is
-  the word, not the line, and fixing it withdraws the report immediately.
+  the word, not the line, and fixing it withdraws the report immediately. When the attribute *does*
+  exist, on another tag, the message says which — and it is the same sentence the compiler prints,
+  because both read it from the vocabulary rather than writing it twice.
 
 The diagnostics only look inside a `view!` block, and they skip attribute *values* rather than reading
 them, so `Vec<String>`, `a < b` and `fill="a < b"` are never flagged. That is deliberate: a linter that

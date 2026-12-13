@@ -18,6 +18,7 @@
 //! nothing but [`riode_grammar`]'s text layer, so an editor links this crate and a grammar and no
 //! proc-macro machinery at all.
 
+mod accepts;
 mod group;
 pub mod inventory;
 pub mod props;
@@ -35,6 +36,7 @@ pub use props::{axis as axis_property, flow as flow_property, viewport as viewpo
 pub use route::{group_grammar, text_grammar, words, Grammar};
 pub use sizes::{size, Size};
 
+pub use accepts::{accepts, Mismatch, Verdict};
 pub use namespace::{is_namespaced, resolve};
 pub use group::{conditional_group_property, group_builtin};
 

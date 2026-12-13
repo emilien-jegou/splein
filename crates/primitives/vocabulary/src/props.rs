@@ -48,6 +48,8 @@ pub fn leaf_owned(tag: &str, name: &str) -> bool {
         "img" | "image" => &["src", "fit", "tint"],
         // `<svg>` rides the image leaf: same props, one build path.
         "svg" => &["src", "fit", "tint", "d"],
+        // `<video>` is the image leaf under a clip's name, so it owns the same three.
+        "video" => &["src", "fit", "tint"],
         "vec" => &["d", "path", "fill", "stroke", "dash"],
         _ => &[],
     };

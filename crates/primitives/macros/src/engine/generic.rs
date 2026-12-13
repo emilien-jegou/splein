@@ -128,24 +128,20 @@ fn reject_flow(
     conditional: bool,
     span: impl quote::ToTokens,
 ) -> syn::Result<()> {
-    let message = if riode_vocabulary::axis_property(name) {
-        if conditional {
-            return Ok(());
-        }
-        if is_group_tag(target) && tags::axis_preset_tag(target) {
-            format!("view!: `<{target}>` already states its main axis; drop `{name}`")
-        } else {
-            format!("view!: `{name}` is not an attribute: state the axis with `<col>` or `<row>`")
-        }
-    } else if riode_vocabulary::flow_property(name) && tags::axisless_group_tag(target) {
-        format!(
-            "view!: `{name}` states how a container's children flow, so it belongs to \
-             `<col>`/`<row>`, not `<{target}>`"
-        )
-    } else {
+    // The sentence is the vocabulary's, so the editor's card for the same mistake cannot be a
+    // paraphrase of a rule this crate enforces and that one does not.
+    if conditional && riode_vocabulary::axis_property(name) {
+        return Ok(());
+    }
+    let riode_vocabulary::Verdict::Elsewhere(mismatch) = riode_vocabulary::accepts(target, name)
+    else {
+        // `Accepted`, and `Unknown` — the second is the setter lookup's to refuse, not this one's.
         return Ok(());
     };
-    Err(syn::Error::new_spanned(span, message))
+    Err(syn::Error::new_spanned(
+        span,
+        format!("view!: {}", mismatch.reason(target, name)),
+    ))
 }
 
 /// Refuses two partitioning rules on one main axis.

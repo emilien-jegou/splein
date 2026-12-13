@@ -114,3 +114,16 @@ fn an_open_value_offers_nothing() {
     assert!(labels(r#"<col gap="|" />"#, "|").is_empty());
     assert!(labels(r#"<g fill="|" />"#, "|").is_empty());
 }
+
+#[test]
+fn a_flow_attribute_on_a_box_says_where_it_belongs() {
+    let vocabulary = &Vocabulary::builtin();
+    let text = "<g gap|";
+    let card = hover(vocabulary, text, text.find('|').expect("marker")).expect("a card");
+
+    // The sentence is the vocabulary's own, which is also what the macro prints: a card that said
+    // something else would teach a spelling the compiler refuses with different words.
+    let expected = riode_vocabulary::Mismatch::FlowNeedsAnAxisTag.reason("g", "gap");
+    assert!(card.contains(&expected), "card: {card}");
+    assert!(!card.contains("set_gap"), "it is not this tag's prop: {card}");
+}

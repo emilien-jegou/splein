@@ -191,11 +191,16 @@ fn scan_attributes(
                 out.push(Diagnostic {
                     start,
                     end: stop,
-                    message: match nearest(&known, name) {
-                        Some(similar) => format!(
-                            "`<{tag}>` has no `{name}`; did you mean `{similar}`?"
-                        ),
-                        None => format!("`<{tag}>` has no `{name}`."),
+                    message: match riode_vocabulary::accepts(tag, name) {
+                        // The attribute exists, on another tag: say which, in the vocabulary's own
+                        // words — the same sentence the macro's compile error prints.
+                        riode_vocabulary::Verdict::Elsewhere(mismatch) => mismatch.reason(tag, name),
+                        _ => match nearest(&known, name) {
+                            Some(similar) => {
+                                format!("`<{tag}>` has no `{name}`; did you mean `{similar}`?")
+                            }
+                            None => format!("`<{tag}>` has no `{name}`."),
+                        },
                     },
                 });
             }

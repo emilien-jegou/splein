@@ -26,10 +26,10 @@ fn an_unknown_element_is_reported_with_a_suggestion() {
 fn an_attribute_a_tag_does_not_have_is_reported() {
     let found = messages("view! { <g gap=8 /> }");
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(
-        found[0].contains("`<g>` has no `gap`"),
-        "a flow property on a tag with no axis is refused by the macro: {}",
-        found[0]
+    assert_eq!(
+        found[0],
+        riode_vocabulary::Mismatch::FlowNeedsAnAxisTag.reason("g", "gap"),
+        "the diagnostic is the macro's sentence, not a second opinion about the same mistake"
     );
     // The same attribute on an axis-bearing tag is what it is for.
     assert!(messages("view! { <row gap=8 /> }").is_empty());
