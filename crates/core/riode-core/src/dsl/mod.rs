@@ -123,6 +123,7 @@ pub mod observer;
 pub mod boundary;
 pub mod place;
 pub mod placement;
+pub mod popup;
 pub mod portal;
 pub mod portal_ref;
 pub(crate) mod portal_registry;

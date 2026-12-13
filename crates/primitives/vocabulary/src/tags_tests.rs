@@ -13,8 +13,8 @@ fn every_shipped_tag_names_an_item() {
     }
 }
 
-/// The partition the lowering branches on: a tag is one kind, never two, and the portal is the one
-/// element that is no kind at all — it owns no props of the element domain, so it lowers by its item.
+/// The partition the lowering branches on: a tag is one kind, never two — and a *runtime* element is
+/// no kind at all, because it owns no props of the element domain and lowers by its item alone.
 #[test]
 fn the_kinds_do_not_overlap() {
     for row in TAGS {
@@ -22,7 +22,7 @@ fn the_kinds_do_not_overlap() {
             .iter()
             .filter(|flag| row.flags & **flag != 0)
             .count();
-        let expected = usize::from(row.name != "portal");
+        let expected = usize::from(row.flags & RUNTIME == 0);
         assert_eq!(kinds, expected, "`{}` is {kinds} kinds", row.name);
     }
 }

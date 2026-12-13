@@ -3,13 +3,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use super::imports::*;
 use super::{FpsLimit, Runner, Session, StartupReport};
 use super::boot::WindowBoot;
-use super::fake_host_records::{factory, frames_on, Records};
+use super::fake_host_records::{factory, Records};
 use super::surface_fake_tests::FakeSurface;
 /// What the script asks the loop to do, in the words a host would use.
 pub(super) enum Step {

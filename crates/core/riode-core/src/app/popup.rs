@@ -62,6 +62,27 @@ pub enum PopupSide {
     Left,
 }
 
+impl From<&str> for PopupSide {
+    /// Reads the spelling a `view!` writes — `side="above"`.
+    ///
+    /// The grammar's own convention: a debug build names the typo, a release build logs and falls back
+    /// on the default, because a menu on the wrong side of its trigger is a worse outcome than a
+    /// warning nobody read.
+    fn from(spelling: &str) -> Self {
+        match spelling {
+            "below" => Self::Below,
+            "above" => Self::Above,
+            "right" => Self::Right,
+            "left" => Self::Left,
+            other => {
+                debug_assert!(false, "`side` is below, above, right or left, not {other:?}");
+                tracing::warn!("riode: unknown `side={other:?}`; placing the popup below its anchor");
+                Self::default()
+            }
+        }
+    }
+}
+
 /// One popup, as core asks a host for it.
 ///
 /// Everything a host cannot decide is here and everything it alone can decide is not: the size the

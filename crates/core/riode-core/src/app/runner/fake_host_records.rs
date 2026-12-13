@@ -1,7 +1,6 @@
 // Responsibility: What a fake host is asked for and what it handed out — the frames a surface took, and the record a test reads.
 
 use std::cell::RefCell;
-use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;

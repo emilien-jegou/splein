@@ -90,6 +90,9 @@ pub static TAGS: &[Tag] = &[
     tag!("video", LEAF | IMAGE, "video"),
     tag!("vec", LEAF, "vec"),
     tag!("portal", RUNTIME, "dsl::portal"),
+    // `<popup>` is a runtime element too: what it lowers to is a request for a *surface*, which only
+    // the loop can make, so its children stay segments in the authoring scope.
+    tag!("popup", RUNTIME, "dsl::popup"),
     // `<scroll>` is the group, and the one thing it adds is the axis: a box that states one *is* a
     // viewport, so the machinery that answers a wheel, a key and a thumb drag assembles from that
     // same box (`scroll::view`). It is a row here rather than a component because a viewport is a

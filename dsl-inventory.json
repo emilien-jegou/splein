@@ -12,6 +12,7 @@
     { "name": "video", "item": "video", "kinds": ["leaf", "image"], "main_track": null },
     { "name": "vec", "item": "vec", "kinds": ["leaf"], "main_track": null },
     { "name": "portal", "item": "dsl::portal", "kinds": ["runtime"], "main_track": null },
+    { "name": "popup", "item": "dsl::popup", "kinds": ["runtime"], "main_track": null },
     { "name": "scroll", "item": "group", "kinds": ["group", "viewport"], "main_track": null }
   ],
   "properties": [
