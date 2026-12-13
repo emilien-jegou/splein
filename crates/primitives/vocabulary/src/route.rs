@@ -36,3 +36,33 @@ pub fn group_grammar(name: &str) -> Option<Grammar> {
 pub fn text_grammar(name: &str) -> Option<Grammar> {
     super::props::text_literal(name).then_some(Grammar::Text)
 }
+
+/// The words a property's literal is written from, in the order an editor should offer them.
+///
+/// Empty for the properties whose value is not a closed vocabulary: a length (`w="120"`), a colour, a
+/// `fill` grammar, or a value the caller hands over as an expression. That emptiness is the answer — a
+/// completion list built from a guess is worse than none — and it is why this asks the grammar crate
+/// for the words rather than carrying a copy: `justify="centre"` cannot be offered while
+/// [`riode_grammar::place`] demands `center`.
+pub fn words(name: &str) -> Vec<&'static str> {
+    let name = name.replace('-', "_");
+    match name.as_str() {
+        // A size and a track share the closed half of their vocabularies without sharing a reading:
+        // `fold` is a size and not a track, which is the grammar's call, not this table's.
+        "w" | "h" => riode_grammar::sizing::KEYWORDS.to_vec(),
+        "cols" | "rows" | "auto_cols" | "auto_rows" => riode_grammar::track::KEYWORDS.to_vec(),
+        "justify" | "content" => riode_grammar::place::DISTRIBUTIONS.to_vec(),
+        "items" | "self_align" => riode_grammar::place::ALIGNMENTS.to_vec(),
+        // One value per axis or one word for both, so both tables are the value's vocabulary.
+        "place" | "self_place" => riode_grammar::place::ALIGNMENTS
+            .iter()
+            .chain(riode_grammar::place::DISTRIBUTIONS)
+            .copied()
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+#[path = "route_tests.rs"]
+mod route_tests;

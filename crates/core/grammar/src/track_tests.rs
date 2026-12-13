@@ -309,3 +309,15 @@ fn a_bound_can_state_the_floor_of_a_derived_count() {
     assert!(parse("repeat(auto, min(180, 25%))").is_ok());
     assert!(parse("repeat(auto, max(180, 25vw))").is_err());
 }
+
+/// Every declared keyword is a track the parser reads, so a completion can offer the table itself.
+#[test]
+fn every_declared_keyword_parses() {
+    for word in super::KEYWORDS {
+        assert!(super::parse(word).is_ok(), "`cols=\"{word}\"` is refused");
+        assert!(
+            super::parse_one(word).is_ok(),
+            "`auto-rows=\"{word}\"` is refused"
+        );
+    }
+}

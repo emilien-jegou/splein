@@ -184,6 +184,15 @@ impl Vocabulary {
         out
     }
 
+    /// The words the grammar behind an attribute accepts, in the order to offer them.
+    ///
+    /// Empty when the value is a length, a colour or an expression rather than a closed vocabulary —
+    /// the grammar's own answer to "is there anything to suggest here", so the server never spells a
+    /// keyword a parser would refuse.
+    pub(crate) fn words(&self, name: &str) -> Vec<&'static str> {
+        riode_vocabulary::words(name)
+    }
+
     /// Every namespace prefix an attribute name may start with, with its members.
     pub(crate) fn namespaces(&self) -> Vec<(&'static str, Vec<String>)> {
         self.namespaces.clone()

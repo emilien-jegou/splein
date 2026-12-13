@@ -126,6 +126,22 @@ pub fn parse(input: &str) -> Result<Spec> {
     }
 }
 
+/// Every word `alignment` reads, in the order a reader should learn them.
+///
+/// The canonical spellings only: `left`, `top` and `before` are aliases of `start`, and an editor that
+/// offered all of them would suggest nine words where the vocabulary has six meanings.
+pub const ALIGNMENTS: &[&str] = &[
+    "start",
+    "center",
+    "end",
+    "stretch",
+    "baseline",
+    "baseline(last)",
+];
+
+/// Every word `distribution` reads, canonical spellings: the `space-` forms are CSS's aliases.
+pub const DISTRIBUTIONS: &[&str] = &["start", "center", "end", "between", "around", "evenly"];
+
 /// The cross-axis word table: `items=`, `self-align=`, and `place=`'s first value.
 ///
 /// `baseline(last)` is one word with an argument, the same shape `fit(min)` and `clamp(…)` have: the

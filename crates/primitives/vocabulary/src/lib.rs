@@ -32,7 +32,7 @@ pub use props::{
     GROUP_PROPERTIES, AXIS, BUILTIN, FLOW, GATED, LITERAL, PAIR, VIEWPORT,
 };
 pub use props::{axis as axis_property, flow as flow_property, viewport as viewport_property};
-pub use route::{group_grammar, text_grammar, Grammar};
+pub use route::{group_grammar, text_grammar, words, Grammar};
 pub use sizes::{size, Size};
 
 pub use namespace::{is_namespaced, resolve};

@@ -61,6 +61,17 @@ pub(crate) fn items(vocabulary: &Vocabulary, text: &str, offset: usize) -> Vec<I
             );
             out
         }
+        Context::Value { name, prefix, .. } => vocabulary
+            .words(&name)
+            .into_iter()
+            .filter(|word| word.starts_with(&prefix))
+            .map(|word| Item {
+                label: word.to_string(),
+                kind: "Value",
+                detail: name.clone(),
+                documentation: format!("`{name}=\"{word}\"` — one word of the grammar that reads it."),
+            })
+            .collect(),
     }
 }
 
@@ -80,6 +91,18 @@ pub(crate) fn hover(vocabulary: &Vocabulary, text: &str, offset: usize) -> Optio
                 tag.name,
                 tag.kinds.join(" · ")
             ))
+        }
+        Context::Value { tag, name, .. } => {
+            let attribute = vocabulary
+                .attributes(&tag)
+                .into_iter()
+                .find(|attribute| attribute.name == name)?;
+            let words = vocabulary.words(&name);
+            let mut card = format!("```riode\n{name}=\"…\"\n```\n{}", attribute.documentation);
+            if !words.is_empty() {
+                card.push_str(&format!("\n\nOne of: {}.", words.join(", ")));
+            }
+            Some(card)
         }
         Context::Attribute { tag, prefix, .. } => {
             if prefix.is_empty() {

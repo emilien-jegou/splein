@@ -128,6 +128,12 @@ pub enum Repeat {
     Auto,
 }
 
+/// Every keyword one track states, in the order a reader should learn them.
+///
+/// `fold` is deliberately absent: it is an item size, and a *track* states its bounds as a
+/// `clamp(<floor>, fill, <ceiling>)`, which this table names in prose because it carries arguments.
+pub const KEYWORDS: &[&str] = &["fill", "fit", "fit(min)", "fit(max)"];
+
 /// A viewport unit: its suffix and the track it builds.
 type Unit = (&'static str, fn(f32) -> Track);
 

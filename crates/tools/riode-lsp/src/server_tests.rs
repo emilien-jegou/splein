@@ -198,3 +198,17 @@ fn a_watched_change_rebuilds_the_vocabulary() {
     );
     std::fs::remove_dir_all(&workspace).ok();
 }
+
+/// The whole way round: a value position answers with the grammar's words, in the shape the protocol
+/// wants (a value kind), and hovering there explains the attribute and its words.
+#[test]
+fn a_value_position_is_answered_end_to_end() {
+    let mut session = Session::new("");
+    let words = session.complete_at("view! { <row cols=\"fi|\" /> }\n");
+    assert!(words.contains(&"fill".to_string()), "{words:?}");
+    let card = session
+        .hover_at("view! { <row cols=\"fi|\" /> }\n")
+        .expect("a card for a value");
+    assert!(card.contains("cols=\"…\""), "{card}");
+    assert!(card.contains("One of:"), "{card}");
+}

@@ -292,6 +292,7 @@ fn kind_number(kind: &str) -> u8 {
     match kind {
         "Tag" => 9,
         "Namespace" => 9,
+        "Value" => 12,
         _ => 10,
     }
 }

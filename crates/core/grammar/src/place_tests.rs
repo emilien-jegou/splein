@@ -75,3 +75,30 @@ fn a_refusal_names_the_axis_and_the_words() {
     assert!(error.message().contains("one value or two"), "{error}");
     assert!(parse("").is_err());
 }
+
+/// Every word the tables declare is a word the parser accepts — the property that makes them
+/// completable: an editor offering a word the grammar refuses is worse than offering nothing.
+#[test]
+fn every_declared_word_parses() {
+    for word in super::ALIGNMENTS {
+        assert!(
+            super::alignment(word).is_some(),
+            "`{word}` is declared and refused"
+        );
+    }
+    for word in super::DISTRIBUTIONS {
+        assert!(
+            super::distribution(word).is_some(),
+            "`{word}` is declared and refused"
+        );
+    }
+    // A cross word alone is a placement, which is why the two tables are one grammar.
+    for word in super::ALIGNMENTS {
+        assert!(super::parse(word).is_ok(), "`place=\"{word}\"` is refused");
+    }
+    // And so is a distribution as the second value.
+    for word in super::DISTRIBUTIONS {
+        let value = format!("start {word}");
+        assert!(super::parse(&value).is_ok(), "`place=\"{value}\"` is refused");
+    }
+}

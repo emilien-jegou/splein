@@ -55,10 +55,32 @@ fn a_closed_element_is_not_an_attribute_position() {
     assert_eq!(at("|", "|"), Context::None);
 }
 
-/// Inside a string value nothing is completed: `w="fi|` is a value, not a name.
+/// Inside a string value the words belong: `w="fi|` is the size grammar, not a name.
 #[test]
-fn a_value_is_not_a_name() {
-    assert_eq!(at(r#"<g w="fi|"#, "|"), Context::None);
+fn a_value_is_its_own_position() {
+    assert_eq!(
+        at(r#"<g w="fi|"#, "|"),
+        Context::Value {
+            tag: "g".to_string(),
+            name: "w".to_string(),
+            prefix: "fi".to_string(),
+        }
+    );
+    // A namespaced name is still the attribute whose grammar reads the value.
+    assert_eq!(
+        at(r##"<g text:color="#f|"##, "|"),
+        Context::Value {
+            tag: "g".to_string(),
+            name: "text:color".to_string(),
+            prefix: "#f".to_string(),
+        }
+    );
+    // A brace block is Rust: `w={…}` is the compiler's to complete, so this server says nothing there.
+    assert_eq!(at(r#"<g w={|"#, "|"), Context::None);
+    assert_eq!(at("view! {\n    <row>\n        {ite|", "|"), Context::None);
+    // A value whose `=` is missing — a bare flag then a stray quote — suggests nothing rather than
+    // inventing an attribute name.
+    assert_eq!(at(r#"<g clip "fi|"#, "|"), Context::None);
     // …and the closing quote puts the cursor back in the attribute area.
     assert_eq!(
         at(r#"<g w="fill" ga|"#, "|"),

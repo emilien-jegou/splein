@@ -87,6 +87,13 @@ pub enum Spec {
     Max { size: Box<Spec>, bound: f32 },
 }
 
+/// Every keyword a size states, in the order a reader should learn them.
+///
+/// The closed half of the vocabulary: a size is one of these, a number with a unit suffix, or a
+/// `min`/`max` of two of those. `fill(<weight>)`, `min(…)` and `max(…)` are the three forms that
+/// carry arguments, so they are named in prose rather than listed as words.
+pub const KEYWORDS: &[&str] = &["auto", "fill", "fit", "fit(min)", "fit(max)", "fold"];
+
 /// A viewport unit's name and the variant it builds.
 type Unit = (&'static str, fn(f32) -> Spec);
 

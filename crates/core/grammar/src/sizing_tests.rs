@@ -140,3 +140,11 @@ fn a_bound_refuses_a_moving_one_and_a_missing_one() {
         );
     }
 }
+
+/// Every declared keyword is a size the parser reads, so a completion can offer the table itself.
+#[test]
+fn every_declared_keyword_parses() {
+    for word in super::KEYWORDS {
+        assert!(super::parse(word).is_ok(), "`w=\"{word}\"` is refused");
+    }
+}

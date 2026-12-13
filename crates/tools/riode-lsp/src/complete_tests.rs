@@ -86,3 +86,31 @@ fn hover_explains_the_tag_and_the_attribute() {
 fn nothing_is_offered_outside_an_element() {
     assert!(labels("let x = 1;|", "|").is_empty());
 }
+
+/// Inside a value the words are the grammar's: at `cols="fi|` the track keywords, at `justify="ce|`
+/// the place words, at `w="|` the size vocabulary — each read from `riode-grammar`, none spelled here.
+#[test]
+fn a_value_position_offers_the_grammars_words() {
+    let tracks = labels(r#"<row cols="fi|" />"#, "|");
+    assert!(tracks.contains(&"fill".to_string()), "{tracks:?}");
+    assert!(tracks.contains(&"fit".to_string()), "{tracks:?}");
+    assert!(
+        !tracks.contains(&"fold".to_string()),
+        "`fold` is an item size, not a track"
+    );
+
+    let places = labels(r#"<row justify="ce|" />"#, "|");
+    assert_eq!(places, vec!["center".to_string()]);
+
+    let sizes = labels(r#"<g w="|" />"#, "|");
+    assert!(sizes.contains(&"fit(min)".to_string()), "{sizes:?}");
+    assert!(sizes.contains(&"auto".to_string()), "{sizes:?}");
+}
+
+/// A value with no closed vocabulary offers nothing rather than guessing: a length and a colour are
+/// the author's to write.
+#[test]
+fn an_open_value_offers_nothing() {
+    assert!(labels(r#"<col gap="|" />"#, "|").is_empty());
+    assert!(labels(r#"<g fill="|" />"#, "|").is_empty());
+}

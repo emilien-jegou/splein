@@ -126,11 +126,19 @@ table.
   - Gate: a workspace artifact completes its tag and its arguments and never the children slot
     (`server_tests.rs`); a percent-escaped root is decoded (`workspace_tests.rs`).
 
-- [ ] 🧭 **Value completion after `=`** — `cols="…"`, `justify="…"`, `w="…"`, `stroke="…"`.
-  - Why: a size expression is the single hardest thing in this DSL to remember.
-  - Where: `scan.rs` (one `Context::Value` variant) and a per-grammar `WORDS` table in `riode-grammar`.
-  - Gate: at `cols="|"` the server offers the track keywords; at `justify="|"` the place words; at
-    `w="|"` the size vocabulary — each read from the grammar crate, none spelled in the server.
+- [x] 🧭 **Value completion after `=`** — done 2026-12-22 for the three closed vocabularies the DSL
+      leans on hardest: `cols`/`rows`/`auto-*` (`track::KEYWORDS`), `justify`/`items`/`place` and their
+      `self-` twins (`place::ALIGNMENTS`/`DISTRIBUTIONS`), and `w`/`h` (`sizing::KEYWORDS`). The words
+      are the grammar crate's own constants and each one is proven parseable by
+      `every_declared_keyword_parses`, so a suggestion cannot be a spelling the parser refuses.
+  - Two things the scanner learned while it was there: a value is its own `Context::Value`, and a `{…}`
+    block is Rust — the server says nothing inside one rather than offering attribute names at the
+    compiler's cursor.
+  - Still open: the *other* closed vocabularies (a stroke, a mask, a filter, a transition), which live in
+    `riode-primitives-grammar` rather than the kit and are not reachable from this crate yet. A value
+    whose vocabulary is not closed (a length, a colour) offers nothing, on purpose.
+  - Gate: `cols="fi|` offers the track words and not `fold`; `justify="ce|` offers exactly `center`; a
+    hover mid-value names the attribute and its words (`complete_tests.rs`, `server_tests.rs`).
 
 ## p3 — decided, recorded
 
