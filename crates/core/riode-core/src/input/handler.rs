@@ -25,7 +25,10 @@ use super::handlers::Propagation;
 /// to wrap the call in its own work, and [`Callback`] is the same type with "may be absent" folded in,
 /// which is what a record member needs.
 /// The one closure shape a stored handler has: the event it reads, and whether it stops the walk.
-type Slot<T> = Option<Rc<dyn Fn(&T) -> Propagation>>;
+type Slot<T> = Option<Shared<T>>;
+
+/// That same closure, unboxed from its slot — what a caller that already shares one holds.
+pub(crate) type Shared<T> = Rc<dyn Fn(&T) -> Propagation>;
 
 pub struct Handler<T>(Slot<T>);
 
@@ -51,6 +54,16 @@ impl<T> Handler<T> {
     /// Stores a closure; what it returns decides whether the event continues.
     pub fn new<R: Into<Propagation> + 'static>(f: impl Fn(&T) -> R + 'static) -> Self {
         Self(Some(Rc::new(move |event| f(event).into())))
+    }
+
+    /// Wraps a closure the caller already shares, without re-boxing it.
+    ///
+    /// The door `use_callback` takes: it hands out one `Handler<T>` per build over a cell it owns,
+    /// so every child holds the same stored closure and replacement happens under it. Crate-visible
+    /// because a second public door to the same slot would let an app build a `Handler` that no
+    /// view declared — the surface an app writes stays [`Handler::new`].
+    pub(crate) fn from_shared(f: Shared<T>) -> Self {
+        Self(Some(f))
     }
 
     /// Runs the handler, or bubbles when this node declared none.

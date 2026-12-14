@@ -78,6 +78,7 @@
 pub mod ambient;
 pub mod animated;
 pub mod batch;
+pub mod callback;
 pub mod computed;
 pub mod context;
 pub mod context_scope;
@@ -102,6 +103,10 @@ pub mod viewport;
 pub mod watch;
 
 mod imports {
+    pub(super) use crate::input::handler::Handler;
+    #[cfg(test)]
+    pub(super) use crate::input::handler::Callback;
+    pub(super) use crate::input::handlers::Propagation;
     pub(super) use crate::runtime::panic::boundary;
     pub(super) use crate::anim::transition::{Transition, TransitionCell};
     pub(super) use crate::dsl::element_ref::ElementRef;
@@ -145,6 +150,9 @@ mod custom_hook_tests;
 #[cfg(test)]
 #[path = "hook_diagnostic_tests.rs"]
 mod hook_diagnostic_tests;
+#[cfg(test)]
+#[path = "callback_tests.rs"]
+mod callback_tests;
 
 pub use ambient::{guard as ambient_guard, AmbientGuard};
 pub use animated::{Animated, AnimatedExt};
@@ -160,6 +168,7 @@ pub use hooks::{
     use_interval, use_interval_toggle, use_signal, use_signal_keyed, use_timeout, use_window,
     use_window_focused, use_window_size, Clipboard, Cx, DragOut, Teardown,
 };
+pub use callback::use_callback;
 pub use memo::{use_memo, Memo};
 pub use use_hook::use_hook;
 pub use id::{SignalId, SubscriberId};
