@@ -125,13 +125,14 @@ the winit host. `Slots` routes by `SurfaceId`, the loop's skeleton is `runner::S
 `runner/host_fake_tests.rs`: two surfaces opened, one resized, both closed, the loop ended — no window,
 no device.
 
-What has not landed is the item below: the layer-shell host is still written beside the seam rather
-than over it.
+Both halves are landed and in use: the crate is a member, and the host is written *over* the seam —
+`overlay_run` and the engine, pacing and hot-reload it owned are gone (2026-12-22, `61ec25b1`).
 
 ## p1
 
-- [ ] 🧭 **A popup surface — menus, tooltips, dropdowns, context menus** — the third kind of surface,
-      and the one both High menu rows wait on. Decided 2026-12-22 after weighing four shapes.
+- [x] 🧭 **A popup surface — menus, tooltips, dropdowns, context menus** — the third kind of surface,
+      and the one both High menu rows waited on. Decided 2026-12-22 after weighing four shapes, and
+      landed the same day (`61ec25b1`).
 
       **What a popup is.** A surface parented to a window, positioned against a *rect* inside it,
       dismissed by a click outside it when it holds the grab, moved by the compositor when the parent
@@ -268,9 +269,19 @@ than over it.
     a `Gone` on it leaves the window drawing, and the window's `Gone` takes its popup with it —
     asserted on `Arc::strong_count`, so a slot left in the table fails the test. Mutation-checked:
     removing the cascade fails it.
-  - Owed here, in order: (1) a host that can say yes — `xdg_popup` in the wayland crate, `None`
-    staying the honest answer from winit; (2) the two rules the leaf does not enforce yet, below;
-    (3) **the overlay's own dismissal**, so a menu closes without a compositor to grab the seat.
+  - Done 2026-12-22, owed (1): **a host that can say yes**, and it is not `xdg_popup`.
+    That was the item's premise and it is wrong for this host: an `xdg_popup` must be parented to an
+    `xdg_surface`, and a layer surface is not one — `zwlr_layer_surface_v1` and `xdg_surface` are two
+    roles for the same `wl_surface`, so a bar cannot parent a popup at all. A popup is therefore
+    another layer surface on the overlay layer: a separate surface, so it extends past its parent's
+    edges exactly as far as an `xdg_popup` would, positioned by anchors and margins instead of a
+    positioner. `place.rs` resolves the anchor, which needs the parent's origin *on its output* — a
+    fact a layer surface is never told — and it is exact for the two policies that exist: a fullscreen
+    surface is pinned to all four edges, so its origin is the output's, and a bottom-anchored one is at
+    the output's height minus its own. That is the one place a guess could have gone in; instead the
+    case that cannot be resolved is not attempted.
+    Owed, and now their own rows below: (2) the two rules the leaf does not enforce yet; (3) the
+    overlay's own dismissal, landed 2026-12-22.
 
     (3) landed 2026-12-22. The grab means one thing — *a press anywhere else dismisses this* — and
     without a surface it is a box: a full-window transparent sibling painted under the popup's
@@ -305,10 +316,42 @@ than over it.
     host which cannot resize. (b) with (a) as the stated-size path is the design; (c) is the fallback
     if a compositor proves (b) wrong.
 
-- [ ] 🧱 **The layer-shell host is written over the seam, not beside it** —
-      `overlay_run`/`HostBoot`/`EngineFactory`/`reload.rs`/`poll.rs` are replaced by a `Host` impl plus
-      `App::config().host(wayland::layer_shell(policy))`. `SurfaceSession` keeps the surface and the
-      engine; the pacing, the console, and the hot-reload supervisor become core's again.
+- [ ] ⌨️ **A popup that holds the seat — the keyboard, and dismissal from outside this app** —
+      what the two High menu rows still cannot claim, split out of the popup item rather than left
+      inside it, because the surface half is landed and this half is different work.
+  - Why: a menu is reachable by keyboard in every desktop a person already uses — arrows move, Enter
+    activates, Escape closes — and today a Wayland popup takes no keyboard at all: it is created with
+    `KeyboardInteractivity::None`, or `OnDemand` for a grabbing one, and the host binds no
+    `wl_keyboard`. Dismissal has the same shape of gap: a click on *another application* is invisible
+    to a layer surface, which is told nothing about clients it does not own, so a menu closes on the
+    compositor's `closed` or on a press on one of our own surfaces.
+  - Where: `winit_input.rs`'s vocabulary is the target (`KeyCode`, `Mods`, `Composition`); the wayland
+    host is `crates/platforms/riode-platform-wayland/src/{handlers,input}.rs`, plus `text-input-v3`
+    for an IME. A keymap is `xkbcommon`, already in the graph through this crate.
+  - Gate: a probe translating a `wl_keyboard` frame into the three events core has; a real compositor
+    showing a menu that moves with the arrows and closes on Escape; and a documented answer for the
+    other-application click, which without a grab may simply be "not dismissed until you click here".
+
+- [x] 🧱 **The layer-shell host is written over the seam, not beside it** — landed 2026-12-22.
+
+      `overlay_run`, `HostBoot`, `EngineFactory`, `SurfaceSession`, `WaylandBackend`, `reload.rs` and
+      the crate's own supervisor are deleted: 1210 of 2699 lines, all of them policy core already
+      owns. What replaces them is `WaylandHost` — a `Host` and a `HostLoop` — plus
+      `LayerShell::new(namespace)`, and the app supplies `riode_engine_wgpu::create_backend` where it
+      used to get a swapchain for free. The file table in the crate's README is the shape.
+
+      The gate held: the crate links `riode-core` + `riode-engine-wgpu` and no longer depends on
+      `riode-devkit`, and glass survives without an engine because `stages_for` composes from the
+      `LayerPaint` and the surface size alone.
+
+      **What the seam had to grow, and why that is the honest record.** Two members, neither foreseen:
+
+      - `Host::surfaces` — how many surfaces one declaration becomes. A bar over three monitors is one
+        declaration with three layouts, and `Slots` keyed one slot per declaration could not say so.
+        `Slots` now holds a *set* per declaration and `Route` names which of them an event landed on.
+      - `Host::drag_out` — handing a queued payload to the platform from the surface it started on.
+        It could not stay in `WindowSlot`: the serial a Wayland drag begins at exists only in the press
+        that started it, and only the host saw that press.
   - Why: this is the delete that pays for the seam above — ~1200 of the crate's 2699 lines are
     policy core already owns, and the copy is what drifts.
   - Where: `crates/platforms/riode-platform-wayland/src/{runner,host,open,session,reload,poll}.rs`.

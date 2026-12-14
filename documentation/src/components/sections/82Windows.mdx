@@ -116,12 +116,12 @@ window closing is not the app quitting.
 
 ## Two things it does not do yet
 
-- **No popup leaves the window yet.** A menu, a tooltip or a right-click menu is a *popup*: a
-  separate small surface that belongs to a window, placed against a box inside it, and free to hang
-  over the window's edge.
+- **A popup only crosses the window's edge on Wayland.** A menu, a tooltip or a right-click menu is a
+  *popup*: a separate small surface that belongs to a window, placed against a box inside it, and free
+  to hang over the window's edge. When the window system can make one, riode does; when it cannot, the
+  popup is drawn inside the window instead, and only the second case has the limit described below.
 
-  riode carries the whole of that except the last step. You write the tag, and presence is the DSL's
-  own `if` — there is no `open=` to set:
+  You write the tag, and presence is the DSL's own `if` — there is no `open=` to set:
 
   ```rust
   // norun: a fragment — `Button` and `menu` are the app's, and what this shows is the tag's shape
@@ -159,13 +159,18 @@ window closing is not the app quitting.
   mounted the menu would stay `true` and the menu could not be reopened.
 
   **What you get depends on the window system, and you write the same tag either way.** A host that can
-  make a popup surface says so, and the tag becomes that surface: placed by the compositor, free to
-  hang over the window's edge, dismissed by it when you click elsewhere. A host that cannot — `winit`
+  make a popup surface says so, and the tag becomes that surface: drawn in its own box, free to hang
+  over the window's edge. The Wayland host does this — the popup is a surface of its own on the
+  compositor's overlay layer, placed against your `anchor=` and `side=`. A host that cannot — `winit`
   has no popup path, so the built-in host is this one — gets the tag's own box instead, drawn inside
   the window: `fixed` against the anchor, in the overlay layer, so a menu written inside a scrolled
   list is neither cut off by that list nor painted under the row after it, and it takes clicks itself.
-  The Wayland host does not answer `xdg_popup` yet; that is the last piece, and until it does, no
-  menu in this tree can cross the window's edge.
+
+  The difference you can see: on Wayland the popup may extend past the window, and the compositor
+  decides where it finally lands — including sliding it back onto the screen when you asked for a
+  place off it. Inside the window nothing slides, so a menu opened near the bottom edge hangs off it.
+  There is no `xdg_popup` anywhere in this, and that is deliberate: an `xdg_popup` has to be parented
+  to an ordinary window, and a bar or a dock is not one.
 
   **Dismissal works without a compositor, and it is still `dismiss=`.** On a surface the grab is the
   compositor's: a press anywhere else takes the popup away. Inside the window the tag writes that
