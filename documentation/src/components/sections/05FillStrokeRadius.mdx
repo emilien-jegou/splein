@@ -35,7 +35,14 @@ That is where the comparison stops. There is no `:hover`, no descendant selector
 | `shape="squircle 24pt"` | superellipse, exponent 4 |
 | `shape="squircle 24pt 3.2"` | superellipse with your exponent |
 
-`rounded=n` and `squircle=n` are the one-radius shorthands, and the exponent has one of its own — `superellipse=(24.0, 3.2)`, the pair `shape="squircle 24pt 3.2"` spells. All of them state the one shape, so they are mutually exclusive on a box: using two is a compile error.
+`rounded=n` and `squircle=n` are the one-radius shorthands, and the exponent has one of its own —
+`superellipse=(24.0, 3.2)`, the pair `shape="squircle 24pt 3.2"` spells. All of them state the one
+shape, so they are mutually exclusive on a box: using two is a compile error.
+
+A radius is a distance, so it takes the two units every other length does: `rounded="12pt"` is twelve
+points and `rounded="1px"` is one pixel of the surface — the hairline corner that stays a hairline on
+a HiDPI display. The shader resolves it where it paints, so `1px` is one point at `@1x` and half of
+one at `@2x`, and the corner is one pixel either way.
 
 ## Fill, stroke, outline
 
@@ -172,7 +179,7 @@ let surface: Color = fill!("#1C1C22");
 let sky: Gradient = fill!("linear-gradient(90deg, #ff0000, #0000ff)");
 let edge: (Measure, Color) = stroke!("1 #FFFFFF11");
 let ring: (Measure, Color, Measure) = outline!("2 #00000066");
-let radius: f32 = 8.0;   // `rounded=` takes one number, so it has no grammar and no macro
+let radius: Length = Length::from(8.0);   // a Rust-side radius is points; `rounded="8pt"` is the written form
 let cut = shape!("squircle 12pt 2.4");
 let faded = filter!("saturate 1.2");
 let drop = glyph_shadow!("0pt 4pt 8pt #00000066");

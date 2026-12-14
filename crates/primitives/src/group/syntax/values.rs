@@ -70,6 +70,10 @@ crate::__riode_define_literal_prop!(drag, __riode_group_drag_prop, drag { "drag"
 length_value_props!(
     gap_x => __riode_group_gap_x_prop: "gap_x",
     gap_y => __riode_group_gap_y_prop: "gap_y",
+    // A radius is a distance the same way: a one-pixel corner is a real design idiom, and the
+    // shader resolves it against the surface it paints on.
+    rounded => __riode_group_rounded_prop: "rounded",
+    squircle => __riode_group_squircle_prop: "squircle",
 );
 
 length_props!(
@@ -78,8 +82,6 @@ length_props!(
     scroll_offset_x => __riode_group_scroll_offset_x_prop: "scroll_offset_x",
     scroll_offset_y => __riode_group_scroll_offset_y_prop: "scroll_offset_y",
     overscroll => __riode_group_overscroll_prop: "overscroll",
-    rounded => __riode_group_rounded_prop: "rounded",
-    squircle => __riode_group_squircle_prop: "squircle",
     // A bound on a size, through the same door as every other written length: `min-w="120pt"` and
     // `min-w=120` are one bound, and the string form names its unit because a string is the spelling
     // a reader meets out of context.

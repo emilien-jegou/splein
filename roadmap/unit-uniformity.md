@@ -20,7 +20,7 @@ everywhere in the table, and are held by the probes already.
 | Family | Props | `"12px"` | `"12%"` |
 | :--- | :--- | :--- | :--- |
 | position | `x`, `y`, `scroll-offset-x`, `-y` | no | no |
-| radius | `rounded`, `squircle` | no | no |
+| radius | `rounded`, `squircle` | **.** | no (nothing to share of) |
 | padding / margin sides | `px`, `py`, `pt`, `pr`, `pb`, `pl`, `mx`, `my`, `mt`, `mr`, `mb`, `ml` | **.** | **.** |
 | padding / margin box | `p`, `m` | **.** | . |
 | size | `w`, `h` | no | . |
@@ -132,8 +132,17 @@ arm — each one is the same door swap the twelve sides just had.
     read as they did; only `fs={move || …}` has to name `Length::from(…)`. `03Text.mdx` teaches the
     `map` form, which is the better spelling anyway.
 
-- [ ] 🧱 **The same door for the families still holding a bare `f32`.** (Gap and the text family have
-  since left this list: what remains is `x`, `y`, `scroll-offset-*`, `rounded`, `squircle`.) `x`, `y`, `scroll-offset-x/-y`,
+- [x] **A corner radius takes the two units.** Landed 2026-12-23: `RoundedRect` holds `[Length; 4]`
+  and `Squircle` a `Length` plus its exponent, so `rounded="1px"` is a hairline corner that stays one
+  pixel on any display. The resolve happens in `Pass::params`/`resolve_geo` — paint time, the caller
+  that knows the surface — and the WGSL still multiplies by `dpr`, so one physical pixel stays one.
+  Gate met: `device_length_probe` proves `2px` is 2 points at @1x and 1 at @2x, for both shapes.
+
+- [ ] 🧱 **The same door for the placement offsets.** `x`, `y`, `scroll-offset-x/y` still take a bare
+  `f32`. The swap is not the same size as the others: `x`/`y` are the surfaces a gated transition
+  interpolates, and a transition's domain is a number, so the unit has to be resolved when the chain
+  is built rather than when it is read. That is a decision about what an animated coordinate *means*,
+  not a door swap, and it is the reason this one is last. `x`, `y`, `scroll-offset-x/-y`,
   `rounded`, `squircle`, `fs`, `ls`, `gap`/`gap-x`/`gap-y` and the four bounds still take a number and
   refuse `"12px"` — measured, not assumed (`40PropReference` has the rows). Each is the swap the
   twelve sides just had: a grammar that builds a length instead of a float, and a type that can carry

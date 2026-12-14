@@ -1,5 +1,5 @@
 use super::imports::*;
-use riode_core::foundation::{Geo, Pass};
+use riode_core::foundation::{Geo, Length, Pass};
 use riode_core::impl_shape_group_prop;
 use riode_primitives_macros::ViewProps;
 
@@ -28,10 +28,14 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
 "#;
 
 #[derive(Clone, Copy, Debug, PartialEq, ViewProps)]
-#[prop(name = squircle, order = 0, ctor = new, args = f32, exclusive = "shape")]
+#[prop(name = squircle, order = 0, ctor = from_length, args = Length, exclusive = "shape")]
 pub struct Squircle {
-    /// Logical corner radius
-    pub radius: f32,
+    /// The corner radius as written — points, or device pixels.
+    ///
+    /// Kept as a length for the same reason [`RoundedRect`](super::RoundedRect) keeps one: the
+    /// exponent is a number, but the radius is a distance, and a distance that named a device pixel
+    /// is only a number of points once the surface is known.
+    pub radius: Length,
     /// Curvature exponent ($p$-norm): 4.0 is standard squircle, 2.0 is circular
     pub exponent: f32,
 }
@@ -46,7 +50,18 @@ impl Squircle {
 
     /// Squircle with explicit radius and curvature exponent $n$.
     pub fn with_exponent(radius: f32, exponent: f32) -> Self {
-        Self { radius, exponent }
+        Self {
+            radius: radius.into(),
+            exponent,
+        }
+    }
+
+    /// The door `squircle="…"` lowers to: the radius as written, the default curvature.
+    pub fn from_length(radius: Length) -> Self {
+        Self {
+            radius,
+            exponent: Self::DEFAULT_EXPONENT,
+        }
     }
 }
 
@@ -60,11 +75,15 @@ impl Pass for Squircle {
     }
 
     fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
-        write_lanes(lanes, 0, &[self.radius, self.exponent, 0.0, 0.0]);
+        write_lanes(
+            lanes,
+            0,
+            &[self.radius.resolve().get(), self.exponent, 0.0, 0.0],
+        );
     }
 
     fn resolve_geo(&self, geo: &mut Geo) {
-        geo.corners = [self.radius; 4];
+        geo.corners = [self.radius.resolve().get(); 4];
         geo.exponent = self.exponent;
     }
 }

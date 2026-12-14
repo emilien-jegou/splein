@@ -130,7 +130,7 @@ fn a_live_paint_prop_is_read_on_the_drain_not_at_the_build() {
     let element = cx.enter_keyed("picture", || {
         let read = move || {
             READS.with(|reads| reads.set(reads.get() + 1));
-            radius.get()
+            riode_core::foundation::Length::from(radius.get())
         };
         Element::new(picture().prop::<rounded>(read).into_leaf())
     });
