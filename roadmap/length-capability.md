@@ -67,7 +67,8 @@ p="10%"                         // refused only while Ratio is undeclared, and t
     grammar. That is the whole of the inconsistency an author meets.
   - Where: `crates/core/riode-core/src/dsl/prop.rs` (`Px`), `crates/primitives/src/group/props.rs`.
   - Gate: `min-w="120pt"`, `p="10pt"`, `gap="12"` all compile and agree with their numeric spelling.
-- [ ] 🧱 **A unit is required in a string, and only in a string** — an unquoted number is the
+- [ ] 🧱 **A unit is required in a string, and only in a string** — *the owner decided 2026-12-22: this
+  is the rule, so the two options below collapse to the first.* — an unquoted number is the
   property's own unit (`gap=12`, `w=240`, `stroke=1`); a quoted token must say which unit it means
   (`"12pt"`, `"12px"`, and `"10%"` once `Ratio` is declared).
   - Why: today `Measure::parse` takes a bare token and reads it as the property's `Bare`, so `"240"`,
@@ -75,10 +76,15 @@ p="10%"                         // refused only while Ratio is undeclared, and t
     place a reader cannot tell whether `"8"` is points or pixels without knowing the property. Enforcing
     the unit at the string door makes the quoted form self-describing and leaves the unquoted literal as
     the short form.
-  - **Consequence, and why this is last**: it refuses `w="240"`, `p="10 20"`, `gap="8 16"`, which are
-    documented, probed (`riode/tests/spacing_shorthand_probe.rs:143`) and used in examples. It is one
-    rule change plus a migration of every such string, or the rule stays as it is and the *page* says
-    that a quoted number means the property's own unit. Decide before writing code.
+  - **The migration is counted.** A sweep for `attr="<digit>…"` over `crates/`, `documentation/src/`
+    and `examples/` finds **roughly 220 sites**, and they are not one shape: a single value
+    (`p="12"`), a list (`p="10 20 30"`, `gap="8 16"`, `cols="220 | fill | 120"`), a bound inside a word
+    (`min(100%, 600)`, `clamp(180, fill, 320)`), and a paint length (`stroke="1 #fff"` — which *does*
+    stay unitless, because a painted bare number is a device pixel and the two doors differ). Landing
+    the rule is therefore one change at the door plus a scripted pass over those sites, with the test
+    targets as the gate — not a hand edit.
+  - The order matters: the door first (so nothing new is written the old way), then the sweep, then the
+    pages. A door change with the sweep half-done is a red tree.
   - Where: `crates/core/grammar/src/length.rs` (`Bare`, `Measure::parse`), and then nothing else — every
     grammar already reads through that door, which is why the rule belongs there and not in each parser.
   - Gate: `gap="12"` and `w="240"` refuse with a message naming the two spellings (`12`, `"12pt"`);
