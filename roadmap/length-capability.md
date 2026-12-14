@@ -94,10 +94,8 @@ p="10%"                         // refused only while Ratio is undeclared, and t
 
   ```text
   gap=8                          // both axes (today)
-  gap=(8, 16)                    // vertical, horizontal
-  gap=(8, 16, 24, 36)            // left, top, right, bottom
-  gap=(8, 16, _, 36)             // the `_` states "leave this side alone"
-  gap="8pt 16pt _ 36pt"          // the same in a string, unit per token
+  gap=(8, 16)                    // rows, columns — and this is as far as a gap goes
+  gap="8pt 16pt"                 // the same in a string, unit per token
 
   p=8          p=(8, 16)          p=(8, 16, 24, 36)      p=(8, 16, _, 36)
   m=8          m=(8, 16)          m=(8, 16, 24, 36)      m=(8, 16, _, 36)
@@ -108,14 +106,11 @@ p="10%"                         // refused only while Ratio is undeclared, and t
     four-value form usable at all — an author who wants three sides should not have to restate the
     fourth — and the DSL already reads `_` as "unstated" in the one other place it appears
     (`at=(0, _)`, `span=(2, _)` in placement).
-  All three properties take every form: `p` and `m` because four sides is what they are, and `gap`
-  because the pair it already has is the two-value case of the same idea.
-
-  - **One question blocks `gap`, and it is not a detail.** `p` and `m` have four sides; a gap has
-    two — the distance between rows and between columns. So `gap=(8, 16, 24, 36)` has no meaning
-    unless a gap is redefined as four insets, which is a different model (CSS `gap` is two values, and
-    the four-side spelling there is `padding`). Either `gap` takes only the two-value tuple and refuses
-    four with a message saying why, or gap becomes four-sided — decide before the parser is touched.
+  `p` and `m` take every form, because four sides is what they are. **`gap` stays two-sided, decided
+  by the owner 2026-12-22**: it is a distance between rows and between columns, so it takes `gap=8`
+  and `gap=(8, 16)` and nothing longer, and a four-value tuple on a gap is refused by name — pointing
+  at `p`, which is where four sides belong. `_` is therefore meaningful in `p`/`m` only; a `_` in a
+  gap is refused with the same sentence.
   - Where: `crates/primitives/macros/src/value_parser/` (`expand.rs` `Grammar`, the box-spacing and gap
     parsers), `crates/core/grammar/src/{box_spacing,gap}.rs` (the `_` token), and the `Padding`/`Margin`
     types for a per-side "unstated" — the placement pair grammar is the precedent for reading `_`.
