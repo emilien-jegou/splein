@@ -136,3 +136,24 @@ p="10%"                         // refused only while Ratio is undeclared, and t
 - **No `calc()`.** A composed length is a Rust expression on a computed value; that stays the answer.
 - **A percentage padding resolves against the parent's inline size**, matching CSS, if `Ratio` is
   declared for spacing at all — a decision for the third item, not a detail of it.
+
+## The order it lands in
+
+Six steps, each one green commit, because a door change and its sweep are the same commit or the tree
+is red between them:
+
+1. **The door refuses a bare token in a string.** `Measure::parse` with the layout/paint `Bare` no
+   longer reads `"12"`; the refusal names both spellings (`12` and `"12pt"`). The compile errors are
+   the checklist for step 2 — do not fix them by hand.
+2. **The sweep, per shape.** Single value, then a list, then a bound inside `min`/`clamp`, then the
+   pages; the paint door is skipped on purpose, because a painted bare number is a device pixel and
+   stays legal. Tests are the gate for each shape, not the sweep's own output.
+3. **The `_` token** in `box_spacing` and `gap`, plus the per-side "unstated" on `Padding`/`Margin`.
+4. **The tuple attribute shape** in `value_parser`, reusing the placement pair grammar's `_` handling,
+   for `p`, `m` and `gap` — with `gap`'s four-value behaviour decided first (see the item).
+5. **`Length` stored by the distance props, `Px` retired.** Its size is the census's count.
+6. **The one unit table on the pages**, and the census as the closing gate that every distance
+   property has a recorded representation.
+
+Steps 1 and 2 are one turn's work and must not be split. Steps 3 and 4 are the same door and land
+together. 5 is the only wide one, and 6 is documentation.
