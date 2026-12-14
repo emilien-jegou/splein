@@ -89,6 +89,33 @@ p="10%"                         // refused only while Ratio is undeclared, and t
     grammar already reads through that door, which is why the rule belongs there and not in each parser.
   - Gate: `gap="12"` and `w="240"` refuse with a message naming the two spellings (`12`, `"12pt"`);
     `gap=12`, `gap="12pt"` and `p="10pt 20pt"` compile.
+- [ ] 🧱 **The tuple spelling and the `_` skip, for spacing** — the owner asked for these on
+  2026-12-22, for `p`, `m` and `gap` alike:
+
+  ```text
+  gap=8                          // both axes (today)
+  gap=(8, 16)                    // vertical, horizontal
+  gap=(8, 16, 24, 36)            // left, top, right, bottom
+  gap=(8, 16, _, 36)             // the `_` states "leave this side alone"
+  gap="8pt 16pt _ 36pt"          // the same in a string, unit per token
+  ```
+
+  - Why: `p="10 20 30 40"` already means LTRB in a string, but the *unquoted* spelling is one number
+    only, so the same idea has two shapes and one of them cannot skip a side. `_` is what makes a
+    four-value form usable at all — an author who wants three sides should not have to restate the
+    fourth — and the DSL already reads `_` as "unstated" in the one other place it appears
+    (`at=(0, _)`, `span=(2, _)` in placement).
+  - **One question blocks `gap`, and it is not a detail.** `p` and `m` have four sides; a gap has
+    two — the distance between rows and between columns. So `gap=(8, 16, 24, 36)` has no meaning
+    unless a gap is redefined as four insets, which is a different model (CSS `gap` is two values, and
+    the four-side spelling there is `padding`). Either `gap` takes only the two-value tuple and refuses
+    four with a message saying why, or gap becomes four-sided — decide before the parser is touched.
+  - Where: `crates/primitives/macros/src/value_parser/` (`expand.rs` `Grammar`, the box-spacing and gap
+    parsers), `crates/core/grammar/src/{box_spacing,gap}.rs` (the `_` token), and the `Padding`/`Margin`
+    types for a per-side "unstated" — the placement pair grammar is the precedent for reading `_`.
+  - Gate: the five spellings above compile; `gap=(8, 16, _, 36)` leaves the right gap at its
+    inherited value rather than zero; `_` outside a list is refused by name; and a tuple and the
+    equivalent string produce the same four values.
 - [ ] 🧱 **One page, one unit table** — the split (strokes in device pixels, everything else in points)
   stated once where an author meets it, with the capability column beside it.
   - Why: `05FillStrokeRadius` and `40PropReference` each state half of it today.
