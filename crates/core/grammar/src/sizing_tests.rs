@@ -161,3 +161,72 @@ fn every_declared_keyword_parses() {
         assert!(super::parse(word).is_ok(), "`w=\"{word}\"` is refused");
     }
 }
+
+/// Both bounds at once: `clamp(floor, size, ceiling)`.
+///
+/// The word exists because a *weighted* size needs both ends and `min`/`max` can only state one:
+/// `clamp(240, fill, 480)` is a share that never goes under 240 nor over 480. Unlike `min`/`max` the
+/// order is the meaning — the middle is the size — so it is the one place an argument position says
+/// which argument it is.
+#[test]
+fn clamp_states_both_bounds() {
+    assert_eq!(
+        parse("clamp(240, fill, 480)").expect("clamp"),
+        Spec::Clamp {
+            floor: 240.0,
+            size: Box::new(Spec::Fill { weight: 1 }),
+            ceiling: 480.0,
+        }
+    );
+    // The middle is any size, and the ends are lengths like every other length here.
+    assert_eq!(
+        parse("clamp(120pt, fit(max), 320)").expect("a bound positions the ends only"),
+        Spec::Clamp {
+            floor: 120.0,
+            size: Box::new(Spec::FitMax),
+            ceiling: 320.0,
+        }
+    );
+}
+
+#[test]
+fn clamp_refuses_the_shapes_it_cannot_mean() {
+    for (raw, expected) in [
+        ("clamp(240, fill)", "takes three arguments"),
+        ("clamp(0%, fill, 480)", "have to be lengths"),
+        ("clamp(240, fill, 480px)", "have to be lengths"),
+        ("clamp(480, fill, 240)", "above its ceiling"),
+    ] {
+        let error = parse(raw).expect_err(raw);
+        assert!(
+            error.message().contains(expected),
+            "`{raw}` should say {expected}: {error}"
+        );
+    }
+}
+
+/// One `clamp`, two grammars, one policy.
+///
+/// A `w=` and a `cols=` both read the word, and the reason they can is that both bounds go through
+/// the same length door (`length::laid_out`). That is worth a test rather than a sentence: a size and
+/// a track are the two places a bound is written, and a policy that drifted in one of them would be
+/// invisible until someone wrote `px` in a track and got a different answer than in a width.
+#[test]
+fn clamp_means_the_same_thing_in_a_size_and_in_a_track() {
+    let sizing = parse("clamp(120pt, fill, 480)").expect("the size grammar reads it");
+    let spec = crate::track::parse_one("clamp(120pt, fill, 480)").expect("so does the track");
+    let bounds = match (sizing, spec) {
+        (Spec::Clamp { floor, ceiling, .. }, track) => (floor, ceiling, track),
+        other => panic!("expected a clamp, got {other:?}"),
+    };
+    assert_eq!((bounds.0, bounds.1), (120.0, 480.0), "the ends are the same lengths");
+
+    // And the same two refusals, in both: a device unit, and a bound that is not a number.
+    for raw in ["clamp(120px, fill, 480)", "clamp(10%, fill, 480)"] {
+        assert!(parse(raw).is_err(), "a size must refuse `{raw}`");
+        assert!(
+            crate::track::parse_one(raw).is_err(),
+            "a track must refuse `{raw}` too, or the two grammars disagree"
+        );
+    }
+}

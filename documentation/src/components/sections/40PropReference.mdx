@@ -61,17 +61,18 @@ view! {
 
 | Prop | What it does | Page |
 | :--- | :--- | :--- |
-| `w` / `h` | the size: a number of points (bare or `"8pt"`; `"8px"` is refused — a size may not follow the display), `"fill"` / `"fill(2)"`, `"fit"`, `"fit(min)"`, `"fit(max)"`, `"fold"`, `"50%"`, a viewport ratio (`"50vw"`, `"60vh"`, `"80vmin"`, `"50vmax"`), `"min(100%, 600)"` / `"max(200, 30%)"` for one bound, or the `clamp(min, size, max)` *function* as an expression. Default `fit`; takes a signal of `f32` or of `Sizing` | Sizing |
+| `w` / `h` | the size: a number of points (bare or `"8pt"`; `"8px"` is refused — a size may not follow the display), `"fill"` / `"fill(2)"`, `"fit"`, `"fit(min)"`, `"fit(max)"`, `"fold"`, `"50%"`, a viewport ratio (`"50vw"`, `"60vh"`, `"80vmin"`, `"50vmax"`), `"min(100%, 600)"` / `"max(200, 30%)"` for one bound, or `"clamp(240, fill, 480)"` for both — every one a word inside the string, never a function call at the call site. Default `fit`; takes a signal of `f32` or of `Sizing` | Sizing |
 | `aspect-ratio` | a number: width over height | Sizing |
 | `p` | padding: a number, or a whole `Padding` (`"10 20"`, `Padding::symmetric(…)`). Default `0` | Spacing |
 | `px`, `py`, `pt`/`pr`/`pb`/`pl` | one part of the same `Padding`, live if you pass a producer | Spacing |
 | `m` | margin: a number, or a whole `Margin` (`"8 16 24 32"`). Default `0` | Spacing |
 | `mx`, `my`, `mt`/`mr`/`mb`/`ml` | one part of the same `Margin`, live if you pass a producer | Spacing |
 
-The four bounds are **builder methods, not props**: `.min_w(320.0)`,
-`.max_w(600.0)`, `.min_h(…)`, `.max_h(…)` on `CoreElement`. In `view!` the same effect has a prop
-spelling — `w=clamp(280, "fill", 600)` — and that is the one to reach for, because it keeps a
-single size story per axis. A weight is a size, not a prop beside it: `w="fill(2)"`, and how much
+The bounds are attributes (`min-w=320 max-w=600`, and `min-h`/`max-h`) or, when the box is
+weighted, one size — `w="clamp(280, fill, 600)"`. That is the spelling to reach for: the two bounds
+and the share are one value, so there is a single size story per axis and no `w="fill"` that forgot
+its floor. `Sizing::clamp(280, Size::fill(), 600)` is the same box in Rust; a `view!`
+never needs it, because the grammar reads the word. A weight is a size, not a prop beside it: `w="fill(2)"`, and how much
 overflow a box takes is decided by its own floor rather than by a `shrink` factor.
 
 ## Where a box sits

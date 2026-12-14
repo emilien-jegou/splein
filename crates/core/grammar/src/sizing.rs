@@ -13,6 +13,7 @@
 //! w="fill(2)"                // twice the weight: the share belongs to the size
 //! w="min(100%, 600)"         // that size, never wider than 600 px
 //! w="max(200, 30%)"          // that size, never narrower than 200 px
+//! w="clamp(240, fill, 480)"  // a share, with a floor and a ceiling
 //! ```
 //!
 //! Three keywords and five units, and every unit stores a **ratio**, not a percentage: `50%` is
@@ -86,13 +87,27 @@ pub enum Spec {
     Min { size: Box<Spec>, bound: f32 },
     /// `max(<size>, <bound>)` — the size, never below `bound` px.
     Max { size: Box<Spec>, bound: f32 },
+    /// `clamp(<floor>, <size>, <ceiling>)` — a size with both bounds, which is what a weighted size
+    /// needs and what `min`/`max` cannot say: `clamp(240, fill, 480)` is a share that never goes
+    /// under 240 nor over 480.
+    ///
+    /// The two bounds are **lengths in points and nothing else**, for the reason [`Spec::Min`]
+    /// gives: a bound has to be a number before an allocation exists. Both are stated, because a
+    /// size with one bound is `min`/`max` and saying it three ways would be three spellings of one
+    /// box.
+    Clamp {
+        floor: f32,
+        size: Box<Spec>,
+        ceiling: f32,
+    },
 }
 
 /// Every keyword a size states, in the order a reader should learn them.
 ///
 /// The closed half of the vocabulary: a size is one of these, a number with a unit suffix, or a
-/// `min`/`max` of two of those. `fill(<weight>)`, `min(…)` and `max(…)` are the three forms that
-/// carry arguments, so they are named in prose rather than listed as words.
+/// `min`/`max` of two of those, or a `clamp` of three. `fill(<weight>)`, `min(…)`, `max(…)` and
+/// `clamp(…)` are the four forms that carry arguments, so they are named in prose rather than listed
+/// as words.
 pub const KEYWORDS: &[&str] = &["auto", "fill", "fit", "fit(min)", "fit(max)", "fold"];
 
 /// A viewport unit's name and the variant it builds.
@@ -148,6 +163,11 @@ pub fn parse(input: &str) -> Result<Spec> {
         if let Some(argument) = text::call(raw, name) {
             return bounded_size(argument, name == "min", raw);
         }
+    }
+    // Both bounds at once: `clamp(<floor>, <size>, <ceiling>)`. Read here for the same reason as
+    // `min`/`max` — its middle argument is any size — and named after the CSS function it is.
+    if let Some(argument) = text::call(raw, "clamp") {
+        return clamped_size(argument, raw);
     }
     // The units, longest suffix first: `vmin` and `vmax` also end in `min`/`max`, so a `vw` test
     // cannot reach them, but reading them in one table keeps the five ratio units a single sentence.
@@ -227,6 +247,49 @@ fn bounded_size(argument: &str, ceiling: bool, raw: &str) -> Result<Spec> {
             size: Box::new(size),
             bound,
         },
+    })
+}
+
+/// `clamp(<floor>, <size>, <ceiling>)`: a size with both bounds, in that order.
+///
+/// The order is the argument order of CSS's `clamp` and of `Sizing::clamp`, and unlike `min`/`max` it
+/// is not symmetric: the middle is the size and the two ends are bounds. A `fill` in either end is
+/// refused with the same sentence a `min` gives — a bound that moves with the allocation is not a
+/// bound — and `px` is refused because a layout size may not follow the display.
+fn clamped_size(argument: &str, raw: &str) -> Result<Spec> {
+    let parts = text::list(argument);
+    if parts.len() != 3 || parts.iter().any(|part| part.is_empty()) {
+        return Err(Error::new(
+            0,
+            format!(
+                "`{raw}`: `clamp` takes three arguments — a floor, a size and a ceiling, as in \
+                 `clamp(240, fill, 480)`"
+            ),
+        ));
+    }
+    let (Some(floor), Some(ceiling)) = (px_length(parts[0]), px_length(parts[2])) else {
+        return Err(Error::new(
+            0,
+            format!(
+                "`{raw}`: the floor and the ceiling of `clamp` have to be lengths in points — `%`, \
+                 `fill` and `fit` have no value until the space is allocated, so \
+                 `clamp(240, fill, 480)` is the whole of what this word can say"
+            ),
+        ));
+    };
+    if floor > ceiling {
+        return Err(Error::new(
+            0,
+            format!(
+                "`{raw}`: the floor of `clamp` is above its ceiling ({floor} > {ceiling}), so no \
+                 box can satisfy it"
+            ),
+        ));
+    }
+    Ok(Spec::Clamp {
+        floor,
+        size: Box::new(parse(parts[1])?),
+        ceiling,
     })
 }
 

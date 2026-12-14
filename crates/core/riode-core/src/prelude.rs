@@ -16,7 +16,6 @@ pub use crate::dsl::presence::{
     use_enter, use_exit, use_exit_block, use_leaving, Arrival, Enter, Exit, ExitCompletion,
 };
 // The channel a `<Provider grant={…}>` carries is declared with
-pub use crate::dsl::prop::clamp;
 pub use crate::dsl::{use_motion_config, use_observer, MotionConfig, MOTION_CONFIG};
 pub use crate::event::EventStream;
 // Only the authoring vocabulary, not the whole of `foundation`: the module also

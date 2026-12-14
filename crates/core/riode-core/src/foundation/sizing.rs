@@ -193,31 +193,40 @@ impl FromStr for Size {
     /// hurt: `Size::from("100px")` parsed the whole token as a number and panicked while the attribute
     /// compiled. One parser now, so a theme file and a view cannot disagree about the most common size
     /// in the language — and both refuse a device unit, for the reason `riode_grammar::length` states.
+    ///
+    /// A *bounded* size is not one: `Size` has nowhere to put a bound, so the three bounded words are
+    /// refused here and [`Sizing`] is the door that reads them.
     fn from_str(s: &str) -> Result<Self, String> {
-        Ok(match riode_grammar::sizing::parse(s).map_err(|error| error.to_string())? {
-            riode_grammar::sizing::Spec::Fixed(px) => Size::Fixed(px),
-            riode_grammar::sizing::Spec::Percent(ratio) => Size::Percent(ratio),
-            riode_grammar::sizing::Spec::Vw(ratio) => Size::Vw(ratio),
-            riode_grammar::sizing::Spec::Vh(ratio) => Size::Vh(ratio),
-            riode_grammar::sizing::Spec::Vmin(ratio) => Size::Vmin(ratio),
-            riode_grammar::sizing::Spec::Vmax(ratio) => Size::Vmax(ratio),
-            riode_grammar::sizing::Spec::Fit => Size::Fit,
-            riode_grammar::sizing::Spec::FitMin => Size::FitMin,
-            riode_grammar::sizing::Spec::FitMax => Size::FitMax,
-            riode_grammar::sizing::Spec::Auto => Size::Auto,
-            // A bounded size is a `Sizing`, and this is the `Size` door: `Size::from("min(…)")`
-            // has nowhere to put the bound, so it says which door does.
-            riode_grammar::sizing::Spec::Min { .. } | riode_grammar::sizing::Spec::Max { .. } => {
-                return Err(
-                    "a bounded size (`min(…)`/`max(…)`) is a `Sizing`, not a `Size`: write \
-                     `min_w`/`max_w`, or `Sizing::from(Sizing::of(…).capped(…))` in Rust"
-                        .to_string(),
-                )
-            }
-            riode_grammar::sizing::Spec::Fill { weight } => Size::Fill { weight },
-            riode_grammar::sizing::Spec::Fold => Size::Fold,
-        })
+        let spec = riode_grammar::sizing::parse(s).map_err(|error| error.to_string())?;
+        unbounded(spec)
     }
+}
+
+/// A `Spec` as the plain size it is, or the refusal a bound earns at this door.
+fn unbounded(spec: riode_grammar::sizing::Spec) -> Result<Size, String> {
+    use riode_grammar::sizing::Spec;
+    Ok(match spec {
+        Spec::Fixed(px) => Size::Fixed(px),
+        Spec::Percent(ratio) => Size::Percent(ratio),
+        Spec::Vw(ratio) => Size::Vw(ratio),
+        Spec::Vh(ratio) => Size::Vh(ratio),
+        Spec::Vmin(ratio) => Size::Vmin(ratio),
+        Spec::Vmax(ratio) => Size::Vmax(ratio),
+        Spec::Fit => Size::Fit,
+        Spec::FitMin => Size::FitMin,
+        Spec::FitMax => Size::FitMax,
+        Spec::Auto => Size::Auto,
+        Spec::Fill { weight } => Size::Fill { weight },
+        Spec::Fold => Size::Fold,
+        // `min(…)`, `max(…)` and `clamp(…)` are one shape: a size plus bounds, which is a `Sizing`.
+        Spec::Min { .. } | Spec::Max { .. } | Spec::Clamp { .. } => {
+            return Err(
+                "a bounded size (`min(…)`, `max(…)`, `clamp(…)`) is a `Sizing`, not a `Size`: \
+                 write it on `w=`/`h=`, which read the whole grammar"
+                    .to_string(),
+            )
+        }
+    })
 }
 
 impl From<&str> for Size {
@@ -303,11 +312,11 @@ impl FromStr for AspectRatio {
     }
 }
 
-/// A size with the bounds it must respect: what `w=clamp(280, "fill", 600)` produces.
+/// A size with the bounds it must respect: what `w="clamp(280, fill, 600)"` produces.
 ///
 /// One value rather than three props because the three are one decision — how big is this box —
 /// and because the fold is where the rule lives: the bounds are written onto the same style fields
-/// `min_w`/`max_w` write, so `w=clamp(280, "fill", 600)` and `w="fill" min_w=280 max_w=600` are the
+/// `min-w`/`max-w` write, so `w="clamp(280, fill, 600)"` and `w="fill" min-w=280 max-w=600` are the
 /// same box by construction rather than by agreement between two code paths.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Sizing {
@@ -387,15 +396,50 @@ impl From<u32> for Sizing {
     }
 }
 
+impl FromStr for Sizing {
+    type Err = String;
+
+    /// The whole `w=` grammar, including the three words a `Size` cannot say.
+    ///
+    /// `w="clamp(240, fill, 480)"` is the spelling of a box with both bounds, and it is one value
+    /// rather than a function call at the call site: the bounds land on the same style fields
+    /// `min-w`/`max-w` write, so the two spellings are one box by construction.
+    fn from_str(s: &str) -> Result<Self, String> {
+        use riode_grammar::sizing::Spec;
+        let spec = riode_grammar::sizing::parse(s).map_err(|error| error.to_string())?;
+        Ok(match spec {
+            Spec::Min { size, bound } => Self::of(unbounded(*size)?).capped(bound),
+            Spec::Max { size, bound } => Self::of(unbounded(*size)?).floored(bound),
+            Spec::Clamp {
+                floor,
+                size,
+                ceiling,
+            } => Self::clamp(floor, unbounded(*size)?, ceiling),
+            other => Self::of(unbounded(other)?),
+        })
+    }
+}
+
 impl From<&str> for Sizing {
+    /// The same degradation `Size` gives a run-time string: name it once in debug, answer the
+    /// content's size in release rather than a box that silently vanished.
     fn from(s: &str) -> Self {
-        Self::of(Size::from(s))
+        match s.parse::<Sizing>() {
+            Ok(sizing) => sizing,
+            Err(message) => {
+                debug_assert!(false, "invalid size `{s}`: {message}");
+                crate::foundation::conversions::warn_once(&format!(
+                    "riode: `{s}` is not a size value: {message} — `fit` was used instead"
+                ));
+                Self::of(Size::Fit)
+            }
+        }
     }
 }
 
 impl From<String> for Sizing {
     fn from(s: String) -> Self {
-        Self::of(Size::from(s.as_str()))
+        Self::from(s.as_str())
     }
 }
 
@@ -403,10 +447,11 @@ impl From<String> for Sizing {
 mod sizing_tests {
     use super::*;
 
-    /// The gate for T1.19: `clamp(280, "fill", 600)` is the same box as the three-prop spelling.
+    /// The gate for T1.19, and the reason the word matters: `w="clamp(280, fill, 600)"` is the same
+    /// box as the three-attribute spelling, so the grammar and the props cannot disagree.
     #[test]
     fn a_clamp_is_the_same_box_as_three_props() {
-        let clamped = crate::dsl::prop::clamp(280, "fill", 600);
+        let clamped: Sizing = "clamp(280, fill, 600)".into();
         assert_eq!(clamped.fold(), (Size::fill(), Some(280.0), Some(600.0)));
         let spelled = Sizing {
             min: Some(280.0),

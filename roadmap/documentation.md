@@ -786,8 +786,10 @@ groups.
   rather than transposed, the group is as long as its longest member, and shared extents are not shared
   positions).
 - **`40PropReference.mdx` — one row corrected.** The `w`/`h` row listed four size words; it now lists
-  all eight, names `"min(…)"/"max(…)"` as the string form of `min-w`/`max-w`, and says the `clamp(…)`
-  spelling in that column is the *function* an expression calls rather than a string a track list reads.
+  all eight and names `"min(…)"/"max(…)"` as the string form of `min-w`/`max-w`. **Superseded
+  2026-12-22**: the row used to say the `clamp(…)` spelling was the function an expression calls
+  rather than a string a list reads — `clamp` is a word in the string now, so the row, the bounds
+  paragraph and `roadmap/dsl.md` all say the same thing.
 - **Every fence compiled.** `scripts/doc-snippets.py` regenerated; `-p riode --test
   documentation_page_snippets` passes at 96 pages / 182 fences. Nothing on these pages was confirmed by
   eye — the demos are the developer's check.

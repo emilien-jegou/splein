@@ -243,17 +243,6 @@ impl Px for f32 {
 
 impl_px!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
 
-/// A size bounded on both sides: `w=clamp(280, "fill", 600)`.
-///
-/// This is a **function, not a grammar**. A string attribute can only be static, so a bound that
-/// moves stays three props; and a `clamp(` arm in the value parser would be the first grammar in the
-/// tree that evaluates, which is the reason `calc()` is refused. A non-literal attribute already
-/// lowers to an ordinary builder call, so this needs no parser support at all — the bounds take the
-/// same `Px` a spacing prop takes, so `280` and `280.0` both read.
-pub fn clamp(min: impl Px, size: impl Into<Size>, max: impl Px) -> Sizing {
-    Sizing::clamp(min.px(), size.into(), max.px())
-}
-
 /// Writes a size and the bounds it declares onto one axis's three style fields.
 ///
 /// One home, because four call sites fold this value (a group's style, a leaf's, a surface element's,

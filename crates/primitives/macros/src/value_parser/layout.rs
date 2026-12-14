@@ -72,6 +72,19 @@ pub(super) fn parse_size(syntax: SizeSyntax, input: &LitStr) -> syn::Result<Toke
             let bound = number(bound)?;
             quote! { ::riode::foundation::Sizing::of(#inner).floored(#bound) }
         }
+        // Both bounds: the one size a *weighted* box can state, and the reason `w=` needs no
+        // function call. `Sizing::clamp` writes the same two fields `min-w`/`max-w` write, so
+        // `w="clamp(240, fill, 480)"` and `w="fill" min-w=240 max-w=480` are one box.
+        riode_grammar::sizing::Spec::Clamp {
+            floor,
+            size,
+            ceiling,
+        } => {
+            let inner = bounded_inner(*size, ty, prop, input)?;
+            let floor = number(floor)?;
+            let ceiling = number(ceiling)?;
+            quote! { ::riode::foundation::Sizing::clamp(#floor, #inner, #ceiling) }
+        }
     })
 }
 
@@ -119,6 +132,12 @@ fn render_plain(spec: riode_grammar::sizing::Spec) -> String {
         // Nested bounds render inside out, so `min(max(100, 30%), 600)` keeps both.
         Spec::Min { size, bound } => format!("min({}, {bound})", render_plain(*size)),
         Spec::Max { size, bound } => format!("max({}, {bound})", render_plain(*size)),
+        // Inside out, like the two above: `clamp(120, max(auto, 30%), 400)` keeps its ceiling.
+        Spec::Clamp {
+            floor,
+            size,
+            ceiling,
+        } => format!("clamp({floor}, {}, {ceiling})", render_plain(*size)),
     }
 }
 

@@ -166,7 +166,7 @@ table.
     looks wrong.
   - Where: `crates/primitives/vocabulary/src/props/table.rs` (`GROUP_PROPERTIES`), against
     `crates/primitives/src/group/props.rs`; the size row's WRITE path is `Size::clamp`
-    (`foundation/sizing.rs`), which is what `w=clamp(240, "fill", 480)` already lowers to.
+    (`foundation/sizing.rs`), which is what `w="clamp(240, fill, 480)"` already lowers to.
   - Gate: a probe that walks every setter the group's props record declares and asserts each has a
     vocabulary row, so the next one added cannot be forgotten; plus completion offering `min-w` inside
     a `<g>`.

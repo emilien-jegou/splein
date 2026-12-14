@@ -117,7 +117,7 @@ fn max_w_caps_a_fill() {
 #[test]
 fn a_clamp_is_the_same_box_as_three_props() {
     let (engine_a, clamped, _) = row(
-        |_| group().w(riode_core::dsl::prop::clamp(120, "fill", 160)),
+        |_| group().w(riode_core::foundation::Sizing::clamp(120.0, riode_core::foundation::Size::fill(), 160.0)),
         |_| group().w(Size::fill()),
     );
     let (engine_b, spelled, _) = row(

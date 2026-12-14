@@ -49,8 +49,11 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
 - There is no `rounded=`/`shape=` on a leaf: `riode-elements` cannot depend on
   `riode-primitives`, so a leaf reaches paint through `PrimitiveProps.clip` /
   `PrimitiveProps.paint` plus `PrimitiveBuilder::mask`/`paint`.
-- A shorthand is a compile-time grammar, never a runtime `FromStr`; a value that is computed,
-  bounded or live is a Rust function returning the prop (hence `w=clamp(…)`, and no `calc()`).
+- A shorthand is a compile-time grammar, never a runtime `FromStr`; a value that is computed or
+  live is a Rust function returning the prop, and no `calc()` exists. A *bounded* value is neither:
+  `min(…)`, `max(…)` and `clamp(…)` are words that carry arguments, read by the same grammar the
+  bounds land on, so `w="clamp(240, fill, 480)"` is one string and a `view!` calls no function. The
+  free `dsl::prop::clamp` is gone for that reason; `Sizing::clamp` stays as the Rust constructor.
   The one exception is `transition=`, whose string is the *data-driven* form parsed at runtime
   by `Transition::from_str` (`riode-core/src/anim/transition.rs:157`) — a typo panics in debug
   and degrades to a snappy spring in release, so the typed builders stay the taught spelling.

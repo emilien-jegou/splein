@@ -81,7 +81,7 @@ pub fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
         // `shrink` had a factor where the model has a floor: how much overflow a box takes is
         // decided by how big it is, and the box that must not give way says so with a minimum.
         "shrink" if group => Some(
-            "`min-w=`/`min-h=` (the box's own floor), or `w=clamp(240, \"fill\", 480)`",
+            "`min-w=`/`min-h=` (the box's own floor), or `w=\"clamp(240, fill, 480)\"`",
         ),
         "margin" if group => Some("m"),
         "padding" if group => Some("p"),

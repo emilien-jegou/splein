@@ -44,6 +44,17 @@ mod probe {
         }
     }
 
+    /// Both bounds in one word. Its own row, because a bound probe that adds a box to a row changes
+    /// what the other boxes are given — the assertion is about the word, not about the census.
+    #[component]
+    fn Clamped() -> impl IntoElement {
+        view! {
+            <row key={"clamped-host"} w=2000.0 h=100.0 gap=0.0>
+                <g key={"clamped"} w="clamp(300, fill, 400)" />
+            </row>
+        }
+    }
+
     /// The same two words on the cross axis, in a 400-tall column.
     #[component]
     fn Tall() -> impl IntoElement {
@@ -107,6 +118,24 @@ mod probe {
         assert_eq!(
             stated(&engine, "plain"),
             (Size::Percent(1.0), None, Some(600.0))
+        );
+
+    }
+
+    /// `clamp(floor, size, ceiling)` — the one word a *weighted* box needs, and the reason a `view!`
+    /// never calls `Sizing::clamp`: the grammar reads it into the same two style fields `min-w` and
+    /// `max-w` write, so the two spellings are one box rather than two code paths that agree.
+    #[test]
+    fn clamp_states_both_bounds_in_one_word() {
+        let engine = engine("clamped-host", || ClampedProps::props().build(), 2000, 100);
+        assert_eq!(
+            stated(&engine, "clamped"),
+            (Size::fill(), Some(300.0), Some(400.0))
+        );
+        assert_eq!(
+            box_(&engine, "clamped").width,
+            400.0,
+            "a share with the space to spare, held at its own ceiling"
         );
     }
 
