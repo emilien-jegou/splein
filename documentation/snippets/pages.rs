@@ -56,7 +56,7 @@
     (include_str!("../src/components/sections/60WhyRioe.mdx"), "60WhyRioe.mdx", 8796738288516225732, 6200241338399986245),
     (include_str!("../src/components/sections/61ComingFromReact.mdx"), "61ComingFromReact.mdx", 2064040716699597767, 6299145824112754498),
     (include_str!("../src/components/sections/62FrameworkComparison.mdx"), "62FrameworkComparison.mdx", 1284754201894275079, 7560280938097990425),
-    (include_str!("../src/components/sections/63Hooks.mdx"), "63Hooks.mdx", 16508782264216145782, 1120460987675297021),
+    (include_str!("../src/components/sections/63Hooks.mdx"), "63Hooks.mdx", 16508782264216145782, 6304044701215932289),
     (include_str!("../src/components/sections/64PaintValues.mdx"), "64PaintValues.mdx", 12333739046719858336, 5028511130145203706),
     (include_str!("../src/components/sections/65Gestures.mdx"), "65Gestures.mdx", 16582288483909498161, 13966880486860051567),
     (include_str!("../src/components/sections/66Images.mdx"), "66Images.mdx", 10376895087426087177, 740334169633233787),

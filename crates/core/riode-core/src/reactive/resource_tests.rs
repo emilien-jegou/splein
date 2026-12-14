@@ -231,3 +231,21 @@ fn a_panicking_future_publishes_broken_rather_than_spinning() {
     }
     assert!(!handle.is_pending(), "a dead run is not a pending one");
 }
+
+#[test]
+fn a_handle_reads_by_calling_it() {
+    // One read spelling for every handle the app holds: `user()` is `user.get()`.
+    let runtime = runtime();
+    let _ambient = ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let handle = cx.enter_named("Panel", || use_resource(|| generic(3)));
+    assert_eq!(handle(), Resource::Ready(3));
+
+    let matched = match handle() {
+        Resource::Ready(value) => value,
+        _ => 0,
+    };
+    assert_eq!(matched, 3);
+    assert_eq!(handle.state().get(), Resource::Ready(3));
+}

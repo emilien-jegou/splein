@@ -208,13 +208,24 @@ let user = use_resource(move || async move {
     std::future::ready(Ok::<String, String>(label)).await
 });
 
-let text = match user.get() {
-    Resource::Pending => String::from("loading"),
-    Resource::Ready(name) => name,
-    Resource::Failed(error) => format!("failed: {error}"),
-    Resource::Broken(why) => format!("broken: {why}"),
-};
+// not `let text = match user.get() …`: a value computed in the body is a value
+// computed once, at mount. The branch has to be a flow node to be live.
+view! {
+    <col gap=4>
+        match user.get() {
+            Resource::Pending => { "loading" }
+            Resource::Ready(name) => { {name.clone()} }
+            Resource::Failed(error) => { {format!("failed: {error}")} }
+            Resource::Broken(why) => { {format!("broken: {why}")} }
+        }
+    </col>
+}
 ```
+
+The `match` sits **between children**, so it is one of the DSL's flow nodes (`if`, `match`, `for`) and
+re-evaluates when the state it read changes. Wrapping it in braces — `{match user.get() { … }}` —
+compiles and freezes instead: a brace is an expression splice, so the arm is chosen once. The same
+trap as `.get()` in a text hole.
 
 `restart()` abandons the run in flight and starts a new one (`Pending` while it works — the previous
 answer is not shown), and `cancel()` abandons it without a successor. Both work by *dropping* the

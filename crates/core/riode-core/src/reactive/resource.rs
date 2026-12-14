@@ -121,11 +121,35 @@ impl<T: Clone + 'static, E: Clone + 'static> ResourceHandle<T, E> {
     }
 }
 
+/// The state is the handle's read, so `user()` is `user.get()`.
+///
+/// The same call syntax a signal and a derivation have: one shape for every handle an app reads,
+/// which is what lets `match user() { … }` be the branch between children.
+impl<T: Clone + 'static, E: Clone + 'static> FnOnce<()> for ResourceHandle<T, E> {
+    type Output = Resource<T, E>;
+
+    extern "rust-call" fn call_once(self, _: ()) -> Resource<T, E> {
+        self.get()
+    }
+}
+
+impl<T: Clone + 'static, E: Clone + 'static> FnMut<()> for ResourceHandle<T, E> {
+    extern "rust-call" fn call_mut(&mut self, _: ()) -> Resource<T, E> {
+        self.get()
+    }
+}
+
+impl<T: Clone + 'static, E: Clone + 'static> Fn<()> for ResourceHandle<T, E> {
+    extern "rust-call" fn call(&self, _: ()) -> Resource<T, E> {
+        self.get()
+    }
+}
+
 /// Runs `run` as this instance's work, restarting it when what it read changes.
 ///
 /// ```ignore
 /// let user = use_resource(move || async move { fetch_user(user_id()).await });
-/// match user.get() {
+/// match user() {
 ///     Resource::Pending => …,
 ///     Resource::Ready(user) => …,
 ///     Resource::Failed(error) => …,
