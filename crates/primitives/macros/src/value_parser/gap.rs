@@ -43,7 +43,7 @@ fn distance(
     Ok(match measure {
         riode_grammar::length::Measure::Points(points) => {
             let points = super::scalar::finite_number(points.get(), input.span(), prop, input)?;
-            quote! { ::riode::foundation::Length::points_value(#points) }
+            quote! { ::riode::foundation::Length::points(#points) }
         }
         riode_grammar::length::Measure::Pixels(pixels) => {
             let pixels = super::scalar::finite_number(pixels.get(), input.span(), prop, input)?;
@@ -73,7 +73,7 @@ mod gap_tests {
     fn the_lowering_is_the_value_type_the_grammar_means() {
         assert_eq!(
             gap("8pt 16pt").expect("a stated pair parses"),
-            "::riode::foundation::Gap::Split{vertical:::riode::foundation::Length::points_value(8.0),horizontal:::riode::foundation::Length::points_value(16.0)}"
+            "::riode::foundation::Gap::Split{vertical:::riode::foundation::Length::points(8.0),horizontal:::riode::foundation::Length::points(16.0)}"
         );
         // A gap is a distance, so a written length names its unit: the bare pair is the *unquoted*
         // spelling's, not the string's.

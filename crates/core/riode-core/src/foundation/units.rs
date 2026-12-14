@@ -167,7 +167,12 @@ impl Div<f32> for Px {
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Length {
     /// A distance in logical points: identical on every display.
-    Points(Px),
+    ///
+    /// A [`Finite`](super::Finite) rather than a [`Px`] because a length is not always a *size*: a
+    /// scroll offset and a pose offset are signed, and `scroll-offset-x=-96` is how a canvas puts
+    /// index zero inside its box. Which readers want the sign and which want a non-negative size is
+    /// a property of the reader, not of the distance — see [`Self::signed`] and [`Self::resolve`].
+    Points(super::Finite),
     /// A distance in device pixels, resolved against the ambient scale when it is needed.
     Pixel(super::Finite),
 }
@@ -180,32 +185,37 @@ impl Default for Length {
 
 impl Length {
     /// No distance.
-    pub const ZERO: Self = Self::Points(Px::ZERO);
+    pub const ZERO: Self = Self::Points(super::Finite::constant(0.0));
 
-    /// A distance in logical points, saturated so a non-length never becomes one.
+    /// A distance in logical points, signing kept and a non-finite number dropped.
     ///
-    /// `const` because the spacing types keep their `const` builders (`Padding::all(16.0)`), and a
-    /// device pixel has no `const` door by design: it is a spelling, not a compile-time number.
-    pub const fn points_value(points: f32) -> Self {
-        Self::Points(Px::saturating(points))
+    /// A number that is not a length becomes no distance rather than propagating `NaN` into layout:
+    /// the same answer every door in this module gives, and the reason a `-96` survives is that a
+    /// *negative distance* is a direction, not a bug.
+    pub fn points(points: f32) -> Self {
+        Self::Points(non_finite_to_zero(points))
     }
 
-    /// A distance in device pixels, saturated the same way.
+    /// The `const` door, for the spacing types' `const` builders (`Padding::all(16.0)`).
+    ///
+    /// A non-finite argument is a compile-time error rather than a run-time zero, because the caller
+    /// is a `const` — the check is free there and there is nobody to report it to later.
+    pub const fn trusted(points: f32) -> Self {
+        Self::Points(super::Finite::constant(points))
+    }
+
+    /// A distance in device pixels, resolved against the surface when it is needed.
     pub fn pixels(device_pixels: f32) -> Self {
-        Self::Pixel(super::Finite::new(device_pixels).unwrap_or(super::Finite::constant(0.0)))
+        Self::Pixel(non_finite_to_zero(device_pixels))
     }
 
-    /// The distance in points, against the surface the value lands on.
+    /// The distance in points, **keeping the sign** — what an offset asks for.
     ///
-    /// A device pixel reads the ambient scale factor — the number the engine publishes before any
-    /// layout runs and republishes on a scale change — so `1px` is one pixel of the surface, `1 /
-    /// scale` points. Read rather than passed for the reason [`Inset::resolve`] gives: a gap or a
-    /// padding has no engine handle, and threading one down would be the worse inversion.
-    ///
-    /// [`Inset::resolve`]: super::spacing::Inset::resolve
-    pub fn resolve(self) -> Px {
+    /// A pose or a scroll position is a displacement, so `-96` means "ninety-six points the other
+    /// way" and clamping it to zero would silently pin every canvas to its origin.
+    pub fn signed(self) -> f32 {
         match self {
-            Self::Points(points) => points,
+            Self::Points(points) => points.get(),
             Self::Pixel(pixels) => {
                 let scale = super::scale_factor();
                 let scale = if scale.is_finite() && scale > 0.0 {
@@ -213,31 +223,46 @@ impl Length {
                 } else {
                     1.0
                 };
-                Px::from(pixels.get() / scale)
+                pixels.get() / scale
             }
         }
     }
 
+    /// The distance in points, as a **size**: non-negative, against the surface it lands on.
+    ///
+    /// The reader for the properties that measure rather than move — a padding, a gap, a radius, a
+    /// type size. A device pixel reads the ambient scale factor, the number the engine publishes
+    /// before any layout runs and republishes on a scale change, so `1px` is `1 / scale` points.
+    ///
+    /// A negative distance resolves to zero here, which is CSS's own answer for a negative padding
+    /// and the one that keeps a collapsed box visible as a bug rather than a box with a negative
+    /// width. A caller that means a displacement uses [`Self::signed`].
+    pub fn resolve(self) -> Px {
+        Px::saturating(self.signed())
+    }
+
     /// Whether this states no distance at all.
     pub fn is_zero(self) -> bool {
-        match self {
-            Self::Points(points) => points.is_zero(),
-            Self::Pixel(pixels) => pixels.get() == 0.0,
-        }
+        self.signed() == 0.0
     }
 }
 
 /// A computed number is points: a device pixel is a spelling, not a value.
 impl From<f32> for Length {
     fn from(points: f32) -> Self {
-        Self::Points(Px::from(points))
+        Self::points(points)
     }
 }
 
 impl From<Px> for Length {
     fn from(points: Px) -> Self {
-        Self::Points(points)
+        Self::Points(super::Finite::constant(points.get()))
     }
+}
+
+/// A length is a distance; a number that is not finite is no distance.
+fn non_finite_to_zero(value: f32) -> super::Finite {
+    super::Finite::new(value).unwrap_or(super::Finite::constant(0.0))
 }
 
 /// The grammar's spelling of a length, saturated into the type layout runs on — the same door
@@ -245,7 +270,7 @@ impl From<Px> for Length {
 impl From<riode_grammar::length::Measure> for Length {
     fn from(measure: riode_grammar::length::Measure) -> Self {
         match measure {
-            riode_grammar::length::Measure::Points(points) => Self::Points(Px::from(points.get())),
+            riode_grammar::length::Measure::Points(points) => Self::Points(points),
             riode_grammar::length::Measure::Pixels(pixels) => Self::Pixel(pixels),
         }
     }
@@ -254,7 +279,7 @@ impl From<riode_grammar::length::Measure> for Length {
 impl fmt::Display for Length {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Points(points) => write!(f, "{points}"),
+            Self::Points(points) => write!(f, "{}pt", points.get()),
             Self::Pixel(pixels) => write!(f, "{}px", pixels.get()),
         }
     }

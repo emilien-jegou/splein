@@ -5,7 +5,7 @@ use riode_core::dsl::prop::{IntoProp, Prop};
 use riode_core::dsl::Element;
 use riode_core::dsl::ElementRef;
 use riode_core::dsl::place::Coord;
-use riode_core::foundation::{Alignment, Anchor, Key, Sizing, Transform};
+use riode_core::foundation::{Alignment, Anchor, Key, Length, Sizing, Transform};
 use super::imports::ScrollAxis;
 use riode_core::input::CursorIcon;
 use std::rc::Rc;
@@ -126,15 +126,15 @@ macro_rules! group_props_methods {
 
 group_props_methods! {
     prop {
-        x : impl IntoProp<f32> => x;
-        y : impl IntoProp<f32> => y;
+        x : impl IntoProp<Length> => x;
+        y : impl IntoProp<Length> => y;
         w : impl IntoProp<Sizing> => w;
         h : impl IntoProp<Sizing> => h;
         z : impl IntoProp<i32> => z;
         transform : impl IntoProp<Transform> => transform;
         visible : impl IntoProp<bool> => visible;
-        scroll_offset_x : impl IntoProp<f32> => scroll_offset_x;
-        scroll_offset_y : impl IntoProp<f32> => scroll_offset_y;
+        scroll_offset_x : impl IntoProp<Length> => scroll_offset_x;
+        scroll_offset_y : impl IntoProp<Length> => scroll_offset_y;
     }
     value {
         clip : bool => |b: GroupElement, v| b.clip(v);

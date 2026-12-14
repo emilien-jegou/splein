@@ -188,7 +188,7 @@ pub(super) fn parse_length_value(prop: &LitStr, input: &LitStr) -> syn::Result<T
     Ok(match measure {
         riode_grammar::length::Measure::Points(points) => {
             let points = finite_number(points.get(), input.span(), prop, input)?;
-            quote! { ::riode::foundation::Length::points_value(#points) }
+            quote! { ::riode::foundation::Length::points(#points) }
         }
         riode_grammar::length::Measure::Pixels(pixels) => {
             let pixels = finite_number(pixels.get(), input.span(), prop, input)?;

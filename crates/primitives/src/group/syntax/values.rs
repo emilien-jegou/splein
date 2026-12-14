@@ -70,6 +70,12 @@ crate::__riode_define_literal_prop!(drag, __riode_group_drag_prop, drag { "drag"
 length_value_props!(
     gap_x => __riode_group_gap_x_prop: "gap_x",
     gap_y => __riode_group_gap_y_prop: "gap_y",
+    // The pose offsets and the scroll offsets are distances too — `x="1px"` is a box that stays one
+    // pixel off the edge whatever the display does.
+    x => __riode_group_x_prop: "x",
+    y => __riode_group_y_prop: "y",
+    scroll_offset_x => __riode_group_scroll_offset_x_prop: "scroll_offset_x",
+    scroll_offset_y => __riode_group_scroll_offset_y_prop: "scroll_offset_y",
     // A radius is a distance the same way: a one-pixel corner is a real design idiom, and the
     // shader resolves it against the surface it paints on.
     rounded => __riode_group_rounded_prop: "rounded",
@@ -77,10 +83,6 @@ length_value_props!(
 );
 
 length_props!(
-    x => __riode_group_x_prop: "x",
-    y => __riode_group_y_prop: "y",
-    scroll_offset_x => __riode_group_scroll_offset_x_prop: "scroll_offset_x",
-    scroll_offset_y => __riode_group_scroll_offset_y_prop: "scroll_offset_y",
     overscroll => __riode_group_overscroll_prop: "overscroll",
     // A bound on a size, through the same door as every other written length: `min-w="120pt"` and
     // `min-w=120` are one bound, and the string form names its unit because a string is the spelling

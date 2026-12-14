@@ -162,10 +162,12 @@ pub struct GroupElement {
     pub presence: Option<Prop<LayoutPresence>>,
     /// Whether this group is drawn at all, `visible={…}`. Independent of whether it holds a slot.
     pub visible: Option<Prop<bool>>,
-    pub x: Option<Prop<f32>>,
-    pub y: Option<Prop<f32>>,
-    conditional_x: Conditional<f32>,
-    conditional_y: Conditional<f32>,
+    /// The pose offsets, as written: `x="4pt"` is points and `x="1px"` is a device pixel, resolved
+    /// where the pose is read.
+    pub x: Option<Prop<Length>>,
+    pub y: Option<Prop<Length>>,
+    conditional_x: Conditional<Length>,
+    conditional_y: Conditional<Length>,
     /// The element-level word that animates gated changes: when set, a
     /// gate activating or deactivating follows the transition instead of
     /// snapping (see `crate::anim::gate`).
@@ -202,8 +204,8 @@ pub struct GroupElement {
     pub scrollable: Option<Prop<Option<bool>>>,
     pub overscroll: Prop<f32>,
     pub isolate_children: Prop<bool>,
-    pub scroll_offset_x: Option<Prop<f32>>,
-    pub scroll_offset_y: Option<Prop<f32>>,
+    pub scroll_offset_x: Option<Prop<Length>>,
+    pub scroll_offset_y: Option<Prop<Length>>,
     pub element_ref: Option<ElementRef>,
     pub portal_ref: Option<riode_core::dsl::PortalRef>,
     /// The axes handle an axis-conditioned view supplied; `None` lets the
@@ -440,11 +442,43 @@ type ResolvedProp<T> = (Option<T>, DynamicClosure<T>);
 ///
 /// Zero is "no offset" rather than "an offset of zero", so a static zero is dropped instead of costing
 /// a closure per frame.
-fn scroll_binding(slot: Option<Prop<f32>>) -> Option<Rc<dyn Fn() -> f32>> {
+/// A distance slot as a pose asks for it: a number of points, resolved on every read.
+///
+/// The resolution is inside the closure rather than at bind time, so a written `px` follows the
+/// surface it lands on — the box moves when the window does, without a rebuild.
+fn distance_binding(slot: Option<Prop<Length>>) -> Option<Rc<dyn Fn() -> f32>> {
     match resolve_slot(slot) {
-        (Some(value), None) => (value != 0.0).then(|| Rc::new(move || value) as Rc<dyn Fn() -> f32>),
+        (Some(value), None) => (!value.is_zero())
+            .then(|| Rc::new(move || value.signed()) as Rc<dyn Fn() -> f32>),
+        (_, dynamic) => dynamic.map(|read| Rc::new(move || read().signed()) as Rc<dyn Fn() -> f32>),
+    }
+}
+
+/// The scroll offset is a distance like the pose, and asks the same question.
+fn scroll_binding(slot: Option<Prop<Length>>) -> Option<Rc<dyn Fn() -> f32>> {
+    distance_binding(slot)
+}
+
+/// A pose axis: the arm list is inside the slot's resolution, so `if @moved { x=… }` and a bare
+/// `x=…` reach the same closure.
+fn pose_binding(
+    slot: Option<Prop<Length>>,
+    assignments: &Conditional<Length>,
+) -> Option<Rc<dyn Fn() -> f32>> {
+    let (value, dynamic) = resolve_prop(slot, assignments, Length::ZERO);
+    let dynamic = dynamic.map(|read| Rc::new(move || read().signed()) as Rc<dyn Fn() -> f32>);
+    match (value, dynamic) {
+        (Some(stated), None) => distance_binding(Some(Prop::Static(stated))),
         (_, dynamic) => dynamic,
     }
+}
+
+/// A length in points, for the one caller whose domain is a number (a transition's).
+///
+/// `signed`, because a transition follows an *offset*: a spring that clamped its target to zero
+/// would animate every box toward the origin rather than toward where it was told to go.
+fn in_points(length: Length) -> f32 {
+    length.signed()
 }
 
 /// A prop slot as the layout wants it: the static value when it has one, the binding otherwise.
@@ -936,14 +970,14 @@ impl GroupElement {
         self.z_index = Some(self.arm_or(base, 0, z));
         self
     }
-    pub fn scroll_offset_x<P: IntoProp<f32>>(mut self, p: P) -> Self {
+    pub fn scroll_offset_x<P: IntoProp<Length>>(mut self, p: P) -> Self {
         let base = std::mem::take(&mut self.scroll_offset_x);
-        self.scroll_offset_x = Some(self.arm_or(base, 0.0, p));
+        self.scroll_offset_x = Some(self.arm_or(base, Length::ZERO, p));
         self
     }
-    pub fn scroll_offset_y<P: IntoProp<f32>>(mut self, p: P) -> Self {
+    pub fn scroll_offset_y<P: IntoProp<Length>>(mut self, p: P) -> Self {
         let base = std::mem::take(&mut self.scroll_offset_y);
-        self.scroll_offset_y = Some(self.arm_or(base, 0.0, p));
+        self.scroll_offset_y = Some(self.arm_or(base, Length::ZERO, p));
         self
     }
     pub fn scroll(mut self, axis: crate::scroll::ScrollAxis) -> Self {
@@ -988,7 +1022,7 @@ impl GroupElement {
     /// tree where the list is the storage: a `transition=` animates each gate separately on its way in
     /// and out, so the arms have to stay distinguishable. Later active assignments win; when none are
     /// active, the ordinary pose (or zero) is retained.
-    pub fn x<P: IntoProp<f32>>(mut self, v: P) -> Self {
+    pub fn x<P: IntoProp<Length>>(mut self, v: P) -> Self {
         match self.condition() {
             None => self.x = Some(v.into_prop()),
             Some(condition) => self.conditional_x.push((condition, v.into_prop())),
@@ -996,7 +1030,7 @@ impl GroupElement {
         self
     }
     /// The `y` twin of [`GroupElement::x`].
-    pub fn y<P: IntoProp<f32>>(mut self, v: P) -> Self {
+    pub fn y<P: IntoProp<Length>>(mut self, v: P) -> Self {
         match self.condition() {
             None => self.y = Some(v.into_prop()),
             Some(condition) => self.conditional_y.push((condition, v.into_prop())),
@@ -1300,16 +1334,23 @@ impl GroupElement {
         // domain. The chain is the same one an author writes by hand; the
         // `x_when` list is handed over as data because that is how this builder
         // holds it.
+        // A transition interpolates a number, so the chain below is built in points: the unit is
+        // resolved once, here, and the follower it yields is a length in points again. That is the
+        // one place a written `px` is resolved early — an animated coordinate *is* a number of
+        // points per frame — and it is stated rather than hidden, because the alternative is a
+        // spring that integrates a unit it cannot know.
         if let Some(transition) = declared_transition {
             if !self.conditional_x.is_empty() {
-                let fallback = self.x.take().unwrap_or(Prop::Static(0.0));
+                let fallback = self.x.take().unwrap_or(Prop::Static(Length::ZERO)).map(in_points);
                 let gates = std::mem::take(&mut self.conditional_x);
-                self.x = Some(transition.gates(fallback).gate_all(gates).bind());
+                let gates = gates.into_iter().map(|(when, value)| (when, value.map(in_points)));
+                self.x = Some(transition.gates(fallback).gate_all(gates).bind().map(Length::from));
             }
             if !self.conditional_y.is_empty() {
-                let fallback = self.y.take().unwrap_or(Prop::Static(0.0));
+                let fallback = self.y.take().unwrap_or(Prop::Static(Length::ZERO)).map(in_points);
                 let gates = std::mem::take(&mut self.conditional_y);
-                self.y = Some(transition.gates(fallback).gate_all(gates).bind());
+                let gates = gates.into_iter().map(|(when, value)| (when, value.map(in_points)));
+                self.y = Some(transition.gates(fallback).gate_all(gates).bind().map(Length::from));
             }
         }
         // The provenance the inspector prints: the same sort the paint applies, with the names
@@ -1524,8 +1565,8 @@ impl GroupElement {
     fn resolve_aux(&self) -> AuxBindings {
         let scroll_x = scroll_binding(self.scroll_offset_x.clone());
         let scroll_y = scroll_binding(self.scroll_offset_y.clone());
-        let (_, pose_x) = resolve_prop(self.x.clone(), &self.conditional_x, 0.0);
-        let (_, pose_y) = resolve_prop(self.y.clone(), &self.conditional_y, 0.0);
+        let pose_x = pose_binding(self.x.clone(), &self.conditional_x);
+        let pose_y = pose_binding(self.y.clone(), &self.conditional_y);
         let pose = PoseBindings {
             x: pose_x,
             y: pose_y,

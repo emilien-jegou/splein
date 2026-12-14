@@ -88,7 +88,7 @@ impl Inset {
     /// from `p="10%"` is a share — the two spellings are different *kinds*, so they get different
     /// constructors rather than one float and a flag.
     pub const fn distance(points: f32) -> Self {
-        Self::Distance(Length::points_value(points))
+        Self::Distance(Length::trusted(points))
     }
 
     /// A share of the containing block's inline size, `10%` stated as `0.1`.
@@ -107,7 +107,7 @@ impl Inset {
     /// too — this is the same statement without a containing block to pass.
     pub const fn points(self) -> Px {
         match self {
-            Self::Distance(Length::Points(points)) => points,
+            Self::Distance(Length::Points(points)) => Px::saturating(points.get()),
             Self::Distance(Length::Pixel(_)) | Self::Ratio(_) => Px::ZERO,
         }
     }
@@ -126,7 +126,7 @@ impl Inset {
 impl From<Side> for Inset {
     fn from(side: Side) -> Self {
         match side {
-            Side::Points(points) => Self::Distance(Length::points_value(points)),
+            Side::Points(points) => Self::Distance(Length::points(points)),
             Side::Percent(ratio) => Self::Ratio(Finite::new(ratio).unwrap_or(Finite::constant(0.0))),
             Side::Pixels(pixels) => Self::Distance(Length::pixels(pixels)),
         }
@@ -137,7 +137,7 @@ impl From<Side> for Inset {
 /// program produces.
 impl From<f32> for Inset {
     fn from(value: f32) -> Self {
-        Self::Distance(Length::points_value(value))
+        Self::Distance(Length::points(value))
     }
 }
 

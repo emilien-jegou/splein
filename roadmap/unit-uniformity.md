@@ -19,7 +19,7 @@ everywhere in the table, and are held by the probes already.
 
 | Family | Props | `"12px"` | `"12%"` |
 | :--- | :--- | :--- | :--- |
-| position | `x`, `y`, `scroll-offset-x`, `-y` | no | no |
+| position | `x`, `y`, `scroll-offset-x`, `-y` | **.** | no |
 | radius | `rounded`, `squircle` | **.** | no (nothing to share of) |
 | padding / margin sides | `px`, `py`, `pt`, `pr`, `pb`, `pl`, `mx`, `my`, `mt`, `mr`, `mb`, `ml` | **.** | **.** |
 | padding / margin box | `p`, `m` | **.** | . |
@@ -138,11 +138,16 @@ arm — each one is the same door swap the twelve sides just had.
   that knows the surface — and the WGSL still multiplies by `dpr`, so one physical pixel stays one.
   Gate met: `device_length_probe` proves `2px` is 2 points at @1x and 1 at @2x, for both shapes.
 
-- [ ] 🧱 **The same door for the placement offsets.** `x`, `y`, `scroll-offset-x/y` still take a bare
-  `f32`. The swap is not the same size as the others: `x`/`y` are the surfaces a gated transition
-  interpolates, and a transition's domain is a number, so the unit has to be resolved when the chain
-  is built rather than when it is read. That is a decision about what an animated coordinate *means*,
-  not a door swap, and it is the reason this one is last. `x`, `y`, `scroll-offset-x/-y`,
+- [x] **The placement offsets take the two units.** Landed 2026-12-23: `x`, `y` and the two scroll
+  offsets hold a `Length`, and the binding resolves it *inside the closure it hands the pose*, so a
+  written `px` follows the surface a frame at a time rather than being frozen at build.
+  Gate met: `crates/riode/tests/pose_unit_probe.rs` — `x="10px"` is 10 points at @1x and 5 at @2x.
+  - The one place the unit is resolved early, and why: `x`/`y` are also the surfaces a **gated
+    transition** interpolates, and a transition's domain is a number of points per frame. That chain
+    is therefore built in points — `in_points` maps the fallback and every gate, `bind()` yields a
+    follower, and it is mapped back to a length. A `px` coordinate under `transition=` is resolved
+    when the chain is built, which is the honest reading of "animate this coordinate"; the pose path
+    without a transition keeps the unit all the way to the read. `x`, `y`, `scroll-offset-x/-y`,
   `rounded`, `squircle`, `fs`, `ls`, `gap`/`gap-x`/`gap-y` and the four bounds still take a number and
   refuse `"12px"` — measured, not assumed (`40PropReference` has the rows). Each is the swap the
   twelve sides just had: a grammar that builds a length instead of a float, and a type that can carry
