@@ -74,7 +74,7 @@ impl WindowBoot {
         let options = &decl.options;
 
         let phase = Instant::now();
-        let Some(surface) = host.open(options) else {
+        let Some(surface) = host.open(id, options) else {
             tracing::error!(
                 "riode: window {:?} could not be created; the platform refused a surface",
                 decl.key

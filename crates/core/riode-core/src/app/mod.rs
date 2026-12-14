@@ -49,7 +49,7 @@ mod imports {
     #[cfg(feature = "desktop")]
     pub(super) use super::surface::{Surface, SurfaceId};
     #[cfg(feature = "desktop")]
-    pub(super) use super::window::WindowOptions;
+    pub(super) use super::window::{WindowId, WindowOptions};
     #[cfg(feature = "desktop")]
     pub(super) use crate::dev::DevConsole;
     // A popup is asked for from a view, and a test of that ask needs the pieces a view holds.

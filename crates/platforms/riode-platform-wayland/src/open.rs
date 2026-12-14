@@ -1,120 +1,119 @@
-// Responsibility: Opens one monitor's surface — its layer, swapchain, engine and glass objects.
-//
-// This is the only place a surface comes into being, and it is deliberately not a protocol handler:
-// opening builds a device, and a dispatch callback that blocks for a device is a callback that holds
-// the queue while a compositor waits. The host queues an output and calls here from its own loop.
-//
-// Three facts are decided here and nowhere else — which layer shape the config asked for, which
-// scale the surface declares, and which swapchain extent the first frame paints at. Everything that
-// belongs to *all* surfaces (the connection, the protocol states, the hot-reload supervisor) is the
-// host's, which is why this takes them by reference and gives back something that owns only its own.
+// Responsibility: Opening a surface a view declared, and a popup a view asked for.
 
-use smithay_client_toolkit::compositor::CompositorState;
-use smithay_client_toolkit::shell::wlr_layer::LayerShell;
-use smithay_client_toolkit::shell::WaylandSurface;
-use wayland_client::protocol::wl_output;
-use wayland_client::{Connection, QueueHandle};
-use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1;
+//! Two doors, one shape.
+//!
+//! A window is opened on the next screen its policy wants; a popup is opened on the screen its parent
+//! already covers, placed against an anchor in the parent's coordinates. Both end in the same place —
+//! [`Client::install`](super::client::Client) registers the surface, its hints and its declaration —
+//! which is why the two live together: they differ in where they land, not in what they make.
+//!
+//! Neither reads the loop. A size comes from `WindowOptions`, a placement from `PopupRequest`, and
+//! nothing here needs the sink: what the loop has to hear arrives as a configure, later.
 
-use riode_shared::backend::{Extent, Presenting, WgpuContext, WgpuRenderer};
-use riode_shared::runtime::Engine;
+use std::sync::Arc;
 
-use crate::host::{HostConfig, OverlayHost};
-use crate::item_hints::{item_for_surface, RiodeItemManagerV1};
-use crate::runner::SurfacePolicy;
-use crate::session::SurfaceSession;
-use crate::surface::{create_bottom_surface, create_overlay_surface, BottomSpec};
-use crate::{effect_for_surface, ForeignSurface, WaylandBackend};
+use riode_core::app::popup::PopupRequest;
+use riode_core::app::surface::Surface;
+use riode_core::app::window::{WindowId, WindowOptions};
 
-/// Everything one new surface needs from the host that owns it.
-pub(crate) struct SurfaceBoot<'a> {
-    pub(crate) conn: &'a Connection,
-    pub(crate) qh: &'a QueueHandle<OverlayHost>,
-    pub(crate) compositor: &'a CompositorState,
-    pub(crate) layer_shell: &'a LayerShell,
-    /// `None` when the compositor plugin is absent — the overlay then renders without glass.
-    pub(crate) effect_manager: Option<&'a ExtBackgroundEffectManagerV1>,
-    pub(crate) item_manager: Option<&'a RiodeItemManagerV1>,
-    pub(crate) cfg: &'a HostConfig,
-    pub(crate) output: Option<wl_output::WlOutput>,
-    /// Device px per logical px, from the output this surface is bound to.
-    pub(crate) scale: i32,
-    /// The engine already built for this surface. Its size is the boot size; the first configure
-    /// corrects it.
-    pub(crate) engine: Engine,
+use super::client::Client;
+use super::config::SurfacePolicy;
+use super::create::{self, LayerBoot};
+use super::place::{place, Anchor};
+
+/// The rate an output refreshes at, in millihertz, as its current mode states it.
+///
+/// `None` rather than zero for an output that announced no mode: a frame budget that guessed would
+/// either spin or sleep through a refresh, and core defaults sensibly when it hears nothing.
+fn refresh_of(info: &smithay_client_toolkit::output::OutputInfo) -> Option<u32> {
+    let current = info.modes.iter().find(|mode| mode.current)?;
+    u32::try_from(current.refresh_rate).ok().filter(|rate| *rate > 0)
 }
 
-/// Creates the layer surface, the swapchain and the session that owns both.
-pub(crate) fn open(boot: SurfaceBoot<'_>) -> Result<SurfaceSession, String> {
-    let SurfaceBoot {
-        conn,
-        qh,
-        compositor,
-        layer_shell,
-        effect_manager,
-        item_manager,
-        cfg,
-        output,
-        scale,
-        engine,
-    } = boot;
-    let layer = match cfg.surface {
-        SurfacePolicy::Fullscreen => create_overlay_surface(
-            compositor,
-            layer_shell,
-            output.as_ref(),
-            qh,
-            &cfg.namespace,
-        ),
-        SurfacePolicy::BottomFixed { reserve } => create_bottom_surface(
-            compositor,
-            layer_shell,
-            output.as_ref(),
-            qh,
-            BottomSpec {
-                namespace: &cfg.namespace,
-                size: cfg.boot_size,
-                reserve,
-            },
-        ),
-    };
-    let scale = scale.max(1);
-    // The buffer is `scale`× its logical size, and the surface has to say so: `wgpu` never sends
-    // this request, so a 2× output would otherwise paint the top-left quarter of the frame at double
-    // size. Set before the first commit, so the very first frame is already right.
-    layer.wl_surface().set_buffer_scale(scale);
+impl Client {
+    /// Opens one declared surface, on the next screen the policy wants.
+    ///
+    /// Answers `None` when the platform refuses one, which for this host means the policy has no
+    /// screen left to cover: `FirstOutput` with a surface already open, or `EveryOutput` with fewer
+    /// outputs announced than surfaces asked for.
+    pub(crate) fn open(
+        &mut self,
+        window: WindowId,
+        options: &WindowOptions,
+    ) -> Option<Arc<dyn Surface>> {
+        let output = self.next_output()?;
+        let scale = self
+            .output
+            .info(&output)
+            .map_or(1, |info| info.scale_factor);
+        let refresh = self.output.info(&output).and_then(|info| refresh_of(&info));
+        let boot = LayerBoot {
+            compositor: &self.compositor,
+            layer_shell: &self.layer_shell,
+            qh: &self.qh,
+            display: &self.display,
+            namespace: &self.config.namespace,
+            output: Some(&output),
+            scale,
+            refresh,
+            interactive: self.config.interactive,
+            redraw: Arc::clone(&self.redraw),
+        };
+        let layer = match self.config.surface {
+            SurfacePolicy::Fullscreen => create::overlay(&boot),
+            SurfacePolicy::BottomFixed { reserve } => {
+                create::dock(&boot, (options.width, options.height), reserve)
+            }
+        };
+        Some(self.install(layer, window, Some(output), None))
+    }
 
-    let effect = effect_manager.map(|manager| effect_for_surface(manager, qh, layer.wl_surface()));
-    let item = item_manager.map(|manager| item_for_surface(manager, qh, layer.wl_surface()));
-
-    let (width, height) = cfg.boot_size;
-    // A layer surface has no window to ask, and the output's scale is the compositor's `i32`: a
-    // surface that reported zero or a negative would be nonsense, so it reads as `1`.
-    let factor = u32::try_from(scale).unwrap_or(1).max(1);
-    let extent = Extent::new(width.saturating_mul(factor), height.saturating_mul(factor));
-    let gpu = pollster::block_on(WgpuContext::init_target(
-        ForeignSurface::new(layer.wl_surface(), &conn.display()),
-        extent,
-        cfg.options.clone(),
-    ))
-    .map_err(|error| format!("gpu init failed: {error}"))?;
-    let presenting = Presenting::new(WgpuRenderer::new(gpu)).map_err(|error| format!("presenting: {error}"))?;
-
-    Ok(SurfaceSession {
-        layer,
-        output,
-        width,
-        height,
-        scale,
-        configured: false,
-        waiting_for_frame: false,
-        pending_resize: None,
-        last_frame: None,
-        pointer_down: false,
-        engine,
-        backend: WaylandBackend::new(presenting, scale as f32),
-        effect,
-        item,
-        root_installed: false,
-    })
+    /// Opens a popup against its parent's anchor, on the screen the parent covers.
+    pub(crate) fn open_popup(&mut self, request: &PopupRequest) -> Option<Arc<dyn Surface>> {
+        let (parent_id, output, parent_logical, parent_scale) = {
+            let parent = self
+                .surfaces
+                .values()
+                .find(|presented| !presented.is_popup() && presented.window == request.parent)?;
+            let scale = self
+                .output
+                .info(parent.output.as_ref()?)
+                .map_or(1, |info| info.scale_factor);
+            (
+                parent.handle.state().id(),
+                parent.output.clone()?,
+                parent.logical,
+                scale,
+            )
+        };
+        let shared = self.output.info(&output)?;
+        // A surface is positioned against its *output*, and a popup's anchor is in the parent's
+        // coordinates: the two only agree when the output's logical size is known.
+        let screen = shared.logical_size?;
+        let screen = (
+            super::px::scalar(f64::from(screen.0)),
+            super::px::scalar(f64::from(screen.1)),
+        );
+        let parent_size = (
+            super::px::scalar(f64::from(parent_logical.0)),
+            super::px::scalar(f64::from(parent_logical.1)),
+        );
+        let origin = Anchor::origin(self.config.surface, screen, parent_size);
+        let anchor = Anchor::resolve(request.anchor, origin, parent_size);
+        let placement = place(anchor, request.side, request.offset, request.size);
+        let boot = LayerBoot {
+            compositor: &self.compositor,
+            layer_shell: &self.layer_shell,
+            qh: &self.qh,
+            display: &self.display,
+            namespace: &self.config.namespace,
+            output: Some(&output),
+            scale: parent_scale,
+            refresh: refresh_of(&shared),
+            interactive: true,
+            redraw: Arc::clone(&self.redraw),
+        };
+        let layer = create::popup(&boot, placement, request.grab);
+        Some(self.install(layer, request.parent, Some(output), Some(parent_id)))
+    }
 }

@@ -4632,9 +4632,10 @@ version = "0.2.0"
 dependencies = [
  "libc",
  "ntest",
- "pollster",
  "raw-window-handle",
- "riode-devkit",
+ "riode-core",
+ "riode-engine-wgpu",
+ "riode-primitives",
  "smithay-client-toolkit",
  "tracing",
  "wayland-backend",

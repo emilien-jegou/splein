@@ -80,7 +80,7 @@ impl FakeHost {
 }
 
 impl Host for FakeHost {
-    fn open(&mut self, _options: &WindowOptions) -> Option<Arc<dyn Surface>> {
+    fn open(&mut self, _window: WindowId, _options: &WindowOptions) -> Option<Arc<dyn Surface>> {
         Some(self.made(FakeSurface::new(Some(60_000))))
     }
 

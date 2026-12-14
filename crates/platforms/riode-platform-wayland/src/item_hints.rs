@@ -46,8 +46,8 @@ pub mod generated {
     }
 }
 
-pub use generated::client::riode_item_manager_v1::RiodeItemManagerV1;
-pub use generated::client::riode_item_v1::RiodeItemV1;
+pub(crate) use generated::client::riode_item_manager_v1::RiodeItemManagerV1;
+pub(crate) use generated::client::riode_item_v1::RiodeItemV1;
 
 use wayland_client::globals::{BindError, GlobalList};
 use wayland_client::protocol::wl_surface::WlSurface;
@@ -60,7 +60,7 @@ use wayland_client::{Dispatch, QueueHandle};
 /// when the hyprland-plugin-riode plugin isn't loaded, or speaks only v1 — the caller
 /// keeps running without hints, same as a missing manager. There is
 /// deliberately no v1 fallback: the preset-name channel is dead.
-pub fn bind_item_manager<State>(
+pub(crate) fn bind_item_manager<State>(
     globals: &GlobalList,
     qh: &QueueHandle<State>,
 ) -> Result<RiodeItemManagerV1, BindError>
@@ -72,7 +72,7 @@ where
 
 /// Mint one item object for an island surface. At most one active item per
 /// surface (the protocol raises `item_exists` otherwise).
-pub fn item_for_surface<State>(
+pub(crate) fn item_for_surface<State>(
     manager: &RiodeItemManagerV1,
     qh: &QueueHandle<State>,
     surface: &WlSurface,
@@ -103,7 +103,7 @@ pub enum BackdropNeed {
 ///
 /// Borrowed rather than owned because the caller re-sends it every commit and the bytes come from
 /// the composer; nothing is copied here beyond the protocol's own buffers.
-pub struct Stage<'a> {
+pub(crate) struct Stage<'a> {
     /// Absolute position in the layer's stage stack, bottom to top.
     pub stack_index: i32,
     /// The complete WGSL module, verbatim from the composer.
@@ -127,7 +127,7 @@ pub struct Stage<'a> {
 ///
 /// The whole payload is forwarded as the caller built it: this function interprets nothing, which
 /// is what keeps the two sides free to change their modules without a protocol revision.
-pub fn upload_stage(item: &RiodeItemV1, stage: &Stage<'_>) {
+pub(crate) fn upload_stage(item: &RiodeItemV1, stage: &Stage<'_>) {
     item.set_stage(
         stage.stack_index,
         stage.wgsl.to_owned(),
@@ -167,7 +167,7 @@ fn riode_stage_lanes(lanes: &[f32]) -> Vec<u8> {
 ///
 /// `rect` and `radii` are island-surface-local logical px — for our
 /// islands the surface IS the rect, so callers pass `(0, 0, w, h)`.
-pub fn upload_item_shape(item: &RiodeItemV1, rect: [f64; 4], radii: [f64; 4]) {
+pub(crate) fn upload_item_shape(item: &RiodeItemV1, rect: [f64; 4], radii: [f64; 4]) {
     let [x, y, w, h] = rect;
     if w <= 0.0 || h <= 0.0 {
         item.unset_shape();

@@ -38,7 +38,7 @@ use wayland_client::Proxy;
 /// the compiler derives both. This type used to `unsafe impl` them on the belief that the handle
 /// pair it builds is a raw pointer pair — it is not, it is two proxies — and a hand-written impl
 /// would have kept promising that after a field arrived that is neither.
-pub struct ForeignSurface {
+pub(crate) struct ForeignSurface {
     surface: WlSurface,
     display: WlDisplay,
 }
@@ -50,7 +50,7 @@ impl ForeignSurface {
     /// the caller to discharge. The proxies are dropped with it, which is after the engine's
     /// surface target — the only thing that reads them — has been released.
     #[must_use]
-    pub fn new(surface: &WlSurface, display: &WlDisplay) -> Self {
+    pub(crate) fn new(surface: &WlSurface, display: &WlDisplay) -> Self {
         Self {
             surface: surface.clone(),
             display: display.clone(),

@@ -10,16 +10,14 @@ readme = "README.md"
 license.workspace = true
 
 [dependencies]
-# Single shared runtime image (dynamic): every riode type in this crate
-# resolves to libriode_devkit.so, the same image the hot UI dylib and any
-# hot-capable host use. Never depend on static `riode` (or engine) crates
-# here — a second copy would diverge every cross-boundary type (Scene,
-# Island, Element).
-#
-# The dependency is *named* `riode_shared` because that is what the image was called when this crate
-# was written, and renaming every path in it would rename the crate's vocabulary to match a package
-# name that has changed once already. One line here, one name in the code.
-riode_shared = { path = "../../riode/devkit", package = "riode-devkit", version = "0.2.0" }
+# Core, not the devkit image. The host is a plain library now: it links the seam it implements and
+# nothing dynamic. That is the point of the port — a platform crate is a dependency of the app, and an
+# app that wants a second host must not have to load a dylib to get one.
+riode-core = { path = "../../core/riode-core", version = "0.2.0", features = ["desktop"] }
+# The composition contract, for the glass a surface sends the compositor. The stage stack is composed
+# from a `LayerPaint` — a value — so what crosses to the plugin is WGSL text and buffers, not a type
+# two images have to agree about.
+riode-engine-wgpu = { path = "../../engines/riode-engine-wgpu", version = "0.2.0" }
 # Inherited rather than pinned: this crate is a workspace member, so the version that reaches the
 # graph is the root manifest's one line. The names were already resolved through the desktop path;
 # this crate's feature set does add `xkbcommon` and a second `memmap2` — see the root manifest.
@@ -33,12 +31,12 @@ wayland-scanner = { workspace = true }
 # the swapchain — or on a version of it the engine has to agree with (`roadmap/audit.md` H10).
 # Same 0.6 line the engine and winit resolve, so the traits are one trait.
 raw-window-handle = "0.6"
-pollster = "0.3"
 tracing = { workspace = true }
 libc = "0.2"
 
 [dev-dependencies]
 ntest = "0.9"
+riode-primitives = { path = "../../primitives", version = "0.2.0" }
 
 # The workspace's Clippy and rustc ratchets, which a parked crate has nothing to opt into. This line
 # is the other half of being a member: the gate that reads the code has rules, and a member obeys

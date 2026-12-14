@@ -6,7 +6,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use super::imports::{
-    EventSink, Host, HostEvent, HostLoop, InputEvent, Surface, SurfaceId, Waker, WindowOptions,
+    EventSink, Host, HostEvent, HostLoop, InputEvent, Surface, SurfaceId, Waker, WindowId,
+    WindowOptions,
 };
 use super::winit_input::WinitInput;
 use super::winit_surface::WinitSurface;
@@ -81,7 +82,7 @@ struct WinitView<'a> {
 }
 
 impl Host for WinitView<'_> {
-    fn open(&mut self, options: &WindowOptions) -> Option<Arc<dyn Surface>> {
+    fn open(&mut self, _window: WindowId, options: &WindowOptions) -> Option<Arc<dyn Surface>> {
         // Every creation-time property a declaration states, in one place: a window's chrome, its
         // floor and its icon are decided before it exists, so they are attributes rather than calls
         // on a surface the loop already has.

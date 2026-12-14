@@ -26,10 +26,10 @@ mod imports {
     #[cfg(feature = "desktop")]
     pub(super) use crate::app::surface::{Surface, SurfaceId};
     #[cfg(feature = "desktop")]
-    pub(super) use crate::app::window::WindowOptions;
+    pub(super) use crate::app::window::{WindowId, WindowOptions};
     // Test-only: a headless host declares two windows and counts the frames a fake backend takes.
     #[cfg(all(test, feature = "desktop"))]
-    pub(super) use crate::app::window::{WindowId, WindowRequest, Windows};
+    pub(super) use crate::app::window::{WindowRequest, Windows};
     #[cfg(all(test, feature = "desktop"))]
     pub(super) use crate::dsl::Element;
     #[cfg(all(test, feature = "desktop"))]

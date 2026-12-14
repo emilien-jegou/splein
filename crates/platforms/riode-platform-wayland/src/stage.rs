@@ -25,12 +25,11 @@
 //! One paint composes to one stage per fusion group: the composer splits a chain where a pass needs
 //! something the open draw cannot give it, and each group is a draw. Their order is the stack.
 
-use riode_shared::contract::{
+use riode_engine_wgpu::compose::{
     compose_group, group_count, write_group_uniforms, ElementGeoFrame, Fusion, GroupPhase,
     ELEMENT_GEO_LANES,
 };
-use riode_shared::foundation::{LayerPaint, ResolvedRect};
-use riode_shared::prelude::Geo;
+use riode_core::foundation::{Geo, LayerPaint, ResolvedRect};
 
 use crate::item_hints::BackdropNeed;
 
@@ -64,7 +63,7 @@ pub struct ComposedStage {
 /// Empty when the paint declares no composite chain: there is no effect to draw over the backdrop,
 /// so the compositor keeps its own fallback. That is the honest answer, not a failure.
 #[must_use]
-pub fn stages_for(paint: &LayerPaint, device: (f32, f32), scale: f32) -> Vec<ComposedStage> {
+pub(crate) fn stages_for(paint: &LayerPaint, device: (f32, f32), scale: f32) -> Vec<ComposedStage> {
     let (width, height) = device;
     let Some(chain) = paint.composite.as_ref() else {
         return Vec::new();
@@ -133,8 +132,8 @@ pub fn stages_for(paint: &LayerPaint, device: (f32, f32), scale: f32) -> Vec<Com
 #[cfg(test)]
 mod tests {
     use super::*;
-    use riode_shared::prelude::Chain;
-    use riode_shared::riode_primitives::Fill;
+    use riode_core::foundation::Chain;
+    use riode_primitives::Fill;
 
     fn filled() -> LayerPaint {
         LayerPaint {

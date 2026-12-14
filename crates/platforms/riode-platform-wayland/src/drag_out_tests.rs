@@ -5,7 +5,7 @@ use std::os::fd::FromRawFd;
 
 use smithay_client_toolkit::data_device_manager::WritePipe;
 
-use riode_shared::input::DragPayload;
+use riode_core::input::DragPayload;
 
 use super::serve;
 

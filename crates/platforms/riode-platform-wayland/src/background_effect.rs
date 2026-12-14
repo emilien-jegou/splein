@@ -24,14 +24,14 @@ use wayland_client::{Dispatch, QueueHandle};
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1;
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
 
-use riode_shared::foundation::ResolvedRect;
+use riode_core::foundation::ResolvedRect;
 
 use crate::px::{whole, Edge};
 
 /// Bind the background-effect manager (version 1). Fails when the
 /// compositor doesn't implement the protocol — the caller keeps running
 /// without desktop effects.
-pub fn bind_manager<State>(
+pub(crate) fn bind_manager<State>(
     globals: &GlobalList,
     qh: &QueueHandle<State>,
 ) -> Result<ExtBackgroundEffectManagerV1, BindError>
@@ -43,7 +43,7 @@ where
 
 /// Mint one effect object for an island surface. At most one per surface
 /// (the protocol raises `background_effect_exists` otherwise).
-pub fn effect_for_surface<State>(
+pub(crate) fn effect_for_surface<State>(
     manager: &ExtBackgroundEffectManagerV1,
     qh: &QueueHandle<State>,
     surface: &WlSurface,
@@ -58,7 +58,7 @@ where
 /// when empty. Double-buffered: applies on the next commit of the island
 /// surface the effect belongs to. For a synchronized subsurface that is
 /// the parent commit that flushes it.
-pub fn upload_blur_region<State>(
+pub(crate) fn upload_blur_region<State>(
     qh: &QueueHandle<State>,
     compositor: &WlCompositor,
     effect: &ExtBackgroundEffectSurfaceV1,

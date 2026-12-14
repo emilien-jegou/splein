@@ -66,7 +66,11 @@ pub enum HostEvent {
 /// shell and an activity that the OS pauses.
 pub trait Host {
     /// Makes a surface for a declaration, or answers `None` when the platform refuses one.
-    fn open(&mut self, options: &WindowOptions) -> Option<Arc<dyn Surface>>;
+    ///
+    /// The declaration is named because a host may need to say which one a surface belongs to: a popup
+    /// hangs off a *window*, and the loop asks for it by name rather than by surface — a menu opened
+    /// from a bar on three screens belongs to the bar, not to one of its surfaces.
+    fn open(&mut self, window: WindowId, options: &WindowOptions) -> Option<Arc<dyn Surface>>;
 
     /// Makes a popup surface parented to a window, or answers `None` when the platform has no such thing.
     ///

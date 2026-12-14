@@ -50,7 +50,6 @@ file-length	crates/engines/riode-engine-wgpu/src/renderer/scene_pass/layer_ops/e
 file-length	crates/engines/riode-engine-wgpu/src/renderer/scene_pass/mod.rs
 file-length	crates/lint/riode-lint/src/elements.rs
 file-length	crates/platforms/riode-platform-wayland/src/handlers.rs
-file-length	crates/platforms/riode-platform-wayland/src/host.rs
 file-length	crates/primitives/macros/src/engine/ast.rs
 file-length	crates/primitives/macros/src/engine/generic.rs
 file-length	crates/primitives/macros/src/props_bundle.rs

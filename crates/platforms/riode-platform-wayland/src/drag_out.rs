@@ -11,17 +11,20 @@
 //   `dnd_finished`, and dropping the handle early would cut the transfer short, so the handle is kept
 //   in [`DragInFlight`] until the drag ends.
 // - **The payload is served lazily.** The receiver asks for one MIME type when it wants the data, and
-//   this is where the answer comes from — [`riode_shared::input::DragPayload`] turns the type into
+//   this is where the answer comes from — [`riode_core::input::DragPayload`] turns the type into
 //   bytes, so the wire format is core's decision and this file only owns the pipe.
 
 use std::io::Write;
 
+use riode_core::app::surface::{Surface, SurfaceId};
+
 use smithay_client_toolkit::data_device_manager::data_device::DataDevice;
+use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::data_device_manager::data_source::DragSource;
 use smithay_client_toolkit::data_device_manager::WritePipe;
 use wayland_client::protocol::wl_data_device_manager::DndAction;
 
-use riode_shared::input::DragPayload;
+use riode_core::input::DragPayload;
 
 /// A drag this app is carrying: what it holds, and the protocol object that must stay alive.
 pub(crate) struct DragInFlight {
@@ -74,6 +77,60 @@ pub(crate) fn serve(payload: &DragPayload, mime: &str, fd: WritePipe) {
         tracing::debug!("wayland: drag pipe closed early ({error})");
     }
     // Dropping the pipe closes it, which is the receiver's end-of-data signal.
+}
+
+impl super::client::Client {
+    /// Hands a drag this app queued out to the compositor, from the surface it started on.
+    ///
+    /// Answers whether a drag began. There are four ways to refuse and each one is a different fact,
+    /// so each is said rather than folded into one `false`: no current press (a payload queued from a
+    /// frame rather than a press has no serial to start at), no `wl_data_device_manager`, a drag
+    /// already in flight, or no seat to route it through.
+    pub(crate) fn drag_out(&mut self, surface: SurfaceId, payload: DragPayload) -> bool {
+        if !self.last_press.as_ref().is_some_and(|(id, _)| *id == surface) {
+            tracing::warn!(
+                "wayland: a drag was asked for on {:?}, but no press on it is current",
+                surface
+            );
+            return false;
+        }
+        if self.drag.is_some() {
+            tracing::warn!("wayland: a drag is already in flight; the new payload is dropped");
+            return false;
+        }
+        let Some(manager) = self.data_device_manager.as_ref() else {
+            tracing::warn!("wayland: a drag was asked for, but the compositor has no wl_data_device_manager");
+            return false;
+        };
+        let Some(seat) = self.seat_proxy.clone() else {
+            tracing::warn!("wayland: a drag was asked for, but the seat announced no pointer");
+            return false;
+        };
+        let serial = self.last_press.as_ref().map_or(0, |(_, serial)| *serial);
+        // The device is per seat and made once, on the first drag: a compositor may announce the seat
+        // after the first surface exists.
+        if self.data_device.is_none() {
+            self.data_device = Some(manager.get_data_device(&self.qh, &seat));
+        }
+        let Some(presented) = self
+            .surfaces
+            .values()
+            .find(|presented| presented.handle.state().id() == surface)
+        else {
+            return false;
+        };
+        let origin = presented.layer.wl_surface().clone();
+        let source = manager.create_drag_and_drop_source(
+            &self.qh,
+            payload.mime_types(),
+            DndAction::Copy | DndAction::Move,
+        );
+        let Some(device) = self.data_device.as_ref() else {
+            return false;
+        };
+        self.drag = Some(DragInFlight { payload, source }.start(device, &origin, serial));
+        true
+    }
 }
 
 #[cfg(test)]
