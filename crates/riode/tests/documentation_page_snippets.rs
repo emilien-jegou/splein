@@ -567,13 +567,6 @@ mod snippet_60whyrioe {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/60whyrioe.rs"));
 }
 
-mod snippet_61comingfromreact {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/61comingfromreact.rs"));
-}
-
-mod snippet_61comingfromreact_f1 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/61comingfromreact.f1.rs"));
-}
 mod snippet_62frameworkcomparison {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/62frameworkcomparison.rs"));
 }
@@ -717,6 +710,10 @@ mod snippet_84units_f2 {
 mod snippet_84units_f3 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/84units.f3.rs"));
 }
+mod snippet_87facts {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/87facts.rs"));
+}
+
 
 /// Every page that carries an example: its source, its name, the hash of its template.
 const PAGES: &[(&str, &str, u64, u64)] = &include!(concat!(

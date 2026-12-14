@@ -131,11 +131,13 @@ can skip a side:
 The whole merge story, and why `pt=12 pr=8` beats write order, is on
 [Margin and padding](/docs/margin-padding).
 
-## The one deliberate exception
+## Line height states its unit
 
-`lh` — line height — takes a bare number as a **multiplier**, because
-`line-height: 1.5` is CSS's meaning and the one every author brings with them. The
-absolute form is the one that states a unit: `lh="18pt"`, or the ratio spelled
-`lh="150%"`. One property, one exception, and it is the same exception CSS makes.
+Line height follows the one rule, and has no bare multiplier. The multiplier is
+spelled as a percentage, so the unit says what kind of height is meant:
+`lh="150%"` is a multiple of the font size, `lh="18pt"` an absolute height, and
+the bare number `lh=24` is points — the same rule every other distance follows.
+A string with no unit, `lh="1.5"`, is a compile error: `1.5` states no unit, so
+nothing says which kind of height was meant.
 
 </SectionShell>

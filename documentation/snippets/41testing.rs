@@ -14,7 +14,12 @@ fn page() {
         }
         .into_element()
     });
-    let mut engine = Engine::with_runtime(runtime, root, 400, 100);
+    let mut engine = Engine::with_runtime()
+        .runtime(runtime)
+        .root(root)
+        .width(400)
+        .height(100)
+        .call();
     engine.advance(1.0 / 60.0);
     engine.frame();
 

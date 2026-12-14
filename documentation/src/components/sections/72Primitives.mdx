@@ -139,8 +139,10 @@ it takes every paint prop a box takes.
 <img src=avatar w=24 h=24 tint="#9CA3AF" />       // recoloured — an icon in a text colour
 ```
 
-`src` is a value, not a URL string in the DOM sense: it is a picture the build baked
-into the binary (`include_image!`), or one the asset pipeline loaded and decoded. `fit`
+`src` is a value, not a URL string in the DOM sense: it is a picture the build
+registered for you (`include_image!` registers the file as an asset task, and the
+binary loads it from the asset store at run time — it is not embedded in the
+executable), or one the asset pipeline loaded and decoded. `fit`
 decides what happens when the box and the picture disagree about the ratio, and `tint`
 multiplies the pixels — which is how one monochrome icon serves every colour in a theme.
 

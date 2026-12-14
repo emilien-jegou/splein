@@ -7,7 +7,12 @@ fn page() {
     let runtime = std::rc::Rc::new(std::cell::RefCell::new(riode::reactive::ReactiveRuntime::new()));
     let cx = Cx::new(std::rc::Rc::clone(&runtime));
     let root: Element = cx.enter_keyed("root", || view! { <g w=400 h=100 /> }.into_element());
-    let mut engine = Engine::with_runtime(runtime, root, 400, 100);
+    let mut engine = Engine::with_runtime()
+        .runtime(runtime)
+        .root(root)
+        .width(400)
+        .height(100)
+        .call();
     engine.advance(1.0 / 60.0);
     engine.frame();
     // then read rects, scenes and pixels off the engine

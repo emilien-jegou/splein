@@ -32,12 +32,12 @@ as a flex item of its parent — never as inline flow.
 | :--- | :--- | :--- |
 | `fs`, `fw` | `font-size`, `font-weight` | `fs` is a length — `15` and `"15pt"` are the same size, and `"15px"` is fifteen pixels of the surface (7.5 points at `@2x`); `fw` is a weight word or a `wght` number |
 | `color` | `color` | `#rrggbb` or `#rrggbbaa` |
-| `lh` | `line-height` | `"1.4"` multiple or `"24pt"` absolute |
+| `lh` | `line-height` | `"140%"` multiple or `"24pt"` absolute — a unit-less string is refused |
 | `align` | `text-align` | `start` `center` `end` `justify` |
 | `decoration` | `text-decoration` | `underline`, `line-through`, `overline`, joined with a pipe |
 | `italic`, `ls` | `font-style`, `letter-spacing` | a bare `0` for `ls` means normal |
 
-**Nothing is inherited.** The defaults are 14px, weight 400, white, wrap, clip: what a run
+**Nothing is inherited.** The defaults are 14pt, weight 400, white, wrap, clip: what a run
 does not state, it does not get. A theme reaches a `<text>` through its props — usually a
 context — never through the tree.
 
@@ -187,7 +187,7 @@ out: `view! { <text fs=13>{label}</text> }`. Nothing sits above it to own the ru
 
 A component is not a container either: a `{…}` child handed to one of your own components is
 built inside that component, and a component owns no typography. So
-`<Focusable name="save">{label}</Focusable>` paints at 14 px however the box around it is
+`<Focusable name="save">{label}</Focusable>` paints at 14pt however the box around it is
 styled.
 
 ## Colours: strings, values, and the integer that is refused
@@ -279,7 +279,7 @@ chip is a `<row>` of a run, the chip, and another run — three flex items, not 
 ## The one that bites
 
 Typography looks like a poster you hang once; here it is per run. Put a `<text>` inside three
-styled boxes and it still paints 14 px white, because there is no cascade and no stylesheet — a
+styled boxes and it still paints 14pt white, because there is no cascade and no stylesheet — a
 symptom that reads as "my theme is not applied" rather than as a missing prop.
 
 </SectionShell>

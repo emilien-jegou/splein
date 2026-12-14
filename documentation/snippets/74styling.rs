@@ -10,7 +10,7 @@ pub fn Pg74_Page() -> impl IntoElement {
             <col gap=8 w=280 p=16 rounded=14 fill="#15151B"
                  stroke="1 #FFFFFF14" shadow="0pt 12pt 32pt #00000088">
                 <text fs=15 fw=600 color="#FFFFFF">"Night shift"</text>
-                <text fs=13 lh=1.5 color="#9CA3AF">
+                <text fs=13 lh="150%" color="#9CA3AF">
                     "Starts at 22:00 and keeps the window open until morning."
                 </text>
                 <row gap=8 items="center">

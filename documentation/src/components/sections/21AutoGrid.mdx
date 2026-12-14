@@ -59,8 +59,8 @@ markup:
 use riode::foundation::{Place, TrackList};
 use std::str::FromStr;
 
-let cols = TrackList::from_str("repeat(auto, 180)").unwrap();  // one 180pt track, repeated as often as it fits
-let cols = TrackList::from_str("200 | fill").unwrap();         // a 200pt track beside a weighted one
+let cols = TrackList::from_str("repeat(auto, 180pt)").unwrap(); // one 180pt track, repeated as often as it fits
+let cols = TrackList::from_str("200pt | fill").unwrap();        // a 200pt track beside a weighted one
 let where_ = Place::from_str("center").unwrap();               // `place=` reads the same way
 ```
 

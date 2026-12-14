@@ -6,7 +6,7 @@ use riode::paint::props::*;
 #[component]
 pub fn Pg80_Page() -> impl IntoElement {
     let name = use_signal(String::new());
-    // `on_input` is an `Rc<dyn Fn(&str)>`: name the typed handle, then pass it.
+    // on_input is an Rc<dyn Fn(&str)>: name the typed handle, then pass it.
     let typed: std::rc::Rc<dyn Fn(&str)> =
         std::rc::Rc::new(move |value: &str| name.set(value.to_owned()));
 
