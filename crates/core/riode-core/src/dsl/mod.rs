@@ -75,7 +75,7 @@ mod imports {
     pub(super) use crate::input::handler::Handler;
     pub(super) use crate::input::handlers::{HandlerSet, Propagation};
     #[cfg(test)]
-    pub(super) use crate::reactive::{Cx, ambient_guard, tick, use_signal};
+    pub(super) use crate::reactive::{Cx, ambient_guard, tick, use_memo, use_signal};
     #[cfg(test)]
     pub(super) use crate::runtime::incident::{default_registry, incidents, serial};
     #[cfg(test)]

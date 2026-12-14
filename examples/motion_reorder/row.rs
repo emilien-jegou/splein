@@ -125,7 +125,7 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
     let (follow_sig, follow_handle) = row_ref.follow(drag.want_centre, drag.grab_dy);
 
     // Only a held row follows the pointer.
-    let is_held = computed!({
+    let is_held = use_memo({
         let held = drag.held;
         let label = label.clone();
         move || held.get().as_deref() == Some(label.as_str())
@@ -144,7 +144,7 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
         }
     });
     // Only the held row follows the pointer. `want_centre` is global intent.
-    let follow = computed!({
+    let follow = use_memo({
         let is_held = is_held.clone();
         move || {
             if is_held.get() {
@@ -154,7 +154,7 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
             }
         }
     });
-    let elevation = computed!({
+    let elevation = use_memo({
         let is_held = is_held.clone();
         move || {
             if is_held.get() || landing.get() {

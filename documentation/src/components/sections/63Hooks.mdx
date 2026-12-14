@@ -100,7 +100,7 @@ the hook scope, recalled by call order:
 | `use_gesture()` | a `Signal<Option<Point>>` for the pointer, when you need the position rather than a drag |
 | `use_async(move \| \| fetch())` | a `Signal<AsyncValue<T>>` fed from a worker thread: `Loading`, `Ready`, `Failed` |
 | `spawn_task(work, apply)` / `pump_tasks(&runtime)` | the two halves `use_async` is built from, for a task whose result you apply yourself |
-| `computed!(move \| \| …)` / `use_format!("{a} {b:.2}")` | a named `Computed`, and a tracked format string whose holes are signals |
+| `use_memo(move \| \| …)` / `use_format!("{a} {b:.2}")` | one derived value owned by this component — created once, re-armed by each rebuild — and a tracked format string whose holes are signals. A memo follows signal reads only: a `rect()` read inside it is a sample, not a subscription |
 | `use_exit(Transition::ease(0.24))` | declare how long *this* component's departure lasts, and get the clock to paint it with — see below |
 | `use_exit_block(Duration::from_millis(240))` | the same clock, asking instead that the branch replacing this component wait for it |
 | `use_enter(Transition::ease(0.24))` | how long *this* component's arrival takes, and the clock to paint it with — the mirror of `use_exit` |

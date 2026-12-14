@@ -11,6 +11,11 @@ use quote::quote;
 /// one hole per in-scope ident (a bare literal has no argument list, so a
 /// positional hole is refused naming the remedy), each read through
 /// `FmtRead` so a `Signal` or `Computed` hole re-triggers the string.
+///
+/// Deliberately *not* `use_memo`: generated text can be built where no component body is
+/// running (a child list flattens its rows at reconcile time), and a hook would either panic
+/// there or spend a slot in a scope it does not belong to. A fresh derivation owned by the
+/// element it feeds is the correct lifetime for a generated string.
 pub(crate) fn text_child(content: &str) -> TokenStream2 {
     let Some(found) = holes::holes(content) else {
         return quote! { #content };
@@ -40,7 +45,7 @@ pub(crate) fn text_child(content: &str) -> TokenStream2 {
         args.push(quote! { (&#ident).fmt_read() });
     }
     quote! {
-        ::riode::computed!(move || {
+        ::riode::reactive::Cx::expect_current().computed(move || {
             use ::riode::reactive::fmt::FmtRead as _;
             ::std::format!(#literal, #(#args),*)
         })

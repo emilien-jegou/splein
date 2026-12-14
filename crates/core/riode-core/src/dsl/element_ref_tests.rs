@@ -2,6 +2,7 @@
 // publishes.
 
 use super::*;
+use super::super::imports::{ambient_guard, use_memo, Cx};
 use crate::foundation::snapshot::MeasuredElement;
 use crate::foundation::{Point, ResolvedRect};
 use crate::tree::{NodeId, TreeArena};
@@ -131,4 +132,47 @@ fn a_clone_is_the_same_target_and_a_second_handle_is_not() {
     let second = handle();
     assert!(first.same_target(&first.clone()));
     assert!(!first.same_target(&second));
+}
+
+#[test]
+fn a_memo_over_a_rect_reads_nothing_before_layout_and_never_follows_it() {
+    // The honest boundary, in one probe. `rect()` is a pull from the frame's table, so a memo that
+    // reads it derived from an *absence* — and nothing about the later layout invalidates it,
+    // because a read records no subscription. The value is a sample, and the sample is stale by
+    // design; a caller that wants to follow geometry samples per frame instead (`use_memo` cannot
+    // turn `rect()` into a frame request, and it must not pretend to).
+    use crate::foundation::snapshot::MeasuredElement as Measured;
+
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+    let handle = ElementRef::new(Rc::clone(&runtime));
+    let seen = handle.clone();
+
+    let present = cx.enter(|| use_memo(move || seen.rect().is_some()));
+    assert!(
+        !present.get(),
+        "an unbound handle has no box, and no zero rect to mistake for one"
+    );
+
+    // Layout runs: the same handle now reports a box.
+    let node = NodeId::new(9, 1);
+    handle.bind(&TreeArena::default(), node);
+    runtime.borrow().snapshot().put(
+        node.packed(),
+        Measured {
+            rect: BOX,
+            children: Box::new([]),
+        },
+    );
+
+    assert!(handle.rect().is_some(), "the direct read is the current frame");
+    assert!(
+        !present.get(),
+        "a memo is not a geometry subscription: the box appeared and the sample did not"
+    );
+
+    // A restarted derivation does see it — the sample is refreshed by re-deriving, not by layout.
+    let present = cx.enter(|| use_memo(move || handle.rect().is_some()));
+    assert!(present.get());
 }

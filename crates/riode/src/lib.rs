@@ -52,7 +52,7 @@ pub use riode_core::hot_reload;
 /// The authoring macros core exports at its root, named one by one: a glob would
 /// carry a new macro into every app without this file deciding to.
 pub use riode_core::{
-    computed, impl_chain_group_prop, impl_from_string_via_str, impl_shape_group_prop,
+    impl_chain_group_prop, impl_from_string_via_str, impl_shape_group_prop,
     impl_value_from_number, parse_string_enum, use_signal,
 };
 /// The `define_hot_ui!` surface travels with the feature that owns it.

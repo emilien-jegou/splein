@@ -501,6 +501,23 @@ impl Dispatcher {
     }
 }
 
+/// Re-arms a derivation whose owner replaced its source closure.
+///
+/// A hook-owned derivation outlives the closure that fed it: a rebuilt component hands it a
+/// new one with different captures. What the old closure read is not what the new one reads,
+/// so the recorded sources are dropped first — otherwise the derivation stays subscribed to a
+/// signal it no longer reads (waking for nothing) and never subscribes to the one it does
+/// (never waking at all). Marking it dirty makes the next read recompute from scratch, and
+/// walking its dependents is what tells a receiver that read it last build to read it again.
+pub(crate) fn rearm_computed(runtime: &Rc<RefCell<ReactiveRuntime>>, id: SignalId) {
+    let effects = {
+        let mut rt = runtime.borrow_mut();
+        rt.forget_computed_sources(id);
+        rt.invalidate_roots(std::slice::from_ref(&id))
+    };
+    settle(runtime, effects);
+}
+
 /// Runs every queued effect action, or stops and names the cycle.
 pub(crate) fn settle(runtime: &Rc<RefCell<ReactiveRuntime>>, first: Vec<Queued>) {
     {
@@ -1775,6 +1792,25 @@ impl ReactiveRuntime {
                 subs.retain(|o| *o != Observer::Subscriber(id));
                 !subs.is_empty()
             });
+        }
+    }
+
+    /// Unsubscribes a derivation from everything it read, keeping the derivation itself.
+    ///
+    /// The half of `dispose_computed` that a re-armed hook needs: the closure is replaced, so
+    /// its dependencies are unknown again, but the slot, its identity and every observer
+    /// pointed at it stay exactly as they were.
+    pub(crate) fn forget_computed_sources(&mut self, id: SignalId) {
+        let Some(sources) = self.computed_sources.remove(&id) else {
+            return;
+        };
+        for source in sources {
+            if let Some(subs) = self.subscribers.get_mut(&source) {
+                subs.retain(|held| *held != Observer::Computed(id));
+                if subs.is_empty() {
+                    self.subscribers.remove(&source);
+                }
+            }
         }
     }
 

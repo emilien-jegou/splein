@@ -8,7 +8,7 @@ pub(super) fn offset(
     flip: impl SignalRead<Transform> + 'static,
     follow: impl SignalRead<Transform> + 'static,
 ) -> Computed<Transform> {
-    computed!(move || {
+    use_memo(move || {
         let a = flip.get();
         let b = follow.get();
         Transform::from_translation(a.tx + b.tx, a.ty + b.ty)

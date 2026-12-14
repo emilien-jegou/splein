@@ -59,7 +59,8 @@
 //! |--------|-------|
 //! | [`signal`] / [`computed`] / [`effect`] | The three primitives |
 //! | [`runtime`] | [`ReactiveRuntime`]: the store, plus [`runtime::tick`] and [`runtime::run_post_layout`] frame drivers |
-//! | [`hooks`] | [`Cx`] + all `use_*` hooks + the `use_signal!` / `computed!` macros |
+//! | [`hooks`] | [`Cx`] + all `use_*` hooks + the `use_signal!` macro |
+//! | [`memo`] | [`use_memo`]: one derived value owned by a component instance |
 //! | [`prop`] / [`readable`] | [`Prop`]/[`IntoProp`], [`Readable`]/[`SignalRead`]: binding-facing adapters |
 //! | [`ticker`] / [`mod@batch`] / [`ambient`] / [`observer`] / [`id`] | Plumbing: ticker registry, batching, scope guards, observer edges, id types |
 //!
@@ -84,6 +85,7 @@ pub mod effect;
 pub mod fmt;
 pub mod hooks;
 pub mod id;
+pub mod memo;
 pub mod observer;
 pub mod prop;
 pub mod readable;
@@ -129,6 +131,9 @@ mod effect_deps_tests;
 #[cfg(test)]
 #[path = "computed_tests.rs"]
 mod computed_tests;
+#[cfg(test)]
+#[path = "memo_tests.rs"]
+mod memo_tests;
 
 pub use ambient::{guard as ambient_guard, AmbientGuard};
 pub use animated::{Animated, AnimatedExt};
@@ -144,6 +149,7 @@ pub use hooks::{
     use_interval, use_interval_toggle, use_signal, use_signal_keyed, use_timeout, use_window,
     use_window_focused, use_window_size, Clipboard, Cx, DragOut, Teardown,
 };
+pub use memo::{use_memo, Memo};
 pub use id::{SignalId, SubscriberId};
 pub use observer::Observer;
 pub use prop::{IntoProp, Prop, PropDefault, PropIdentity};
