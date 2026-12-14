@@ -67,6 +67,22 @@ p="10%"                         // refused only while Ratio is undeclared, and t
     grammar. That is the whole of the inconsistency an author meets.
   - Where: `crates/core/riode-core/src/dsl/prop.rs` (`Px`), `crates/primitives/src/group/props.rs`.
   - Gate: `min-w="120pt"`, `p="10pt"`, `gap="12"` all compile and agree with their numeric spelling.
+- [ ] 🧱 **A unit is required in a string, and only in a string** — an unquoted number is the
+  property's own unit (`gap=12`, `w=240`, `stroke=1`); a quoted token must say which unit it means
+  (`"12pt"`, `"12px"`, and `"10%"` once `Ratio` is declared).
+  - Why: today `Measure::parse` takes a bare token and reads it as the property's `Bare`, so `"240"`,
+    `"8 16"` and `"10 20"` are all legal *inside strings* — three spellings of one number, and the one
+    place a reader cannot tell whether `"8"` is points or pixels without knowing the property. Enforcing
+    the unit at the string door makes the quoted form self-describing and leaves the unquoted literal as
+    the short form.
+  - **Consequence, and why this is last**: it refuses `w="240"`, `p="10 20"`, `gap="8 16"`, which are
+    documented, probed (`riode/tests/spacing_shorthand_probe.rs:143`) and used in examples. It is one
+    rule change plus a migration of every such string, or the rule stays as it is and the *page* says
+    that a quoted number means the property's own unit. Decide before writing code.
+  - Where: `crates/core/grammar/src/length.rs` (`Bare`, `Measure::parse`), and then nothing else — every
+    grammar already reads through that door, which is why the rule belongs there and not in each parser.
+  - Gate: `gap="12"` and `w="240"` refuse with a message naming the two spellings (`12`, `"12pt"`);
+    `gap=12`, `gap="12pt"` and `p="10pt 20pt"` compile.
 - [ ] 🧱 **One page, one unit table** — the split (strokes in device pixels, everything else in points)
   stated once where an author meets it, with the capability column beside it.
   - Why: `05FillStrokeRadius` and `40PropReference` each state half of it today.
