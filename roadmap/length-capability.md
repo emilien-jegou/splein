@@ -10,12 +10,15 @@ because it **cannot honour it**, never because its field happens to be an `f32`.
 | Representation | Holds | Accepts |
 | :--- | :--- | :--- |
 | bare `f32` via `Px` (`dsl/prop.rs:228`) | `p`, `m`, `px`, `py`, `min-w`, `max-w`, `min-h`, `max-h` (`group/props.rs:165-172`), plus the one text prop | a number only — the trait is `fn px(self) -> f32`, so no string reaches it |
-| `f32` of points from a grammar | `gap`, `box_spacing` (`"10 20"`), `geometry` (`absolute`/`left`/`top`/…) | bare = pt, `pt` same, `px` refused |
-| `Measure` (`Layout` \| `Pixels`, `points(dsf)`) | stroke width, path stroke width, dash offset | bare = px, both units |
-| `Sizing` / `Track` | `w`/`h`, `cols`/`rows` | keywords, ratios, viewport units, `min`/`max`/`clamp` |
+| `f32` of points from a grammar | `gap`, `box_spacing` (`"10pt 20pt"`), `geometry` (`absolute`/`left`/`top`/…) | a written length states `pt`, `px` is refused, `_` skips a side |
+| `Measure` (`Points` \| `Pixels`, `points(dsf)`) | stroke width, path stroke width, dash offset | bare = px, both units |
+| `Sizing` / `Track` | `w`/`h`, `cols`/`rows` | keywords, ratios, viewport units, `min`/`max`/`clamp`, and a bare number is points |
 
-So `gap="12px"` and `p="10px"` are refused for the same accidental reason, and `p="10%"` has nowhere
-to go even if the grammar read it.
+Two of the four rows now say the same thing about a written length, because steps 1 and 2 landed. What
+is left of the inconsistency is the **storage**: the eight `f32` props cannot take a string at all, and
+no distance property can hold a ratio, so `p="10%"` still has nowhere to go even though the grammar
+could read it. `min-w` and `gap` disagree about `pt` for one reason only — one is typed `f32` and the
+other reads a grammar.
 
 ## The target
 
@@ -27,8 +30,8 @@ enum Capability { Layout, Paint, Ratio, Viewport }   // what a property can hono
 ```
 
 ```text
-gap="12"        gap="12pt"      gap="12px"      gap="10%"     // when Ratio is declared
-p="10 20"       p="10pt 20"     p="1px 0"                     // per-side, mixed units
+gap=12          gap="12pt"      gap="12px"      gap="10%"     // the last two once Ratio is declared
+p=(10, 20)      p="10pt 20pt"   p="1px 0"                     // per-side, mixed units
 w="clamp(240, fill, 480)"       // unchanged: a size is allocation, not a distance
 stroke="1px #fff"               // unchanged: a device pixel, resolved at paint
 p="10%"                         // refused only while Ratio is undeclared, and the message says so
