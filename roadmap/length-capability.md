@@ -98,6 +98,9 @@ p="10%"                         // refused only while Ratio is undeclared, and t
   gap=(8, 16, 24, 36)            // left, top, right, bottom
   gap=(8, 16, _, 36)             // the `_` states "leave this side alone"
   gap="8pt 16pt _ 36pt"          // the same in a string, unit per token
+
+  p=8          p=(8, 16)          p=(8, 16, 24, 36)      p=(8, 16, _, 36)
+  m=8          m=(8, 16)          m=(8, 16, 24, 36)      m=(8, 16, _, 36)
   ```
 
   - Why: `p="10 20 30 40"` already means LTRB in a string, but the *unquoted* spelling is one number
@@ -105,6 +108,9 @@ p="10%"                         // refused only while Ratio is undeclared, and t
     four-value form usable at all — an author who wants three sides should not have to restate the
     fourth — and the DSL already reads `_` as "unstated" in the one other place it appears
     (`at=(0, _)`, `span=(2, _)` in placement).
+  All three properties take every form: `p` and `m` because four sides is what they are, and `gap`
+  because the pair it already has is the two-value case of the same idea.
+
   - **One question blocks `gap`, and it is not a detail.** `p` and `m` have four sides; a gap has
     two — the distance between rows and between columns. So `gap=(8, 16, 24, 36)` has no meaning
     unless a gap is redefined as four insets, which is a different model (CSS `gap` is two values, and
