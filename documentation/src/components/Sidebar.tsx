@@ -194,6 +194,14 @@ export default function Sidebar({ pathname }: { pathname: string }) {
               Benchmarks
             </SidebarMenuButton>
           </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              isActive={pathname === "/who"}
+              render={<a href="/who" aria-current={pathname === "/who" ? "page" : undefined} />}
+            >
+              Who builds it
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarContent>
       <SidebarFooter className="flex-row items-center gap-1 py-2 pr-2">

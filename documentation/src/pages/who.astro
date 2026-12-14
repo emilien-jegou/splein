@@ -1,0 +1,62 @@
+---
+import Base from "../layouts/Base.astro";
+import Shell from "../layouts/Shell.astro";
+import PageHeader from "../components/PageHeader";
+---
+
+<Base title="About the author — riode">
+  <Shell pathname="/who">
+    <div class="mx-auto w-full max-w-[820px] px-12 pb-[72px]">
+      <PageHeader
+        group="Project"
+        title="Who builds riode"
+        intro="An independent Rust and UI-framework engineer focused on making native interfaces expressive, inspectable, and practical to build."
+      />
+
+      <div class="mb-[26px] flex items-start gap-2.5 rounded-xl bg-panel px-3.5 py-3 [box-shadow:#28282A_0px_0px_0px_1px_inset]">
+        <div class="mt-0.5 size-1.5 shrink-0 rounded-full bg-[#E0461A]"></div>
+        <p class="text-[13px] leading-[160%] text-[#878684]">
+          <span class="text-[#B3B2AF]">Draft.</span> This page is a placeholder written for
+          the author to verify. Nothing here is a credential: names, links, dates and history
+          are filled in only once the author confirms them.
+        </p>
+      </div>
+
+      <section>
+        <h2 class="text-[24px] [letter-spacing:-0.48px] leading-[125%] font-semibold text-[#EBEAE6] mb-[14.4px]">
+          Why I built riode
+        </h2>
+        <p class="mb-[18.7px] max-w-[661.838px] text-[16px] leading-[155%] text-[#878684]">
+          Desktop Linux has strong plumbing and thin polish. The toolkits that dominate it
+          predate the ideas modern interfaces are built on — retained trees with fine-grained
+          updates, declarative views, effects as properties — and adopting them means carrying
+          their history. riode is the attempt to build the framework I wanted to build
+          applications with: one binary, one render path, and a view you can read.
+        </p>
+        <p class="mb-[18.7px] max-w-[661.838px] text-[16px] leading-[155%] text-[#878684]">
+          The project's first customer is my own desktop work; a framework that cannot carry a
+          full desktop shell cannot claim to carry anyone's app. Everything it does is measured
+          against that bar, and the honest list of what it does not yet do is published
+          rather than hidden — see <a class="text-[#B3B2AF] underline" href="/docs/facts">the
+          facts page</a> and the <a class="text-[#B3B2AF] underline" href="/docs/inventory">inventory</a>.
+        </p>
+      </section>
+
+      <section>
+        <h2 class="text-[24px] [letter-spacing:-0.48px] leading-[125%] font-semibold text-[#EBEAE6] mb-[14.4px]">
+          How to verify the work
+        </h2>
+        <p class="mb-[18.7px] max-w-[661.838px] text-[16px] leading-[155%] text-[#878684]">
+          The evidence is the repository: the design notes under <code class="font-mono text-[#FF7369]">docs/</code>,
+          the per-feature roadmap files, the lint and test gates in CI, and the git log itself.
+          Where a claim in these pages cannot be traced to something in the tree, treat it as
+          unverified.
+        </p>
+        <p class="mb-[18.7px] max-w-[661.838px] text-[16px] leading-[155%] text-[#878684]">
+          Contact and public profiles are added after the author verifies them; until then,
+          the repository's issue tracker is the way to reach the project.
+        </p>
+      </section>
+    </div>
+  </Shell>
+</Base>
