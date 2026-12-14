@@ -1867,6 +1867,16 @@ impl ReactiveRuntime {
         self.observer_stack.truncate(depth);
     }
 
+    /// Pushes an observer that keeps what it already listens to.
+    ///
+    /// The accumulating twin of [`ObserverGuard::push`], which forgets first. A resource's later
+    /// polls re-read only part of what its first poll read, and a dependency read before an await
+    /// must still restart the work — so those polls archive into the edge rather than replacing it.
+    /// Returns the depth the caller restores with [`Self::truncate_observer_stack`].
+    pub(crate) fn push_observer_accumulating(&self, observer: Observer) -> usize {
+        self.observer_stack.push(observer)
+    }
+
     /// Drops every subscription an effect's previous run recorded, so this run's reads alone define
     /// what it listens to.
     ///

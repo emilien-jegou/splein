@@ -38,13 +38,14 @@ pub use crate::reactive::{
     ambient_guard, batch, pump_tasks, spawn_task, use_async, use_callback, use_clipboard,
     use_drag_out, use_effect,
     use_effect_post_layout, use_file_drop, use_frame_clock, use_interval, use_interval_toggle,
-    use_hook, use_memo, use_service, use_signal, use_signal_keyed, use_timeout, use_window,
+    use_hook, use_memo, use_resource, use_service, use_signal, use_signal_keyed, use_timeout, use_window,
     use_window_focused,
     use_window_size,
     AmbientGuard,
     AsyncValue,
     Computed, Ctx, Data, DragOut,
-    Cx, Effect, IntoProp, Memo, PostLayoutId, Prop, PropDefault, Signal, SignalRead,
+    Cx, Effect, IntoProp, Memo, PostLayoutId, Prop, PropDefault, Resource, ResourceHandle,
+    Signal, SignalRead,
     TaskHandle,
 };
 pub use crate::runtime::{Engine, FrameDiagnostics, FrameReport};

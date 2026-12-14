@@ -13,7 +13,7 @@ use super::pool::{admit, submit as submit_job, QUEUE_CAP};
 
 /// The forced-refusal hook is process-global, so the tests that care which
 /// thread ran a job take this lock.
-static POOL_MODE: Mutex<()> = Mutex::new(());
+pub(super) static POOL_MODE: Mutex<()> = Mutex::new(());
 
 /// The work may run on a pool worker *or* inline on the submitter (the documented
 /// fallback), but the result is applied on the pumping thread either way. That split

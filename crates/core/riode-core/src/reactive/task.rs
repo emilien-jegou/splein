@@ -365,3 +365,7 @@ mod tests;
 #[cfg(test)]
 #[path = "task/admission_tests.rs"]
 mod admission_tests;
+
+#[cfg(test)]
+#[path = "task/late_delivery_tests.rs"]
+mod late_delivery_tests;

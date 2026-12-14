@@ -39,6 +39,15 @@ impl Effect {
         }
     }
 
+    /// The observer identity this effect files its dependency edges under.
+    ///
+    /// Crate-visible: a driver that runs work *between* effect runs — a resource polling its future
+    /// each frame — has to publish its reads into the same edge, or a dependency it reads after an
+    /// await would never restart the work.
+    pub(crate) fn id(&self) -> SubscriberId {
+        self.id
+    }
+
     pub fn dispose(&mut self) {
         if !self.is_disposed {
             self.runtime.borrow_mut().dispose_effect(self.id);

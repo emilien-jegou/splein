@@ -90,6 +90,7 @@ pub mod memo;
 pub mod observer;
 pub mod prop;
 pub mod readable;
+pub mod resource;
 pub mod runtime;
 pub mod service;
 pub(crate) mod scope_identity;
@@ -162,6 +163,9 @@ mod callback_tests;
 #[cfg(test)]
 #[path = "read_capability_tests.rs"]
 mod read_capability_tests;
+#[cfg(test)]
+#[path = "resource_tests.rs"]
+mod resource_tests;
 
 pub use ambient::{guard as ambient_guard, AmbientGuard};
 pub use animated::{Animated, AnimatedExt};
@@ -179,6 +183,7 @@ pub use hooks::{
 };
 pub use callback::use_callback;
 pub use memo::{use_memo, Memo};
+pub use resource::{use_resource, Resource, ResourceHandle};
 pub use use_hook::use_hook;
 pub use id::{SignalId, SubscriberId};
 pub use observer::Observer;
