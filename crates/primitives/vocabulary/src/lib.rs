@@ -29,8 +29,8 @@ pub mod tags;
 
 pub use props::{
     axis, builtin, conditional, declares, flow, gated_names, leaf_owned, literal, mode_property,
-    names_with_prefix, pair, painted, text_literal, viewport, Conditional, GroupProperty,
-    GROUP_PROPERTIES, AXIS, BUILTIN, FLOW, GATED, LITERAL, PAIR, VIEWPORT,
+    names_with_prefix, pair, painted, text_literal, tuple, viewport, Conditional, GroupProperty,
+    GROUP_PROPERTIES, AXIS, BUILTIN, FLOW, GATED, LITERAL, PAIR, TUPLE, VIEWPORT,
 };
 pub use props::{axis as axis_property, flow as flow_property, viewport as viewport_property};
 pub use route::{group_grammar, text_grammar, words, Grammar};

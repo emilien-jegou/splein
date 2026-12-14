@@ -67,34 +67,6 @@ p="10%"                         // refused only while Ratio is undeclared, and t
     grammar. That is the whole of the inconsistency an author meets.
   - Where: `crates/core/riode-core/src/dsl/prop.rs` (`Px`), `crates/primitives/src/group/props.rs`.
   - Gate: `min-w="120pt"`, `p="10pt"`, `gap="12"` all compile and agree with their numeric spelling.
-- [ ] 🧱 **The tuple spelling and the `_` skip, for spacing** — the owner asked for these on
-  2026-12-22, for `p`, `m` and `gap` alike:
-
-  ```text
-  gap=8                          // both axes (today)
-  gap=(8, 16)                    // rows, columns — and this is as far as a gap goes
-  gap="8pt 16pt"                 // the same in a string, unit per token
-
-  p=8          p=(8, 16)          p=(8, 16, 24, 36)      p=(8, 16, _, 36)
-  m=8          m=(8, 16)          m=(8, 16, 24, 36)      m=(8, 16, _, 36)
-  ```
-
-  - Why: `p="10 20 30 40"` already means LTRB in a string, but the *unquoted* spelling is one number
-    only, so the same idea has two shapes and one of them cannot skip a side. `_` is what makes a
-    four-value form usable at all — an author who wants three sides should not have to restate the
-    fourth — and the DSL already reads `_` as "unstated" in the one other place it appears
-    (`at=(0, _)`, `span=(2, _)` in placement).
-  `p` and `m` take every form, because four sides is what they are. **`gap` stays two-sided, decided
-  by the owner 2026-12-22**: it is a distance between rows and between columns, so it takes `gap=8`
-  and `gap=(8, 16)` and nothing longer, and a four-value tuple on a gap is refused by name — pointing
-  at `p`, which is where four sides belong. `_` is therefore meaningful in `p`/`m` only; a `_` in a
-  gap is refused with the same sentence.
-  - Where: `crates/primitives/macros/src/value_parser/` (`expand.rs` `Grammar`, the box-spacing and gap
-    parsers), `crates/core/grammar/src/{box_spacing,gap}.rs` (the `_` token), and the `Padding`/`Margin`
-    types for a per-side "unstated" — the placement pair grammar is the precedent for reading `_`.
-  - Gate: the five spellings above compile; `gap=(8, 16, _, 36)` leaves the right gap at its
-    inherited value rather than zero; `_` outside a list is refused by name; and a tuple and the
-    equivalent string produce the same four values.
 - [ ] 🧱 **One page, one unit table** — the split (strokes in device pixels, everything else in points)
   stated once where an author meets it, with the capability column beside it.
   - Why: `05FillStrokeRadius` and `40PropReference` each state half of it today.
@@ -112,7 +84,7 @@ p="10%"                         // refused only while Ratio is undeclared, and t
 
 ## The order it lands in
 
-Five steps, each one green commit, because a door change and its sweep are the same commit or the
+Four steps, each one green commit, because a door change and its sweep are the same commit or the
 tree is red between them:
 
 1. ~~**The door refuses a bare token in a string.**~~ **Landed.** `Measure::parse` reads three doors —
@@ -124,11 +96,15 @@ tree is red between them:
    `Padding::from`, `Shadow::from_str`, `Shape::parse`, `Transform::from_str`) and the call-site
    macros (`shadow!`, `shape!`, `transform!`, `glyph_shadow!`). The paint door was skipped on
    purpose: a painted bare number is a device pixel.
-2. **The `_` token** in `box_spacing` and `gap`, plus the per-side "unstated" on `Padding`/`Margin`.
-3. **The tuple attribute shape** in `value_parser`, reusing the placement pair grammar's `_` handling,
-   for `p`, `m` and `gap` — with `gap` two-sided, decided.
-4. **`Length` stored by the distance props, `Px` retired.** Its size is the census's count.
-5. **The one unit table on the pages**, and the census as the closing gate that every distance
+2. ~~**The `_` token and the tuple spelling.**~~ **Landed, together.** A side is an `Option` in
+   `box_spacing::Spec`, `_` is the token that leaves it `None`, and `Padding`/`Margin` gained one
+   constructor — `of(BoxForm, [Option<f32>; 4])` — so the string and the tuple lower through the same
+   door and the *form* carries the rank. The tuple is `p`/`m`/`gap` (the `TUPLE` flag in the
+   vocabulary table), read by `value_parser/box_tuple.rs` because `_` is a word rather than
+   `Expr::Infer`; a value that is not a tuple passes through untouched. `gap` refuses `_` by name,
+   pointing at `p`. Proved by `spacing_tuple_probe.rs` (5 tests).
+3. **`Length` stored by the distance props, `Px` retired.** Its size is the census's count.
+4. **The one unit table on the pages**, and the census as the closing gate that every distance
    property has a recorded representation.
 
 Step 1 grew a rule the item did not name, because the sweep is where it showed up: a **size and a

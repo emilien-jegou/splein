@@ -4,7 +4,7 @@
     (include_str!("../src/components/sections/01ViewMacro.mdx"), "01ViewMacro.mdx", 5904997902317344352, 12102318041956553267),
     (include_str!("../src/components/sections/02Group.mdx"), "02Group.mdx", 13114610246807205909, 4765174586130078891),
     (include_str!("../src/components/sections/03Text.mdx"), "03Text.mdx", 6816415919999154974, 3017403574203473672),
-    (include_str!("../src/components/sections/04MarginPadding.mdx"), "04MarginPadding.mdx", 14102239450808228770, 9680228579090712452),
+    (include_str!("../src/components/sections/04MarginPadding.mdx"), "04MarginPadding.mdx", 14102239450808228770, 16380304658724530837),
     (include_str!("../src/components/sections/05FillStrokeRadius.mdx"), "05FillStrokeRadius.mdx", 7882900277636785837, 3207775606927884780),
     (include_str!("../src/components/sections/06Anchors.mdx"), "06Anchors.mdx", 13243306272301455979, 12969450864509537037),
     (include_str!("../src/components/sections/07Alignment.mdx"), "07Alignment.mdx", 13129535968938264783, 7859283734495843640),

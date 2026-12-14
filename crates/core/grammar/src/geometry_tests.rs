@@ -47,7 +47,7 @@ fn a_pt_suffix_reads_and_a_px_is_refused() {
     assert!(radius.message().contains("states no unit"), "{radius}");
     let radius = parse_shape("rounded 8px").expect_err("a radius is laid out");
     assert!(radius.message().contains("device unit"), "{radius}");
-    let offset = parse_transform("translate 4ptpx 8px").expect_err("an offset is laid out");
+    let offset = parse_transform("translate 4px 8px").expect_err("an offset is laid out");
     assert!(offset.message().contains("device unit"), "{offset}");
 }
 

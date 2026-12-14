@@ -148,6 +148,14 @@ macro_rules! __riode_define_prop_macro {
                     $kind { $($grammar)* ; $value }
                 }
             };
+            // A tuple spelling — `p=(8, 16, _, 36)` — is one parenthesised token tree, and it is
+            // *not* a literal precisely because `_` is a word rather than Rust's. The grammar reads
+            // it; a value that is not a tuple passes through as the expression it was.
+            ($value:tt) => {
+                $crate::__private::parse_prop! {
+                    $kind { $($grammar)* ; $value }
+                }
+            };
         }
     };
 }

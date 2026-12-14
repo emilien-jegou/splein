@@ -32,9 +32,10 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
             Ok(quote! { #output })
         }
         Grammar::Size { syntax, value } => super::layout::parse_size(syntax, &value),
-        Grammar::BoxSpacing { prop, ty, value } => {
-            super::layout::parse_box_spacing(&prop, &ty, &value)
-        }
+        Grammar::BoxSpacing { prop, ty, value } => match value {
+            Value::Text(text) => super::layout::parse_box_spacing(&prop, &ty, &text),
+            Value::Tokens(tokens) => super::box_tuple::parse_box_tuple(&prop, &ty, &tokens),
+        },
         Grammar::Length { prop, value } => super::scalar::parse_length(&prop, &value),
         Grammar::Number { prop, value } => super::scalar::parse_number(&prop, &value),
         Grammar::Boolean { prop, value } => super::scalar::parse_bool(&prop, &value),
@@ -47,7 +48,10 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
         Grammar::Ratio { prop, value } => super::numeric::parse_ratio(&prop, &value),
         Grammar::Track { prop, value } => super::track::parse_track(&prop, &value),
         Grammar::TrackOne { prop, value } => super::track::parse_track_one(&prop, &value),
-        Grammar::Gap { prop, value } => super::gap::parse_gap(&prop, &value),
+        Grammar::Gap { prop, value } => match value {
+            Value::Text(text) => super::gap::parse_gap(&prop, &text),
+            Value::Tokens(tokens) => super::box_tuple::parse_gap_tuple(&prop, &tokens),
+        },
         Grammar::Flags { syntax, value } => super::composite::parse_flags(syntax, &value),
         Grammar::StageList { syntax, value } => super::composite::parse_stage_list(syntax, value),
         Grammar::Shadow { prop, value } => {

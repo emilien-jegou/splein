@@ -3,6 +3,19 @@
 use proc_macro2::TokenStream as TokenStream2;
 use syn::{Expr, LitStr, Path};
 
+/// A property's value as it was written: a string the grammar reads, or tokens.
+///
+/// Two props take both — a box spacing and a gap — because the same idea has a list spelling
+/// (`p="8pt 16pt"`) and a tuple spelling (`p=(8, 16)`), and the tuple is why this cannot simply be a
+/// literal: `_` is a word, not Rust's `Expr::Infer`.
+pub(super) enum Value {
+    /// A string literal: the grammar's own text.
+    Text(LitStr),
+    /// Tokens, as written — read by the tuple grammar, and passed through untouched when they are
+    /// not a tuple.
+    Tokens(TokenStream2),
+}
+
 pub(super) enum Grammar {
     Enum {
         prop: LitStr,
@@ -17,7 +30,7 @@ pub(super) enum Grammar {
     BoxSpacing {
         prop: LitStr,
         ty: Path,
-        value: LitStr,
+        value: Value,
     },
     Length {
         prop: LitStr,
@@ -55,7 +68,7 @@ pub(super) enum Grammar {
     /// The `gap=` vocabulary: one value for both axes, or `"<main> <cross>"`.
     Gap {
         prop: LitStr,
-        value: LitStr,
+        value: Value,
     },
     /// The `cols=`/`rows=` vocabulary: a count, an explicit track list, or a `repeat`.
     ///

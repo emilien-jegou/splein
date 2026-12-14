@@ -2,9 +2,8 @@
 use riode::prelude::*;
 use riode::paint::props::*;
 
-fn example() {
-    let _ = {
-    let card = Padding::from("10pt 20pt");      // vertical 10, horizontal 20 — rank axis
-    let page = Margin::from("8pt 16pt 24pt 32pt");  // top right bottom left — rank sides
-    };
+fn example() -> impl IntoElement {
+    view! {
+        <g p=4 if @pressed { p=16 } />     // 4 at rest, 16 while pressed, 4 again after
+    }
 }

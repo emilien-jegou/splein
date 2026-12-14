@@ -9,6 +9,7 @@ mod imports {
     pub(super) use riode_macro_support::holes;
 }
 
+mod box_tuple;
 mod color;
 mod composite;
 mod drag;

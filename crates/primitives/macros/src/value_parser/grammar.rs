@@ -74,7 +74,7 @@ fn parse_box_spacing(content: ParseStream<'_>) -> syn::Result<Grammar> {
     let ty = content.parse()?;
     content.parse::<Token![,]>()?;
     content.parse::<Token![;]>()?;
-    let value = content.parse()?;
+    let value = super::box_tuple::parse_value(content)?;
     Ok(Grammar::BoxSpacing { prop, ty, value })
 }
 
@@ -168,7 +168,7 @@ fn parse_gap(content: ParseStream<'_>) -> syn::Result<Grammar> {
     let prop = LitStr::new(&prop_ident.to_string(), prop_ident.span());
     content.parse::<Token![,]>()?;
     content.parse::<Token![;]>()?;
-    let value = content.parse()?;
+    let value = super::box_tuple::parse_value(content)?;
     Ok(Grammar::Gap { prop, value })
 }
 

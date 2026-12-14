@@ -33,6 +33,14 @@ pub struct Spec {
 pub fn parse(input: &str) -> Result<Spec> {
     let tokens = text::tokens(input, &[]);
     let number = |at: usize, token: &str| -> Result<f32> {
+        // `_` is a padding's word, not a gap's: a gap has two values and both of them are distances.
+        if token == super::box_spacing::UNSTATED {
+            return Err(Error::new(
+                at,
+                "a gap is a distance between rows and between columns, so both of its values are \
+                 written — `_` is a box's word: write `p=(8pt, _, _, 36pt)` where four sides belong",
+            ));
+        }
         length::layout(token, "a gap").map_err(|error| Error::new(at, error.message().to_owned()))
     };
     let Some((first_at, first)) = tokens.first().copied() else {

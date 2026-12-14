@@ -52,6 +52,13 @@ pub const PAIR: u8 = 4;
 /// conditionally at all, and the error says so.
 pub const GATED: u8 = 64;
 
+/// The property takes a *tuple* spelling as well as its string one: `p=(8, 16)`, `m=(8, 16, _, 36)`,
+/// `gap=(8, 16)`.
+///
+/// Two spellings, one grammar — the tuple reaches the same parser the string does, and `_` is why the
+/// value cannot be an ordinary Rust expression: it is a word, not `Expr::Infer`.
+pub const TUPLE: u8 = 128;
+
 /// One row of the table.
 #[derive(Clone, Copy, Debug)]
 pub struct GroupProperty {
@@ -160,7 +167,7 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     // in, one rect each out. Not `FLOW`: it is legal on a plain `<g>`, which is exactly where a canvas
     // or a radial menu lives, and it is the *alternative* to every flow row.
     property!("arrange", BUILTIN),
-    property!("gap", BUILTIN | LITERAL | FLOW | GATED),
+    property!("gap", BUILTIN | LITERAL | FLOW | GATED | TUPLE),
     property!("gap_x", BUILTIN | LITERAL | FLOW | GATED),
     property!("gap_y", BUILTIN | LITERAL | FLOW | GATED),
     property!("hit_test", BUILTIN | LITERAL),
@@ -171,7 +178,7 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("isolate_children", BUILTIN | LITERAL | GATED),
     property!("key", BUILTIN),
     property!("layout_presence", BUILTIN | LITERAL),
-    property!("m", BUILTIN | LITERAL | GATED),
+    property!("m", BUILTIN | LITERAL | GATED | TUPLE),
     property!("mb", BUILTIN | LITERAL | GATED),
     property!("ml", BUILTIN | LITERAL | GATED),
     property!("mr", BUILTIN | LITERAL | GATED),
@@ -186,7 +193,7 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("filter", LITERAL),
     property!("outline", LITERAL),
     property!("overscroll", BUILTIN | LITERAL | VIEWPORT | GATED),
-    property!("p", BUILTIN | LITERAL | GATED),
+    property!("p", BUILTIN | LITERAL | GATED | TUPLE),
     property!("pb", BUILTIN | LITERAL | GATED),
     property!("pl", BUILTIN | LITERAL | GATED),
     property!("pr", BUILTIN | LITERAL | GATED),

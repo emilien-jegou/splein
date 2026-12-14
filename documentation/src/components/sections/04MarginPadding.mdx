@@ -56,6 +56,28 @@ Two rules follow, and they are why this is a merge rather than a chain of assign
 
 `p` takes a whole `Padding` (`p="10pt 20pt"`, `p={Padding::symmetric(10.0, 20.0)}`), while a *part* takes a number. So `p={4}` and `px={4}` are different claims: four sides against two.
 
+## The tuple spelling, and `_` for a side you do not write
+
+The same four sides have a shape without quotes, and it is the shape that can *skip* one:
+
+```rust
+<g p=(8, 16) />                  // vertical, horizontal — the pair form
+<g p=(8, _) />                   // the bottom and top, and nothing horizontal
+<g p=(8, 16, 24, 36) />          // top right bottom left
+<g p=(8, 16, _, 36) />           // top right bottom left, with the bottom left alone
+<col gap=(8, 16) />              // rows, then columns
+```
+
+`_` means *unstated*, not zero: the side keeps whatever another declaration writes, and a declaration that is not there leaves it at nothing. That is what makes a three-sided inset writable in one attribute:
+
+```rust
+<g p=(8, _, _, 36) px=4 />       // top 8, left 36, and the two horizontal sides at 4
+```
+
+A tuple and the string of the same numbers are one declaration — same sides, same precedence. The *form* carries the rank, not how many sides happen to be filled, so `p=(8, 16) px=4` and `p="8pt 16pt" px=4` produce the same box: the pair loses to the named axis and the sides it stated stay.
+
+`gap` is two values and stops there: it is a distance between rows and between columns, so it takes no `_`, and the error says to write the four-sided form on `p` where four sides belong.
+
 ## An arm that is off writes nothing
 
 `if @pressed { p=16 }` is the plain setter under a gate, so it merges with whatever the box already said — and an arm that is **off** contributes the merge's identity rather than a value:

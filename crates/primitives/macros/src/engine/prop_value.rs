@@ -22,6 +22,15 @@ fn property_call(grammar: Grammar, path: TokenStream2, property: &str, value: To
     }
 }
 
+/// Whether the attribute's value is a parenthesised tuple, which is the one shape the tuple spelling
+/// reads — and the only one it may read, because every other value is a Rust expression.
+fn tuple_shaped(attr: &KeyedAttribute) -> bool {
+    matches!(
+        crate::primitives::attr::attr_expr(attr),
+        Some(syn::Expr::Tuple(_))
+    )
+}
+
 /// Whether the attribute's value is a string literal, which is the only shape a grammar parses.
 fn string_literal(attr: &KeyedAttribute) -> bool {
     matches!(
@@ -124,6 +133,20 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         // `_` where placement picks the axis, which is not Rust's `_`, so the grammar reads the
         // tokens whatever shape the value has. It is the one family that does not need quotes.
         if riode_vocabulary::pair(key) || riode_vocabulary::pair(&method) {
+            let primitives = primitives_path();
+            return Ok(grammar_call(
+                Grammar::Group,
+                quote! { #primitives::group::syntax },
+                &method,
+                attr,
+            ));
+        }
+        // A box spacing and a gap also have a *tuple* spelling — `p=(8, 16, _, 36)` — and `_` is a
+        // word the grammar reads, not Rust's. Only a tuple is diverted: `p={mine}` and `p=8` stay
+        // ordinary values, so a spacing built in Rust keeps its own type errors.
+        if (riode_vocabulary::tuple(key) || riode_vocabulary::tuple(&method))
+            && tuple_shaped(attr)
+        {
             let primitives = primitives_path();
             return Ok(grammar_call(
                 Grammar::Group,

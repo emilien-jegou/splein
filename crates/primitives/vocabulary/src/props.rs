@@ -10,7 +10,7 @@
 mod table;
 
 pub use table::{
-    GroupProperty, AXIS, BUILTIN, FLOW, GATED, GROUP_PROPERTIES, LITERAL, PAIR, VIEWPORT,
+    GroupProperty, AXIS, BUILTIN, FLOW, GATED, GROUP_PROPERTIES, LITERAL, PAIR, TUPLE, VIEWPORT,
 };
 
 /// Whether the property table carries a row with exactly this name.
@@ -71,6 +71,14 @@ pub fn literal(name: &str) -> bool {
 /// only attribute shape whose value is *not* a literal and still has a grammar.
 pub fn pair(name: &str) -> bool {
     property(name).is_some_and(|property| property.flags & PAIR != 0)
+}
+
+/// Whether the property takes a tuple spelling beside its string one: `p=(8, 16, _, 36)`.
+///
+/// The lowering reads this before it looks for a string literal, because the one thing a tuple cannot
+/// be is a literal — `_` is a word only the grammar knows.
+pub fn tuple(name: &str) -> bool {
+    property(name).is_some_and(|property| property.flags & TUPLE != 0)
 }
 
 /// Whether the property is a *painted slot*: a stage in a `LayerPaint`, named by a marker type

@@ -14,6 +14,22 @@ const ALL: u8 = 1;
 const AXIS: u8 = 2;
 const SIDE: u8 = 3;
 
+/// Which written form produced a box spacing — the precedence rank it carries.
+///
+/// The rank is CSS's own: a one-value form is the weakest, a vertical/horizontal pair beats it, and a
+/// side named on its own beats both. It is here rather than inside a constructor because one
+/// declaration may state some sides and *leave* others (`p=(8, _, _, 36)`), and the rank belongs to
+/// the form, not to how many sides happen to be filled.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum BoxForm {
+    /// One value: every side, the weakest rank.
+    One,
+    /// A vertical/horizontal pair.
+    Axis,
+    /// Three or four values: sides named on their own, which outrank both forms above.
+    Sides,
+}
+
 /// One side's winner: the incoming value when it was declared at least as specifically as the one
 /// already there.
 const fn pick(mine: Px, my_rank: u8, theirs: Px, their_rank: u8) -> Px {
@@ -52,6 +68,44 @@ macro_rules! four_sided {
                 left: Px::ZERO,
                 rank: [UNSET; 4],
             };
+
+            /// The four sides, each stated or not, at the rank the written form carries.
+            ///
+            /// `None` is a side the author wrote `_` for: it is *unstated* rather than zero, so
+            /// whatever else declares it wins and this value stays out of the way.
+            pub const fn of(form: BoxForm, sides: [Option<f32>; 4]) -> Self {
+                const fn rank(form: BoxForm) -> u8 {
+                    match form {
+                        BoxForm::One => ALL,
+                        BoxForm::Axis => AXIS,
+                        BoxForm::Sides => SIDE,
+                    }
+                }
+                const fn side(value: Option<f32>) -> Px {
+                    match value {
+                        Some(value) => Px::saturating(value),
+                        None => Px::ZERO,
+                    }
+                }
+                const fn declared(value: Option<f32>, rank: u8) -> u8 {
+                    match value {
+                        Some(_) => rank,
+                        None => UNSET,
+                    }
+                }
+                Self {
+                    top: side(sides[0]),
+                    right: side(sides[1]),
+                    bottom: side(sides[2]),
+                    left: side(sides[3]),
+                    rank: [
+                        declared(sides[0], rank(form)),
+                        declared(sides[1], rank(form)),
+                        declared(sides[2], rank(form)),
+                        declared(sides[3], rank(form)),
+                    ],
+                }
+            }
 
             pub const fn all(val: f32) -> Self {
                 let val = Px::saturating(val);
@@ -328,18 +382,16 @@ macro_rules! box_spacing_from_str {
         impl From<&str> for $name {
             fn from(s: &str) -> Self {
                 match riode_grammar::box_spacing::parse(s) {
-                    Ok(spec) => match spec.arity {
-                        riode_grammar::box_spacing::Arity::All => $name::all(spec.top),
-                        riode_grammar::box_spacing::Arity::Axis => {
-                            $name::symmetric(spec.top, spec.right)
-                        }
-                        riode_grammar::box_spacing::Arity::Sides => $name::sides(
-                            spec.top,
-                            spec.right,
-                            spec.bottom,
-                            spec.left,
-                        ),
-                    },
+                    // One lowering for both spellings and for every form: the sides as written, and
+                    // the form, which is what carries the rank.
+                    Ok(spec) => $name::of(
+                        match spec.arity {
+                            riode_grammar::box_spacing::Arity::All => BoxForm::One,
+                            riode_grammar::box_spacing::Arity::Axis => BoxForm::Axis,
+                            riode_grammar::box_spacing::Arity::Sides => BoxForm::Sides,
+                        },
+                        spec.sides(),
+                    ),
                     Err(error) => {
                         crate::foundation::conversions::warn_refused("box spacing", s, &error);
                         $name::ZERO
@@ -390,9 +442,11 @@ mod gap_grammar_tests {
     #[test]
     fn an_unreadable_value_degrades_instead_of_panicking() {
         assert_eq!(Gap::from("wide"), Gap::default());
-        assert_eq!(Gap::from("8pt"), Gap::default());
-        assert_eq!(Gap::from("8pt 16pt"), Gap::default());
+        assert_eq!(Gap::from("8"), Gap::default());
+        assert_eq!(Gap::from("8 16"), Gap::default());
         assert_eq!(Gap::from("8pt 16pt 24pt"), Gap::default());
+        // `_` is a box's word, and a gap says so rather than reading it as a distance.
+        assert_eq!(Gap::from("8pt _"), Gap::default());
         assert_eq!(Gap::from(""), Gap::default());
     }
 }

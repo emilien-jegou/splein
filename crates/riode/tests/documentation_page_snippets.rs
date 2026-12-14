@@ -91,6 +91,12 @@ mod snippet_04marginpadding_f1 {
 mod snippet_04marginpadding_f2 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/04marginpadding.f2.rs"));
 }
+mod snippet_04marginpadding_f3 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/04marginpadding.f3.rs"));
+}
+mod snippet_04marginpadding_f4 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/04marginpadding.f4.rs"));
+}
 mod snippet_05fillstrokeradius {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/05fillstrokeradius.rs"));
 }

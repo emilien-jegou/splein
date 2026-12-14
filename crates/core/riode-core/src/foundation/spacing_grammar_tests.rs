@@ -14,12 +14,12 @@ fn the_run_time_twin_reads_what_the_attribute_reads() {
         let spec = riode_grammar::box_spacing::parse(input).expect("the fixture is a box spacing");
         assert_eq!(
             Padding::from(input).to_array(),
-            [spec.top, spec.right, spec.bottom, spec.left],
+            spec.sides().map(|side| side.unwrap_or(0.0)),
             "padding disagreed on `{input}`"
         );
         assert_eq!(
             Margin::from(input).to_array(),
-            [spec.top, spec.right, spec.bottom, spec.left],
+            spec.sides().map(|side| side.unwrap_or(0.0)),
             "margin disagreed on `{input}`"
         );
     }
@@ -37,8 +37,8 @@ fn a_device_unit_is_refused() {
 /// as the attribute does — and degrades to no inset rather than panicking.
 #[test]
 fn a_token_without_a_unit_is_refused() {
-    assert_eq!(Padding::from("12pt"), Padding::ZERO);
-    assert_eq!(Margin::from("4pt 8pt"), Margin::ZERO);
+    assert_eq!(Padding::from("12"), Padding::ZERO);
+    assert_eq!(Margin::from("4 8pt"), Margin::ZERO);
 }
 
 #[test]

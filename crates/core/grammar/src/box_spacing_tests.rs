@@ -4,12 +4,24 @@
 use super::*;
 
 fn all(value: f32) -> Spec {
+    let side = Some(value);
     Spec {
-        top: value,
-        right: value,
-        bottom: value,
-        left: value,
+        top: side,
+        right: side,
+        bottom: side,
+        left: side,
         arity: Arity::All,
+    }
+}
+
+/// Four sides as written, `None` where the form said `_`.
+fn sides(top: Option<f32>, right: Option<f32>, bottom: Option<f32>, left: Option<f32>) -> Spec {
+    Spec {
+        top,
+        right,
+        bottom,
+        left,
+        arity: Arity::Sides,
     }
 }
 
@@ -33,10 +45,10 @@ fn two_values_are_vertical_then_horizontal() {
     assert_eq!(
         parse("10pt 20pt"),
         Ok(Spec {
-            top: 10.0,
-            right: 20.0,
-            bottom: 10.0,
-            left: 20.0,
+            top: Some(10.0),
+            right: Some(20.0),
+            bottom: Some(10.0),
+            left: Some(20.0),
             arity: Arity::Axis,
         })
     );
@@ -46,13 +58,7 @@ fn two_values_are_vertical_then_horizontal() {
 fn three_values_name_the_bottom_and_share_the_horizontal() {
     assert_eq!(
         parse("10pt 20pt 30pt"),
-        Ok(Spec {
-            top: 10.0,
-            right: 20.0,
-            bottom: 30.0,
-            left: 20.0,
-            arity: Arity::Sides,
-        })
+        Ok(sides(Some(10.0), Some(20.0), Some(30.0), Some(20.0)))
     );
 }
 
@@ -60,13 +66,7 @@ fn three_values_name_the_bottom_and_share_the_horizontal() {
 fn four_values_run_clockwise_from_the_top() {
     assert_eq!(
         parse("4pt 8pt 4pt 8pt"),
-        Ok(Spec {
-            top: 4.0,
-            right: 8.0,
-            bottom: 4.0,
-            left: 8.0,
-            arity: Arity::Sides,
-        })
+        Ok(sides(Some(4.0), Some(8.0), Some(4.0), Some(8.0)))
     );
 }
 
@@ -75,7 +75,7 @@ fn four_values_run_clockwise_from_the_top() {
 #[test]
 fn the_suffix_is_pt_and_a_px_is_refused() {
     let mixed = parse("4pt 8pt").expect("parses");
-    assert_eq!((mixed.top, mixed.right, mixed.bottom, mixed.left), (4.0, 8.0, 4.0, 8.0));
+    assert_eq!(mixed.sides(), [Some(4.0), Some(8.0), Some(4.0), Some(8.0)]);
     for input in ["4px", "4px 8pt", "4pt 8pt 4pt 8px"] {
         let error = parse(input).expect_err(input);
         assert!(error.message().contains("device unit"), "`{input}`: got `{error}`");
