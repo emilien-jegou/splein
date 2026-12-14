@@ -5,11 +5,11 @@
 //!
 //! ```text
 //! cols=3                                     // a count: three equally weighted tracks
-//! cols="200 | fill | 120"                   // fixed, weighted, fixed
-//! cols="fit | fill(2) | clamp(120, fill, 300)" // content, twice the weight, bounded
-//! cols="clamp(180, fill, 320) | 80"         // bounded allocation
+//! cols="200pt | fill | 120pt"                   // fixed, weighted, fixed
+//! cols="fit | fill(2) | clamp(120pt, fill, 300pt)" // content, twice the weight, bounded
+//! cols="clamp(180pt, fill, 320pt) | 80pt"   // bounded allocation
 //! cols="fit | repeat(2, fill(2) fill) | fit" // a repeated sequence
-//! cols="repeat(auto, clamp(180, fill, 320))" // count derived from the content box
+//! cols="repeat(auto, clamp(180pt, fill, 320pt))" // count derived from the content box
 //! cols="fit(min) | fill | fit(max)"          // the two ends of one measurement
 //! ```
 //!
@@ -33,8 +33,8 @@
 //!
 //! **The literal is a count; a string is an expression.** `cols=3` is three `fill` tracks of weight 1,
 //! because an unquoted number is the one thing no track expression can mean: a bare number inside an
-//! expression is a length in points, so `cols="200 | fill"` is a 200pt track beside a weighted one,
-//! and `cols="200"` is **one** 200pt track. `cols="3"` is a 3pt track, which is a silly layout but a
+//! expression is a length in points, so `cols="200pt | fill"` is a 200pt track beside a weighted one,
+//! and `cols="200pt"` is **one** 200pt track. `cols="3pt"` is a 3pt track, which is a silly layout but a
 //! consistent one — and consistency is the point: the meaning of a number does not change with the
 //! shape of the value it sits in.
 //!
@@ -149,7 +149,7 @@ const UNITS: [Unit; 4] = [
 ///
 /// A quoted value is a list of tracks, and every bare number in it is a length in points. There is
 /// count form here: a count is what the unquoted literal means (`cols=3`, `From<u32>`), so
-/// no `px`: `cols="3"` is one 3pt track rather than three columns. One number, one meaning, by
+/// no `px`: `cols="3pt"` is one 3pt track rather than three columns. One number, one meaning, by
 /// whether it was quoted.
 pub fn parse(input: &str) -> Result<Vec<Track>> {
     let raw = input.trim();
@@ -188,7 +188,7 @@ pub fn parse_one(input: &str) -> Result<Track> {
         ));
     }
     // A bare number is a length here, exactly as it is in the list grammar: this value is one track
-    // by definition, so the reading an author gets is the one `w="120"` gives.
+    // by definition, so the reading an author gets is the one `w="120pt"` gives.
     let parts = split_top_level(raw, '|');
     if parts.len() > 1 {
         return Err(Error::new(
@@ -270,7 +270,7 @@ fn clamped(argument: &str, at: usize) -> Result<Track> {
     if parts.len() != 3 {
         return Err(Error::new(
             at,
-            "`clamp` takes a minimum, an allocation, and a maximum: `clamp(180, fill, 320)`",
+            "`clamp` takes a minimum, an allocation, and a maximum: `clamp(180pt, fill, 320pt)`",
         ));
     }
     let (min_at, min) = parts[0];
@@ -470,21 +470,30 @@ fn length(token: &str, at: usize) -> Result<Track> {
 }
 
 /// A ratio from a percentage-shaped number (`50` in `50%`, `20` in `20vw`).
+///
+/// The number in front of `%` is not a length: the unit *is* the ratio, so this reads the digits and
+/// nothing else. It is the one place a bare number belongs in this grammar, and it belongs because
+/// `50%` states its unit just as `200pt` does.
 fn ratio(number: &str, at: usize) -> Result<f32> {
-    Ok(points(number, at)? / 100.0)
+    let raw = number.trim();
+    let value: f32 = raw
+        .parse()
+        .map_err(|_| Error::new(at, format!("`{raw}` is not a number")))?;
+    Ok(value / 100.0)
 }
 
-/// A non-negative finite length in points, with an optional `pt` suffix.
+/// A non-negative finite length in points, which must state `pt`.
 ///
-/// A track is a size written in a list, so it reads the **allocation** door: `200` and `200pt` are the
-/// same track, and `200px` is refused rather than converted. The vocabulary sentence is this
-/// grammar's own — a track also takes a percentage, a viewport unit, `fit` and `fill` — but the
-/// device-unit refusal is not, because no grammar may word that one differently.
+/// A track is a size written in a list, so `200pt` is a track and `200` is refused: the string is the
+/// form a reader meets out of context, and the unit there is a fact about the property rather than
+/// something the list can imply. `200px` is refused too, rather than converted. The vocabulary
+/// sentence is this grammar's own — a track also takes a percentage, a viewport unit, `fit` and
+/// `fill` — but the two rules about units are not, because no grammar may word those differently.
 fn points(token: &str, at: usize) -> Result<f32> {
     let raw = token.trim();
-    let value = match length::allocation(raw) {
+    let value = match length::laid_out(raw) {
         Ok(value) => value,
-        Err(error @ MeasureError::DeviceUnitOnLayout) => {
+        Err(error @ (MeasureError::DeviceUnitOnLayout | MeasureError::NoUnit)) => {
             return Err(length::refusal(error, raw, "a track"))
         }
         Err(_) => {

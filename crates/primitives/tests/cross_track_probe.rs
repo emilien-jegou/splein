@@ -47,7 +47,7 @@ fn a_row_places_its_second_band_at_the_stated_row_height() {
                 .w(Size::Fixed(200.0))
                 .h(Size::Fixed(200.0))
                 .cols(TrackList::from(2u32))
-                .rows("40 | 80");
+                .rows("40pt | 80pt");
             for handle in refs {
                 container = container.child(
                     group()
@@ -82,7 +82,7 @@ fn a_fill_child_reads_the_cross_track_it_lands_in() {
                 .w(Size::Fixed(200.0))
                 .h(Size::Fixed(200.0))
                 .cols(TrackList::from(2u32))
-                .rows("40 | 80");
+                .rows("40pt | 80pt");
             for (index, handle) in refs.into_iter().enumerate() {
                 // The fourth child fills: it is the one that lands in the 80 track.
                 let child = if index == 3 {
@@ -110,7 +110,7 @@ fn a_col_takes_its_cross_list_as_columns() {
                 .w(Size::Fixed(200.0))
                 .h(Size::Fixed(200.0))
                 .rows(TrackList::from(2u32))
-                .cols("40 | 80");
+                .cols("40pt | 80pt");
             for (index, handle) in refs.into_iter().enumerate() {
                 let child = if index == 3 {
                     group().h(Size::Fixed(20.0)).w(Size::fill())

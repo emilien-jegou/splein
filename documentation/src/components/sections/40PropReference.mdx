@@ -69,7 +69,7 @@ view! {
 | `mx`, `my`, `mt`/`mr`/`mb`/`ml` | one part of the same `Margin`, live if you pass a producer | Spacing |
 
 The bounds are attributes (`min-w=320 max-w=600`, and `min-h`/`max-h`) or, when the box is
-weighted, one size — `w="clamp(280, fill, 600)"`. That is the spelling to reach for: the two bounds
+weighted, one size — `w="clamp(280pt, fill, 600pt)"`. That is the spelling to reach for: the two bounds
 and the share are one value, so there is a single size story per axis and no `w="fill"` that forgot
 its floor. `Sizing::clamp(280, Size::fill(), 600)` is the same box in Rust; a `view!`
 never needs it, because the grammar reads the word. A weight is a size, not a prop beside it: `w="fill(2)"`, and how much

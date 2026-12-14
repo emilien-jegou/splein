@@ -8,9 +8,9 @@ macro_rules! line_height_property {
             $name,
             numeric_unit {
                 $property,
-                "Use a multiplier, or a length in points (`24pt`).",
-                ::riode_primitives::text::LineHeight::Multiple,
-                1.0,
+                // No bare number: a multiplier is spelled as a percentage (`150%`), so `1.5` states
+                // no unit and means nothing.
+                "Use a percentage (`150%`), or a length in points (`24pt`).",
                 "%" => ::riode_primitives::text::LineHeight::Multiple, 0.01,
                 "pt" => ::riode_primitives::text::LineHeight::Absolute, 1.0,
             }
@@ -180,9 +180,8 @@ crate::__riode_define_prop_macro!(
     __riode_text_ls_prop,
     numeric_unit {
         "ls",
-        "Use a length in points, or `em` for a gap that scales with the type size.",
-        ::riode_primitives::text::LetterSpacing::Absolute,
-        1.0,
+        // No bare number: tracking is `0.05em` (a fraction of the type size) or `1.5pt`.
+        "Use a length in points (`1.5pt`), or `em` for a gap that scales with the type size.",
         "em" => ::riode_primitives::text::LetterSpacing::Em, 1.0,
         "pt" => ::riode_primitives::text::LetterSpacing::Absolute, 1.0,
     }
@@ -237,10 +236,12 @@ mod tests {
             "`em` is a fraction of the type size"
         );
         assert_eq!(__riode_text_ls_prop!("1.5pt"), LetterSpacing::Absolute(1.5));
+        // A written length names its unit here as everywhere else. The unquoted `ls=1.6` is the
+        // short form, and the `&str` twin reads a bare number as a number that states no unit.
         assert_eq!(
-            __riode_text_ls_prop!("1.5"),
-            LetterSpacing::Absolute(1.5),
-            "a bare number is points, like every other laid-out length in the DSL"
+            LetterSpacing::from("1.5"),
+            LetterSpacing::Absolute(0.0),
+            "an unstated unit is refused, and the twin falls back to no tracking"
         );
         assert!(__riode_text_italic_prop!("true"));
         // The list grammars are the shaper's, so they hand the string over untouched.

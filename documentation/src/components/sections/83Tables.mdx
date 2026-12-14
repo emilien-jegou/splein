@@ -3,7 +3,7 @@ import SectionShell from "../layout/SectionShell"
 export const code = `#[component]
 pub fn Invoices() -> impl IntoElement {
     view! {
-        <row cols="120 | fill | 100" auto-rows=44 w="fill">
+        <row cols="120pt | fill | 100pt" auto-rows=44 w="fill">
             <g p=12><text fs=12>"Number"</text></g>
             <g p=12><text fs=12>"Client"</text></g>
             <g p=12><text fs=12 w="fill" align="end">"Total"</text></g>
@@ -33,13 +33,13 @@ The word that makes it a table rather than a mess is `auto-rows=44`: the rows ar
 
 ## Why the columns line up
 
-Because **one box owns the tracks**. The widths are not measured from the widest cell — `cols="120 | fill | 100"` is a decision, not a measurement. Every cell in the second column sits in the same `fill` track, so they all share one width and one origin. That is the whole mechanism, and it is why a table needs no component: a component would own the same decision and put it one level further away from you.
+Because **one box owns the tracks**. The widths are not measured from the widest cell — `cols="120pt | fill | 100pt"` is a decision, not a measurement. Every cell in the second column sits in the same `fill` track, so they all share one width and one origin. That is the whole mechanism, and it is why a table needs no component: a component would own the same decision and put it one level further away from you.
 
 The body is usually a `for` over your rows, one cell per child — the loop is declaration order, exactly like any other children:
 
 ```rust
 // norun: a shape of the markup, not a program
-<row cols="120 | fill | 100" auto-rows=44>
+<row cols="120pt | fill | 100pt" auto-rows=44>
     <g p=12><text fs=12>"Number"</text></g>
     <g p=12><text fs=12>"Client"</text></g>
     <g p=12><text fs=12 w="fill" align="end">"Total"</text></g>

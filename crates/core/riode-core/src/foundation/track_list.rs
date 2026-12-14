@@ -29,7 +29,7 @@ use super::units::Px;
 /// with the same shapes is how the attribute and the run-time reader start disagreeing about
 /// what `clamp(180, fill, 320)` states. Core owns the *resolution*, not the words.
 ///
-/// It is public because the lowering needs it: a `cols="200 | fill"` literal becomes a `TrackList`
+/// It is public because the lowering needs it: a `cols="200pt | fill"` literal becomes a `TrackList`
 /// of these while the caller compiles, which is the whole reason the grammar is not read at run
 /// time. An author states a list as a count or a string and never names a track.
 pub use riode_grammar::track::{Floor, Repeat, Track};

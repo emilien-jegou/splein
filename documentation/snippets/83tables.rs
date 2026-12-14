@@ -5,7 +5,7 @@ use riode::paint::props::*;
 #[component]
 pub fn Pg83_Invoices() -> impl IntoElement {
     view! {
-        <row cols="120 | fill | 100" auto-rows=44 w="fill">
+        <row cols="120pt | fill | 100pt" auto-rows=44 w="fill">
             <g p=12><text fs=12>"Number"</text></g>
             <g p=12><text fs=12>"Client"</text></g>
             <g p=12><text fs=12 w="fill" align="end">"Total"</text></g>

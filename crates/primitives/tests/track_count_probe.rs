@@ -1,17 +1,17 @@
 // Responsibility: Proof that a number's meaning is decided by whether it was quoted — `cols=3` is
-// three tracks, `cols="3"` is one 3 px track, and both are the same number.
+// three tracks, `cols="3pt"` is one 3 px track, and both are the same number.
 
 //! The trap this closes, and it is the first grid an author writes: the count sugar used to apply to
-//! the *whole* string, so `cols="200"` — which reads like one 200 px column — was two hundred columns.
+//! the *whole* string, so `cols="200pt"` — which reads like one 200 px column — was two hundred columns.
 //!
 //! Two doors, one number:
 //!
 //! - An **unquoted integer literal** is a count. It never reaches the track grammar at all: the
 //!   attribute lowers to `cols(impl Into<TrackList>)`, and an integer reaches `TrackList::from(u32)`.
 //! - A **string** is a track expression. Every bare number inside one is a length in px, exactly as
-//!   `w="200"` is, because inside an expression there is no place for a count to mean anything.
+//!   `w="200pt"` is, because inside an expression there is no place for a count to mean anything.
 //!
-//! So `cols="3"` is a 3 px track: a silly layout, and a consistent one. Consistency is the point —
+//! So `cols="3pt"` is a 3 px track: a silly layout, and a consistent one. Consistency is the point —
 //! the meaning of a number does not change with the shape of the value it sits in, and the reading an
 //! author guesses is the reading they get.
 
@@ -44,7 +44,7 @@ mod probe {
     #[component]
     fn Width() -> impl IntoElement {
         view! {
-            <row key={"width"} w=600.0 cols="200" gap=0.0>
+            <row key={"width"} w=600.0 cols="200pt" gap=0.0>
                 <g key={"a"} h=10.0 />
                 <g key={"b"} h=10.0 />
             </row>
@@ -56,7 +56,7 @@ mod probe {
     #[component]
     fn Quoted() -> impl IntoElement {
         view! {
-            <row key={"quoted"} w=600.0 cols="3" gap=0.0>
+            <row key={"quoted"} w=600.0 cols="3pt" gap=0.0>
                 <g key={"a"} h=10.0 />
             </row>
         }
@@ -67,7 +67,7 @@ mod probe {
     #[component]
     fn Mixed() -> impl IntoElement {
         view! {
-            <row key={"mixed"} w=600.0 cols="200 | fill" gap=0.0>
+            <row key={"mixed"} w=600.0 cols="200pt | fill" gap=0.0>
                 <g key={"a"} h=10.0 />
                 <g key={"b"} h=10.0 />
             </row>

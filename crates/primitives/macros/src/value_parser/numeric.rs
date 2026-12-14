@@ -40,19 +40,25 @@ pub(super) fn parse_numeric_unit(
 ) -> syn::Result<TokenStream2> {
     let raw = input.value();
     let trimmed = raw.trim();
-    let (number, constructor, scale) = syntax
+    // The longest suffix wins, and the empty suffix is a suffix: a property that declares none makes a
+    // bare number a refusal, which is how `lh` and `ls` say "state your unit".
+    let Some((suffix, constructor, scale)) = syntax
         .units
         .iter()
         .filter(|(suffix, _, _)| trimmed.ends_with(&suffix.value()))
         .max_by_key(|(suffix, _, _)| suffix.value().len())
-        .map(|(suffix, constructor, scale)| {
-            (
-                trimmed[..trimmed.len() - suffix.value().len()].trim(),
-                constructor,
-                scale,
-            )
-        })
-        .unwrap_or((trimmed, &syntax.default, &syntax.default_scale));
+    else {
+        return Err(syn::Error::new(
+            input.span(),
+            format!(
+                "invalid value for `{}`: `{}`. {}",
+                syntax.prop.value(),
+                raw,
+                syntax.help.value()
+            ),
+        ));
+    };
+    let number = trimmed[..trimmed.len() - suffix.value().len()].trim();
     let value = number.parse::<f32>().map_err(|_| {
         syn::Error::new(
             input.span(),

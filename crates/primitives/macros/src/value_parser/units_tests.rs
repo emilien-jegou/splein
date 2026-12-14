@@ -8,7 +8,7 @@
 //!   property and the fix.
 //! - [`parse_length`] renders the scalar lengths — `p=`, `m=`, `fs=`, `min-w=` — laid out too, same
 //!   refusal; what a number with *no* unit means there is the property's own answer, asked of the
-//!   vocabulary, so an allocation takes `min-w="120"` and a distance refuses `x="12"`.
+//!   vocabulary, so an allocation takes `min-w="120pt"` and a distance refuses `x="12"`.
 //! - [`parse_outline`] renders `outline=` — painted, so `1px` is accepted and keeps its unit.
 //!
 //! A regression here is not a wrong number: it is `w="8px"` compiling into a box whose size follows
@@ -68,16 +68,16 @@ fn a_device_unit_is_refused_where_a_size_is_laid_out() {
     );
 }
 
-/// A bare number and a stated point are the same size — `8` is `8pt`, which is the convention a
-/// `pt`-default unit model owes its readers.
+/// A written size states its unit: `w="8"` is refused, `w="8pt"` is eight points. The *unquoted*
+/// spelling is the short form — `w=8` — and that is the only place a bare number belongs.
 #[test]
-fn a_bare_number_and_a_stated_point_render_one_size() {
-    let bare = size("w", "8").expect("a bare number is points");
-    let stated = size("w", "8pt").expect("a stated point is points");
+fn a_written_size_states_its_unit() {
+    let error = size("w", "8").expect_err("a written size names its unit");
+    assert!(error.contains("states no unit"), "{error}");
 
-    assert_eq!(bare, stated, "{bare} vs {stated}");
-    assert!(bare.contains("Fixed"), "{bare}");
-    assert!(bare.contains('8'), "{bare}");
+    let stated = size("w", "8pt").expect("a stated point is points");
+    assert!(stated.contains("Fixed"), "{stated}");
+    assert!(stated.contains('8'), "{stated}");
 }
 
 /// The ratio units still render after the length module took over the number: `%` and the four
@@ -102,22 +102,19 @@ fn a_scalar_length_refuses_a_device_unit() {
     assert!(points.contains("12"), "{points}");
 }
 
-/// What a written length does *not* state is the property's answer, not the grammar's: a bound is
-/// allocation, so `min-w="120"` is 120 points, and a distance is not, so `x="12"` still refuses.
-///
-/// This is the one thing the two doors disagree about after the unit rule, and asking the vocabulary
-/// is what keeps `min-w="120"` and `w="240"` one rule rather than two that happen to agree.
+/// The scalar door is the same for every arranged property: a written length names its unit, whether
+/// it is a bound, an offset or a font size. One rule, no exemption.
 #[test]
-fn a_bare_number_in_a_string_belongs_to_the_property() {
-    let bare = length("min-w", "120").expect("a bound is allocation: the number needs no unit");
+fn a_bare_number_in_a_string_is_refused_everywhere() {
+    for prop in ["min-w", "max-h", "x", "y", "fs"] {
+        let error = length(prop, "12").expect_err("a written length names its unit");
+        assert!(
+            error.contains("states no unit") && error.contains(prop),
+            "`{prop}`: {error}"
+        );
+    }
     let stated = length("min-w", "120pt").expect("a stated point is a bound");
-    assert_eq!(bare, stated, "{bare} vs {stated}");
-
-    let error = length("x", "12").expect_err("a distance states its unit");
-    assert!(
-        error.contains("states no unit"),
-        "the sentence is the length's own: {error}"
-    );
+    assert!(stated.contains("120"), "{stated}");
 }
 
 /// `outline="1px"` compiles, and it compiles to a `Measure::Pixels` — the unit reaches the pass

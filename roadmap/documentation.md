@@ -93,7 +93,11 @@ written rather than queued.
     the whole rule. The table also carries the **extent** column the vocabulary now states
     (`none`/`allocation`/`distance`/`paint`), which is what answers "may I write `px` here" — and
     `74Styling`'s bound row (`min-w=120`) gains the written twin, since `min-w="120pt"` is legal
-    now that the four refinements are rows.
+    now that the four refinements are rows. The table must also say the one rule that has no
+    exception: **a length written in a string names its unit** — `w="240pt"`, `cols="200pt | fill"`,
+    `auto-rows="160pt"`, `clamp(240pt, fill, 480pt)` — while the *unquoted* spelling is the short form
+    and keeps the property's unit (`w=240`). `21AutoGrid` and `05FillStrokeRadius` were corrected as
+    the exemption went, so what is missing is still only the one place to read the rule.
 
 ## The anchors page teaches placement, and the ref page stops lying, 2026-12-19
 

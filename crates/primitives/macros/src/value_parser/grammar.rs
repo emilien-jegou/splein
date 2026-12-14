@@ -209,10 +209,6 @@ fn parse_numeric_unit(content: ParseStream<'_>) -> syn::Result<Grammar> {
     content.parse::<Token![,]>()?;
     let help = content.parse()?;
     content.parse::<Token![,]>()?;
-    let default = content.parse()?;
-    content.parse::<Token![,]>()?;
-    let default_scale = content.parse()?;
-    content.parse::<Token![,]>()?;
     let mut units = Vec::new();
     while content.peek(LitStr) {
         let suffix = content.parse()?;
@@ -229,13 +225,7 @@ fn parse_numeric_unit(content: ParseStream<'_>) -> syn::Result<Grammar> {
     content.parse::<Token![;]>()?;
     let value = content.parse()?;
     Ok(Grammar::NumericUnit {
-        syntax: NumericUnitSyntax {
-            prop,
-            help,
-            default,
-            default_scale,
-            units,
-        },
+        syntax: NumericUnitSyntax { prop, help, units },
         value,
     })
 }

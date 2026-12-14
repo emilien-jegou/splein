@@ -60,7 +60,7 @@ pub(super) fn parse_size(syntax: SizeSyntax, input: &LitStr) -> syn::Result<Toke
         riode_grammar::sizing::Spec::Fill { weight } => quote! { #ty::Fill { weight: #weight } },
         riode_grammar::sizing::Spec::Fold => quote! { #ty::Fold },
         // A bounded size is a `Sizing`, not a `Size`: the bound is written onto the same style field
-        // `max_w`/`min_w` write, so `w="min(100%, 600)"` and `w="100%" max_w=600` are one box. The
+        // `max_w`/`min_w` write, so `w="min(100%, 600pt)"` and `w="100%" max_w=600` are one box. The
         // inner size still renders through `#ty`, so a bound composes with every word the grammar has.
         riode_grammar::sizing::Spec::Min { size, bound } => {
             let inner = bounded_inner(*size, ty, prop, input)?;
@@ -74,7 +74,7 @@ pub(super) fn parse_size(syntax: SizeSyntax, input: &LitStr) -> syn::Result<Toke
         }
         // Both bounds: the one size a *weighted* box can state, and the reason `w=` needs no
         // function call. `Sizing::clamp` writes the same two fields `min-w`/`max-w` write, so
-        // `w="clamp(240, fill, 480)"` and `w="fill" min-w=240 max-w=480` are one box.
+        // `w="clamp(240pt, fill, 480pt)"` and `w="fill" min-w=240 max-w=480` are one box.
         riode_grammar::sizing::Spec::Clamp {
             floor,
             size,
@@ -116,8 +116,9 @@ fn bounded_inner(
 fn render_plain(spec: riode_grammar::sizing::Spec) -> String {
     use riode_grammar::sizing::Spec;
     match spec {
-        // A size is laid out, so it renders back as points: the bare number the grammar reads.
-        Spec::Fixed(points) => format!("{points}"),
+        // A size is laid out, so it renders back as points — and a written length names its unit, so
+        // the `pt` is part of the text this function has to produce.
+        Spec::Fixed(points) => format!("{points}pt"),
         Spec::Percent(ratio) => format!("{}%", ratio * 100.0),
         Spec::Vw(ratio) => format!("{}vw", ratio * 100.0),
         Spec::Vh(ratio) => format!("{}vh", ratio * 100.0),
@@ -129,15 +130,15 @@ fn render_plain(spec: riode_grammar::sizing::Spec) -> String {
         Spec::Auto => "auto".to_string(),
         Spec::Fold => "fold".to_string(),
         Spec::Fill { weight } => format!("fill({weight})"),
-        // Nested bounds render inside out, so `min(max(100, 30%), 600)` keeps both.
-        Spec::Min { size, bound } => format!("min({}, {bound})", render_plain(*size)),
-        Spec::Max { size, bound } => format!("max({}, {bound})", render_plain(*size)),
-        // Inside out, like the two above: `clamp(120, max(auto, 30%), 400)` keeps its ceiling.
+        // Nested bounds render inside out, so `min(max(100pt, 30%), 600pt)` keeps both.
+        Spec::Min { size, bound } => format!("min({}, {bound}pt)", render_plain(*size)),
+        Spec::Max { size, bound } => format!("max({}, {bound}pt)", render_plain(*size)),
+        // Inside out, like the two above: `clamp(120pt, max(auto, 30%), 400pt)` keeps its ceiling.
         Spec::Clamp {
             floor,
             size,
             ceiling,
-        } => format!("clamp({floor}, {}, {ceiling})", render_plain(*size)),
+        } => format!("clamp({floor}pt, {}, {ceiling}pt)", render_plain(*size)),
     }
 }
 

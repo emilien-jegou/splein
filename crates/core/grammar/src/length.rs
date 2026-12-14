@@ -13,9 +13,10 @@
 //! cannot know and a default would be the guess this module exists to remove.
 //!
 //! A bare number is a *short form of the attribute*: `gap=8`, `w=240`, `stroke=1`. Written **inside a
-//! string**, a length states its unit (`"8pt"`, `"12px 0"`) — the string is the form a reader meets
-//! out of context, and `"8"` there would be a number whose unit is a fact about the property. Sizes
-//! are the one exemption (a size is allocation rather than distance, [`allocation`]).
+//! string**, a length always states its unit (`"8pt"`, `"12px 0"`, `"240pt"`) — the string is the form
+//! a reader meets out of context, and `"8"` there would be a number whose unit is a fact about the
+//! property. There is no exemption: a size and a track state `pt` exactly as a padding does, because
+//! an allocation is space the layout is arranged in too.
 //!
 //! A device unit on a laid-out property is **refused**, never converted: see [`layout`].
 //!
@@ -41,18 +42,21 @@ pub enum Measure {
 /// What a bare number means inside a string, which is the property's own answer rather than the
 /// type's.
 ///
-/// Variants rather than a bool, because the call sites read differently where they appear and
-/// `parse("8")` with no argument would be exactly the guess this module avoids.
+/// Two answers, because there are two kinds of property and no third:
 ///
-/// `Stated` is the default for a *distance*: a length written in a string names its unit, because
-/// the property is not there to be known. The unquoted spelling (`gap=8`) is the short form and keeps
-/// the property's own unit, so nothing is lost — see [`refusal`]'s `NoUnit` sentence.
+/// - a **laid-out** value states its unit — `"8"` is refused, `"8pt"` is a length. That covers a
+///   distance (`p`, `gap`), a size (`w`, `clamp`'s bound) and a track alike: all three are space the
+///   layout is arranged in, and none of them is what the string's reader can guess.
+/// - a **painted** value is resolved against the surface, so a bare number is one device pixel and
+///   `"1"`, `"1px"` and `"1pt"` are three different hairlines.
+///
+/// Variants rather than a bool, because `parse("8")` with no argument would be exactly the guess this
+/// module avoids. The unquoted spelling (`gap=8`, `w=240`) is the short form and keeps the property's
+/// own unit, so nothing is lost — see [`refusal`]'s `NoUnit` sentence.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Bare {
-    /// The property is a distance: a written length must state its unit, `"8"` is refused.
+    /// The property is laid out: a written length must state its unit, `"8"` is refused.
     Stated,
-    /// The property is a *size*, which is allocation rather than distance: a bare number is `pt`.
-    Points,
     /// The property is painted, so a bare number is `px`.
     Pixels,
 }
@@ -104,7 +108,6 @@ impl Measure {
         match unit {
             "" => Ok(match bare {
                 Bare::Stated => return Err(MeasureError::NoUnit),
-                Bare::Points => Self::Points(length),
                 Bare::Pixels => Self::Pixels(length),
             }),
             "pt" => Ok(Self::Points(length)),
@@ -155,13 +158,14 @@ impl Measure {
     }
 }
 
-/// A laid-out length in points, read through `bare`, or the unit-level reason it is not one.
+/// A laid-out length in points, or the unit-level reason it is not one.
 ///
-/// The body both [`laid_out`] and [`allocation`] are: one rule with two bare answers, because the
-/// only thing that differs between a distance and an allocation is what a number with no unit means —
-/// and a device unit is refused by both, before the grammar sees it, because neither is painted.
-pub fn arranged(token: &str, bare: Bare) -> core::result::Result<f32, MeasureError> {
-    match Measure::parse(token, bare)? {
+/// The one rule every arranged property shares: a written length states its unit, and a device unit is
+/// refused *here*, before the grammar sees it, because the property is arranged rather than painted.
+/// A grammar that has its own sentence about what a length is in its vocabulary passes its wording to
+/// [`refusal`]; it does not get a say in the rule.
+pub fn arranged(token: &str) -> core::result::Result<f32, MeasureError> {
+    match Measure::parse(token, Bare::Stated)? {
         Measure::Points(points) => Ok(points.get()),
         Measure::Pixels(_) => Err(MeasureError::DeviceUnitOnLayout),
     }
@@ -174,17 +178,7 @@ pub fn arranged(token: &str, bare: Bare) -> core::result::Result<f32, MeasureErr
 /// not get a say in is the two rules: a written length states its unit, and a device unit is refused
 /// here, before the grammar sees it, because these properties are arranged rather than painted.
 pub fn laid_out(token: &str) -> core::result::Result<f32, MeasureError> {
-    arranged(token, Bare::Stated)
-}
-
-/// A laid-out length in points where a *size* is being read: a bare number is points.
-///
-/// The one property of this door is that a size is **allocation**, not a distance: `w="240"` asks for
-/// 240 points of the parent's space, and a box's size is not something the unit rule was about. Kept
-/// separate from [`laid_out`] so the exemption is one call site rather than a variant every grammar
-/// may pick up by accident.
-pub fn allocation(token: &str) -> core::result::Result<f32, MeasureError> {
-    arranged(token, Bare::Points)
+    arranged(token)
 }
 
 /// The sentence a length refusal becomes, in the author's words.

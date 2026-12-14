@@ -46,7 +46,7 @@ mod probe {
     #[component]
     fn Rows() -> impl IntoElement {
         view! {
-            <row w=600.0 h=200.0 cols=3 rows="100 | 100" gap=0.0>
+            <row w=600.0 h=200.0 cols=3 rows="100pt | 100pt" gap=0.0>
                 <Header key="spanning" span=(3, 1) />
                 <Header key="placed" at=(0, 1) span=(2, 1) />
                 <Chip key="justified" self-justify="end" />

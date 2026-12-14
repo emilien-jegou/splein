@@ -5,7 +5,7 @@ use riode::paint::props::*;
 fn example() -> impl IntoElement {
     view! {
         <g>
-            <text lh="1.4" ls="0.05em" align="center">"spelled as literals"</text>
+            <text lh="140%" ls="0.05em" align="center">"spelled as literals"</text>
 
             <text lh=riode::text::LineHeight::Multiple(1.4) ls=riode::text::LetterSpacing::Em(0.05)>
                 "the same, as Rust values"

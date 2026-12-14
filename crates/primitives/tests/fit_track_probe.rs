@@ -154,7 +154,7 @@ fn a_cross_axis_track_list_reads_its_ends_too() {
             .into_element()
     };
     // Two columns, two bands: one child in the first band, two in the second.
-    let (_engine, refs) = lay_out("2", Some("fit(min) | fill"), 3, tall);
+    let (_engine, refs) = lay_out("2pt", Some("fit(min) | fill"), 3, tall);
     let second_band = refs[1].rect().expect("the second band is laid out");
     assert_eq!(
         second_band.y, 40.0,

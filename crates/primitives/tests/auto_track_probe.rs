@@ -27,7 +27,7 @@ mod probe {
     fn Bands() -> impl IntoElement {
         view! {
             <g w=1600.0 h=800.0>
-                <row key={"fixed"} w=320.0 h=600.0 cols="100 | 100 | 100" auto-rows=160 gap=10.0>
+                <row key={"fixed"} w=320.0 h=600.0 cols="100pt | 100pt | 100pt" auto-rows=160 gap=10.0>
                     <g key={"a"} w=20.0 h=20.0 />
                     <g key={"b"} w=20.0 h=20.0 />
                     <g key={"c"} w=20.0 h=20.0 />
@@ -36,7 +36,7 @@ mod probe {
                 </row>
 
                 // The same layout with no implicit size: the second band is as tall as its children.
-                <row key={"natural"} w=320.0 h=600.0 cols="100 | 100 | 100" gap=10.0>
+                <row key={"natural"} w=320.0 h=600.0 cols="100pt | 100pt | 100pt" gap=10.0>
                     <g key={"na"} w=20.0 h=20.0 />
                     <g key={"nb"} w=20.0 h=20.0 />
                     <g key={"nc"} w=20.0 h=20.0 />
@@ -44,7 +44,7 @@ mod probe {
                 </row>
 
                 // `fill` is a *share*: the two bands divide what the container has left over.
-                <row key={"share"} w=200.0 h=400.0 cols="100 | 100" auto-rows="fill" gap=0.0>
+                <row key={"share"} w=200.0 h=400.0 cols="100pt | 100pt" auto-rows="fill" gap=0.0>
                     <g key={"sa"} w=20.0 h=20.0 />
                     <g key={"sb"} w=20.0 h=20.0 />
                     <g key={"sc"} w=20.0 h=20.0 />

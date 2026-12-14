@@ -777,8 +777,8 @@ impl GroupElement {
         self
     }
     /// The horizontal tracks: a count (`cols=3`), an explicit list
-    /// (`cols="200 | fill | 120"`), or a count derived from the width
-    /// (`cols="repeat(auto, clamp(180, fill, 320))"`).
+    /// (`cols="200pt | fill | 120pt"`), or a count derived from the width
+    /// (`cols="repeat(auto, clamp(180pt, fill, 320pt))"`).
     ///
     /// The count recomputes from the content box every layout pass — the container sizes itself, so
     /// a `fill` parent of unknown width works and a resize reflows (T4.3). On a `<col>` this is the
@@ -1154,7 +1154,7 @@ impl GroupElement {
     /// Each row of the box becomes as tall as the tallest row of the group, so a card whose title
     /// wraps to three lines still puts its button where its neighbours' buttons are. The extents are
     /// resolved by the *parent*, because the group is a fact no member can see, and handed back as
-    /// if this box had written `rows="40 | 60 | 24"` — so `items` still aligns inside a row and
+    /// if this box had written `rows="40pt | 60pt | 24pt"` — so `items` still aligns inside a row and
     /// `content` still distributes the stack.
     ///
     /// Physical, like everything else here: a `<col>` stacks rows and states `share-rows`, a `<row>`

@@ -4,16 +4,16 @@
 //! The `w=` / `h=` vocabulary.
 //!
 //! ```text
-//! w="100"      w="100pt"     // fixed, in points — `100px` is refused, see below
+//! w="100pt"      w="100pt"     // fixed, in points — `100px` is refused, see below
 //! h="50%"                    // of the parent
 //! w="80vmin"   h="50vmax"    // of the window's smaller / larger side
 //! w="fill"     h="fit"       // `stretch`, `fold`/`fill-min`
 //! w="fit(min)"                // the minimum intrinsic: the longest unbreakable stretch
 //! w="fit(max)"                // the maximum intrinsic: the whole content, unwrapped
 //! w="fill(2)"                // twice the weight: the share belongs to the size
-//! w="min(100%, 600)"         // that size, never wider than 600 px
-//! w="max(200, 30%)"          // that size, never narrower than 200 px
-//! w="clamp(240, fill, 480)"  // a share, with a floor and a ceiling
+//! w="min(100%, 600pt)"         // that size, never wider than 600 px
+//! w="max(200pt, 30%)"          // that size, never narrower than 200 px
+//! w="clamp(240pt, fill, 480pt)"  // a share, with a floor and a ceiling
 //! ```
 //!
 //! Three keywords and five units, and every unit stores a **ratio**, not a percentage: `50%` is
@@ -180,13 +180,14 @@ pub fn parse(input: &str) -> Result<Spec> {
     if let Some(number) = raw.strip_suffix('%') {
         return ratio(number, Spec::Percent).map_err(|error| at(error, raw));
     }
-    // A bare number or a stated point — and `px` is refused with its reason, which is the one place a
-    // grammar says no to a unit the rest of the DSL takes. A size is *allocation*, not a distance, so
-    // it is the one grammar a written number may state without a unit: `w="240"` is 240 points.
-    match length::allocation(raw) {
+    // A stated point — and `px` is refused with its reason, which is the one place a grammar says no
+    // to a unit the rest of the DSL takes. A written number states its unit like every other written
+    // length: `w="240pt"` is refused, `w="240pt"` and the unquoted `w=240` are the same size.
+    match length::laid_out(raw) {
         Ok(points) => Ok(Spec::Fixed(points)),
-        // The refusal no grammar may word differently, passed through as the length module says it.
-        Err(error @ MeasureError::DeviceUnitOnLayout) => {
+        // The two refusals no grammar may word differently, passed through as the length module says
+        // them: a device unit on something arranged, and a number that states no unit at all.
+        Err(error @ (MeasureError::DeviceUnitOnLayout | MeasureError::NoUnit)) => {
             Err(length::refusal(error, raw, "a size"))
         }
         Err(_) => Err(Error::new(
@@ -300,7 +301,7 @@ fn clamped_size(argument: &str, raw: &str) -> Result<Spec> {
 /// `600pt` the stated one, and `600px` is refused rather than silently becoming a bound that moves
 /// with the display.
 fn px_length(part: &str) -> Option<f32> {
-    match length::allocation(part.trim()) {
+    match length::laid_out(part.trim()) {
         Ok(points) if points >= 0.0 => Some(points),
         _ => None,
     }

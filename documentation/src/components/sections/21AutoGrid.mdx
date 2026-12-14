@@ -6,7 +6,7 @@ export const code = `use riode::paint::props::{fill, rounded};
 pub fn Page() -> impl IntoElement {
     view! {
         // as many 180pt columns as fit; the count follows the box
-        <row cols="repeat(auto, 180)" gap=12 w="fill">
+        <row cols="repeat(auto, 180pt)" gap=12 w="fill">
             for i in 0..12 {
                 <g h=80 rounded=8 fill={if i % 2 == 0 { 0x1C1C22 } else { 0x24242C }} />
             }
@@ -28,12 +28,12 @@ measure anything, and you do not write a breakpoint.
 | Written | Meaning |
 | :--- | :--- |
 | `cols=3` | a fixed three-column row |
-| `cols="repeat(auto, 180)"` | as many 180pt columns as fit; the rest wrap |
-| `cols="200 \| fill"` | a fixed 200pt column beside one that takes the rest |
+| `cols="repeat(auto, 180pt)"` | as many 180pt columns as fit; the rest wrap |
+| `cols="200 \ | fill"` | a fixed 200pt column beside one that takes the rest |
 
 **A number without quotes is a count; a number inside a string is a length.** `cols=3` is three
-columns. `cols="200"` is *one* 200pt column — the same reading `w="200"` has — because inside a track
-expression a bare number is always a distance. `cols="3"` is therefore one 3pt column: a silly thing
+columns. `cols="200pt"` is *one* 200pt column — the same reading `w="200pt"` has — because a track is a
+laid-out length and a written one names its unit. `cols="3pt"` is therefore one 3pt column: a silly thing
 to write, and the honest answer, because a number never changes meaning with the shape of the value
 around it.
 
@@ -78,7 +78,7 @@ view! {
         </row>
 
         // as many 180pt columns as the width allows, the rest wrapping
-        <row cols="repeat(auto, 180)" gap=12>
+        <row cols="repeat(auto, 180pt)" gap=12>
             for item in items key={|item: &Item| item.id} {
                 <Tile item=item />
             }
@@ -110,7 +110,7 @@ Each entry of the list is one of these:
 | Written | The track is |
 | :--- | :--- |
 | `cols=3` | three equal tracks — a bare number is a **count** |
-| `cols="200 \| fill"` | 200pt, then everything left — a number in the list is a **length** |
+| `cols="200 \ | fill"` | 200pt, then everything left — a number in the list is a **length** |
 | `fill` | an equal share of what the explicit tracks left |
 | `fill(2)` | two shares against a plain `fill` |
 | `fit` | exactly as big as what lands in it |
@@ -154,8 +154,8 @@ The three words work on a box as well as in a track list — `w="fit(max)"` on a
 — and they are the same three readings in both places.
 
 `min(…)` and `max(…)` do the same double duty, and the difference is only what they bound. In a track
-list they are the track's own length (`cols="min(25%, 280) | fill"`); on a box they bound its size
-(`w="min(100%, 600)"` — never wider than 600), and they are the string spelling of the `min-w`/`max-w`
+list they are the track's own length (`cols="min(25%, 280pt) | fill"`); on a box they bound its size
+(`w="min(100%, 600pt)"` — never wider than 600), and they are the string spelling of the `min-w`/`max-w`
 props. Both sides of either call are **lengths**: points, a percentage, a viewport unit, or another bound.
 A weighted size that needs a floor and a ceiling is `clamp(<floor>, fill, <ceiling>)` in a track list,
 and `w="fill" min-w=180 max-w=320` on a box — where each bound can even be conditional on its own.
@@ -181,7 +181,7 @@ row may be taller. That default is right most of the time, and it is not right f
 </col>
 
 // bounded instead of stated: 100pt at least, 240 at most
-<row cols=3 auto-rows="clamp(100, fill, 240)" gap=12>
+<row cols=3 auto-rows="clamp(100pt, fill, 240pt)" gap=12>
     {products}
 </row>
 ```
@@ -249,7 +249,7 @@ cell as an ordinary child.**
 ```rust
 let rows = [("Design", "Ada", "2.4 MB"), ("Engineering", "Grace", "18 MB")];
 
-<row cols="180 | fill | 100" auto-rows=40 gap=1 w="fill">
+<row cols="180pt | fill | 100pt" auto-rows=40 gap=1 w="fill">
     // The header is the first line of cells, not a special row.
     <g p=8><text>"Team"</text></g>
     <g p=8><text>"Owner"</text></g>
@@ -268,7 +268,7 @@ header or body — is placed by the same cursor.
 
 | Written on the web | Written here |
 | :--- | :--- |
-| `<table>` + `<colgroup>` | `<row cols="180 \| fill \| 100">` — one list |
+| `<table>` + `<colgroup>` | `<row cols="180 \ | fill \ | 100pt">` — one list |
 | `<tr>` | nothing: three cells fill a line, then wrap |
 | `<td>` | a child — a `<g>`, a `<text>`, a component |
 | `<td colspan=2>` | `span=(2, 1)` |
@@ -293,7 +293,7 @@ divergence instead of leaving a focus ring to land in the wrong place.
 ## Spanning a cell, and saying where
 
 The `fill` tracks share what the explicit ones leave, so `<row cols=3>` is three
-equal columns whatever the children measure, and `cols="200 | fill"` is a 200pt
+equal columns whatever the children measure, and `cols="200pt | fill"` is a 200pt
 column beside one that takes the rest.
 
 Two props place a child in that structure, and both are **physical** — a column is
@@ -374,11 +374,11 @@ behind the grid it is trying to steer. Declare `cols` and let the row count.
 
 | riode | web |
 | :--- | :--- |
-| `cols="repeat(auto, 180)"` | `grid-template-columns: repeat(auto-fill, 180px)` |
+| `cols="repeat(auto, 180pt)"` | `grid-template-columns: repeat(auto-fill, 180px)` |
 | the wrap behaviour | CSS grid's implicit rows |
 | the gallery pattern | the same, minus the media queries and the container queries |
 | `cols=3` | `grid-template-columns: repeat(3, 1fr)` |
-| `cols="fit(max) \| fill"` | `grid-template-columns: max-content 1fr` |
+| `cols="fit(max) \ | fill"` | `grid-template-columns: max-content 1fr` |
 | `clamp(180, fill, 320)` | `minmax(180px, 1fr)` with a ceiling |
 | `auto-rows=160` | `grid-auto-rows: 160px` — 160pt in riode |
 | `<col rows=2>` | the same grid, transposed |

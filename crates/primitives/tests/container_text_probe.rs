@@ -198,7 +198,7 @@ fn every_text_namespace_attribute_is_accepted_and_reaches_the_run() {
             text:inline=true
             text:blend="normal"
             text:glyph-shadow=GlyphShadow::web_like(0.0, 2.0, 4.0, 0.0, red())
-            text:lh="1.4"
+            text:lh="140%"
             text:ls=0.5
         >"Ab"</g>
     }));

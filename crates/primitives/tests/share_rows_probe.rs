@@ -28,7 +28,7 @@ mod probe {
         view! {
             <col w=600.0 h=400.0 gap=0.0>
                 // Three cards, titles of 20/40/60: the row every button sits on is the 60 one.
-                <row key={"row"} w=600.0 h=200.0 cols="200 | 200 | 200" gap=0.0>
+                <row key={"row"} w=600.0 h=200.0 cols="200pt | 200pt | 200pt" gap=0.0>
                     <col key={"a"} share-rows="product" gap=0.0>
                         <g key={"a-title"} w=200.0 h=20.0 />
                         <g key={"a-button"} w=100.0 h=10.0 />
@@ -45,7 +45,7 @@ mod probe {
 
                 // A name nobody else answers, beside a card that answers nothing: both keep their
                 // own bands, which is the "naming nothing" behaviour spelled two ways.
-                <row key={"lone"} w=600.0 h=200.0 cols="200 | 200" gap=0.0>
+                <row key={"lone"} w=600.0 h=200.0 cols="200pt | 200pt" gap=0.0>
                     <col key={"alone"} share-rows="nobody" gap=0.0>
                         <g key={"alone-title"} w=200.0 h=20.0 />
                         <g key={"alone-button"} w=100.0 h=10.0 />
@@ -57,7 +57,7 @@ mod probe {
                 </row>
 
                 // The transposed case: two rows sharing their *columns*, in a column.
-                <col key={"columns"} w=600.0 h=200.0 rows="100 | 100" gap=0.0>
+                <col key={"columns"} w=600.0 h=200.0 rows="100pt | 100pt" gap=0.0>
                     <row key={"first"} share-cols="grid" w="fill" gap=0.0>
                         <g key={"first-a"} w=20.0 h=50.0 />
                         <g key={"first-b"} w=40.0 h=50.0 />
@@ -76,7 +76,7 @@ mod probe {
     #[component]
     fn Misnamed() -> impl IntoElement {
         view! {
-            <row w=400.0 h=200.0 cols="200 | 200" gap=0.0>
+            <row w=400.0 h=200.0 cols="200pt | 200pt" gap=0.0>
                 <col key={"wrong"} share-cols="product" gap=0.0>
                     <g key={"wrong-title"} w=200.0 h=20.0 />
                     <g key={"wrong-button"} w=100.0 h=10.0 />

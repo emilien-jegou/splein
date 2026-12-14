@@ -312,11 +312,11 @@ impl FromStr for AspectRatio {
     }
 }
 
-/// A size with the bounds it must respect: what `w="clamp(280, fill, 600)"` produces.
+/// A size with the bounds it must respect: what `w="clamp(280pt, fill, 600pt)"` produces.
 ///
 /// One value rather than three props because the three are one decision — how big is this box —
 /// and because the fold is where the rule lives: the bounds are written onto the same style fields
-/// `min-w`/`max-w` write, so `w="clamp(280, fill, 600)"` and `w="fill" min-w=280 max-w=600` are the
+/// `min-w`/`max-w` write, so `w="clamp(280pt, fill, 600pt)"` and `w="fill" min-w=280 max-w=600` are the
 /// same box by construction rather than by agreement between two code paths.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Sizing {
@@ -344,7 +344,7 @@ impl Sizing {
         }
     }
 
-    /// The size, never above `max` px — `w="min(100%, 600)"`.
+    /// The size, never above `max` px — `w="min(100%, 600pt)"`.
     ///
     /// The bound is written onto the same style field `max_w` writes, so a bounded size and the two
     /// props are one box by construction rather than by agreement between two code paths.
@@ -355,7 +355,7 @@ impl Sizing {
         }
     }
 
-    /// The size, never below `min` px — `w="max(200, 30%)"`.
+    /// The size, never below `min` px — `w="max(200pt, 30%)"`.
     pub fn floored(self, min: f32) -> Self {
         Self {
             min: Some(min),
@@ -401,7 +401,7 @@ impl FromStr for Sizing {
 
     /// The whole `w=` grammar, including the three words a `Size` cannot say.
     ///
-    /// `w="clamp(240, fill, 480)"` is the spelling of a box with both bounds, and it is one value
+    /// `w="clamp(240pt, fill, 480pt)"` is the spelling of a box with both bounds, and it is one value
     /// rather than a function call at the call site: the bounds land on the same style fields
     /// `min-w`/`max-w` write, so the two spellings are one box by construction.
     fn from_str(s: &str) -> Result<Self, String> {
@@ -447,11 +447,11 @@ impl From<String> for Sizing {
 mod sizing_tests {
     use super::*;
 
-    /// The gate for T1.19, and the reason the word matters: `w="clamp(280, fill, 600)"` is the same
+    /// The gate for T1.19, and the reason the word matters: `w="clamp(280pt, fill, 600pt)"` is the same
     /// box as the three-attribute spelling, so the grammar and the props cannot disagree.
     #[test]
     fn a_clamp_is_the_same_box_as_three_props() {
-        let clamped: Sizing = "clamp(280, fill, 600)".into();
+        let clamped: Sizing = "clamp(280pt, fill, 600pt)".into();
         assert_eq!(clamped.fold(), (Size::fill(), Some(280.0), Some(600.0)));
         let spelled = Sizing {
             min: Some(280.0),

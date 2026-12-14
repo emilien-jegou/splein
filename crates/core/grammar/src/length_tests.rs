@@ -2,7 +2,7 @@
 // that a device unit is refused where a device unit would make layout depend on the display.
 
 use super::Finite;
-use super::{allocation, laid_out, layout, parse, Bare, Measure, MeasureError};
+use super::{arranged, laid_out, layout, parse, Bare, Measure, MeasureError};
 
 fn points(value: f32) -> Finite {
     Finite::new(value).expect("a fixture is finite")
@@ -33,17 +33,14 @@ fn the_refusal_names_both_spellings() {
 }
 
 #[test]
-fn a_bare_number_still_means_what_the_property_says() {
-    // The two doors that accept one: a size (allocation) and a painted length. The short form is the
-    // unquoted attribute, so this is what keeps `w="240"` and `stroke="1 #fff"` writable.
-    assert_eq!(
-        Measure::parse("8", Bare::Points),
-        Ok(Measure::Points(points(8.0)))
-    );
+fn only_a_painted_length_accepts_a_bare_number() {
+    // One door of the two, and it is the painted one: `stroke="1 #fff"` is a hairline. Every written
+    // length the layout arranges states its unit, a size and a track included.
     assert_eq!(
         Measure::parse("8", Bare::Pixels),
         Ok(Measure::Pixels(points(8.0)))
     );
+    assert_eq!(Measure::parse("8", Bare::Stated), Err(MeasureError::NoUnit));
 }
 
 #[test]
@@ -54,8 +51,9 @@ fn the_suffix_overrides_the_property_s_default() {
         assert_eq!(!parsed.is_device(), suffix.trim() == "pt", "{text}");
     }
     assert_eq!(
-        Measure::parse("1px", Bare::Points),
-        Ok(Measure::Pixels(points(1.0)))
+        Measure::parse("1px", Bare::Stated).and_then(|size| Ok(size.laid_out())),
+        Ok(None),
+        "a stated device unit parses; the arranged door is what refuses it"
     );
     assert_eq!(
         Measure::parse("1pt", Bare::Pixels),
@@ -106,12 +104,12 @@ fn a_device_unit_is_refused_where_a_box_is_laid_out() {
 }
 
 #[test]
-fn a_size_is_the_one_grammar_a_written_number_needs_no_unit_in() {
-    // The exemption is a named door rather than a variant any grammar may reach for, and it is the
-    // only difference: a device unit is refused here exactly as everywhere else.
-    assert_eq!(allocation("240"), Ok(240.0));
-    assert_eq!(allocation("240pt"), Ok(240.0));
-    assert_eq!(allocation("240px"), Err(MeasureError::DeviceUnitOnLayout));
+fn a_written_length_never_means_points_without_saying_so() {
+    // There is no exemption: `240` is refused where `240pt` is a length, for a distance, a size and a
+    // track alike. The unquoted spelling (`w=240`) is the short form and keeps the property's unit.
+    assert_eq!(arranged("240"), Err(MeasureError::NoUnit));
+    assert_eq!(arranged("240pt"), Ok(240.0));
+    assert_eq!(arranged("240px"), Err(MeasureError::DeviceUnitOnLayout));
 }
 
 #[test]

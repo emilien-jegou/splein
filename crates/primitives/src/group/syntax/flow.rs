@@ -50,7 +50,7 @@ track_props!(
 );
 
 // `auto-cols`/`auto-rows` are the *implicit* track: the one size every track past the stated list
-// takes. Same grammar, read once — and `track_one` is what makes `auto-rows="160 | 80"` a compile
+// takes. Same grammar, read once — and `track_one` is what makes `auto-rows="160pt | 80pt"` a compile
 // error rather than a list quietly read as its first entry.
 macro_rules! track_one_props {
     ($($property:ident => $macro:ident),+ $(,)?) => {

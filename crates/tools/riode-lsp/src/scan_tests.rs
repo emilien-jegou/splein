@@ -37,7 +37,7 @@ fn an_attribute_is_completed_inside_an_element() {
     );
     // The attributes already stated are reported, so they are not offered twice.
     assert_eq!(
-        at(r#"<row gap=8 cols="2" cl|"#, "|"),
+        at(r#"<row gap=8 cols="2pt" cl|"#, "|"),
         Context::Attribute {
             tag: "row".to_string(),
             prefix: "cl".to_string(),

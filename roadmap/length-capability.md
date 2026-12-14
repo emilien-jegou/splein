@@ -32,7 +32,7 @@ enum Capability { Layout, Paint, Ratio, Viewport }   // what a property can hono
 ```text
 gap=12          gap="12pt"      gap="12px"      gap="10%"     // the last two once Ratio is declared
 p=(10, 20)      p="10pt 20pt"   p="1px 0"                     // per-side, mixed units
-w="clamp(240, fill, 480)"       // unchanged: a size is allocation, not a distance
+w="clamp(240pt, fill, 480pt)"   // a size, written: its bounds state their unit too
 stroke="1px #fff"               // unchanged: a device pixel, resolved at paint
 p="10%"                         // refused only while Ratio is undeclared, and the message says so
 ```
@@ -49,8 +49,9 @@ Three domains, and the fourth answer — *not a measurement* — is the majority
 written by omission on the row rather than stated 88 times, which is how many of the table's 138
 rows measure nothing:
 
-- **allocation** — a size or a track, a share of the space. A bare number is points and a written one
-  needs no unit, which is the exemption `length::allocation` exists for.
+- **allocation** — a size or a track, a share of the space rather than a distance. Arranged like a
+  distance, so its written unit is `pt` too; the domain is a fact for a reader, never a licence for a
+  number to arrive without a unit.
 - **distance** — arranged. Resolved before geometry, so points, and `px` is refused rather than
   converted.
 - **paint** — resolved when the surface paints it, so `px` is a real unit and `pt` is too.
@@ -105,7 +106,7 @@ rows measure nothing:
 | `transform` | points inside a translate (laid out) | distance |
 | `text-fs` | `f32` of points (scalar length grammar) | distance |
 | `text-ls` | `LetterSpacing` — points, or `em` | distance |
-| `text-lh` | `LineHeight` — a multiplier, or points | distance |
+| `text-lh` | `LineHeight` — a percentage, or points | distance |
 | `stroke` | `Measure` — keeps `pt` or `px` | paint |
 | `stroke-t` | `Measure` — keeps `pt` or `px` | paint |
 | `stroke-r` | `Measure` — keeps `pt` or `px` | paint |
@@ -170,8 +171,9 @@ no unit at all.
 ## Decided, so it is not re-argued
 
 - **The capability is the door for a scalar length.** `parse_length` asks `props::Extent` rather than
-  hardcoding `Bare::Stated`, so a distance refuses `x="12"` and an allocation accepts `min-w="120"` —
-  one rule for `w="240"` and `min-w="120"` instead of two that happen to agree. The grammars that carry
+  hardcoding `Bare::Stated`, and it refuses a length grammar declared on a row that says it measures
+  nothing. One rule for `x="12"`, `min-w="12"` and `w="240"`: all three name their unit. The grammars
+  that carry
   a sentence of their own (`box_spacing`, `gap`, `shadow`, `shape`) still pass their `what` name
   instead of asking, and that is not the same drift: every property they serve is a distance, so there
   is no answer to disagree about, and a block grammar's `what` is the type's own vocabulary (`a
@@ -221,8 +223,20 @@ tree is red between them:
    sized by the 25-of-38 count and the 76 resolution sites.
 6. **The one unit table on the pages**, and the census table moving there as the closing gate.
 
-Step 1 grew a rule the item did not name, because the sweep is where it showed up: a **size and a
-track are the one exemption**, and they are exempt together — `w="240"` and `cols="220 | fill"` are
-allocation, not distance, so a written number there needs no unit. They are also the two grammars that
-cannot honour a device unit at all, so the number is unambiguous; two doors that are the same idea
-must not disagree, and one exemption with one name (`length::allocation`) is what keeps them one.
+Step 1 also grew a rule the item did not name, and then grew it wrong: an **exemption** for a size and
+a track, on the argument that an allocation is not a distance, so `w="240"` and `cols="220 | fill"`
+needed no unit. The owner rejected it, and the rejection is the better rule — **there is no exemption
+anywhere**: a length written in a string names its unit, whether it is a padding, a size, a track, a
+`clamp` bound, a line height or a letter spacing. What followed from removing it:
+
+- `Bare` lost `Points`; `length::allocation` and `Extent::plain_bare` went with it, and the two doors
+  left are the only two kinds of property there are — arranged (`pt`) and painted (`px`).
+- `sizing` and `track` read the arranged door, and pass both of its refusals through unchanged, so
+  `w="240"` says "states no unit" rather than "is not a size".
+- a **percentage** reads its digits directly. `50` in `50%` is not a length: the unit *is* the ratio,
+  which is why it was the one place a bare number belonged in the track grammar.
+- `lh` lost its multiplier form (`1.5`); a multiplier is spelled `150%`. `ls` lost its bare form: it is
+  `1.5pt` or `0.05em`, and `em` is the one suffix that is a fraction of the type size rather than a
+  unit of the layout's.
+- the sweep re-typed 38 files' worth of attribute strings — sizes, tracks, `clamp`/`min`/`max` bounds,
+  `repeat` sequences, and the `lh`/`ls` spellings — across `crates/`, `examples/` and the site.

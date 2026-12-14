@@ -39,7 +39,7 @@ pub fn text_grammar(name: &str) -> Option<Grammar> {
 
 /// The words a property's literal is written from, in the order an editor should offer them.
 ///
-/// Empty for the properties whose value is not a closed vocabulary: a length (`w="120"`), a colour, a
+/// Empty for the properties whose value is not a closed vocabulary: a length (`w="120pt"`), a colour, a
 /// `fill` grammar, or a value the caller hands over as an expression. That emptiness is the answer — a
 /// completion list built from a guess is worse than none — and it is why this asks the grammar crate
 /// for the words rather than carrying a copy: `justify="centre"` cannot be offered while

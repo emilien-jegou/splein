@@ -44,7 +44,7 @@ fn a_weighted_fill_states_its_share() {
 
 #[test]
 fn every_unit_stores_a_ratio() {
-    assert_eq!(parse("100").expect("px"), Spec::Fixed(100.0));
+    assert_eq!(parse("100pt").expect("px"), Spec::Fixed(100.0));
     assert_eq!(parse("50%").expect("percent"), Spec::Percent(0.5));
     assert_eq!(parse("50vw").expect("vw"), Spec::Vw(0.5));
     assert_eq!(parse("60vh").expect("vh"), Spec::Vh(0.6));
@@ -57,8 +57,8 @@ fn every_unit_stores_a_ratio() {
 #[test]
 fn a_size_takes_points_and_refuses_a_device_unit() {
     assert_eq!(parse("100pt").expect("suffixed"), Spec::Fixed(100.0));
-    assert_eq!(parse(" 24pt ").expect("trimmed"), Spec::Fixed(24.0));
-    assert_eq!(parse("100").expect("bare"), Spec::Fixed(100.0));
+    assert_eq!(parse("24pt").expect("trimmed"), Spec::Fixed(24.0));
+    assert_eq!(parse("100pt").expect("bare"), Spec::Fixed(100.0));
 
     let error = parse("100px").expect_err("a size cannot be a device unit");
     assert!(error.message().contains("device unit"), "{error}");
@@ -69,7 +69,7 @@ fn a_size_takes_points_and_refuses_a_device_unit() {
 fn a_negative_size_parses() {
     // A negative size is the layout pass's business, not the grammar's: it reads as an offset in
     // some layout modes, and refusing it here would be a rule no stylesheet has.
-    assert_eq!(parse("-8").expect("negative"), Spec::Fixed(-8.0));
+    assert_eq!(parse("-8pt").expect("negative"), Spec::Fixed(-8.0));
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn a_refusal_names_the_vocabulary() {
 #[test]
 fn a_bound_states_one_side_of_a_size() {
     assert_eq!(
-        parse("min(100%, 600)").expect("min"),
+        parse("min(100%, 600pt)").expect("min"),
         Spec::Min {
             size: Box::new(Spec::Percent(1.0)),
             bound: 600.0
@@ -99,14 +99,14 @@ fn a_bound_states_one_side_of_a_size() {
     );
     // `min`/`max` are symmetric, as they are in CSS: the pixel operand is the bound wherever it sits.
     assert_eq!(
-        parse("max(200, 30%)").expect("max"),
+        parse("max(200pt, 30%)").expect("max"),
         Spec::Max {
             size: Box::new(Spec::Percent(0.3)),
             bound: 200.0
         }
     );
     assert_eq!(
-        parse("max(30%, 200)").expect("the other order is the same box"),
+        parse("max(30%, 200pt)").expect("the other order is the same box"),
         Spec::Max {
             size: Box::new(Spec::Percent(0.3)),
             bound: 200.0
@@ -121,14 +121,14 @@ fn a_bound_states_one_side_of_a_size() {
         }
     );
     assert_eq!(
-        parse("min(fill(2), 600)").expect("a bare number is a point"),
+        parse("min(fill(2), 600pt)").expect("a bare number is a point"),
         Spec::Min {
             size: Box::new(Spec::Fill { weight: 2 }),
             bound: 600.0
         }
     );
     assert_eq!(
-        parse("max(auto, 80)").expect("so is the unstated one"),
+        parse("max(auto, 80pt)").expect("so is the unstated one"),
         Spec::Max {
             size: Box::new(Spec::Auto),
             bound: 80.0
@@ -171,7 +171,7 @@ fn every_declared_keyword_parses() {
 #[test]
 fn clamp_states_both_bounds() {
     assert_eq!(
-        parse("clamp(240, fill, 480)").expect("clamp"),
+        parse("clamp(240pt, fill, 480pt)").expect("clamp"),
         Spec::Clamp {
             floor: 240.0,
             size: Box::new(Spec::Fill { weight: 1 }),
@@ -180,7 +180,7 @@ fn clamp_states_both_bounds() {
     );
     // The middle is any size, and the ends are lengths like every other length here.
     assert_eq!(
-        parse("clamp(120pt, fit(max), 320)").expect("a bound positions the ends only"),
+        parse("clamp(120pt, fit(max), 320pt)").expect("a bound positions the ends only"),
         Spec::Clamp {
             floor: 120.0,
             size: Box::new(Spec::FitMax),
@@ -192,10 +192,10 @@ fn clamp_states_both_bounds() {
 #[test]
 fn clamp_refuses_the_shapes_it_cannot_mean() {
     for (raw, expected) in [
-        ("clamp(240, fill)", "takes three arguments"),
-        ("clamp(0%, fill, 480)", "have to be lengths"),
-        ("clamp(240, fill, 480px)", "have to be lengths"),
-        ("clamp(480, fill, 240)", "above its ceiling"),
+        ("clamp(240pt, fill)", "takes three arguments"),
+        ("clamp(0%, fill, 480pt)", "have to be lengths"),
+        ("clamp(240pt, fill, 480px)", "have to be lengths"),
+        ("clamp(480pt, fill, 240pt)", "above its ceiling"),
     ] {
         let error = parse(raw).expect_err(raw);
         assert!(
@@ -213,8 +213,8 @@ fn clamp_refuses_the_shapes_it_cannot_mean() {
 /// invisible until someone wrote `px` in a track and got a different answer than in a width.
 #[test]
 fn clamp_means_the_same_thing_in_a_size_and_in_a_track() {
-    let sizing = parse("clamp(120pt, fill, 480)").expect("the size grammar reads it");
-    let spec = crate::track::parse_one("clamp(120pt, fill, 480)").expect("so does the track");
+    let sizing = parse("clamp(120pt, fill, 480pt)").expect("the size grammar reads it");
+    let spec = crate::track::parse_one("clamp(120pt, fill, 480pt)").expect("so does the track");
     let bounds = match (sizing, spec) {
         (Spec::Clamp { floor, ceiling, .. }, track) => (floor, ceiling, track),
         other => panic!("expected a clamp, got {other:?}"),
@@ -222,7 +222,7 @@ fn clamp_means_the_same_thing_in_a_size_and_in_a_track() {
     assert_eq!((bounds.0, bounds.1), (120.0, 480.0), "the ends are the same lengths");
 
     // And the same two refusals, in both: a device unit, and a bound that is not a number.
-    for raw in ["clamp(120px, fill, 480)", "clamp(10%, fill, 480)"] {
+    for raw in ["clamp(120px, fill, 480pt)", "clamp(10%, fill, 480pt)"] {
         assert!(parse(raw).is_err(), "a size must refuse `{raw}`");
         assert!(
             crate::track::parse_one(raw).is_err(),

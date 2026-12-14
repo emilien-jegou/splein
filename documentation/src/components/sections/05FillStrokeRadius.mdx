@@ -52,7 +52,7 @@ A stop is a colour, or a colour with a position.
 so half of it is drawn outside the box. `outline` is the ring outside: `outline="2 #6366F1 2"` is
 width, colour and gap, and it floats clear of the box.
 
-**The width takes a unit, and a stroke is a painted property, so a bare number is pixels.** `stroke="1"` and `stroke="1px"` are one device pixel; `stroke="1pt"` is a point, which is one pixel at 1x and one and a half at 1.5x. Sizes take it the other way round — `w=8` and `w=8pt` are the same box on every display, and a size is the one grammar a number written *in a string* need not state a unit for — because a box is laid out once and a rule is drawn on the grid. (`px` on a *size* is refused: it would make a box's size a function of the display.)
+**The width takes a unit, and a stroke is a painted property, so a bare number is pixels.** `stroke="1"` and `stroke="1px"` are one device pixel; `stroke="1pt"` is a point, which is one pixel at 1x and one and a half at 1.5x. Sizes take it the other way round — `w=8` and `w="8pt"` are the same box on every display, because a box is laid out once and a rule is drawn on the grid. A size written **in a string** states its unit like every other laid-out length, and `px` on a size is refused: it would make a box's size a function of the display.
 
 ### A rule on one edge
 

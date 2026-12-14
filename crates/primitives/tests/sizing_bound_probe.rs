@@ -36,10 +36,10 @@ mod probe {
     fn Bounds() -> impl IntoElement {
         view! {
             <row key={"bounds"} w=2000.0 h=100.0 gap=0.0>
-                <g key={"capped"} w="min(100%, 600)" />
-                <g key={"floored"} w="max(30%, 200)" />
-                <g key={"weighted"} w="min(fill(2), 150)" />
-                <g key={"plain"} w="min(600, 100%)" />
+                <g key={"capped"} w="min(100%, 600pt)" />
+                <g key={"floored"} w="max(30%, 200pt)" />
+                <g key={"weighted"} w="min(fill(2), 150pt)" />
+                <g key={"plain"} w="min(600pt, 100%)" />
             </row>
         }
     }
@@ -50,7 +50,7 @@ mod probe {
     fn Clamped() -> impl IntoElement {
         view! {
             <row key={"clamped-host"} w=2000.0 h=100.0 gap=0.0>
-                <g key={"clamped"} w="clamp(300, fill, 400)" />
+                <g key={"clamped"} w="clamp(300pt, fill, 400pt)" />
             </row>
         }
     }
@@ -60,8 +60,8 @@ mod probe {
     fn Tall() -> impl IntoElement {
         view! {
             <col key={"tall"} w=100.0 h=400.0 gap=0.0>
-                <g key={"short"} h="min(100%, 120)" />
-                <g key={"tall"} h="max(10%, 200)" />
+                <g key={"short"} h="min(100%, 120pt)" />
+                <g key={"tall"} h="max(10%, 200pt)" />
             </col>
         }
     }

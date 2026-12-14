@@ -35,7 +35,7 @@ mod table {
     /// A three-column row whose partition is a signal.
     #[component]
     pub fn Body() -> impl IntoElement {
-        let columns = use_signal(TrackList::from("100 | fill | 60"));
+        let columns = use_signal(TrackList::from("100pt | fill | 60pt"));
         COLUMNS.with(|slot| *slot.borrow_mut() = Some(columns));
         view! {
             <row key="body" cols={columns} h=40.0>
@@ -50,7 +50,7 @@ mod table {
     /// moves in one moves in the other on the same frame.
     #[component]
     pub fn Pair() -> impl IntoElement {
-        let columns = use_signal(TrackList::from("80 | clamp(120, fill, 200) | 40"));
+        let columns = use_signal(TrackList::from("80pt | clamp(120pt, fill, 200pt) | 40pt"));
         COLUMNS.with(|slot| *slot.borrow_mut() = Some(columns));
         view! {
             <col key="page" w=400.0>
@@ -131,7 +131,7 @@ fn a_track_list_from_a_signal_partitions_the_box() {
 #[test]
 fn rewriting_the_list_repartitions_the_children() {
     let mut engine = laid_out(|| table::Body().into_element());
-    columns().set(TrackList::from("fill | 100"));
+    columns().set(TrackList::from("fill | 100pt"));
     engine.advance(1.0 / 60.0);
     engine.frame();
     assert_eq!(
@@ -164,7 +164,7 @@ fn a_live_count_is_a_partition_too() {
 fn a_wider_track_moves_its_neighbours_and_not_the_container() {
     let mut engine = laid_out(|| table::Body().into_element());
     let before = rect(&engine, "body");
-    columns().set(TrackList::from("140 | fill | 60"));
+    columns().set(TrackList::from("140pt | fill | 60pt"));
     engine.advance(1.0 / 60.0);
     engine.frame();
     assert_eq!(rect(&engine, "body"), before, "the row's own box does not move");
@@ -186,7 +186,7 @@ fn one_signal_drives_two_containers_together() {
     assert_eq!(rect(&engine, "hc"), (280.0, 40.0));
     assert_eq!(rect(&engine, "bb"), (80.0, 200.0), "the body agrees with the header");
 
-    columns().set(TrackList::from("160 | clamp(120, fill, 200) | 40"));
+    columns().set(TrackList::from("160pt | clamp(120pt, fill, 200pt) | 40pt"));
     engine.advance(1.0 / 60.0);
     engine.frame();
     assert_eq!(rect(&engine, "ha"), (0.0, 160.0), "the first column grew");

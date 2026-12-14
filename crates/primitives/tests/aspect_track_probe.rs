@@ -28,14 +28,14 @@ mod probe {
         view! {
             <g w=2000.0 h=900.0>
                 // A track states the width, and the child takes it: 320 wide, so 180 tall.
-                <row key={"fixed"} w=600.0 h=400.0 cols="320 | fill" gap=0.0>
+                <row key={"fixed"} w=600.0 h=400.0 cols="320pt | fill" gap=0.0>
                     <g key={"fill"} w="fill" h="fit" aspect-ratio="16:9" />
                     <g key={"rest"} w="fill" h=20.0 />
                 </row>
 
                 // The same cell, but the child's width is *content*, which inside a tight cell is
                 // the cell: the ratio still has a width to divide.
-                <row key={"content"} w=600.0 h=400.0 cols="320 | fill" gap=0.0>
+                <row key={"content"} w=600.0 h=400.0 cols="320pt | fill" gap=0.0>
                     <g key={"fit"} w="fit" h="fit" aspect-ratio="16:9" />
                     <g key={"rest2"} w="fill" h=20.0 />
                 </row>
@@ -45,7 +45,7 @@ mod probe {
                     key={"auto"}
                     w=620.0
                     h=400.0
-                    cols="repeat(auto, clamp(180, fill, 320))"
+                    cols="repeat(auto, clamp(180pt, fill, 320pt))"
                     gap=0.0
                 >
                     <g key={"a1"} w="fill" h="fit" aspect-ratio="16:9" />

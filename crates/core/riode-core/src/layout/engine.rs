@@ -881,7 +881,7 @@ fn perform_node_layout_inner(
         let l = arena.get(node_id).style.layout.clone();
         // A band list the parent resolved for a sharing group stands in for the one the author
         // would have written on the axis this box stacks along: `share-rows="product"` is a promise
-        // that the parent's pass answers with `rows="40 | 60 | 24"`.
+        // that the parent's pass answers with `rows="40pt | 60pt | 24pt"`.
         let shared = arena.get(node_id).style.sharing.resolved(l.direction).cloned();
         let (stated_cols, stated_rows) = (l.cols.clone(), l.rows.clone());
         let (cols, rows) = match l.direction {

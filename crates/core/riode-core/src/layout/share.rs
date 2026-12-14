@@ -11,7 +11,7 @@
 //! 2. **Agree.** Band *i* of the group is the largest band *i* of its members. A member with fewer
 //!    bands leaves the rest to the others; the list is as long as the longest member, so every member
 //!    ends up exactly as tall as the tallest one.
-//! 3. **Publish.** Each member is handed that list as if it had written `rows="40 | 60 | 24"`. From
+//! 3. **Publish.** Each member is handed that list as if it had written `rows="40pt | 60pt | 24pt"`. From
 //!    there nothing new runs: the band pass places the member's children in tracks of those extents,
 //!    `items` aligns them inside, `content` distributes them, and `span` still counts cells.
 //!

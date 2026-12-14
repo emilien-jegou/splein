@@ -5,11 +5,11 @@ use quote::quote;
 use riode_grammar::track::{Floor, Repeat, Track};
 use syn::LitStr;
 
-/// `cols="200 | fill"` or `cols="repeat(auto, clamp(180, fill, 320))"` → a `TrackList` expression.
+/// `cols="200pt | fill"` or `cols="repeat(auto, clamp(180pt, fill, 320pt))"` → a `TrackList` expression.
 ///
 /// Only a **string** reaches this function: a number written unquoted is an expression the macro hands
 /// to the builder, where `TrackList::from(u32)` reads it as a count. That is why there is no count
-/// form here, and why `cols="3"` is one 3 px track while `cols=3` is three columns.
+/// form here, and why `cols="3pt"` is one 3 px track while `cols=3` is three columns.
 ///
 /// The grammar is `riode-grammar::track`'s — the same one `TrackList::from_str` reads — so the explicit
 /// list, the two separators and every refusal are one answer for the attribute and for a list that only
@@ -26,7 +26,7 @@ pub(super) fn parse_track(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStr
     Ok(list(&tracks))
 }
 
-/// `auto-rows="160"` / `auto-cols="clamp(100, fill, 240)"` → one `Track` expression.
+/// `auto-rows="160pt"` / `auto-cols="clamp(100pt, fill, 240pt)"` → one `Track` expression.
 ///
 /// The grammar is `riode_grammar::track::parse_one`'s: the same tokens as a list, read once, so a
 /// form the list accepts keeps its meaning here and the two shapes that state a *structure* (`a | b`,
@@ -110,17 +110,21 @@ mod track_tests {
         .map(|tokens| tokens.to_string().replace(' ', ""))
     }
 
-    /// A quoted number is a length — and a track is **laid out**, so it is a length in points and a
-    /// device unit is refused, with the sentence every arranged length gives.
+    /// A written track is a length — and a track is **laid out**, so it is a length in points, it
+    /// states its unit, and a device unit is refused with the sentence every arranged length gives.
     ///
     /// This is the track half of the unit model: the number used to be read as pixels, which made
-    /// `cols="220"` a column that narrowed on a 2× display.
+    /// `cols="220pt"` a column that narrowed on a 2× display.
     #[test]
-    fn a_quoted_number_is_a_point_track_and_a_device_unit_is_refused() {
-        let rendered = tracks("2").expect("a length parses");
+    fn a_stated_number_is_a_point_track_and_a_device_unit_is_refused() {
+        let rendered = tracks("2pt").expect("a length parses");
         assert!(
             rendered.contains("Track::Fixed(2f32)"),
-            "`cols=\"2\"` is two points: {rendered}"
+            "`cols=\"2pt\"` is two points: {rendered}"
+        );
+        assert!(
+            tracks("2").is_err(),
+            "`cols=\"2\"` states no unit, so it is refused"
         );
         let refused = tracks("2px").expect_err("a track is laid out");
         assert!(
@@ -131,7 +135,7 @@ mod track_tests {
 
     #[test]
     fn an_explicit_list_keeps_its_order_and_its_units() {
-        let rendered = tracks("200 | fill(2) | clamp(180, fill, 320)").expect("a list parses");
+        let rendered = tracks("200pt | fill(2) | clamp(180pt, fill, 320pt)").expect("a list parses");
         assert!(rendered.contains("Track::Fixed(200f32)"), "{rendered}");
         assert!(rendered.contains("Track::Fill{weight:2u16}"), "{rendered}");
         assert!(
@@ -142,7 +146,7 @@ mod track_tests {
 
     #[test]
     fn an_auto_repeat_renders_its_count_and_its_sequence() {
-        let rendered = tracks("repeat(auto, 180)").expect("an auto repeat parses");
+        let rendered = tracks("repeat(auto, 180pt)").expect("an auto repeat parses");
         assert!(rendered.contains("Repeat{count:::riode::foundation::Repeat::Auto"), "{rendered}");
         assert!(rendered.contains("Track::Fixed(180f32)"), "{rendered}");
     }
@@ -166,7 +170,7 @@ mod track_tests {
     fn an_implicit_track_renders_one_track_and_names_its_prop() {
         let rendered = parse_track_one(
             &LitStr::new("auto_rows", proc_macro2::Span::call_site()),
-            &LitStr::new("clamp(100, fill, 240)", proc_macro2::Span::call_site()),
+            &LitStr::new("clamp(100pt, fill, 240pt)", proc_macro2::Span::call_site()),
         )
         .expect("an implicit track parses")
         .to_string()
@@ -176,12 +180,12 @@ mod track_tests {
 
         let error = parse_track_one(
             &LitStr::new("auto_rows", proc_macro2::Span::call_site()),
-            &LitStr::new("160 | 80", proc_macro2::Span::call_site()),
+            &LitStr::new("160pt | 80pt", proc_macro2::Span::call_site()),
         )
         .expect_err("a list is refused");
         let message = error.to_string();
         assert!(
-            message.contains("`auto_rows`") && message.contains("160 | 80"),
+            message.contains("`auto_rows`") && message.contains("160pt | 80pt"),
             "expected a message naming the prop, got `{message}`"
         );
     }
@@ -191,7 +195,7 @@ mod track_tests {
     fn the_same_grammar_reads_under_rows() {
         let rendered = parse_track(
             &LitStr::new("rows", proc_macro2::Span::call_site()),
-            &LitStr::new("120 | fill", proc_macro2::Span::call_site()),
+            &LitStr::new("120pt | fill", proc_macro2::Span::call_site()),
         )
         .expect("rows parses")
         .to_string()

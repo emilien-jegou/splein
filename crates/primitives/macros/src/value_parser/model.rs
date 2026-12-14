@@ -242,11 +242,14 @@ pub(super) struct ColorSyntax {
     pub(super) named: Vec<(LitStr, Expr)>,
 }
 
+/// A number and the unit suffixes it may state.
+///
+/// A number with *no* suffix is legal exactly when the list declares the empty suffix (`"" => …`), so
+/// "a bare number means this" and "a bare number means nothing" are one table read one way. `lh` and
+/// `ls` declare no empty suffix: `lh="1.5"` was the multiplier and a multiplier is spelled `150%` now.
 pub(super) struct NumericUnitSyntax {
     pub(super) prop: LitStr,
     pub(super) help: LitStr,
-    pub(super) default: Path,
-    pub(super) default_scale: syn::LitFloat,
     pub(super) units: Vec<(LitStr, Path, syn::LitFloat)>,
 }
 

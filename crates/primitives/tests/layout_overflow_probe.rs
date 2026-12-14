@@ -33,7 +33,7 @@ mod probe {
     #[component]
     fn Bounded() -> impl IntoElement {
         view! {
-            <row key={"bounded"} w=300.0 cols=3 rows="100 | 100 | 100" gap=0.0>
+            <row key={"bounded"} w=300.0 cols=3 rows="100pt | 100pt | 100pt" gap=0.0>
                 <g key={"b0"} h=10.0 />
                 <g key={"b1"} h=10.0 />
                 <g key={"b2"} h=10.0 />
@@ -75,7 +75,7 @@ mod probe {
                 key={"hole"}
                 w=300.0
                 cols=1
-                rows="60 | 60 | 60"
+                rows="60pt | 60pt | 60pt"
                 content="between"
                 gap=0.0
             >

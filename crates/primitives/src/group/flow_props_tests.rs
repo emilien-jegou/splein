@@ -69,9 +69,9 @@ fn every_flow_prop_accepts_its_string_spelling() {
             justify="between"
             items="center"
             content="between"
-            cols="repeat(auto, 180)"
-            rows="120 | fill"
-            auto-rows="160"
+            cols="repeat(auto, 180pt)"
+            rows="120pt | fill"
+            auto-rows="160pt"
             auto-cols="50%"
         >
             "x"
@@ -86,12 +86,12 @@ fn every_flow_prop_accepts_its_string_spelling() {
     // One 180px track repeated to the width: the count is what a `cols` states today.
     assert_eq!(
         layout.cols,
-        Some(TrackList::from("repeat(auto, 180)")),
+        Some(TrackList::from("repeat(auto, 180pt)")),
         "the string door and the attribute are one grammar"
     );
     let ten = layout.cols.as_ref().expect("cols").count(Px::from(1920.0), 0.0);
     assert_eq!(ten, 10, "1920 / 180 rounds down to ten tracks");
-    assert_eq!(layout.rows, Some(TrackList::from("120 | fill")));
+    assert_eq!(layout.rows, Some(TrackList::from("120pt | fill")));
     // The implicit tracks: one track each, past the lists above — a length and a ratio, on the same
     // grammar as a list and a different *shape*, so a list of them is a compile error.
     assert_eq!(layout.auto_rows, Some(Track::Fixed(160.0)), "the implicit vertical track");

@@ -35,19 +35,24 @@ pub(super) fn finite_number(
 /// A laid-out length — the door every scalar length property reads through.
 ///
 /// The property is *arranged*, not painted, so `pt` says the unit out loud and `px` is refused: a box
-/// that grows because the display did is a box authored against one machine. What a number with **no**
-/// unit means is the property's own answer, asked of the vocabulary rather than decided here: a
-/// distance requires a unit in a written length (`min-w` is allocation, `x` is a distance), and an
-/// allocation does not — which is what makes `min-w="120"` and `w="240"` one rule instead of two. The
-/// sentence comes from the length grammar, which is also what a stroke reads for the other half of
-/// the rule, so there is one spelling of it in the tree rather than two.
+/// that grows because the display did is a box authored against one machine. The door itself is the
+/// vocabulary's answer, not this function's, so `x="12"` and `min-w=120` cannot disagree; and a
+/// property whose row says it measures nothing is a **refusal**, not a default — a grammar declared
+/// on a name the table does not classify is a missing row, and silently reading it as a distance is
+/// how the next one goes unnoticed.
 pub(super) fn parse_length(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
     let name = prop.value();
-    let bare = riode_vocabulary::extent(&name)
-        .plain_bare()
-        .unwrap_or(riode_grammar::Bare::Stated);
-    let points = riode_grammar::length::arranged(&raw, bare).map_err(|error| {
+    if !riode_vocabulary::extent(&name).arranged() {
+        return Err(syn::Error::new(
+            prop.span(),
+            format!(
+                "`{name}` has a laid-out length grammar and its vocabulary row says it is not one: a \
+                 length here is points, so the row must be `Allocation` or `Distance`"
+            ),
+        ));
+    }
+    let points = riode_grammar::length::arranged(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
             format!(

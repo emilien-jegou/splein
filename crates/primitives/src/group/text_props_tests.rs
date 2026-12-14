@@ -97,9 +97,9 @@ fn the_colour_words_reach_a_run_too() {
 #[test]
 fn the_typography_scalars_agree_across_the_two_doors() {
     let container = template(view! {
-        <col text:fs={14} text:fw={600} text:lh="1.4" text:ls="0.5">"x"</col>
+        <col text:fs={14} text:fw={600} text:lh="140%" text:ls="0.5pt">"x"</col>
     });
-    let run = view! { <text fs={14} fw={600} lh="1.4" ls="0.5">"x"</text> };
+    let run = view! { <text fs={14} fw={600} lh="140%" ls="0.5pt">"x"</text> };
     let container = container.resolved_config();
     let run = run.resolved_config();
     assert_eq!(container.size, run.size, "`text:fs` and `fs`");

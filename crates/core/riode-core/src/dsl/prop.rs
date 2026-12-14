@@ -379,7 +379,7 @@ impl IntoProp<Chain> for Chain {
     }
 }
 
-/// A bare count is that many equal tracks — `cols=3`, and `cols="200 | fill"` arrives through
+/// A bare count is that many equal tracks — `cols=3`, and `cols="200pt | fill"` arrives through
 /// `impl_str_prop!`. Only `u32` is accepted for the count, on purpose: the grammar has no negative or
 /// fractional count, and a second impl would leave the untyped literal in a view with two candidate
 /// types.

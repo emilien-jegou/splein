@@ -42,8 +42,8 @@ mod probe {
                 key={"pinned"}
                 w=600.0
                 h=400.0
-                cols="220 | fill"
-                rows="64 | fill | 48"
+                cols="220pt | fill"
+                rows="64pt | fill | 48pt"
                 items="stretch"
                 gap=0.0
             >

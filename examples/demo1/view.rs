@@ -85,7 +85,7 @@ fn compile_only_probes() {
             <img
                 fit="contain"
                 w="50%"
-                h="120"
+                h="120pt"
             />
         };
         let _ = view! {

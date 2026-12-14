@@ -64,12 +64,13 @@ impl From<u32> for LetterSpacing {
 }
 
 impl From<&str> for LetterSpacing {
-    /// Parses `"0.05em"` (relative), `"1.5pt"` (absolute), or `"1.5"` (absolute points).
+    /// Parses `"0.05em"` (relative) or `"1.5pt"` (absolute).
     ///
-    /// Tracking is laid out with the run, so the absolute form is a length in points and `px` is not
-    /// one — exactly as it is for every other laid-out length in the DSL. The bare spelling is the
-    /// setter's own (`ls=1.6`), so this door reads it as points rather than refusing it; an
-    /// unparseable token lands on zero, which is the only value that can never be wrong.
+    /// Tracking is laid out with the run, so the absolute form is a length in points and neither `px`
+    /// nor a bare number is one — exactly as it is for every other laid-out length in the DSL. `em` is
+    /// the one suffix that is not a unit of the layout's: it is a fraction of the type size, which is
+    /// why it survives without one. An unparseable token lands on zero, which is the only value that
+    /// can never be wrong.
     fn from(src: &str) -> Self {
         let token = src.trim();
         if let Some(em) = token.strip_suffix("em") {
@@ -77,7 +78,7 @@ impl From<&str> for LetterSpacing {
                 return Self::Em(value);
             }
         }
-        match riode_core::foundation::Measure::parse(token, riode_core::foundation::Bare::Points) {
+        match riode_core::foundation::Measure::parse(token, riode_core::foundation::Bare::Stated) {
             Ok(measure) => measure
                 .laid_out()
                 .map_or_else(|| Self::Absolute(0.0), |points| Self::Absolute(points.get())),
@@ -152,7 +153,9 @@ mod tests {
         assert_eq!(LetterSpacing::from("0.05em").resolve(40.0), 2.0);
         assert_eq!(LetterSpacing::from("0.05em").resolve(20.0), 1.0);
         assert_eq!(LetterSpacing::from("1.5pt").resolve(40.0), 1.5);
-        assert_eq!(LetterSpacing::from("1.5").resolve(20.0), 1.5);
+        // A written length names its unit here as everywhere else, so `1.5` is no tracking rather
+        // than one and a half points.
+        assert_eq!(LetterSpacing::from("1.5").resolve(20.0), 0.0);
         assert_eq!(LetterSpacing::from(2).resolve(20.0), 2.0);
         // Tracking is laid out, so a device unit is not a length here: it reads as no tracking
         // rather than as a number.

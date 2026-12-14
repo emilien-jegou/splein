@@ -76,7 +76,13 @@ pub fn extent(name: &str) -> Extent {
     if let Some(property) = property(name) {
         return property.extent;
     }
-    super::sizes::size(name).map_or(Extent::NotAMeasurement, |_| Extent::Allocation)
+    if super::sizes::size(name).is_some() {
+        return Extent::Allocation;
+    }
+    // The text element speaks its properties without the namespace (`fs`, `ls`), and the table
+    // flattens them (`text_fs`). One property, two spellings — the same join `text_literal` makes,
+    // asked in the other direction, so a grammar declared on `<text>` is not an unclassified name.
+    property(&format!("text_{name}")).map_or(Extent::NotAMeasurement, |property| property.extent)
 }
 
 /// Whether the property's value is a token pair: `span=(2, 1)`, `at=(0, _)`.
