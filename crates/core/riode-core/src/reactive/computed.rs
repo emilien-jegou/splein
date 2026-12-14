@@ -190,6 +190,32 @@ impl<T: Clone + 'static> Computed<T> {
     }
 }
 
+/// A derivation is its read: `doubled()` is `doubled.get()`.
+///
+/// The same call syntax [`Signal`](crate::reactive::Signal) has, so a value and the expression
+/// that derives it are spelled alike — a caller switching from one to the other changes the
+/// declaration, not every site that reads it. Tracked, memoized and lazy exactly as `.get()` is:
+/// calling does not recompute anything a read would not.
+impl<T: Clone + 'static> FnOnce<()> for Computed<T> {
+    type Output = T;
+
+    extern "rust-call" fn call_once(self, _: ()) -> T {
+        self.get()
+    }
+}
+
+impl<T: Clone + 'static> FnMut<()> for Computed<T> {
+    extern "rust-call" fn call_mut(&mut self, _: ()) -> T {
+        self.get()
+    }
+}
+
+impl<T: Clone + 'static> Fn<()> for Computed<T> {
+    extern "rust-call" fn call(&self, _: ()) -> T {
+        self.get()
+    }
+}
+
 impl Computed<bool> {
     /// The derivation's truth, latched: `false` until it first says `true`, and `true` from then on.
     ///

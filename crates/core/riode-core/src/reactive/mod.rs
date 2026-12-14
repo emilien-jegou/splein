@@ -134,6 +134,9 @@ mod computed_tests;
 #[cfg(test)]
 #[path = "memo_tests.rs"]
 mod memo_tests;
+#[cfg(test)]
+#[path = "call_read_tests.rs"]
+mod call_read_tests;
 
 pub use ambient::{guard as ambient_guard, AmbientGuard};
 pub use animated::{Animated, AnimatedExt};

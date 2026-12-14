@@ -13,7 +13,6 @@ use std::fmt::Display;
 use std::rc::Rc;
 
 use riode_core::reactive::prop::Prop;
-use riode_core::reactive::{Computed, Signal};
 
 /// What a text leaf can hold: a value, a handle, or an expression that produces one.
 pub trait IntoText {
@@ -70,20 +69,9 @@ impl<T: IntoText> IntoText for Option<T> {
     }
 }
 
-/// A handle, read where the leaf re-reads it — so the run follows the value.
-impl<T: Display + Clone + 'static> IntoText for Signal<T> {
-    fn into_text(self) -> Prop<String> {
-        Prop::Dynamic(Rc::new(move || self.get().to_string()))
-    }
-}
-
-impl<T: Display + Clone + 'static> IntoText for Computed<T> {
-    fn into_text(self) -> Prop<String> {
-        Prop::Dynamic(Rc::new(move || self.get().to_string()))
-    }
-}
-
-/// An expression in braces, formatted where the leaf reads it.
+/// A handle, and an expression in braces, formatted where the leaf reads it — so the run follows
+/// the value. One impl, because a `Signal` and a `Computed` *are* callables (`count()` is
+/// `count.get()`), and a second entry for them would be the same conversion spelled twice.
 impl<T: Display + 'static, F: Fn() -> T + 'static> IntoText for F {
     fn into_text(self) -> Prop<String> {
         Prop::Dynamic(Rc::new(move || self().to_string()))

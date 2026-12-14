@@ -4,9 +4,7 @@ use crate::foundation::BlendMode;
 use crate::foundation::Color;
 use crate::foundation::Mask;
 use crate::scene::glyph_shadow::GlyphShadow;
-use crate::reactive::computed::Computed;
 use crate::reactive::context::Ctx;
-use crate::reactive::signal::Signal;
 use std::rc::Rc;
 
 /// A reactive-capable component prop: a static value or a live binding.
@@ -322,17 +320,10 @@ where
     }
 }
 
-impl<T: Clone + 'static> IntoProp<T> for Signal<T> {
-    fn into_prop(self) -> Prop<T> {
-        Prop::Dynamic(Rc::new(move || self.get()))
-    }
-}
-
-impl<T: Clone + 'static> IntoProp<T> for Computed<T> {
-    fn into_prop(self) -> Prop<T> {
-        Prop::Dynamic(Rc::new(move || self.get()))
-    }
-}
+// A `Signal<T>` and a `Computed<T>` reach a prop through the blanket `F: Fn() -> T` impl at the
+// bottom of this file, not through an entry of their own: they are callable (their `Fn` impls are
+// `count()`/`doubled()`), and the blanket already turns a callable into the `Dynamic` arm. A
+// dedicated impl would be the same value spelled twice, and the two would have to agree forever.
 
 impl<T: Clone + 'static> IntoProp<T> for Ctx<T> {
     fn into_prop(self) -> Prop<T> {

@@ -16,7 +16,7 @@ corrected in place. Re-counted 2026-12-20 when `toolkit.md` left, and again 2026
 `own-elements.md` and `table.md` joined — which is also when the totals were brought back into
 agreement with the rows they sum. Re-counted 2026-12-21 when `video.md` joined, when `inline-flow.md` became
 `rich-text.md`, and when five rows had drifted from their files. Re-counted 2026-12-22 when `units.md` left, and again the same day when eight reactive
-feature files joined: the ledger is 44 files: **118 open, 7 unverified, 92 deferred**, and every row
+feature files joined: the ledger is 43 files: **115 open, 7 unverified, 92 deferred**, and every row
 is the count of its own file rather than of what the session remembered. `memo.md` left the folder the
 day it joined — `use_memo` landed with its three gates, so the file owed nothing.
 The long per-row history this table used to carry is `git log -p roadmap/status.md` — a ledger that
@@ -153,7 +153,6 @@ The four tiers, in the order they are decided:
 | P1 | `glass-renderer.md` | the effect execution model — capture, the ordered pass chain, damage | 28 | 4 | 5 | the plan and the executor still disagree in a dozen places, and the picture is the only witness; plus the atlas and ring paths |
 | P1 | `layout-dsl.md` | the flexbox/grid/masonry vocabulary on `row`/`col` | 0 | 0 | 1 | the vocabulary is complete (`fit(min)`/`fit(max)` landed 2026-12-20 on both axes). The stated-size question was answered 2026-12-21: a stated pixel size is a **basis**, not a guarantee — CSS's own rule for a `width` on a flex item — so nothing shrinks *past* its floor and `min-w` is how a box refuses. `02Group.mdx` teaches it; `distribute_shrink` already said so in code. One `[PENDING]` left: named regions |
 | P1 | `documentation.md` | the end-user site, and the queue features feed page work into | 1 | 0 | 2 | queued: teach reactive hooks, shared prop reads, resources and callbacks as their features land |
-| P2 | `reactive-call-reads.md` | callable tracked reads for signals and memo results | 3 | 0 | 0 | add `count()` and `memo()` without losing live props, closure producers or immutable-handle writes |
 | P2 | `custom-hooks.md` | composable lifecycle-aware application hooks | 3 | 0 | 0 | establish custom-hook composition, scoped teardown and a supported initializer after the lifecycle decision |
 | P2 | `reactive-read-capability.md` | shared read capability for signal, memo and Prop | 3 | 0 | 0 | make props usable in generic hooks while keeping context resolution and animation attachment honest |
 | P2 | `reactive-resource.md` | reactive async resources and task lifetime | 3 | 0 | 0 | track future dependencies, define result and refresh state, and prevent stale task delivery |

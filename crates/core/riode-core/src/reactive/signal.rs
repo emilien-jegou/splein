@@ -301,6 +301,36 @@ impl Signal<bool> {
     }
 }
 
+/// A signal *is* its read: `count()` is `count.get()`.
+///
+/// The same closure-trait shape [`Handler`](crate::input::Handler) uses, for the same reason a
+/// handler is one: a handle should be callable where a value is wanted, instead of every
+/// expression carrying a `.get()` that reads like a field access. Calling is a **tracked read** —
+/// `.get()`'s semantics exactly, not a peek — so `count()` inside a memo, an effect or a `view!`
+/// line subscribes its observer like any other read.
+///
+/// Nothing about writing changes: `set`, `update`, `toggle` and `increment` take `&self`, so the
+/// local binding never needs `mut`. `count.set(count() + 1)` is the shape that falls out.
+impl<T: Clone + 'static> FnOnce<()> for Signal<T> {
+    type Output = T;
+
+    extern "rust-call" fn call_once(self, _: ()) -> T {
+        self.get()
+    }
+}
+
+impl<T: Clone + 'static> FnMut<()> for Signal<T> {
+    extern "rust-call" fn call_mut(&mut self, _: ()) -> T {
+        self.get()
+    }
+}
+
+impl<T: Clone + 'static> Fn<()> for Signal<T> {
+    extern "rust-call" fn call(&self, _: ()) -> T {
+        self.get()
+    }
+}
+
 /// `+1` / `-1` on a counter signal — the `on:click={move |_| count.increment()}` shape.
 ///
 /// The bound covers integer counters and float scalars; `From<u8>` supplies the
