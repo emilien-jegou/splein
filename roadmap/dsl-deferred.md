@@ -61,7 +61,7 @@ back as a design, with a user.
       <g align_self="end">"footer"</g>
   </row>
   ```
-- [!] 🧭 **Percent padding and gap** (`p="5%"`) — `parse_box_spacing` takes 1–4 pixel numbers and
+- [ ] 🧭 **Percent padding and gap** (`p="5%"`) — `parse_box_spacing` takes 1–4 pixel numbers and
   `Padding` has no parent-size input; a percentage inset has to be resolved twice. `gap` is
   flow vocabulary, so the pair belongs on `<col>`/`<row>` (`macros/src/schema/group.rs:71`).
 
@@ -105,7 +105,7 @@ back as a design, with a user.
 - [!] 🧱 **Window decorations, icon, min size** — platform layer, not DSL; worth it only when a
   shipping app asks.
 - [!] 🧱 **Web / wasm target** — no story for the GPU path.
-- [!] 📊 **A test harness with click simulation** (`harness.click(key)`,
+- [ ] 📊 **A test harness with click simulation** (`harness.click(key)`,
   `harness.assert_rect(key, r)`) — today: pixel tests plus `NodeQuery` geometry; a real
   harness is a router-level feature.
 

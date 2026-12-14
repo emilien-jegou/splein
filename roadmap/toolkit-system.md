@@ -96,6 +96,19 @@ remaining gap rather than the whole feature.
   `autoscroll`), the chord keymap, focus scope with trap/roving/tab-order in
   `crates/primitives/src/input/{keymap,chord,focus_scope,roving,focus,tab_order}.rs`, and the
   accessibility tree with its AT-SPI bridge in `crates/core/riode-core/src/a11y/` (feature `a11y`).
+- [ ] 🧭 **The asset component: URLs, priority, progress, eviction.** Promoted to High 2026-12-22, and
+  the split is decided rather than open: `<image>` stays a file-or-bytes raster and never fetches,
+  while one component from this folder owns the URL — its policy, retry, priority, progress surface
+  and cache eviction — and hands decoded bytes down. It absorbs the old `image cache control` row for
+  the reason the two were always one: eviction needs a URL, and only the component that fetched has
+  one. Today: `load_asset`/`ImageLimits` decode and cap (`crates/primitives/src/image/`), `image-remote`
+  fetches, and nothing queues, prioritizes or reports.
+  - Where: a new `crates/toolkit/riode-toolkit-asset`, with the network half behind its own feature —
+    the network half has no mime parsing here and no proxy policy here, and a crate that does not
+    exist yet must not name a TLS stack.
+  - Gate: two `<image>`s over one URL fetch once; a low-priority fetch yields to a visible one; a
+    cancelled fetch releases its slot; and a probe showing `<image src={url}>` no longer compiles into
+    a fetch, because the tag never learned to fetch.
 - [!] 🧭 Toasts (§2.19), and a query-cache view inside the existing inspector — images and fonts load
   through `crates/primitives/src/image/` (`load_asset`, `ImageLimits`) — there is no
   `riode-image-assets` crate and no `FontSource` type — and an

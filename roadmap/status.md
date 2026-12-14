@@ -16,7 +16,7 @@ corrected in place. Re-counted 2026-12-20 when `toolkit.md` left, and again 2026
 `own-elements.md` and `table.md` joined — which is also when the totals were brought back into
 agreement with the rows they sum. Re-counted 2026-12-21 when `video.md` joined, when `inline-flow.md` became
 `rich-text.md`, and when five rows had drifted from their files. Re-counted 2026-12-22 when `units.md` left: the
-ledger is 40 files: **105 open, 7 unverified, 92 deferred**, and every row is now the count of its own file rather than of what the session
+ledger is 40 files: **108 open, 7 unverified, 90 deferred**, and every row is now the count of its own file rather than of what the session
 remembered.
 The long per-row history this table used to carry is `git log -p roadmap/status.md` — a ledger that
 argues with the code is the thing this pass existed to remove.
@@ -172,14 +172,14 @@ The four tiers, in the order they are decided:
 | P2 | `image-fill.md` | an image as a paint, not as an element | 2 | 0 | 0 | investigated 2026-12-21, no code changed: an image *stage* is rejected on structure (the `Pass` ABI carries no resources, and `reach` would grow for every box), so the recommendation is a **lowering** — `fill={hero}` becomes an absolute clipped `<image>` child, the way `<scroll>` already proves a box may add children — plus `ImageFit::Tile` for patterns. `url(#…)` is refused by decision |
 | P3 | `caveats.md` | the shortcuts and unverified claims this branch accepted | 12 | 0 | 0 | twelve known gaps; the counts are an afternoon, the 63 baselined files are not |
 | P3 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2 | 0 | 1 | two measurements before any code: a release mid-drag phase line, and the scope the culling costing already produced |
-| P3 | `toolkit-system.md` | desktop/system integration — wayland, sound, tray, polkit, store | 2 | 0 | 10 | the `wayland` crate and a real pipewire peak backend |
+| P3 | `toolkit-system.md` | desktop/system integration — wayland, sound, tray, polkit, store | 3 | 0 | 10 | the `wayland` crate and a real pipewire peak backend |
 | P3 | `scroll.md` | the viewport: publication, windowing, the components that leave | 0 | 0 | 0 | nothing open: a track click reads the bar it landed on and honours `track-click="page|spot"` with Option inverting it (2026-12-20); the file keeps the decisions
 | P3 | `never-crash.md` | the panic policy — what may panic and what must not | 0 | 0 | 0 | nothing open: the dev console's locks and the two others outside it went to `parking_lot` on 2026-12-20, so no non-test file in the tree names `std::sync::Mutex` and no poison spelling survives |
 | P3 | `rich-text.md` | the cursor tools are the framework's, the document is a toolkit's | 3 | 0 | 0 | **re-scoped 2026-12-21 on the owner's word**: rich text is a toolkit built on the primitives, and the framework half is already public — shaping, per-glyph geometry, `draw_glyphs`, point→byte, caret and word motion, blink, IME, clipboard, and a leaf that owns its paint (`custom_leaf_probe.rs`). The file is now a table of those doors with their file, so "can a toolkit be written" has an answer instead of an opinion. Left: the toolkit crate itself (p1), hover on a clickable span (the leaf hit-tests already), and a span's accessibility identity. An element inside a paragraph is no longer a framework item — it is `own-elements.md` p1 |
 | P4 | `justify.md` | fast-justify-backed text alignment through `<text word-align>` | 0 | 0 | 0 | no flags, and live: the prop does not exist and `TextAlign::Justify` still only redistributes slack. The file is the plan |
 | P4 | `crate.md` | the crate ladder — what each crate is, and what may extend it | 0 | 0 | 0 | one `[PENDING]`: two repo directories are unclassified |
 | P4 | `dsl-control-flow.md` | Rust-style control flow as expressions | 3 | 0 | 0 | the grammar is done; left are a person's eye on the refusals in situ, and the one structural gap the children sweep found — a `{expr}` child cannot appear in a dynamic body because the body is a re-runnable closure (`E0507`), with duplicate keys from a clone and double-mounting of one `Element` ranked beside it (`docs/research/dsl-children-edges.md`). Third: a branch lost its *mode* — `Wait` survives (a leaver stays mounted until its `use_exit` lands) but `Pop` is unmintable now that the tag is gone |
-| — | `dsl-deferred.md` | parked DSL surface, each with its reason | 0 | 0 | 19 | nothing open; re-check the reason before picking one up (one left on 2026-12-20: `tab_index` is honoured by the tab walk) |
+| — | `dsl-deferred.md` | parked DSL surface, each with its reason | 2 | 0 | 17 | two rows left the parking lot 2026-12-22 when the owner promoted percent padding and the click harness to High; re-check the reason before picking one up (one left on 2026-12-20: `tab_index` is honoured by the tab walk) |
 | — | `odds-deferred.md` | the odds audit below the triage line | 0 | 0 | 22 | nothing open; each entry names what would reopen it |
 | — | `animation.md` | the motion API — springs, transitions, phases, presence | 0 | 0 | 7 | nothing open |
 | — | `architecture.md` | workspace and engine structure | 0 | 0 | 5 | nothing open; the two that closed on 2026-12-19 left |
@@ -189,7 +189,7 @@ The four tiers, in the order they are decided:
 | — | `dsl.md` | the view macro, prop grammar and inventory | 0 | 0 | 2 | nothing open |
 | — | `axes.md` | a component's reactive output — the axes DSL | 0 | 0 | 1 | nothing open |
 | — | `gestures.md` | the named gesture — pinch, swipe, cancel, press-and-hold | 0 | 0 | 1 | nothing open |
-| | **40 files** | | **105** | **7** | **92** | |
+| | **40 files** | | **108** | **7** | **90** | |
 
 ## The lint debt, recorded 2026-12-21
 
