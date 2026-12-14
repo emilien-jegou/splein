@@ -37,6 +37,7 @@ use riode_shared::input::PointerPhase;
 
 use crate::host::OverlayHost;
 use crate::item_hints::{RiodeItemManagerV1, RiodeItemV1};
+use crate::px::scalar;
 
 // Empty bodies: these interfaces genuinely have no events.
 delegate_noop!(OverlayHost: wl_region::WlRegion);
@@ -49,7 +50,7 @@ impl Dispatch<RiodeItemManagerV1, ()> for OverlayHost {
     fn event(
         _: &mut Self,
         _: &RiodeItemManagerV1,
-        _: <RiodeItemManagerV1 as wayland_client::Proxy>::Event,
+        _: <RiodeItemManagerV1 as Proxy>::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
@@ -61,7 +62,7 @@ impl Dispatch<ExtBackgroundEffectManagerV1, ()> for OverlayHost {
     fn event(
         _: &mut Self,
         _: &ExtBackgroundEffectManagerV1,
-        _: <ExtBackgroundEffectManagerV1 as wayland_client::Proxy>::Event,
+        _: <ExtBackgroundEffectManagerV1 as Proxy>::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
@@ -106,7 +107,7 @@ impl CompositorHandler for OverlayHost {
         _: &Connection,
         _: &QueueHandle<Self>,
         _: &wl_surface::WlSurface,
-        _: wayland_client::protocol::wl_output::Transform,
+        _: wl_output::Transform,
     ) {
     }
 
@@ -290,7 +291,9 @@ impl SeatHandler for OverlayHost {
     ) {
         if cap == Capability::Pointer {
             self.seat = Some(seat.clone());
-            let _ = self.seat_state.get_pointer(qh, &seat);
+            // A pointer this seat offered and the seat state already tracks: the handle is
+            // the seat's, not ours, so there is nothing to keep.
+            _ = self.seat_state.get_pointer(qh, &seat);
         }
     }
 
@@ -347,7 +350,7 @@ impl PointerHandler for OverlayHost {
 fn deliver_pointer(host: &mut OverlayHost, ev: &SctkPointerEvent, qh: &QueueHandle<OverlayHost>) {
     // `position` is local to the surface the event names, which is exactly the coordinate space a
     // session's engine lays out in — no per-monitor arithmetic.
-    let at = Point::new(ev.position.0 as f32, ev.position.1 as f32);
+    let at = Point::new(scalar(ev.position.0), scalar(ev.position.1));
     let Some(session) = host.surfaces.get_mut(&ev.surface.id()) else {
         return;
     };

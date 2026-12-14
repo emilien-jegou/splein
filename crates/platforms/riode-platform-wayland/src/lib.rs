@@ -24,6 +24,7 @@ mod host;
 mod item_hints;
 mod open;
 mod poll;
+mod px;
 mod reload;
 pub mod runner;
 mod session;
@@ -41,4 +42,4 @@ pub use stage::{stages_for, ComposedStage};
 pub use runner::{
     overlay_run, ExclusiveZone, HotConfig, OutputPolicy, OverlayConfig, SurfacePolicy,
 };
-pub use surface::{create_bottom_surface, create_overlay_surface, set_passthrough};
+pub use surface::{create_bottom_surface, create_overlay_surface, set_passthrough, BottomSpec};

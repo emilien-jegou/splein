@@ -318,19 +318,36 @@ than over it.
     cannot see is a host nobody checks. Both halves of the seam landed 2026-12-22, surface and input,
     so nothing in core blocks this.
 
-- [ ] 🐛 **The wayland crate joins the workspace** — add `crates/platforms/*` to `members` (keeping
-      the four empty ones out until they hold something), inherit the workspace's `smithay-client-toolkit` /
-      `wayland-client` pins, and delete its private `Cargo.lock`. Its `README.md` also needs repairing:
-      its file table names `src/surface_target.rs`, which is `foreign_surface.rs`, and omits
-      `open.rs`, `session.rs`, `poll.rs`, `reload.rs`, `drag_out.rs` and `stage.rs`.
-  - Why: `cargo lint` cannot see the crate today, so the 250-line budget, the responsibility headers
-    and the Clippy ratchet have never applied to it — and a doc table that names a deleted file is the
-    first symptom of that.
-  - Where: root `Cargo.toml` (`members`, `exclude`), the crate's `Cargo.toml`, its `README.md`.
-  - Gate: `cargo lint` exits 0 with the crate in `members`; `scripts/check-parked.sh` is deleted or
-    names only crates that still need it.
-  - Needs: the item above, because a crate that duplicates the host would trip `module-import` and
-    the arity rules the moment it becomes visible.
+- [x] 🐛 **The wayland crate joins the workspace** — landed 2026-12-22, and **two of its three
+      premises were wrong**, which is worth keeping because both were arguments for waiting.
+  - *Wrong, the first*: "`cargo lint` cannot see the crate today". Half true, and the half that was
+    true is the smaller one. `riode-lint`'s roots are `crates`, `examples`, `bench` and `plugins` —
+    **not** the member list — so the 250-code-line budget, the responsibility headers and the
+    `module-import` rule had been reading this crate all along, and it was already clean under them.
+    Only `clippy --workspace` was blind, and only because that one command takes its crate set from
+    cargo.
+  - *Wrong, the second*: "a crate that duplicates the host would trip `module-import` and the arity
+    rules the moment it becomes visible". Nothing tripped. The duplication is real and is the other
+    item's work; it was never what the structural gate objected to.
+  - What it actually cost is what the gate now says: **25 Clippy warnings**, none of which had ever
+    been visible — `cast_possible_truncation` ×8, `cast_possible_wrap` ×3, `cast_sign_loss` ×3,
+    `unreachable_pub` ×4, `unused_qualifications` ×3, `let_underscore_must_use`, `too_many_arguments`
+    ×2, `too_many_lines`, `undocumented_unsafe_blocks` ×4, `manual_is_multiple_of`. All paid down
+    rather than baselined: the casts through one `px` module with the reason stated once, the two
+    long argument lists as values (`BottomSpec`, a rect for the item hint), `overlay_run` split into
+    `boot_image` + `bind_optional` + `pump`, and the `SAFETY` notes the four unsafe blocks owed.
+  - Landed: the crate in `members` (not in `default-members` — no ordinary build links a Wayland
+    host), out of `exclude`, `[lints] workspace = true`, the licence inherited, the pins in the root
+    `[workspace.dependencies]`, the private `Cargo.lock` deleted, `scripts/check-parked.sh` cut down
+    to the two shims, and the README rewritten against the tree it now describes.
+  - **Two crates joined the graph, not zero**, and the number is worth stating because the item
+    assumed zero: `smithay-client-toolkit`, `wayland-client`, `wayland-backend`,
+    `wayland-protocols`, `raw-window-handle`, `pollster` and `libc` were all already resolved through
+    the desktop path, but SKT's feature set also pulls `xkbcommon` 0.7 (the keyboard keymap binding,
+    which no other member used) and a second `memmap2` at 0.8 beside the 0.9 the font stack takes.
+  - Gate, met: `cargo lint` exits 0 with the crate in `members` (clippy 26, the baseline exactly);
+    `cargo test -p riode-platform-wayland` is 19 unit + 2 protocol probes; `cargo check` on it is
+    28 s in the warm tree.
 
 ## p2
 

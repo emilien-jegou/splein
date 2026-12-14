@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Check the crates the workspace parks.
 #
-# Eleven crates are `exclude`d from the root manifest: six platforms, five shims. None is a build
-# input, so `cargo check --workspace` never touches them, and nothing else does either. That is how
-# `riode-platform-wayland` came to sit nine errors behind `riode-devkit` for six weeks — every
-# refactor of the shared image drifts them and no gate says so. This is that gate, as one command.
+# Ten crates are `exclude`d from the root manifest: four platforms, five shims, and
+# `examples/common`. None is a build input, so `cargo check --workspace` never touches them, and
+# nothing else does either — every refactor of the shared image drifts them and no gate says so. This
+# is that gate, as one command.
+#
+# `riode-platform-wayland` used to be on this list and is not any more: it is a workspace member, so
+# `cargo check` and `cargo lint` cover it and a second gate for it would be a second answer.
 #
 # What it covers is exactly what a native build can cover: the crates whose dependency graph is
 # host-buildable. The rest need their own OS's SDK (objc2, the Windows APIs, the NDK) and cannot be
@@ -24,10 +27,9 @@ cd "$ROOT"
 export CARGO_TARGET_DIR="$ROOT/target/parked"
 
 # Host-buildable parked crates, by manifest path. A crate joins this list when its dependencies
-# build on Linux: the two wayland crates and the wgpu shim, which re-export rather than pull a
-# platform stack of their own.
+# build on Linux: the wayland and wgpu shims, which re-export rather than pull a platform stack of
+# their own.
 CHECKABLE=(
-  crates/platforms/riode-platform-wayland
   crates/shims/riode-wayland
   crates/shims/riode-wgpu
 )

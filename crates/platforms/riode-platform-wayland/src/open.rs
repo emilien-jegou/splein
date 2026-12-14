@@ -23,7 +23,7 @@ use crate::host::{HostConfig, OverlayHost};
 use crate::item_hints::{item_for_surface, RiodeItemManagerV1};
 use crate::runner::SurfacePolicy;
 use crate::session::SurfaceSession;
-use crate::surface::{create_bottom_surface, create_overlay_surface};
+use crate::surface::{create_bottom_surface, create_overlay_surface, BottomSpec};
 use crate::{effect_for_surface, ForeignSurface, WaylandBackend};
 
 /// Everything one new surface needs from the host that owns it.
@@ -71,9 +71,11 @@ pub(crate) fn open(boot: SurfaceBoot<'_>) -> Result<SurfaceSession, String> {
             layer_shell,
             output.as_ref(),
             qh,
-            &cfg.namespace,
-            cfg.boot_size,
-            reserve,
+            BottomSpec {
+                namespace: &cfg.namespace,
+                size: cfg.boot_size,
+                reserve,
+            },
         ),
     };
     let scale = scale.max(1);
@@ -86,7 +88,10 @@ pub(crate) fn open(boot: SurfaceBoot<'_>) -> Result<SurfaceSession, String> {
     let item = item_manager.map(|manager| item_for_surface(manager, qh, layer.wl_surface()));
 
     let (width, height) = cfg.boot_size;
-    let extent = Extent::new(width * scale as u32, height * scale as u32);
+    // A layer surface has no window to ask, and the output's scale is the compositor's `i32`: a
+    // surface that reported zero or a negative would be nonsense, so it reads as `1`.
+    let factor = u32::try_from(scale).unwrap_or(1).max(1);
+    let extent = Extent::new(width.saturating_mul(factor), height.saturating_mul(factor));
     let gpu = pollster::block_on(WgpuContext::init_target(
         ForeignSurface::new(layer.wl_surface(), &conn.display()),
         extent,

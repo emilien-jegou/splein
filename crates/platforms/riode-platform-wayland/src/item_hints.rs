@@ -24,6 +24,9 @@
 // fine).
 
 pub mod generated {
+    // Machine-written by `wayland-scanner`, reached through the aliases below: the `pub` inside is
+    // the generator's, not this crate's, so the reachability rule has nothing to say about it.
+    #![allow(unreachable_pub)]
     #![allow(dead_code, non_camel_case_types, unused_unsafe, unused_variables)]
     #![allow(non_upper_case_globals, non_snake_case, unused_imports)]
     #![allow(missing_docs, clippy::all)]
@@ -164,14 +167,8 @@ fn riode_stage_lanes(lanes: &[f32]) -> Vec<u8> {
 ///
 /// `rect` and `radii` are island-surface-local logical px — for our
 /// islands the surface IS the rect, so callers pass `(0, 0, w, h)`.
-pub fn upload_item_shape(
-    item: &RiodeItemV1,
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
-    radii: [f64; 4],
-) {
+pub fn upload_item_shape(item: &RiodeItemV1, rect: [f64; 4], radii: [f64; 4]) {
+    let [x, y, w, h] = rect;
     if w <= 0.0 || h <= 0.0 {
         item.unset_shape();
         return;

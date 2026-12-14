@@ -16,6 +16,11 @@ members = [
   "crates/riode/devkit",
   "crates/engines/riode-engine-wgpu",
   "crates/toolkit/*",
+  # The layer-shell host. A member so `cargo lint` sees it — the 250-line budget, the responsibility
+  # headers and the Clippy ratchet had never applied to it while it was parked, which is how its
+  # README came to name a file that no longer exists. Not a default member: no ordinary build links a
+  # Wayland host, and nothing in the desktop path depends on it.
+  "crates/platforms/riode-platform-wayland",
   # The video seam and its one backend. Two rungs, because they point two ways: the contract is read
   # by the vocabulary, the backend reads the contract. `riode-media-gst` is not a default member, so
   # a build that decodes no video links no codec.
@@ -35,16 +40,19 @@ members = [
 ]
 # Shared source modules mounted by path into individual examples; not a crate.
 #
-# Every platform and shim crate is parked: none is a build input today, and listing them keeps
-# `cargo check --manifest-path <one of them>` working instead of failing with "believes it's in a
-# workspace when it's not". They pin their own dependency versions (an excluded package has no
-# workspace to inherit from) and write their own lockfile, which is gitignored.
+# The four remaining platform crates and the five shims are parked: none is a build input today, and
+# listing them keeps `cargo check --manifest-path <one of them>` working instead of failing with
+# "believes it's in a workspace when it's not". They pin their own dependency versions (an excluded
+# package has no workspace to inherit from) and write their own lockfile, which is gitignored.
+#
+# `riode-platform-wayland` is **not** here: it is a member (above) so the lint gate can see it. The
+# rest come in the day they hold something — a crate this workspace cannot build is a crate the gate
+# should not pretend to judge (`scripts/check-parked.sh` is the gate for those).
 exclude = [
   "examples/common",
   "crates/platforms/riode-platform-android",
   "crates/platforms/riode-platform-ios",
   "crates/platforms/riode-platform-macos",
-  "crates/platforms/riode-platform-wayland",
   "crates/platforms/riode-platform-windows",
   "crates/shims/riode-android",
   "crates/shims/riode-ios",
@@ -108,6 +116,22 @@ icu_list = "2"
 icu_collator = "2"
 icu_datetime = { version = "2", features = ["unstable_jiff_0_2"] }
 writeable = "0.6"
+
+# The layer-shell host (crates/platforms/riode-platform-wayland). Pinned here for the reason every
+# pin is here: the version that reaches the graph is one line, not one line per consumer.
+#
+# Un-parking the host cost the graph **two** crates, not zero, and the honest count is worth keeping:
+# `smithay-client-toolkit` and `wayland-client` were already resolved through `winit`, but this
+# crate's feature set also pulls `xkbcommon` 0.7 (the keyboard keymap binding, which nothing else in
+# the workspace used) and a second `memmap2` at 0.8 beside the 0.9 the font stack uses.
+smithay-client-toolkit = "0.18"
+# The `system` backend is required, not preferred: `wgpu` builds a swapchain from the C
+# `wl_surface`/`wl_display` pointers, and only that backend exposes them (`ObjectId::as_ptr`).
+wayland-client = { version = "0.31", features = ["system"] }
+# `generate_interfaces!` names `wayland_backend` in its expansion, so it must be a direct dep.
+wayland-backend = "0.3"
+wayland-protocols = "0.32"
+wayland-scanner = "0.31"
 
 # Asset engine (maio suite)
 blake3 = "1.8"

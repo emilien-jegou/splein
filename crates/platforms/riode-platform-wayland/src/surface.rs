@@ -54,6 +54,20 @@ where
     layer
 }
 
+/// The three things a dock states about itself, as one value.
+///
+/// A struct rather than four parameters because they are one decision — this surface's identity, its
+/// size and how much of the screen it keeps clear — and because a call with seven positional
+/// arguments is a call whose reader counts.
+pub struct BottomSpec<'a> {
+    /// The namespace the compositor shows as the app's name.
+    pub namespace: &'a str,
+    /// The surface's logical size.
+    pub size: (u32, u32),
+    /// The space the compositor keeps clear at the anchored edge.
+    pub reserve: ExclusiveZone,
+}
+
 /// Creates a bottom-anchored, fixed-size layer surface and commits it.
 ///
 /// The dock shape: the surface *is* the dock, so it takes its own size instead of the output's and
@@ -68,9 +82,7 @@ pub fn create_bottom_surface<State>(
     layer_shell: &LayerShell,
     output: Option<&wl_output::WlOutput>,
     qh: &QueueHandle<State>,
-    namespace: &str,
-    (width, height): (u32, u32),
-    reserve: ExclusiveZone,
+    spec: BottomSpec<'_>,
 ) -> LayerSurface
 where
     State: Dispatch<WlSurface, SurfaceData>
@@ -78,6 +90,11 @@ where
         + Dispatch<WlRegion, ()>
         + 'static,
 {
+    let BottomSpec {
+        namespace,
+        size: (width, height),
+        reserve,
+    } = spec;
     let surface = compositor.create_surface(qh);
     let layer = layer_shell.create_layer_surface(
         qh,

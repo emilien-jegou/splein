@@ -26,6 +26,8 @@ use wayland_protocols::ext::background_effect::v1::client::ext_background_effect
 
 use riode_shared::foundation::ResolvedRect;
 
+use crate::px::{whole, Edge};
+
 /// Bind the background-effect manager (version 1). Fails when the
 /// compositor doesn't implement the protocol — the caller keeps running
 /// without desktop effects.
@@ -66,10 +68,12 @@ pub fn upload_blur_region<State>(
 {
     let mut live: Vec<(i32, i32, i32, i32)> = Vec::with_capacity(rects.len());
     for r in rects {
-        let x = r.x.floor() as i32;
-        let y = r.y.floor() as i32;
-        let w = (r.right().ceil() as i32 - x).max(0);
-        let h = (r.bottom().ceil() as i32 - y).max(0);
+        // The near edge rounds out and the far edge rounds in, so the rectangle covers every pixel
+        // it touches and no pixel it does not — the same rule core's damage pass states.
+        let x = whole(r.x, Edge::Near);
+        let y = whole(r.y, Edge::Near);
+        let w = (whole(r.right(), Edge::Far) - x).max(0);
+        let h = (whole(r.bottom(), Edge::Far) - y).max(0);
         if w > 0 && h > 0 {
             live.push((x, y, w, h));
         }

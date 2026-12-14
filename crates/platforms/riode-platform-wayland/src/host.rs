@@ -100,7 +100,7 @@ pub(crate) struct HostBoot {
 }
 
 /// The event-loop state: protocol objects, one session per surface, hot reload.
-pub struct OverlayHost {
+pub(crate) struct OverlayHost {
     conn: Connection,
     pub(crate) qh: QueueHandle<Self>,
     pub(crate) registry_state: RegistryState,

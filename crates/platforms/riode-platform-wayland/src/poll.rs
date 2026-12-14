@@ -28,8 +28,11 @@ pub(crate) fn wait_readable(fd: BorrowedFd<'_>, timeout: Duration) -> Readiness 
         events: libc::POLLIN,
         revents: 0,
     };
+    // `poll` takes milliseconds as an `i32` and treats a negative value as "wait forever", so a
+    // wait longer than the protocol can express saturates rather than turning into an infinite one.
+    let millis = i32::try_from(timeout.as_millis()).unwrap_or(i32::MAX);
     // SAFETY: one valid `pollfd` for one descriptor, which lives as long as the call.
-    let returned = unsafe { libc::poll(&mut poll_fd, 1, timeout.as_millis() as i32) };
+    let returned = unsafe { libc::poll(&mut poll_fd, 1, millis) };
     classify(returned, poll_fd.revents)
 }
 

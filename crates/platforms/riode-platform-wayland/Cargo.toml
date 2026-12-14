@@ -4,8 +4,10 @@ version = "0.2.0"
 edition = "2021"
 publish = true
 description = "Internal — Wayland layer-shell presentation backend for the Aurora UI engine"
-license = "OSL-3.0"
 readme = "README.md"
+# The workspace's licence, once: this crate used to spell it out because a parked crate has nothing
+# to inherit from. It is a member now, and the `crate-license` rule expects this line.
+license.workspace = true
 
 [dependencies]
 # Single shared runtime image (dynamic): every riode type in this crate
@@ -18,25 +20,28 @@ readme = "README.md"
 # was written, and renaming every path in it would rename the crate's vocabulary to match a package
 # name that has changed once already. One line here, one name in the code.
 riode_shared = { path = "../../riode/devkit", package = "riode-devkit", version = "0.2.0" }
-# Pinned, not inherited: this crate is excluded from the workspace (see the root manifest), and an
-# excluded package has no workspace to inherit from. The versions track what winit already resolves
-# for the desktop path, so un-parking adds no new crates to the graph.
-smithay-client-toolkit = "0.18"
-# The `system` backend is required, not preferred: wgpu creates a swapchain from the C
-# `wl_surface`/`wl_display` pointers, and only that backend exposes them (`ObjectId::as_ptr`).
-wayland-client = { version = "0.31", features = ["system"] }
-# `generate_interfaces!` names `wayland_backend` in its expansion, so it must be a direct dep.
-wayland-backend = "0.3"
-wayland-protocols = "0.32"
-wayland-scanner = "0.31"
+# Inherited rather than pinned: this crate is a workspace member, so the version that reaches the
+# graph is the root manifest's one line. The names were already resolved through the desktop path;
+# this crate's feature set does add `xkbcommon` and a second `memmap2` — see the root manifest.
+smithay-client-toolkit = { workspace = true }
+wayland-client = { workspace = true }
+wayland-backend = { workspace = true }
+wayland-protocols = { workspace = true }
+wayland-scanner = { workspace = true }
 # The interchange a host-owned surface travels as: the engine's surface door takes any producer of
 # these two handles, so this crate describes its surface without depending on the rasterizer behind
 # the swapchain — or on a version of it the engine has to agree with (`roadmap/audit.md` H10).
 # Same 0.6 line the engine and winit resolve, so the traits are one trait.
 raw-window-handle = "0.6"
 pollster = "0.3"
-tracing = "0.1"
+tracing = { workspace = true }
 libc = "0.2"
 
 [dev-dependencies]
 ntest = "0.9"
+
+# The workspace's Clippy and rustc ratchets, which a parked crate has nothing to opt into. This line
+# is the other half of being a member: the gate that reads the code has rules, and a member obeys
+# them.
+[lints]
+workspace = true

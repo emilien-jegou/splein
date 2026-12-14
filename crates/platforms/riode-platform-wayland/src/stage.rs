@@ -153,7 +153,7 @@ mod tests {
         assert!(stage.wgsl.contains("@fragment"), "the module declares an entry");
         assert!(stage.wgsl.contains("fn fs_main"), "and it is the composite entry");
         assert!(
-            stage.uniforms.len() >= 16 && stage.uniforms.len() % 16 == 0,
+            stage.uniforms.len() >= 16 && stage.uniforms.len().is_multiple_of(16),
             "uniforms are whole vec4s, got {}",
             stage.uniforms.len()
         );

@@ -149,8 +149,11 @@ impl SurfaceSession {
 
     /// The surface's size in device px.
     pub(crate) fn device_extent(&self) -> (u32, u32) {
-        let scale = self.scale.max(1) as u32;
-        (self.width * scale, self.height * scale)
+        let scale = u32::try_from(self.scale).unwrap_or(1).max(1);
+        (
+            self.width.saturating_mul(scale),
+            self.height.saturating_mul(scale),
+        )
     }
 
     /// Hands one pointer event to this surface's engine, at a position local to it.
@@ -185,7 +188,11 @@ impl SurfaceSession {
     ) {
         let wl_region = compositor.wl_compositor().create_region(qh, ());
         if region == InputRegion::Full {
-            wl_region.add(0, 0, self.width as i32, self.height as i32);
+            let (width, height) = (
+                i32::try_from(self.width).unwrap_or(i32::MAX),
+                i32::try_from(self.height).unwrap_or(i32::MAX),
+            );
+            wl_region.add(0, 0, width, height);
         }
         self.layer.wl_surface().set_input_region(Some(&wl_region));
         wl_region.destroy();
@@ -218,7 +225,7 @@ impl SurfaceSession {
             return;
         };
         // The shape is the surface, which is what the hint has to agree with after a resize.
-        upload_item_shape(item, 0.0, 0.0, w as f64, h as f64, [0.0; 4]);
+        upload_item_shape(item, [0.0, 0.0, f64::from(w), f64::from(h)], [0.0; 4]);
         let scale = self.scale.max(1) as f32;
         let device = (w as f32 * scale, h as f32 * scale);
         let stages = backdrop.map_or_else(Vec::new, |paint| stages_for(paint, device, scale));
@@ -227,7 +234,7 @@ impl SurfaceSession {
             upload_stage(
                 item,
                 &Stage {
-                    stack_index: index as i32,
+                    stack_index: i32::try_from(index).unwrap_or(i32::MAX),
                     wgsl: &stage.wgsl,
                     uniforms: &stage.uniforms,
                     geo: &stage.geo,

@@ -15,9 +15,13 @@ fn pipe() -> (WritePipe, std::fs::File) {
     let mut fds = [0i32; 2];
     // `libc::pipe` is the honest way to get a socket-grade pipe here: both ends must outlive the
     // `WritePipe` conversion, and only the raw pair gives that.
+    // SAFETY: two `c_int`s of room, which is what `pipe(2)` writes and all it writes.
     let created = unsafe { libc::pipe(fds.as_mut_ptr()) };
     assert_eq!(created, 0, "pipe(2) failed");
+    // SAFETY: `pipe(2)` returned 0, so both descriptors are open and neither is owned by anything
+    // else — this takes the only copy of each.
     let write = unsafe { std::os::fd::OwnedFd::from_raw_fd(fds[1]) };
+    // SAFETY: the same pair, the other end.
     let read = unsafe { std::fs::File::from_raw_fd(fds[0]) };
     (WritePipe::from(write), read)
 }

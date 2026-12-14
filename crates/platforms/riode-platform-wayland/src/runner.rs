@@ -33,10 +33,11 @@ use riode_shared::runtime::Engine;
 use riode_shared::text;
 use riode_shared::backend::RenderOptions;
 
-use crate::host::{EngineFactory, HostBoot, HostConfig, OverlayHost};
-use crate::item_hints::bind_item_manager;
+use crate::host::{HostBoot, HostConfig, OverlayHost};
+use crate::item_hints::{bind_item_manager, RiodeItemManagerV1};
 use crate::poll::{wait_readable, Readiness};
 use crate::bind_manager;
+use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1;
 
 /// How the overlay surface covers its output.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -154,62 +155,15 @@ const FALLBACK_SIZE: (u32, u32) = (900, 220);
 
 /// Boots an overlay and runs its loop until the connection drops.
 pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>> {
-    // The overlay's glass is the compositor plugin's job, so a demo view must drop
-    // its own fake window background or the two double-draw. The readers are the
-    // overlay demo views (`prism_only`, `dock`), which is why this is a process
-    // variable and not a config field: the value has to be visible to code that
-    // runs before this runner returns. Set before any thread starts, so the
-    // `set_var` stays on the single-threaded side of the boot.
+    // The overlay's glass is the compositor plugin's job, so a demo view must drop its own fake
+    // window background or the two double-draw. The readers are the overlay demo views
+    // (`prism_only`, `dock`), which is why this is a process variable and not a config field: the
+    // value has to be visible to code that runs before this runner returns. Set before any thread
+    // starts, so the `set_var` stays on the single-threaded side of the boot.
     std::env::set_var("RIODE_COMPOSITOR_GLASS", "1");
     riode_shared::dev::init_dev_logging(DevConsole::Normal);
 
-    // The workspace is a build input, not a guess: an overlay launched from a
-    // desktop entry or a systemd unit has `/` as its working directory, and
-    // `cargo build` there fails before a pixel is drawn. Ask, and say what to set.
-    let workspace = match std::env::var_os("RIODE_WORKSPACE_ROOT") {
-        Some(root) => std::path::PathBuf::from(root),
-        None => std::env::current_dir().map_err(|error| {
-            std::io::Error::other(format!(
-                "{}: cannot determine the working directory ({error}); \
-                 set RIODE_WORKSPACE_ROOT to the cargo workspace",
-                cfg.namespace
-            ))
-        })?,
-    };
-
-    let runner = CargoRunner::builder()
-        .package(cfg.hot.package.to_string())
-        .maybe_example(cfg.hot.example.map(str::to_string))
-        .workspace_root(workspace.clone())
-        .maybe_watch_dir(cfg.hot.watch_dir.map(|dir| workspace.join(dir)))
-        .build();
-    // Boot build is blocking: the first frame already shows the real UI, not the placeholder.
-    let build_log = std::env::temp_dir().join(format!(
-        "{}-hot-boot-{}.log",
-        cfg.namespace,
-        std::process::id()
-    ));
-    if let Err(tail) = runner.blocking_build(&build_log) {
-        eprintln!(
-            "{}: hot-reload boot build failed; log: {}",
-            cfg.namespace,
-            build_log.display()
-        );
-        for line in &tail {
-            eprintln!("{}: hot build | {line}", cfg.namespace);
-        }
-        // The log is kept: the error below names it, and a caller that reports the
-        // failure must not point at a file this function already deleted.
-        // A library does not end the process: the caller decides what a failed dev
-        // build means (a hot-reload-enabled binary may fall back to its own frame).
-        return Err(Box::new(std::io::Error::other(format!(
-            "{}: hot-reload boot build failed; log: {}",
-            cfg.namespace,
-            build_log.display()
-        ))));
-    }
-    let boot_size = boot_size(&runner);
-
+    let (runner, boot_size) = boot_image(cfg)?;
     // Loaded once for the whole process: the text context is shared, so a second surface must not
     // register the same face again.
     text::load_font(cfg.font_bytes);
@@ -225,21 +179,8 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
     // The drag source's door: `wl_data_device_manager` is how a drag leaves this surface. Optional
     // only in theory — a compositor without it cannot accept a drag from any client — so a missing
     // global is a warning and a dead drag button, not a boot failure.
-    let data_device_manager = DataDeviceManagerState::bind(&globals, &qh)
-        .map_err(|e| tracing::warn!("{}: no wl_data_device_manager ({e:?})", cfg.namespace))
-        .ok();
-
-    // Glass is a hint on each surface. Both managers are optional: without the plugin the overlay
-    // renders, it just has no refraction.
-    let effect_manager = bind_manager(&globals, &qh)
-        .map_err(|e| tracing::warn!("{}: no ext-background-effect-v1 ({e:?})", cfg.namespace))
-        .ok();
-    let item_manager = bind_item_manager(&globals, &qh)
-        .map_err(|e| tracing::warn!("{}: no riode-item-v1 ({e:?})", cfg.namespace))
-        .ok();
-
-    let dev = DevSupervisor::new(Box::new(runner));
-    let build_engine: EngineFactory = Rc::new(engine_for_surface);
+    let (data_device_manager, effect_manager, item_manager) =
+        bind_optional(&globals, &qh, cfg.namespace);
 
     let mut host = OverlayHost::new(HostBoot {
         conn,
@@ -263,40 +204,126 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
             // depend on when a variable was consulted (`roadmap/audit.md` M7).
             options: RenderOptions::from_env(),
         },
-        build_engine,
-        dev,
+        build_engine: Rc::new(engine_for_surface),
+        dev: DevSupervisor::new(Box::new(runner)),
     });
 
-    // Frame callbacks, configure, hotplug and pointer events all arrive here; between them the loop
-    // laps hot reload and opens any surface a newly announced output is owed. A timed wait, not a
-    // blocking dispatch: a rebuild or a monitor must not wait for the mouse.
+    pump(&mut host, &mut event_queue, cfg.namespace)
+}
+
+/// The optional globals: the compositor's glass, the shape hint, and the drag source.
+///
+/// All three are hints on a surface rather than reasons to fail a boot — without the plugin the
+/// overlay renders, it just has no refraction — so each missing one is a warning naming the
+/// interface, and the surface the app asked for still opens.
+#[allow(clippy::type_complexity)]
+fn bind_optional(
+    globals: &wayland_client::globals::GlobalList,
+    qh: &wayland_client::QueueHandle<OverlayHost>,
+    namespace: &str,
+) -> (
+    Option<DataDeviceManagerState>,
+    Option<ExtBackgroundEffectManagerV1>,
+    Option<RiodeItemManagerV1>,
+) {
+    let data_device_manager = DataDeviceManagerState::bind(globals, qh)
+        .map_err(|e| tracing::warn!("{namespace}: no wl_data_device_manager ({e:?})"))
+        .ok();
+    let effect_manager = bind_manager(globals, qh)
+        .map_err(|e| tracing::warn!("{namespace}: no ext-background-effect-v1 ({e:?})"))
+        .ok();
+    let item_manager = bind_item_manager(globals, qh)
+        .map_err(|e| tracing::warn!("{namespace}: no riode-item-v1 ({e:?})"))
+        .ok();
+    (data_device_manager, effect_manager, item_manager)
+}
+
+/// Builds the UI image once, before the first frame, and reads the size it asked for.
+///
+/// Blocking on purpose: the first frame already shows the real UI rather than a placeholder, and the
+/// boot size comes from that image's chrome because a layer surface has no window to size it.
+fn boot_image(cfg: &OverlayConfig) -> Result<(CargoRunner, (u32, u32)), Box<dyn std::error::Error>> {
+    // The workspace is a build input, not a guess: an overlay launched from a desktop entry or a
+    // systemd unit has `/` as its working directory, and `cargo build` there fails before a pixel is
+    // drawn. Ask, and say what to set.
+    let workspace = match std::env::var_os("RIODE_WORKSPACE_ROOT") {
+        Some(root) => std::path::PathBuf::from(root),
+        None => std::env::current_dir().map_err(|error| {
+            std::io::Error::other(format!(
+                "{}: cannot determine the working directory ({error}); \
+                 set RIODE_WORKSPACE_ROOT to the cargo workspace",
+                cfg.namespace
+            ))
+        })?,
+    };
+
+    let runner = CargoRunner::builder()
+        .package(cfg.hot.package.to_string())
+        .maybe_example(cfg.hot.example.map(str::to_string))
+        .workspace_root(workspace.clone())
+        .maybe_watch_dir(cfg.hot.watch_dir.map(|dir| workspace.join(dir)))
+        .build();
+    let build_log = std::env::temp_dir().join(format!(
+        "{}-hot-boot-{}.log",
+        cfg.namespace,
+        std::process::id()
+    ));
+    if let Err(tail) = runner.blocking_build(&build_log) {
+        eprintln!(
+            "{}: hot-reload boot build failed; log: {}",
+            cfg.namespace,
+            build_log.display()
+        );
+        for line in &tail {
+            eprintln!("{}: hot build | {line}", cfg.namespace);
+        }
+        // The log is kept: the error below names it, and a caller that reports the failure must not
+        // point at a file this function already deleted. A library does not end the process: the
+        // caller decides what a failed dev build means.
+        return Err(Box::new(std::io::Error::other(format!(
+            "{}: hot-reload boot build failed; log: {}",
+            cfg.namespace,
+            build_log.display()
+        ))));
+    }
+    let size = boot_size(&runner);
+    Ok((runner, size))
+}
+
+/// The loop: frame callbacks, configure, hotplug and pointer events all arrive here.
+///
+/// A timed wait rather than a blocking dispatch, so a rebuild or a monitor does not have to wait for
+/// the mouse: between events the loop laps hot reload and opens any surface a newly announced output
+/// is owed.
+fn pump(
+    host: &mut OverlayHost,
+    event_queue: &mut wayland_client::EventQueue<OverlayHost>,
+    namespace: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
     loop {
         host.open_pending();
         if host.hot_poll() {
             host.boot_present();
         }
         let Some(guard) = event_queue.prepare_read() else {
-            event_queue.dispatch_pending(&mut host)?;
+            event_queue.dispatch_pending(host)?;
             continue;
         };
         match wait_readable(guard.connection_fd(), IDLE_WAIT) {
             Readiness::Readable => {
                 guard.read()?;
-                event_queue.dispatch_pending(&mut host)?;
+                event_queue.dispatch_pending(host)?;
             }
-            // A quiet desktop and an interrupted wait are the same instruction:
-            // lap again. A closed connection is not.
+            // A quiet desktop and an interrupted wait are the same instruction: lap again. A closed
+            // connection is not.
             Readiness::Idle | Readiness::Interrupted => {}
             Readiness::Failed(error) => {
-                return Err(format!(
-                    "{}: the wayland connection is gone: {error}",
-                    cfg.namespace
-                )
-                .into());
+                return Err(format!("{namespace}: the wayland connection is gone: {error}").into());
             }
         }
     }
 }
+
 
 /// Builds one surface's engine over the placeholder root; the first hot lap swaps in the real UI.
 ///
