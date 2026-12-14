@@ -28,7 +28,11 @@ fn clearing_hook_state_drops_cells_after_releasing_runtime_borrow() {
     let scope = super::scope_identity::ScopeIdentity::named("mounted");
     runtime.borrow_mut().hook_states.insert(
         scope,
-        vec![Some(Rc::new(ReentrantDrop(Rc::clone(&runtime))))],
+        vec![Some(super::slot::SlotEntry::new(
+            Rc::new(ReentrantDrop(Rc::clone(&runtime))),
+            "ReentrantDrop",
+            None,
+        ))],
     );
 
     let retired = runtime.borrow_mut().clear_hook_state();

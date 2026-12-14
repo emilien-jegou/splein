@@ -81,6 +81,7 @@ pub type Memo<T> = Computed<T>;
 /// ([`ElementRef::rect`](crate::dsl::element_ref::ElementRef::rect)) records no subscription, so a
 /// memo over one samples the frame it was created in and stays at that answer until something it
 /// *does* read changes it. Following geometry is a per-frame sample, not a memo.
+#[track_caller]
 pub fn use_memo<T: Clone + 'static>(compute: impl Fn() -> T + 'static) -> Memo<T> {
     let Some(scope) = current_scope() else {
         no_scope()

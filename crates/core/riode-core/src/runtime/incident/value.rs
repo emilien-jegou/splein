@@ -92,6 +92,13 @@ pub enum IncidentKind {
     /// identity — or is dropped — and the app looks like it lost a row. Filed because the alternative
     /// is a list that is silently one item short, which no symptom names.
     Placement,
+    /// A component's hook slots shifted: a hook was filed at one call site and asked for at
+    /// another, so it can inherit a neighbour's state.
+    ///
+    /// Not a panic — the value handed back is usually the right one, because an appended hook keeps
+    /// its own slot — and not silence either: the alternative is a component that quietly reads
+    /// another component's counter, which no symptom names.
+    Hook,
     /// A frame pass could not settle: reactive bindings kept re-dirtying themselves.
     ///
     /// Not a panic and not a panic's symptom — the engine stopped the work at its own budget and
@@ -110,6 +117,7 @@ impl IncidentKind {
             Self::Parse => "parse",
             Self::Task => "task",
             Self::Placement => "placement",
+            Self::Hook => "hook",
             Self::Unstable => "unstable",
         }
     }

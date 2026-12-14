@@ -85,6 +85,11 @@ pub struct HookScope {
     next_slot: Cell<usize>,
     /// Anonymous scopes opened directly inside this one, used to name nested components.
     children: Cell<usize>,
+    /// Where the hook being allocated called [`next_slot`], for the diagnostic a shifted recall
+    /// needs. Written by `next_slot` on the snapshot the hook holds, so a `recall_value` that
+    /// follows it can compare "where this was filed" with "where it is asked for now" without
+    /// every hook having to pass a location around.
+    site: Cell<Option<&'static std::panic::Location<'static>>>,
     /// Call-site hook keys already claimed during this build.
     ///
     /// Reset per scope entry, so the set answers "was this key used twice in one
@@ -261,6 +266,7 @@ impl Cx {
                 instance,
                 next_slot: Cell::new(0),
                 children: Cell::new(0),
+                site: Cell::new(None),
                 keyed_used: RefCell::new(FxHashSet::default()),
                 stable,
             })
@@ -486,6 +492,7 @@ pub fn current_scope() -> Option<HookScope> {
             instance: scope.instance.clone(),
             next_slot: Cell::new(scope.next_slot.get()),
             children: Cell::new(scope.children.get()),
+            site: Cell::new(scope.site.get()),
             keyed_used: RefCell::new(FxHashSet::default()),
             stable: scope.stable,
         })
@@ -507,7 +514,15 @@ pub fn no_scope() -> ! {
 /// miss by type on every rebuild, and each rebuild would allocate fresh state (a FLIP that
 /// teleports, a counter that resets, a ticker registry that grows without bound).
 #[doc(hidden)]
+#[track_caller]
 pub fn next_slot(scope: &HookScope) -> usize {
+    // The hook implementation's own allocation site: each hook allocates in exactly one place, so
+    // the location identifies the *kind* of hook a slot holds, which is what a shifted recall
+    // needs to name. Recorded on the snapshot the hook holds, so the `recall_value` that follows
+    // reads it without a second argument.
+    scope
+        .site
+        .set(Some(std::panic::Location::caller()));
     CURRENT.with(|stack| {
         let stack = stack.borrow();
         match stack.last() {
@@ -558,13 +573,44 @@ pub fn recall_value<T: Clone + 'static>(scope: &HookScope, slot: usize) -> Optio
     let borrow = runtime.borrow();
     let states = borrow.hook_states.get(&scope.instance)?;
     let stored = states.get(slot)?.as_ref()?;
-    stored.downcast_ref::<T>().map(|value| (*value).clone())
+    let site = scope.site.get();
+    if stored.get::<T>().is_none() {
+        // Not a miss: the slot holds something, and it is a different kind of hook. Handing back
+        // `None` would allocate fresh state and reset the component without a word, and a same-typed
+        // neighbour would swap state with it silently. The message and the panic live apart: this
+        // module owns the contract, so the panic is raised here.
+        panic!(
+            "{}",
+            stored.mismatch_report(&scope.instance, slot, std::any::type_name::<T>(), site)
+        );
+    }
+    if stored.shifted_from(site) {
+        // Same type, different place. The value may well be the right one — an appended hook keeps
+        // its own slot — so this is filed rather than raised: the cost of being wrong is state from
+        // a neighbour, and a report names both sites instead of taking the window down over it.
+        let (filed, wanted) = stored.sites(site);
+        crate::runtime::incident::note(
+            crate::runtime::incident::IncidentKind::Hook,
+            "hook",
+            format!(
+                "hook #{slot} of component `{}` was filed at {filed} and is asked for at {wanted}; \
+                 a hook that moved can inherit another hook's state",
+                scope.instance
+            ),
+        );
+    }
+    stored.get::<T>()
 }
 
 /// Files a value under this instance's `slot`.
 #[doc(hidden)]
 pub fn remember_value<T: Clone + 'static>(scope: &HookScope, slot: usize, value: &T) {
     let runtime = Rc::clone(&scope.inner.borrow().runtime);
+    let entry = super::slot::SlotEntry::new(
+        Rc::new(value.clone()) as Rc<dyn Any>,
+        std::any::type_name::<T>(),
+        scope.site.get(),
+    );
     let mut borrow = runtime.borrow_mut();
     let states = borrow
         .hook_states
@@ -573,7 +619,7 @@ pub fn remember_value<T: Clone + 'static>(scope: &HookScope, slot: usize, value:
     if states.len() <= slot {
         states.resize_with(slot + 1, || None);
     }
-    states[slot] = Some(Rc::new(value.clone()) as Rc<dyn Any>);
+    states[slot] = Some(entry);
 }
 
 /// Drops the hook state of a keyed row that left the tree, and everything nested inside it.
@@ -922,6 +968,7 @@ pub fn use_timeout(seconds: f32, action: impl Fn() + 'static) {
 /// Inside a scope entered with [`Cx::enter_keyed`], the second call in the same component
 /// returns the same signal as the first call did on the previous build, so the component's
 /// state survives being rebuilt. `initial` is only used the first time.
+#[track_caller]
 pub fn use_signal<T: Clone + 'static>(initial: T) -> Signal<T> {
     let Some(scope) = current_scope() else {
         no_scope()
@@ -953,6 +1000,7 @@ pub fn use_signal<T: Clone + 'static>(initial: T) -> Signal<T> {
 /// Stability still requires a reproducible scope ([`Cx::enter_keyed`]), exactly like
 /// ordinal hooks. A changed type on an existing key panics naming both types,
 /// instead of silently allocating fresh state and resetting the component.
+#[track_caller]
 pub fn use_signal_keyed<T: Clone + 'static>(key: &'static str, initial: T) -> Signal<T> {
     let Some(scope) = current_scope() else {
         no_scope()
@@ -978,7 +1026,9 @@ pub fn use_signal_keyed<T: Clone + 'static>(key: &'static str, initial: T) -> Si
 /// a loop where every iteration shares the call site — would otherwise alias one
 /// slot across two owners. Failing here, naming the key, is the whole point of
 /// keyed identity: aliasing that ordinal hooks suffer silently.
+#[track_caller]
 fn claim_key(scope: &HookScope, key: &'static str) {
+    let site = std::panic::Location::caller();
     CURRENT.with(|stack| {
         let stack = stack.borrow();
         // The snapshot `current_scope` hands out carries a throwaway set; the claim
@@ -990,26 +1040,35 @@ fn claim_key(scope: &HookScope, key: &'static str) {
                     "the ambient scope changed between current_scope and claim_key"
                 );
                 if !live.keyed_used.borrow_mut().insert(key) {
-                    panic!(
-                        "use_signal!: duplicate hook key `{key}` in one component build; \
-                         keys must be unique per component (rename one, or index hooks \
-                         called in a loop)"
-                    );
+                    panic!("{}", duplicate_key_report(scope, key, site));
                 }
             }
             None => {
                 // No live scope (body already returned); record on the snapshot so the
                 // call still has deterministic behavior rather than panicking.
                 if !scope.keyed_used.borrow_mut().insert(key) {
-                    panic!(
-                        "use_signal!: duplicate hook key `{key}` in one component build; \
-                         keys must be unique per component (rename one, or index hooks \
-                         called in a loop)"
-                    );
+                    panic!("{}", duplicate_key_report(scope, key, site));
                 }
             }
         }
     })
+}
+
+/// The message a second claim of one key earns: the key, the component instance, both sites and
+/// the two remedies (a rename, or a keyed list, which gives each row its own instance).
+fn duplicate_key_report(
+    scope: &HookScope,
+    key: &'static str,
+    site: &'static std::panic::Location<'static>,
+) -> String {
+    format!(
+        "duplicate hook key `{key}` in one build of component `{}`, claimed again at {}:{}; \
+         a keyed hook is one slot per component, so call it once per build — rename one, or put \
+         repeatable behaviour in a keyed list, where each row is its own instance",
+        scope.instance,
+        site.file(),
+        site.line()
+    )
 }
 
 /// Returns the signal this instance filed under `key`, if the type still matches.
@@ -1224,6 +1283,7 @@ fn arm_effect(cell: &Rc<RefCell<EffectCell>>, scope: &HookScope, slot: usize) {
 /// effect runs. (In an anonymous scope there is nothing to recall, so state is not filed and
 /// the effect lives only for the duration of the call; put effects in a `#[component]` or a
 /// keyed scope.)
+#[track_caller]
 pub fn use_effect<T, F>(mut body: F)
 where
     F: FnMut() -> T + 'static,

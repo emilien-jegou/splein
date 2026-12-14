@@ -93,6 +93,8 @@ pub mod runtime;
 pub mod service;
 pub(crate) mod scope_identity;
 pub mod signal;
+pub(crate) mod slot;
+pub mod use_hook;
 pub mod task;
 pub mod ticker;
 pub mod velocity;
@@ -137,6 +139,12 @@ mod memo_tests;
 #[cfg(test)]
 #[path = "call_read_tests.rs"]
 mod call_read_tests;
+#[cfg(test)]
+#[path = "custom_hook_tests.rs"]
+mod custom_hook_tests;
+#[cfg(test)]
+#[path = "hook_diagnostic_tests.rs"]
+mod hook_diagnostic_tests;
 
 pub use ambient::{guard as ambient_guard, AmbientGuard};
 pub use animated::{Animated, AnimatedExt};
@@ -153,6 +161,7 @@ pub use hooks::{
     use_window_focused, use_window_size, Clipboard, Cx, DragOut, Teardown,
 };
 pub use memo::{use_memo, Memo};
+pub use use_hook::use_hook;
 pub use id::{SignalId, SubscriberId};
 pub use observer::Observer;
 pub use prop::{IntoProp, Prop, PropDefault, PropIdentity};

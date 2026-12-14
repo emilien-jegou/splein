@@ -5,6 +5,7 @@ use crate::reactive::census::ResourceCensus;
 use crate::reactive::id::{BuildTag, SignalId, SubscriberId};
 use crate::reactive::observer::Observer;
 use crate::reactive::scope_identity::ScopeIdentity;
+use crate::reactive::slot::SlotEntry;
 use crate::reactive::ticker::{Ticker, TickerRegistry};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::any::Any;
@@ -289,7 +290,7 @@ pub struct ReactiveRuntime {
     /// Keyed by the instance identity a scope was entered under, then by hook call order.
     /// A component body always calls its hooks in the same order, so the index is a stable
     /// name for "the second signal this component allocates" across rebuilds.
-    pub(crate) hook_states: FxHashMap<ScopeIdentity, Vec<Option<Rc<dyn Any>>>>,
+    pub(crate) hook_states: FxHashMap<ScopeIdentity, Vec<Option<SlotEntry>>>,
     /// Call-site-keyed hook state, for hooks that must survive conditional execution.
     ///
     /// Same instance keying as [`Self::hook_states`], but the second key is the hook's
@@ -1111,12 +1112,13 @@ impl ReactiveRuntime {
         for departure in clocks {
             self.release_clock(departure.progress, departure.done);
         }
-        let mut removed = Vec::new();
+        let mut removed: Vec<Rc<dyn Any>> = Vec::new();
         removed.extend(
             std::mem::take(&mut self.hook_states)
                 .into_values()
                 .flatten()
-                .flatten(),
+                .flatten()
+                .map(|entry| entry.into_value()),
         );
         removed.extend(
             std::mem::take(&mut self.keyed_hook_states)
