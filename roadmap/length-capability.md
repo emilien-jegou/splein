@@ -1,0 +1,83 @@
+# length-capability.md — one length value, and each property says what it may state
+
+Raised by the owner 2026-12-22 as **critical**, after the `clamp(…)` work exposed that four unrelated
+representations of "a length" decide, between them, what an author may write. The goal is not more
+units: it is that *every* distance property accepts the same shape, and that a property refuses a unit
+because it **cannot honour it**, never because its field happens to be an `f32`.
+
+## The state today, counted
+
+| Representation | Holds | Accepts |
+| :--- | :--- | :--- |
+| bare `f32` via `Px` (`dsl/prop.rs:228`) | `p`, `m`, `px`, `py`, `min-w`, `max-w`, `min-h`, `max-h` (`group/props.rs:165-172`), plus the one text prop | a number only — the trait is `fn px(self) -> f32`, so no string reaches it |
+| `f32` of points from a grammar | `gap`, `box_spacing` (`"10 20"`), `geometry` (`absolute`/`left`/`top`/…) | bare = pt, `pt` same, `px` refused |
+| `Measure` (`Layout` \| `Pixels`, `points(dsf)`) | stroke width, path stroke width, dash offset | bare = px, both units |
+| `Sizing` / `Track` | `w`/`h`, `cols`/`rows` | keywords, ratios, viewport units, `min`/`max`/`clamp` |
+
+So `gap="12px"` and `p="10px"` are refused for the same accidental reason, and `p="10%"` has nowhere
+to go even if the grammar read it.
+
+## The target
+
+`Length` — `Measure` grown a ratio axis — stored by every distance property and resolved in exactly one
+place, where style becomes geometry. Each property declares a **capability**, and the refusal names it:
+
+```rust
+enum Capability { Layout, Paint, Ratio, Viewport }   // what a property can honour
+```
+
+```text
+gap="12"        gap="12pt"      gap="12px"      gap="10%"     // when Ratio is declared
+p="10 20"       p="10pt 20"     p="1px 0"                     // per-side, mixed units
+w="clamp(240, fill, 480)"       // unchanged: a size is allocation, not a distance
+stroke="1px #fff"               // unchanged: a device pixel, resolved at paint
+p="10%"                         // refused only while Ratio is undeclared, and the message says so
+```
+
+## Items
+
+- [ ] 📊 **Census of every numeric length prop** — enumerate each prop whose value is a distance across
+  the group, leaf, text, scroll and drag records, with its current representation and its door.
+  - Why: the migration is sized by this count and nothing else. The first pass found 12 `f32` props in
+    the group record alone and one in text; that is a sample, not the census.
+  - Where: `crates/primitives/src/group/props.rs`, `text/props.rs`, `src/primitives/*/props.rs`, and the
+    leaf records; the vocabulary's property table is the place the result should be readable from.
+  - Gate: a table in this file, one row per prop, and a probe walking the vocabulary table asserting
+    every property with a distance category has a representation recorded.
+- [ ] 🧱 **`Length` as the one value** — `Measure` grows `Percent` (and `Viewport` if the census shows a
+  property that can honour one), keeps `points(dsf)`, and becomes the type every distance property
+  stores.
+  - Why: this is the mechanism. While a property's field is `f32`, no amount of grammar work makes
+    `gap="10%"` expressible.
+  - Where: `crates/core/grammar/src/length.rs` (`Measure`), `foundation/*` for storage,
+    `layout/` for the resolve.
+  - Gate: `gap=12`, `gap="12pt"` and `gap="12px"` differ by exactly the scale factor and nothing else,
+    which is a probe with a 2.0 dsf and three boxes.
+- [ ] 🧱 **`Capability` per property, and the refusal names it** — a property states the units and ratios
+  it can honour; the grammar asks that property instead of choosing a door.
+  - Why: today `Bare::Layout` versus `Bare::Paint` is chosen inside each grammar, so two properties that
+    should agree can disagree silently. A capability is a fact about the property, declared once.
+  - Where: `crates/primitives/vocabulary/src/props/` (the row gains the capability),
+    `crates/core/grammar/src/length.rs` (the refusal reads it).
+  - Gate: `w="12px"` and `p="12px"` both refuse, `stroke="12pt"` accepts, and each message names the
+    property and what it may state.
+- [ ] 🧱 **`Px` retires into the capability** — the eight `f32` props take the capability type; an `f32`
+  stays accepted as an impl rather than as the signature.
+  - Why: `min-w` and `gap` currently disagree about `pt` because one is typed `f32` and the other reads a
+    grammar. That is the whole of the inconsistency an author meets.
+  - Where: `crates/core/riode-core/src/dsl/prop.rs` (`Px`), `crates/primitives/src/group/props.rs`.
+  - Gate: `min-w="120pt"`, `p="10pt"`, `gap="12"` all compile and agree with their numeric spelling.
+- [ ] 🧱 **One page, one unit table** — the split (strokes in device pixels, everything else in points)
+  stated once where an author meets it, with the capability column beside it.
+  - Why: `05FillStrokeRadius` and `40PropReference` each state half of it today.
+  - Where: `05FillStrokeRadius.mdx`, `40PropReference.mdx`; queued rather than carried here — see
+    `documentation.md`.
+  - Gate: the page's table matches the vocabulary rows, and `doc-snippets.py --check` is current.
+
+## Decided, so it is not re-argued
+
+- **A size keeps `Sizing`.** `w`/`h` feed allocation, so their vocabulary stays the keyword/ratio set;
+  `clamp`/`min`/`max` are words in the string (2026-12-22).
+- **No `calc()`.** A composed length is a Rust expression on a computed value; that stays the answer.
+- **A percentage padding resolves against the parent's inline size**, matching CSS, if `Ratio` is
+  declared for spacing at all — a decision for the third item, not a detail of it.
