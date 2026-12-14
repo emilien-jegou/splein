@@ -46,8 +46,9 @@ impl SlotEntry {
     /// The diagnostic a mismatched recall deserves: what was here, what asked, and where each
     /// allocated from.
     ///
-    /// Composed here and raised by the caller, so the panic site stays in the module that owns the
-    /// hook contract rather than spreading a second one across the tree.
+    /// Composed here and reported by the caller as an incident: the component keeps rendering with
+    /// that one slot reset, so this text is what a developer reads in the console rather than the
+    /// head of a panic block.
     pub(crate) fn mismatch_report(
         &self,
         owner: &ScopeIdentity,

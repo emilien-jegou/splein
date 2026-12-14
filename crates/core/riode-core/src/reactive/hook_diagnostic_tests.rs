@@ -1,5 +1,10 @@
 // Responsibility: Probes for hook diagnostics — a slot that changed kind, a hook that moved, and a
 // duplicate keyed claim.
+//
+// The three are the paths where a hook's identity does not hold. None of them may stop the build:
+// each reports once and degrades (that slot starts over, or stops being recalled), because the
+// component is otherwise healthy and the engine's catch would replace the whole subtree with a
+// blank node to say the same thing.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -13,29 +18,61 @@ fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
     Rc::new(RefCell::new(ReactiveRuntime::new()))
 }
 
+/// The hook incidents filed so far: one per distinct misuse, not one per frame.
+fn hook_incidents() -> Vec<String> {
+    crate::runtime::incident::incidents()
+        .into_iter()
+        .filter(|incident| incident.kind == crate::runtime::incident::IncidentKind::Hook)
+        .map(|incident| incident.message)
+        .collect()
+}
+
 #[test]
-fn a_changed_hook_kind_is_a_located_error() {
-    // Ordinal recall used to treat this as a miss: the component silently started over. The
-    // diagnostic now names the instance, the slot, both types and both sites.
+fn a_changed_hook_kind_starts_that_slot_over_instead_of_stopping_the_build() {
+    // Ordinal recall used to treat this as a miss and reset in silence; it then became a panic,
+    // which cost the component its place in the window. It is neither: the slot is named, the hook
+    // gets a fresh initial value, and the rest of the component keeps rendering.
+    let _serial = crate::runtime::incident::serial();
+    crate::runtime::incident::default_registry().clear();
     let runtime = runtime();
     let _ambient = ambient_guard(&runtime);
     let cx = Cx::new(Rc::clone(&runtime));
+    let first = cx.enter_named("Panel", || use_signal(0_i32));
+    first.set(7);
+
+    let text = cx.enter_named("Panel", || use_hook(|| String::from("not a signal")));
+
+    assert_eq!(text, "not a signal", "the slot starts over at this build");
+    let reported = hook_incidents();
+    assert_eq!(reported.len(), 1, "one changed kind, one report: {reported:?}");
+    let message = &reported[0];
+    for expected in ["changed kind", "Panel", "Signal", "String", "hook #0"] {
+        assert!(message.contains(expected), "the report must name {expected}: {message}");
+    }
+}
+
+#[test]
+fn a_reset_slot_is_recalled_by_the_kind_that_replaced_it() {
+    // Self-healing matters more than the report: `remember_value` overwrites the slot as the build
+    // leaves, so the build after the change recalls the new kind and the report is written once
+    // rather than every frame.
+    let _serial = crate::runtime::incident::serial();
+    crate::runtime::incident::default_registry().clear();
+    let runtime = runtime();
+    let _ambient = ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
     cx.enter_named("Panel", || use_signal(0_i32));
+    let first = cx.enter_named("Panel", || use_hook(|| String::from("a")));
+    let second = cx.enter_named("Panel", || use_hook(|| String::from("b")));
 
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        cx.enter_named("Panel", || use_hook(|| String::from("not a signal")));
-    }));
-
-    let payload = outcome.err().expect("a changed hook kind must stop the build");
-    let message = payload
-        .downcast_ref::<String>()
-        .cloned()
-        .unwrap_or_else(|| String::from("<not a string>"));
-    assert!(message.contains("changed kind"), "got: {message}");
-    assert!(message.contains("Panel"), "the message must name the owner");
-    assert!(message.contains("Signal"), "the message must name the old type");
-    assert!(message.contains("String"), "the message must name the new type");
-    assert!(message.contains("hook #0"), "the message must name the slot");
+    assert_eq!(first, "a");
+    assert_eq!(second, "a", "the new kind owns the slot from the next build on");
+    let changes = hook_incidents()
+        .iter()
+        .filter(|message| message.contains("changed kind"))
+        .count();
+    assert_eq!(changes, 1, "the change is reported once, not per frame");
 }
 
 #[test]
@@ -93,35 +130,38 @@ fn an_unchanged_hook_is_never_reported() {
 }
 
 #[test]
-fn one_key_claimed_twice_names_the_key_and_the_site() {
-    // The copy-paste collision, or a hook in a loop: the second claim is refused by name rather
-    // than aliasing the first hook's slot.
+fn one_key_claimed_twice_reports_and_refuses_to_alias() {
+    // The copy-paste collision, or a hook in a loop: the second claim is reported by name, and it
+    // does not recall or file under the first claim's key. Losing state every build is the honest
+    // outcome — one slot, two callers — and it is what the report is asking the author to fix.
+    let _serial = crate::runtime::incident::serial();
+    crate::runtime::incident::default_registry().clear();
     let runtime = runtime();
     let _ambient = ambient_guard(&runtime);
     let cx = Cx::new(Rc::clone(&runtime));
 
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        cx.enter_named("Panel", || {
-            let _first = super::hooks::use_signal_keyed("same", 1_i32);
-            let _second = super::hooks::use_signal_keyed("same", 2_i32);
-        });
-    }));
+    // One call site, built twice: the collision is the same collision, so it is reported once.
+    fn twice() -> (Signal<i32>, Signal<i32>) {
+        (
+            super::hooks::use_signal_keyed("same", 1_i32),
+            super::hooks::use_signal_keyed("same", 2_i32),
+        )
+    }
 
-    let payload = outcome.err().expect("a duplicate key must stop the build");
-    let message = payload
-        .downcast_ref::<String>()
-        .cloned()
-        .unwrap_or_else(|| String::from("<not a string>"));
-    assert!(message.contains("`same`"), "got: {message}");
-    assert!(message.contains("Panel"), "the message must name the owner");
-    assert!(
-        message.contains("hook_diagnostic_tests.rs"),
-        "the message must name the claim site: {message}"
-    );
-    assert!(
-        message.contains("keyed list"),
-        "the message must offer the remedy: {message}"
-    );
+    let (first, second) = cx.enter_named("Panel", twice);
+    first.set(10);
+    assert_eq!(second.get(), 2, "the second claim does not adopt the first one's state");
+
+    let (recalled, again) = cx.enter_named("Panel", twice);
+    assert_eq!(recalled.get(), 10, "the first claim keeps the key's state");
+    assert_eq!(again.get(), 2, "the refused claim allocates fresh, every build");
+
+    let reported = hook_incidents();
+    assert_eq!(reported.len(), 1, "one collision, one report: {reported:?}");
+    let message = &reported[0];
+    for expected in ["`same`", "Panel", "hook_diagnostic_tests.rs", "keyed list"] {
+        assert!(message.contains(expected), "the report must name {expected}: {message}");
+    }
 }
 
 #[test]

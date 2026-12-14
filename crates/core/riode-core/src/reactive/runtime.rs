@@ -532,6 +532,10 @@ pub(crate) fn settle(runtime: &Rc<RefCell<ReactiveRuntime>>, first: Vec<Queued>)
         rt.dispatcher.depth = 1;
         rt.dispatcher.ran = 0;
     }
+    let mut drain = DrainGuard {
+        runtime,
+        stalled: false,
+    };
     loop {
         let Some(queued) = runtime.borrow_mut().dispatcher.queue.pop_front() else {
             break;
@@ -545,6 +549,7 @@ pub(crate) fn settle(runtime: &Rc<RefCell<ReactiveRuntime>>, first: Vec<Queued>)
             rt.dispatcher.ran > SETTLE_BUDGET
         };
         if over {
+            drain.stalled = true;
             let mut rt = runtime.borrow_mut();
             rt.dispatcher.stalled += 1;
             let worst = rt.dispatcher.worst_repeat();
@@ -568,12 +573,39 @@ pub(crate) fn settle(runtime: &Rc<RefCell<ReactiveRuntime>>, first: Vec<Queued>)
         // The borrow is released: an action is user code and writes signals.
         (queued.run)();
     }
-    let mut rt = runtime.borrow_mut();
-    rt.dispatcher.depth = 0;
-    rt.dispatcher.ran = 0;
-    rt.dispatcher.repeats.clear();
-    // Anything left is what the stalled settle still owed; running it would restart the cycle.
-    rt.dispatcher.queue.clear();
+}
+
+/// Ends a drain, on the way out and on the way out unwinding.
+///
+/// `depth` is what tells a nested write whether a drain is already running. Resetting it only on
+/// the normal path meant one caught panic left it at one: every later write appended to the queue
+/// of a drain that would never run again, so the window kept up and stopped reacting to anything.
+/// What is still queued is dropped rather than run — the panic may have left the graph half
+/// updated, and a stalled settle would only restart its own cycle — but it is counted and said
+/// out loud, because "some of your effects did not run" is a fact the author cannot otherwise see.
+struct DrainGuard<'a> {
+    runtime: &'a Rc<RefCell<ReactiveRuntime>>,
+    /// Set when the loop stopped because it hit its budget, which already reported itself.
+    stalled: bool,
+}
+
+impl Drop for DrainGuard<'_> {
+    fn drop(&mut self) {
+        let mut rt = self.runtime.borrow_mut();
+        let abandoned = rt.dispatcher.queue.len();
+        rt.dispatcher.depth = 0;
+        rt.dispatcher.ran = 0;
+        rt.dispatcher.repeats.clear();
+        rt.dispatcher.queue.clear();
+        let unwound = !self.stalled && std::thread::panicking();
+        if unwound && abandoned > 0 {
+            tracing::error!(
+                dropped = abandoned,
+                "riode: an effect panicked, so the actions still queued behind it were discarded; \
+                 the effects that would have run did not run"
+            );
+        }
+    }
 }
 
 impl ReactiveRuntime {

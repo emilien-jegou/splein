@@ -167,3 +167,79 @@ fn a_batch_that_unwinds_closes_without_running_effects() {
     });
     assert_eq!(runtime.borrow().open_batch_scopes(), 0);
 }
+
+/// An effect that panics must not stop the queue behind it from being drained, ever again.
+///
+/// The dispatcher marks itself busy before calling user code so a nested write appends instead of
+/// recursing. That mark was reset by a statement after the loop, which an unwind skips: from the
+/// first caught effect panic onward, every write believed a drain was already running, appended to a
+/// queue nothing would drain, and the window kept up while nothing reacted. A guard resets it now,
+/// and the actions the failed settle still owed are discarded and counted rather than run against a
+/// graph the panic may have left half updated.
+#[test]
+fn a_panicking_effect_does_not_stop_the_next_one_from_running() {
+    use super::effect::Effect;
+    use super::signal::Signal;
+    use std::cell::Cell;
+
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let trigger = Signal::new(Rc::clone(&runtime), 0u32);
+    let other = Signal::new(Rc::clone(&runtime), 0u32);
+    let ran = Rc::new(Cell::new(0usize));
+
+    let failing = trigger.clone();
+    let _first = Effect::new(Rc::clone(&runtime), move || {
+        if failing.get() == 1 {
+            panic!("effect panicked");
+        }
+    });
+    let watched = other.clone();
+    let counted = Rc::clone(&ran);
+    let _second = Effect::new(Rc::clone(&runtime), move || {
+        watched.get();
+        counted.set(counted.get() + 1);
+    });
+    let before = ran.get();
+    assert_eq!(before, 1, "the probe's second effect runs once at creation");
+
+    let panicked = catch_unwind(AssertUnwindSafe(|| trigger.set(1)));
+    assert!(panicked.is_err(), "the probe's effect did not panic");
+
+    other.set(2);
+    assert_eq!(
+        ran.get(),
+        before + 1,
+        "a caught effect panic left the dispatcher believing a drain was live, so later writes \
+         queued work that never ran"
+    );
+}
+
+/// A derivation whose recompute panics must stay dirty, so the next read retries.
+///
+/// The dirty flag is cleared before the compute runs (that is what stops a cyclic re-entry from
+/// looping). A panic in the compute therefore left the slot claiming to be clean while it still
+/// held the previous answer, so every later read handed that answer back and nothing ever tried
+/// again: one failure became a value that silently sticks.
+#[test]
+fn a_computed_that_panics_retries_instead_of_looking_clean() {
+    use super::signal::Signal;
+
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let divisor = Signal::new(Rc::clone(&runtime), 2i32);
+    let quotient = divisor.map(|d| 100 / d);
+    assert_eq!(quotient.get(), 50);
+
+    divisor.set(0);
+    let first = catch_unwind(AssertUnwindSafe(|| quotient.get()));
+    assert!(first.is_err(), "the probe's derivation did not panic");
+    let second = catch_unwind(AssertUnwindSafe(|| quotient.get()));
+    assert!(
+        second.is_err(),
+        "the failed derivation was marked clean, so the pre-failure cache was handed back as fresh"
+    );
+
+    divisor.set(5);
+    assert_eq!(quotient.get(), 20, "the derivation recovers once it can compute again");
+}

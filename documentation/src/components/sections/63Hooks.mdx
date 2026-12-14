@@ -310,6 +310,31 @@ The escape is the other spelling. Anything that is a method on a value you alrea
 `t.bind(x)`, `x.velocity()`, `r.viewport_progress()` — claims no slot and can sit anywhere, including
 behind a branch.
 
+## What happens when a hook's identity breaks
+
+Three things can go wrong with a slot, and none of them stops the build. Each files one report —
+in the incident registry, so `assert_no_incidents()` in a test and the console in a dev build both
+see it — and then degrades in the narrowest way that keeps the component rendering:
+
+| What happened | What the report says | What the engine does instead of panicking |
+| :--- | :--- | :--- |
+| the slot holds another kind of hook | `changed kind`, naming both types and both call sites | that one slot starts over from this build's initial value |
+| a keyed hook is claimed twice in one build | `duplicate hook key`, naming the key and both claims | the second claim stops being recalled: fresh state per build, never the first claim's |
+| a keyed hook's value changed type | `changed type`, naming the key and both types | the key's state is reset and re-filed under the new type |
+
+The first is the shifted-slot mistake above, mostly caught. The slot remembers the call site that
+filed it, so a hook that moved is *named* — slot, component, both sites — instead of the two hooks
+exchanging state in silence. The value is still handed back, because an appended hook genuinely keeps
+its own slot and the value is usually the right one; what changes is that being wrong is now
+something you can read. A changed *kind* is the case where no value can be handed back at all, so
+that one resets the slot. Reset state is visible — a count back to zero, a scroll back to the top —
+and it is the honest reading of "this call is not the call that was here"; the alternative, a
+component that vanishes into an empty box, hides the cause where the author is not looking.
+
+One case still stops the build: a hook called where no component body is running at all. There is no
+scope, so no runtime to allocate on, and every substitute is a signal nobody watches — a window that
+is silently dead rather than one that says why.
+
 ## In React terms
 
 | riode | web |

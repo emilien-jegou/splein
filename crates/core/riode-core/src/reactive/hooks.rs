@@ -548,8 +548,9 @@ pub fn next_slot(scope: &HookScope) -> usize {
 
 /// Returns the signal this instance already allocated at `slot`, if the type still matches.
 ///
-/// The type check is what makes a changed hook signature fail loudly at the first rebuild
-/// instead of handing back a signal of the wrong shape and panicking somewhere unrelated.
+/// The type check is what makes a changed hook signature visible at the first rebuild instead of
+/// handing back a signal of the wrong shape and failing somewhere unrelated; a miss reports once
+/// and re-allocates (see the body).
 fn recall<T: Clone + 'static>(scope: &HookScope, slot: usize) -> Option<Signal<T>> {
     recall_value(scope, slot)
 }
@@ -565,8 +566,8 @@ fn remember<T: Clone + 'static>(scope: &HookScope, slot: usize, signal: &Signal<
 /// the cell that owns its spring and its ticker, and a FLIP hook files a handle plus the
 /// position it last saw, because those are the things that have to survive a rebuild.
 ///
-/// The type check is what makes a changed hook signature fail loudly at the first rebuild
-/// instead of handing back a signal of the wrong shape and panicking somewhere unrelated.
+/// The type check is what makes a changed hook signature visible at the first rebuild instead of
+/// handing back a signal of the wrong shape and failing somewhere unrelated.
 #[doc(hidden)]
 pub fn recall_value<T: Clone + 'static>(scope: &HookScope, slot: usize) -> Option<T> {
     let runtime = Rc::clone(&scope.inner.borrow().runtime);
@@ -575,14 +576,19 @@ pub fn recall_value<T: Clone + 'static>(scope: &HookScope, slot: usize) -> Optio
     let stored = states.get(slot)?.as_ref()?;
     let site = scope.site.get();
     if stored.get::<T>().is_none() {
-        // Not a miss: the slot holds something, and it is a different kind of hook. Handing back
-        // `None` would allocate fresh state and reset the component without a word, and a same-typed
-        // neighbour would swap state with it silently. The message and the panic live apart: this
-        // module owns the contract, so the panic is raised here.
-        panic!(
-            "{}",
-            stored.mismatch_report(&scope.instance, slot, std::any::type_name::<T>(), site)
+        // The slot holds a different kind of hook. Neither alternative is free: handing back the
+        // stored value is impossible (wrong type), and panicking takes the whole component down —
+        // the engine catches it, so the author's window keeps running with a blank node in place of
+        // a component that could have kept rendering. So this degrades: the slot is reported once,
+        // `None` re-allocates, and the hook starts over at this build. `remember_value` overwrites
+        // the slot on the way out, so the *next* build recalls the new kind and the report is
+        // written once rather than every frame.
+        crate::runtime::incident::note(
+            crate::runtime::incident::IncidentKind::Hook,
+            "hook",
+            stored.mismatch_report(&scope.instance, slot, std::any::type_name::<T>(), site),
         );
+        return None;
     }
     if stored.shifted_from(site) {
         // Same type, different place. The value may well be the right one — an appended hook keeps
@@ -642,11 +648,18 @@ pub(crate) fn drop_instance_subtree_state(
 ) {
     let (removed, callbacks) = {
         let mut rt = runtime.borrow_mut();
+        // Both registries, because an instance may have filed only keyed state: a component whose
+        // hooks are all keyed has no `hook_states` entry at all, and discovering scopes through the
+        // ordinal table alone left its slots behind — a remount then recalled state from an instance
+        // that had already been unmounted.
         let doomed: Vec<ScopeIdentity> = rt
             .hook_states
             .keys()
+            .chain(rt.keyed_hook_states.keys())
             .filter(|key| key.is_descendant_of(root))
             .cloned()
+            .collect::<FxHashSet<ScopeIdentity>>()
+            .into_iter()
             .collect();
         let mut taken = Vec::with_capacity(doomed.len());
         for key in doomed {
@@ -998,63 +1011,69 @@ pub fn use_signal<T: Clone + 'static>(initial: T) -> Signal<T> {
 /// macro, which namespaces the key with `file!()` so you write only the name.
 ///
 /// Stability still requires a reproducible scope ([`Cx::enter_keyed`]), exactly like
-/// ordinal hooks. A changed type on an existing key panics naming both types,
-/// instead of silently allocating fresh state and resetting the component.
+/// ordinal hooks. A changed type on an existing key resets that hook's state and reports it
+/// once, rather than taking the component down.
 #[track_caller]
 pub fn use_signal_keyed<T: Clone + 'static>(key: &'static str, initial: T) -> Signal<T> {
     let Some(scope) = current_scope() else {
         no_scope()
     };
-    claim_key(&scope, key);
+    let claimed = claim_key(&scope, key);
     // Recalling from an unreproducible identity could only ever hit by coincidence,
     // and when it did it would hand a component someone else's state.
-    if scope.stable {
+    if scope.stable && claimed {
         if let Some(existing) = recall_keyed::<Signal<T>>(&scope, key) {
             return existing;
         }
     }
     let out = Signal::new(Rc::clone(&scope.inner.borrow().runtime), initial);
-    if scope.stable {
+    if scope.stable && claimed {
         remember_keyed(&scope, key, &out);
     }
     out
 }
 
-/// Claims a call-site key for this build, panicking on a second claim.
+/// Claims a call-site key for this build, returning whether the caller owns a slot under it.
 ///
-/// A keyed hook used twice in one body run — a copy-paste collision, or a hook in
-/// a loop where every iteration shares the call site — would otherwise alias one
-/// slot across two owners. Failing here, naming the key, is the whole point of
-/// keyed identity: aliasing that ordinal hooks suffer silently.
+/// A keyed hook used twice in one body run — a copy-paste collision, or a hook in a loop where
+/// every iteration shares the call site — would otherwise alias one slot across two owners. The
+/// second claim reports once and is then *unstable*: it allocates fresh state each build instead of
+/// aliasing the first claim's. Losing state every build is the honest failure (it is what the hook
+/// asked for: one slot, two callers), and it keeps the window up; the alternative that reads
+/// better, giving the second claim its own slot, would need an identity the call site does not
+/// have — which is precisely what a keyed list supplies.
 #[track_caller]
-fn claim_key(scope: &HookScope, key: &'static str) {
+fn claim_key(scope: &HookScope, key: &'static str) -> bool {
     let site = std::panic::Location::caller();
     CURRENT.with(|stack| {
         let stack = stack.borrow();
         // The snapshot `current_scope` hands out carries a throwaway set; the claim
         // has to land on the live scope or the second claim would never see the first.
-        match stack.last() {
+        let target = match stack.last() {
             Some(live) => {
                 debug_assert_eq!(
                     live.instance, scope.instance,
                     "the ambient scope changed between current_scope and claim_key"
                 );
-                if !live.keyed_used.borrow_mut().insert(key) {
-                    panic!("{}", duplicate_key_report(scope, key, site));
-                }
+                &live.keyed_used
             }
-            None => {
-                // No live scope (body already returned); record on the snapshot so the
-                // call still has deterministic behavior rather than panicking.
-                if !scope.keyed_used.borrow_mut().insert(key) {
-                    panic!("{}", duplicate_key_report(scope, key, site));
-                }
-            }
+            // No live scope (body already returned); record on the snapshot so the
+            // call still has deterministic behavior.
+            None => &scope.keyed_used,
+        };
+        if target.borrow_mut().insert(key) {
+            return true;
         }
+        crate::runtime::incident::note(
+            crate::runtime::incident::IncidentKind::Hook,
+            "hook",
+            duplicate_key_report(scope, key, site),
+        );
+        false
     })
 }
 
-/// The message a second claim of one key earns: the key, the component instance, both sites and
+/// The report a second claim of one key earns: the key, the component instance, both sites and
 /// the two remedies (a rename, or a keyed list, which gives each row its own instance).
 fn duplicate_key_report(
     scope: &HookScope,
@@ -1064,7 +1083,8 @@ fn duplicate_key_report(
     format!(
         "duplicate hook key `{key}` in one build of component `{}`, claimed again at {}:{}; \
          a keyed hook is one slot per component, so call it once per build — rename one, or put \
-         repeatable behaviour in a keyed list, where each row is its own instance",
+         repeatable behaviour in a keyed list, where each row is its own instance. The second \
+         claim allocates fresh state on every build instead of sharing the first one's",
         scope.instance,
         site.file(),
         site.line()
@@ -1073,9 +1093,10 @@ fn duplicate_key_report(
 
 /// Returns the signal this instance filed under `key`, if the type still matches.
 ///
-/// A type mismatch panics naming both types: under keyed identity a changed hook
-/// signature is an edit to be told about, not a miss to silently reallocate on
-/// (which is what would reset the component without warning).
+/// A type mismatch is a changed hook signature: the slot is reported once and the hook
+/// re-allocates, so the component keeps rendering with that one hook's state reset instead of
+/// disappearing behind a caught panic. `remember_keyed` overwrites the slot, so the next build
+/// recalls the new type.
 fn recall_keyed<T: Clone + 'static>(scope: &HookScope, key: &'static str) -> Option<T> {
     use crate::reactive::runtime::KeyedSlot;
     let runtime = Rc::clone(&scope.inner.borrow().runtime);
@@ -1084,12 +1105,20 @@ fn recall_keyed<T: Clone + 'static>(scope: &HookScope, key: &'static str) -> Opt
     let slot: &KeyedSlot = slots.get(key)?;
     match slot.value.downcast_ref::<T>() {
         Some(value) => Some(value.clone()),
-        None => panic!(
-            "use_signal!: hook `{key}` changed type (was {}, now {}); \
-             update the hook or rename the key",
-            slot.type_name,
-            std::any::type_name::<T>(),
-        ),
+        None => {
+            crate::runtime::incident::note(
+                crate::runtime::incident::IncidentKind::Hook,
+                "hook",
+                format!(
+                    "use_signal!: hook `{key}` of component `{}` changed type (was {}, now {}); \
+                     its state is reset rather than reused — update the hook or rename the key",
+                    scope.instance,
+                    slot.type_name,
+                    std::any::type_name::<T>(),
+                ),
+            );
+            None
+        }
     }
 }
 

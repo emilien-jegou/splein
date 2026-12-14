@@ -171,6 +171,41 @@ fn remounting_a_component_does_not_accumulate_state() {
     }
 }
 
+/// A component whose hooks are *all* keyed files nothing in the ordinal table, so discovering the
+/// scopes to release through that table alone missed it entirely: the slots survived the unmount and
+/// a later remount recalled state from an instance that had already left the tree. The sweep now
+/// walks the union of both registries.
+#[test]
+#[ntest::timeout(30_000)]
+fn a_component_with_only_keyed_hooks_releases_them_too() {
+    fn keyed_card(runtime: &Rc<RefCell<ReactiveRuntime>>, parent: &'static str) -> Element {
+        let cx = Cx::new(Rc::clone(runtime));
+        cx.enter_keyed(parent, || {
+            component_scope_named("Keyed", "unmount_disposal_tests.rs", &[], || -> Element {
+                let _only = use_signal_keyed("only", 0u32);
+                Element::new(boxed("card"))
+            })
+        })
+    }
+
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let mut engine = mounted(&runtime, vec![keyed_card(&runtime, "page")]);
+    assert_eq!(
+        runtime.borrow().hook_instance_count(),
+        1,
+        "the keyed-only component filed its state"
+    );
+
+    engine.mount(container("root", Vec::new()));
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    assert_eq!(
+        runtime.borrow().hook_instance_count(),
+        0,
+        "a component with no ordinal hook had no entry in `hook_states`, so it was never swept"
+    );
+}
+
 #[test]
 #[ntest::timeout(30_000)]
 fn two_instances_of_one_component_are_two_owners() {

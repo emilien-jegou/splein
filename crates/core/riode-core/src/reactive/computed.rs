@@ -88,7 +88,17 @@ fn ensure_fresh(runtime: &Rc<RefCell<ReactiveRuntime>>, id: SignalId) {
             continue;
         };
         let _observer = ObserverGuard::push(runtime, Observer::Computed(cur));
+        // The dirty flag was cleared to claim the slot, so a compute that unwinds would leave the
+        // derivation looking clean while its cache is the previous answer — every later read would
+        // hand back that stale value and never retry. This puts the flag back unless the value
+        // actually landed.
+        let mut clean = CleanGuard {
+            runtime,
+            id: cur,
+            armed: true,
+        };
         let value = recompute();
+        clean.armed = false;
         drop(_observer);
         {
             let mut rt = runtime.borrow_mut();
@@ -103,6 +113,28 @@ fn ensure_fresh(runtime: &Rc<RefCell<ReactiveRuntime>>, id: SignalId) {
                 }
             }
         }
+    }
+}
+
+/// Puts a derivation's dirty flag back when its recompute unwinds.
+///
+/// "Dirty" was being cleared before the compute ran, to keep a cyclic re-entry from looping. A
+/// panic in the compute therefore left the slot claiming to be clean while it still held the
+/// previous answer: from then on every read returned that answer and nothing retried, which turns
+/// one failed recompute into a value that silently sticks. Disarmed once the value is stored, so the
+/// only path it covers is the one that never reached the store.
+struct CleanGuard<'a> {
+    runtime: &'a Rc<RefCell<ReactiveRuntime>>,
+    id: SignalId,
+    armed: bool,
+}
+
+impl Drop for CleanGuard<'_> {
+    fn drop(&mut self) {
+        if !self.armed || !std::thread::panicking() {
+            return;
+        }
+        self.runtime.borrow_mut().computed_dirty.insert(self.id);
     }
 }
 
