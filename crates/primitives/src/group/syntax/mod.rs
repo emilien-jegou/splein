@@ -8,6 +8,13 @@ macro_rules! length_props {
     };
 }
 
+/// One side or axis of a box spacing, which is an `Inset` and not a number: `pl="10%"`.
+macro_rules! box_side_props {
+    ($($property:ident => $macro:ident : $name:literal),+ $(,)?) => {
+        $(crate::__riode_define_literal_prop!($property, $macro, box_side { $name, });)+
+    };
+}
+
 mod imports {
     /// The shared enum-valued literal-prop macro, gathered here per the module
     /// boundary rule so the syntax files never reach past their folder.

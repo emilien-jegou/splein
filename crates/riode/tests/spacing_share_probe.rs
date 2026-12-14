@@ -151,3 +151,81 @@ fn a_share_in_the_margin_moves_the_box_it_is_declared_on() {
 fn points_are_unaffected() {
     assert_eq!(marker(|_| view! { <Points /> }.into_element()), (16.0, 16.0));
 }
+
+mod sides {
+    use super::*;
+
+    /// Every one of the twelve sides and axes takes the same three units the box does, and a share is
+    /// the same share: `pl="10%"` is the left of `p="10%"`, not a second opinion about it.
+    #[component]
+    pub fn Side() -> impl IntoElement {
+        view! {
+            <g w=1000.0 h=300.0>
+                <col w=400.0 h=200.0>
+                    <g pl="10%">
+                        <g w=10.0 h=10.0 fill="#FF0000" />
+                    </g>
+                </col>
+            </g>
+        }
+    }
+
+    /// A device pixel is a pixel of the surface: at scale 1 one `px` is one point, at scale 2 it is
+    /// half of one — which is why it is resolved where layout runs and not where it was written.
+    #[component]
+    pub fn Device() -> impl IntoElement {
+        view! {
+            <g w=1000.0 h=300.0>
+                <col w=400.0 h=200.0>
+                    <g pl="8px" pt="8px">
+                        <g w=10.0 h=10.0 fill="#FF0000" />
+                    </g>
+                </col>
+            </g>
+        }
+    }
+}
+
+use sides::{DeviceProps, SideProps};
+
+/// Mounts one view at a given scale and returns the marker's origin.
+fn marker_at(view: fn(&Cx) -> Element, scale: f32) -> (f32, f32) {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let root = cx.enter_keyed("view", || view(&cx));
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 1000, 300);
+    engine.set_scale_factor(scale);
+    runtime.borrow_mut().end_build_window(true);
+    for _ in 0..3 {
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+    }
+    let mut probe = RectProbe { rects: Vec::new() };
+    for chunk in engine.scene().iter() {
+        lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
+    }
+    let rect = probe.rects.first().copied().expect("the marker painted");
+    (rect.0, rect.1)
+}
+
+/// A side is the box: `pl="10%"` is the left inset of `p="10%"` in the same block, and it states the
+/// one side it names — the top stays where the flow put it, which is the difference between a side and
+/// a box.
+#[test]
+fn a_side_takes_the_share_the_box_takes() {
+    assert_eq!(marker_at(|_| view! { <Side /> }.into_element(), 1.0), (40.0, 0.0));
+}
+
+/// A device pixel follows the surface: `8px` is eight points at `@1x` and four at `@2x`.
+#[test]
+fn a_device_pixel_follows_the_surface() {
+    assert_eq!(marker_at(|_| view! { <Device /> }.into_element(), 1.0), (8.0, 8.0));
+    assert_eq!(marker_at(|_| view! { <Device /> }.into_element(), 2.0), (4.0, 4.0));
+}
+
+/// And points do not move: the same view written in `pt` is the same box at either scale.
+#[test]
+fn points_do_not_follow_the_surface() {
+    assert_eq!(marker(|_| view! { <Points /> }.into_element()), (16.0, 16.0));
+}

@@ -4,7 +4,7 @@ use crate::group::flow_overrides::flow_field;
 use crate::group::GroupElement;
 use riode_core::reactive::prop::IntoProp;
 use riode_core::foundation::{
-    Alignment, Direction, Distribution, Gap, Margin, Padding, Place,
+    Alignment, Direction, Distribution, Gap, Inset, Margin, Padding, Place,
 };
 
 pub trait GroupShorthands: Sized {
@@ -17,19 +17,19 @@ pub trait GroupShorthands: Sized {
     fn gap_x(self, px: impl riode_core::dsl::prop::Px) -> Self;
     fn gap_y(self, px: impl riode_core::dsl::prop::Px) -> Self;
     fn p(self, v: impl IntoProp<Padding>) -> Self;
-    fn px(self, v: impl IntoProp<f32>) -> Self;
-    fn py(self, v: impl IntoProp<f32>) -> Self;
-    fn pt(self, v: impl IntoProp<f32>) -> Self;
-    fn pb(self, v: impl IntoProp<f32>) -> Self;
-    fn pl(self, v: impl IntoProp<f32>) -> Self;
-    fn pr(self, v: impl IntoProp<f32>) -> Self;
+    fn px(self, v: impl IntoProp<Inset>) -> Self;
+    fn py(self, v: impl IntoProp<Inset>) -> Self;
+    fn pt(self, v: impl IntoProp<Inset>) -> Self;
+    fn pb(self, v: impl IntoProp<Inset>) -> Self;
+    fn pl(self, v: impl IntoProp<Inset>) -> Self;
+    fn pr(self, v: impl IntoProp<Inset>) -> Self;
     fn m(self, v: impl IntoProp<Margin>) -> Self;
-    fn mx(self, v: impl IntoProp<f32>) -> Self;
-    fn my(self, v: impl IntoProp<f32>) -> Self;
-    fn mt(self, v: impl IntoProp<f32>) -> Self;
-    fn mb(self, v: impl IntoProp<f32>) -> Self;
-    fn ml(self, v: impl IntoProp<f32>) -> Self;
-    fn mr(self, v: impl IntoProp<f32>) -> Self;
+    fn mx(self, v: impl IntoProp<Inset>) -> Self;
+    fn my(self, v: impl IntoProp<Inset>) -> Self;
+    fn mt(self, v: impl IntoProp<Inset>) -> Self;
+    fn mb(self, v: impl IntoProp<Inset>) -> Self;
+    fn ml(self, v: impl IntoProp<Inset>) -> Self;
+    fn mr(self, v: impl IntoProp<Inset>) -> Self;
 }
 
 impl GroupElement {
@@ -101,28 +101,28 @@ impl GroupElement {
         self = self.merge_padding(v.into_prop());
         self
     }
-    pub fn px(mut self, v: impl IntoProp<f32>) -> Self {
-        self = self.merge_padding(v.into_prop().map(Padding::x));
+    pub fn px(mut self, v: impl IntoProp<Inset>) -> Self {
+        self = self.merge_padding(v.into_prop().map(Padding::x_inset));
         self
     }
-    pub fn py(mut self, v: impl IntoProp<f32>) -> Self {
-        self = self.merge_padding(v.into_prop().map(Padding::y));
+    pub fn py(mut self, v: impl IntoProp<Inset>) -> Self {
+        self = self.merge_padding(v.into_prop().map(Padding::y_inset));
         self
     }
-    pub fn pt(mut self, v: impl IntoProp<f32>) -> Self {
-        self = self.merge_padding(v.into_prop().map(Padding::top));
+    pub fn pt(mut self, v: impl IntoProp<Inset>) -> Self {
+        self = self.merge_padding(v.into_prop().map(Padding::top_inset));
         self
     }
-    pub fn pb(mut self, v: impl IntoProp<f32>) -> Self {
-        self = self.merge_padding(v.into_prop().map(Padding::bottom));
+    pub fn pb(mut self, v: impl IntoProp<Inset>) -> Self {
+        self = self.merge_padding(v.into_prop().map(Padding::bottom_inset));
         self
     }
-    pub fn pl(mut self, v: impl IntoProp<f32>) -> Self {
-        self = self.merge_padding(v.into_prop().map(Padding::left));
+    pub fn pl(mut self, v: impl IntoProp<Inset>) -> Self {
+        self = self.merge_padding(v.into_prop().map(Padding::left_inset));
         self
     }
-    pub fn pr(mut self, v: impl IntoProp<f32>) -> Self {
-        self = self.merge_padding(v.into_prop().map(Padding::right));
+    pub fn pr(mut self, v: impl IntoProp<Inset>) -> Self {
+        self = self.merge_padding(v.into_prop().map(Padding::right_inset));
         self
     }
     pub fn min_w(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
@@ -146,28 +146,28 @@ impl GroupElement {
         self = self.merge_margin(v.into_prop());
         self
     }
-    pub fn mx(mut self, v: impl IntoProp<f32>) -> Self {
-        self = self.merge_margin(v.into_prop().map(Margin::x));
+    pub fn mx(mut self, v: impl IntoProp<Inset>) -> Self {
+        self = self.merge_margin(v.into_prop().map(Margin::x_inset));
         self
     }
-    pub fn my(mut self, v: impl IntoProp<f32>) -> Self {
-        self = self.merge_margin(v.into_prop().map(Margin::y));
+    pub fn my(mut self, v: impl IntoProp<Inset>) -> Self {
+        self = self.merge_margin(v.into_prop().map(Margin::y_inset));
         self
     }
-    pub fn mt(mut self, v: impl IntoProp<f32>) -> Self {
-        self = self.merge_margin(v.into_prop().map(Margin::top));
+    pub fn mt(mut self, v: impl IntoProp<Inset>) -> Self {
+        self = self.merge_margin(v.into_prop().map(Margin::top_inset));
         self
     }
-    pub fn mb(mut self, v: impl IntoProp<f32>) -> Self {
-        self = self.merge_margin(v.into_prop().map(Margin::bottom));
+    pub fn mb(mut self, v: impl IntoProp<Inset>) -> Self {
+        self = self.merge_margin(v.into_prop().map(Margin::bottom_inset));
         self
     }
-    pub fn ml(mut self, v: impl IntoProp<f32>) -> Self {
-        self = self.merge_margin(v.into_prop().map(Margin::left));
+    pub fn ml(mut self, v: impl IntoProp<Inset>) -> Self {
+        self = self.merge_margin(v.into_prop().map(Margin::left_inset));
         self
     }
-    pub fn mr(mut self, v: impl IntoProp<f32>) -> Self {
-        self = self.merge_margin(v.into_prop().map(Margin::right));
+    pub fn mr(mut self, v: impl IntoProp<Inset>) -> Self {
+        self = self.merge_margin(v.into_prop().map(Margin::right_inset));
         self
     }
 }
@@ -200,43 +200,43 @@ impl GroupShorthands for GroupElement {
     fn p(self, v: impl IntoProp<Padding>) -> Self {
         GroupElement::p(self, v)
     }
-    fn px(self, v: impl IntoProp<f32>) -> Self {
+    fn px(self, v: impl IntoProp<Inset>) -> Self {
         GroupElement::px(self, v)
     }
-    fn py(self, v: impl IntoProp<f32>) -> Self {
+    fn py(self, v: impl IntoProp<Inset>) -> Self {
         GroupElement::py(self, v)
     }
-    fn pt(self, v: impl IntoProp<f32>) -> Self {
+    fn pt(self, v: impl IntoProp<Inset>) -> Self {
         GroupElement::pt(self, v)
     }
-    fn pb(self, v: impl IntoProp<f32>) -> Self {
+    fn pb(self, v: impl IntoProp<Inset>) -> Self {
         GroupElement::pb(self, v)
     }
-    fn pl(self, v: impl IntoProp<f32>) -> Self {
+    fn pl(self, v: impl IntoProp<Inset>) -> Self {
         GroupElement::pl(self, v)
     }
-    fn pr(self, v: impl IntoProp<f32>) -> Self {
+    fn pr(self, v: impl IntoProp<Inset>) -> Self {
         GroupElement::pr(self, v)
     }
     fn m(self, v: impl IntoProp<Margin>) -> Self {
         GroupElement::m(self, v)
     }
-    fn mx(self, v: impl IntoProp<f32>) -> Self {
+    fn mx(self, v: impl IntoProp<Inset>) -> Self {
         GroupElement::mx(self, v)
     }
-    fn my(self, v: impl IntoProp<f32>) -> Self {
+    fn my(self, v: impl IntoProp<Inset>) -> Self {
         GroupElement::my(self, v)
     }
-    fn mt(self, v: impl IntoProp<f32>) -> Self {
+    fn mt(self, v: impl IntoProp<Inset>) -> Self {
         GroupElement::mt(self, v)
     }
-    fn mb(self, v: impl IntoProp<f32>) -> Self {
+    fn mb(self, v: impl IntoProp<Inset>) -> Self {
         GroupElement::mb(self, v)
     }
-    fn ml(self, v: impl IntoProp<f32>) -> Self {
+    fn ml(self, v: impl IntoProp<Inset>) -> Self {
         GroupElement::ml(self, v)
     }
-    fn mr(self, v: impl IntoProp<f32>) -> Self {
+    fn mr(self, v: impl IntoProp<Inset>) -> Self {
         GroupElement::mr(self, v)
     }
 }

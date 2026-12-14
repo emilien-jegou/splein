@@ -172,6 +172,7 @@ impl PropIdentity for f32 {}
 impl PropIdentity for i32 {}
 impl PropIdentity for crate::foundation::Margin {}
 impl PropIdentity for crate::foundation::Padding {}
+impl PropIdentity for crate::foundation::Inset {}
 
 /// "Nothing written" is the value's own default, stated. See [`PropIdentity`].
 impl<T: PropIdentity> Default for Prop<T> {
@@ -220,10 +221,44 @@ impl IntoProp<()> for () {
     }
 }
 
-/// A spacing value reaches the slot that takes it, so one setter serves every spelling of it:
-/// `p=8`, `p="2px"` (the grammar builds a `Padding`), and `p={part}` where the part is a `Padding`
-/// producer. A per-side amount (`px=4`) takes `IntoProp<f32>`, because a side is a length and a
-/// `p` is a whole declaration — the arity is in the type, not in the setter's name.
+/// One side of a box, in whatever unit the author wrote: `pl="10%"`, `pl="2px"`, `pl=8`.
+///
+/// A number is points, because a computed value is — a device pixel and a share are spellings an
+/// author writes, and each one says so in the string form, so the grammar builds an `Inset` and a
+/// bare number needs no suffix.
+macro_rules! impl_inset_prop_value {
+    ($($ty:ty),* $(,)?) => {
+        $(
+            impl IntoProp<crate::foundation::Inset> for $ty {
+                fn into_prop(self) -> Prop<crate::foundation::Inset> {
+                    Prop::Static(crate::foundation::Inset::from(self as f32))
+                }
+            }
+        )*
+    };
+}
+
+impl IntoProp<crate::foundation::Inset> for f32 {
+    fn into_prop(self) -> Prop<crate::foundation::Inset> {
+        Prop::Static(crate::foundation::Inset::from(self))
+    }
+}
+
+impl IntoProp<crate::foundation::Inset> for crate::foundation::Inset {
+    fn into_prop(self) -> Prop<crate::foundation::Inset> {
+        Prop::Static(self)
+    }
+}
+
+impl_inset_prop_value!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
+
+/// A live side stays live: `pl={gutter}` with a `Signal<f32>` keeps following the signal.
+impl IntoProp<crate::foundation::Inset> for crate::reactive::signal::Signal<f32> {
+    fn into_prop(self) -> Prop<crate::foundation::Inset> {
+        Prop::dynamic(move || crate::foundation::Inset::from(self.get()))
+    }
+}
+
 impl IntoProp<crate::foundation::Padding> for crate::foundation::Padding {
     fn into_prop(self) -> Prop<crate::foundation::Padding> {
         Prop::Static(self)

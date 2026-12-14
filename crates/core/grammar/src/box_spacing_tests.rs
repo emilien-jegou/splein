@@ -71,16 +71,33 @@ fn four_values_run_clockwise_from_the_top() {
     );
 }
 
-/// A padding and a margin are laid out, so the only suffix is `pt` and a `px` is refused rather than
-/// converted.
+/// A spacing honours all three units, and `px` is one of them: a device pixel is resolved against the
+/// surface, so it is a unit a box can state — the owner's rule is that every unit is legal on every
+/// property (`roadmap/unit-uniformity.md`).
 #[test]
-fn the_suffix_is_pt_and_a_px_is_refused() {
+fn the_three_units_are_pt_px_and_a_share() {
     let mixed = parse("4pt 8pt").expect("parses");
     let points = [Some(4.0), Some(8.0), Some(4.0), Some(8.0)].map(|side| side.map(Side::Points));
     assert_eq!(mixed.sides(), points);
-    for input in ["4px", "4px 8pt", "4pt 8pt 4pt 8px"] {
+
+    let device = parse("4px").expect("a device unit is a spacing unit");
+    assert_eq!(device.top, Some(Side::Pixels(4.0)));
+
+    // One declaration, three units — the case that proves this is one grammar.
+    let all_three = parse("4px 8pt").expect("parses");
+    assert_eq!(all_three.top, Some(Side::Pixels(4.0)));
+    assert_eq!(all_three.right, Some(Side::Points(8.0)));
+}
+
+/// A suffix that is not a unit of this layout is refused, and the sentence names the ones that are.
+#[test]
+fn a_suffix_that_is_not_a_unit_is_refused() {
+    for input in ["4em", "4pt 8rem"] {
         let error = parse(input).expect_err(input);
-        assert!(error.message().contains("device unit"), "`{input}`: got `{error}`");
+        assert!(
+            error.message().contains("unit") || error.message().contains("padding"),
+            "`{input}`: got `{error}`"
+        );
     }
 }
 
@@ -120,14 +137,21 @@ fn a_percentage_states_a_share_rather_than_a_distance() {
     assert_eq!(parsed.right, Some(Side::Points(4.0)));
     let top = parsed.top.expect("stated");
     // Ten percent of a 400-point block is 40; of an indefinite one, nothing.
-    assert_eq!(top.resolve(Some(400.0)), 40.0);
-    assert_eq!(top.resolve(None), 0.0);
-    assert_eq!(top.resolve(Some(f32::INFINITY)), 0.0);
+    assert_eq!(top.resolve(Some(400.0), 1.0), 40.0);
+    assert_eq!(top.resolve(None, 1.0), 0.0);
+    assert_eq!(top.resolve(Some(f32::INFINITY), 1.0), 0.0);
 }
 
-/// A spacing is laid out, so its unit is `pt` or a share of the block — `px` is refused on both.
+/// A share and a device pixel are two units of one declaration, not two grammars: `10% 4px` parses,
+/// and layout resolves each against the thing it needs — the block's inline size, the surface's scale.
 #[test]
-fn a_device_unit_is_refused_in_a_share_form_too() {
-    let error = parse("10% 4px").expect_err("a device unit");
-    assert!(error.message().contains("device unit"), "{error}");
+fn a_share_and_a_device_unit_live_in_one_declaration() {
+    let parsed = parse("10% 4px").expect("both are spacing units");
+    assert_eq!(parsed.top, Some(Side::Percent(0.1)));
+    assert_eq!(parsed.right, Some(Side::Pixels(4.0)));
+    // The same declaration resolved twice: the share against a 400-point block, the pixel at `@2x`.
+    let top = parsed.top.expect("stated");
+    let right = parsed.right.expect("stated");
+    assert_eq!(top.resolve(Some(400.0), 1.0), 40.0);
+    assert_eq!(right.resolve(None, 2.0), 2.0, "4px is 2pt on a 2x surface");
 }

@@ -50,6 +50,8 @@ pub enum Arity {
 pub enum Side {
     /// A laid-out distance, in logical points.
     Points(f32),
+    /// A device distance, in surface pixels: `2px` is `2 / scale` points.
+    Pixels(f32),
     /// A fraction of the containing block's inline size: `10%` is `0.1`.
     Percent(f32),
 }
@@ -61,9 +63,10 @@ impl Side {
     /// determining the size it is measured against, which is the same rule CSS states for a
     /// percentage against an auto-sized containing block. `against` is therefore `None` only where
     /// the caller genuinely has no containing block to name.
-    pub fn resolve(self, against: Option<f32>) -> f32 {
+    pub fn resolve(self, against: Option<f32>, scale: f32) -> f32 {
         match self {
             Self::Points(points) => points,
+            Self::Pixels(pixels) => pixels / if scale.is_finite() && scale > 0.0 { scale } else { 1.0 },
             // An indefinite size is `None` *or* an infinite one: an axis nothing bounded has no
             // width to take a share of, so the share is zero rather than a product with infinity.
             Self::Percent(ratio) => match against {

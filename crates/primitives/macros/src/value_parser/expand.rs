@@ -37,6 +37,7 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
             Value::Tokens(tokens) => super::box_tuple::parse_box_tuple(&prop, &ty, &tokens),
         },
         Grammar::Length { prop, value } => super::scalar::parse_length(&prop, &value),
+        Grammar::BoxSide { prop, value } => super::layout::parse_box_side(&prop, &value),
         Grammar::Number { prop, value } => super::scalar::parse_number(&prop, &value),
         Grammar::Boolean { prop, value } => super::scalar::parse_bool(&prop, &value),
         Grammar::Integer { syntax, value } => super::scalar::parse_integer(syntax, &value),

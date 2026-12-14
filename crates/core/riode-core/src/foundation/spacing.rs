@@ -32,16 +32,20 @@ pub enum BoxForm {
     Sides,
 }
 
-/// One side of a box spacing: a distance in the layout's space, or a share of the box that contains it.
+/// One side of a box spacing: a distance in the layout's space, a device distance, or a share of the
+/// box that contains it.
 ///
-/// A share is not an unresolved distance — it is a different *kind* of answer, and it becomes a number
-/// in exactly one place, [`Self::resolve`]. That is why the type carries the distinction instead of
-/// storing a flag beside a float: a padding that is `10%` is not a padding of some number of points
-/// that nobody has found yet.
+/// The three are not three spellings of a float — each is a different *kind* of answer, and every one
+/// becomes a number in exactly one place, [`Self::resolve`]. That is why the type carries the
+/// distinction instead of storing a flag beside a value: a padding of `10%` is not a padding of some
+/// number of points nobody has found yet, and a padding of `1px` is not a point that happens to be
+/// small — it is one pixel of whatever surface the box lands on.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Inset {
-    /// A distance, in logical points.
+    /// A distance, in logical points. The same number on every display.
     Points(Px),
+    /// A distance in device pixels: `2px` is two pixels of the surface, so it is `2 / scale` points.
+    Pixel(Finite),
     /// A fraction of the containing block's inline size: `10%` is `0.1`.
     Ratio(Finite),
 }
@@ -61,9 +65,24 @@ impl Inset {
     /// A share of an *indefinite* size is zero rather than a guess, which is CSS's own rule for a
     /// percentage against an auto-sized containing block: a percentage never contributes to
     /// determining the size it is measured against.
+    ///
+    /// A device distance reads the ambient scale factor, the same number paint uses: `1px` is one
+    /// pixel of the surface, so it is `1 / scale` points. The engine publishes that number before any
+    /// layout runs and republishes it on a scale change, which is why this is a read rather than a
+    /// parameter — a padding has no engine handle, and threading one down would be the worse
+    /// inversion (`foundation::platform`'s own note).
     pub fn resolve(self, against: Option<f32>) -> Px {
         match self {
             Self::Points(points) => points,
+            Self::Pixel(pixels) => {
+                let scale = crate::foundation::scale_factor();
+                let scale = if scale.is_finite() && scale > 0.0 {
+                    scale
+                } else {
+                    1.0
+                };
+                Px::from(pixels.get() / scale)
+            }
             // An indefinite size is `None` *or* an infinite one, which is how an unconstrained axis
             // arrives: both mean there is no width to take a share of, so the share is zero.
             Self::Ratio(ratio) => match against {
@@ -87,6 +106,11 @@ impl Inset {
         Self::Ratio(Finite::new(ratio).unwrap_or(Finite::constant(0.0)))
     }
 
+    /// A distance in device pixels, resolved against the surface's scale when it is needed.
+    pub fn pixel(pixels: f32) -> Self {
+        Self::Pixel(Finite::new(pixels).unwrap_or(Finite::constant(0.0)))
+    }
+
     /// The distance this side states, for a side that is already resolved.
     ///
     /// A share with no box to take it of is nothing, which is the answer [`Self::resolve`] gives
@@ -94,7 +118,7 @@ impl Inset {
     pub const fn points(self) -> Px {
         match self {
             Self::Points(points) => points,
-            Self::Ratio(_) => Px::ZERO,
+            Self::Pixel(_) | Self::Ratio(_) => Px::ZERO,
         }
     }
 
@@ -102,6 +126,7 @@ impl Inset {
     pub fn is_zero(self) -> bool {
         match self {
             Self::Points(points) => points.is_zero(),
+            Self::Pixel(pixels) => pixels.get() == 0.0,
             Self::Ratio(ratio) => ratio.get() == 0.0,
         }
     }
@@ -114,7 +139,16 @@ impl From<Side> for Inset {
         match side {
             Side::Points(points) => Self::Points(Px::saturating(points)),
             Side::Percent(ratio) => Self::Ratio(Finite::new(ratio).unwrap_or(Finite::constant(0.0))),
+            Side::Pixels(pixels) => Self::Pixel(Finite::new(pixels).unwrap_or(Finite::constant(0.0))),
         }
+    }
+}
+
+/// A computed number is points: a device pixel is a spelling an author writes, never a value a
+/// program produces.
+impl From<f32> for Inset {
+    fn from(value: f32) -> Self {
+        Self::Points(Px::saturating(value))
     }
 }
 
@@ -296,6 +330,70 @@ macro_rules! four_sided {
                     left: Inset::Points(Px::saturating(left)),
                     rank: [SIDE; 4],
                 }
+            }
+
+            /// One side as the author wrote it — points, device pixels, or a share of the block.
+            ///
+            /// The side setters (`pl="10%"`, `px="1px"`) reach these; the `f32` constructors above
+            /// stay because a computed number is always points, and a `const` cannot ask the display.
+            pub fn x_inset(val: Inset) -> Self {
+                Self {
+                    right: val,
+                    left: val,
+                    ..Self::ZERO
+                }
+                .with_ranks([UNSET, AXIS, UNSET, AXIS])
+            }
+
+            pub fn y_inset(val: Inset) -> Self {
+                Self {
+                    top: val,
+                    bottom: val,
+                    ..Self::ZERO
+                }
+                .with_ranks([AXIS, UNSET, AXIS, UNSET])
+            }
+
+            pub fn top_inset(val: Inset) -> Self {
+                Self {
+                    top: val,
+                    ..Self::ZERO
+                }
+                .with_ranks([SIDE, UNSET, UNSET, UNSET])
+            }
+
+            pub fn right_inset(val: Inset) -> Self {
+                Self {
+                    right: val,
+                    ..Self::ZERO
+                }
+                .with_ranks([UNSET, SIDE, UNSET, UNSET])
+            }
+
+            pub fn bottom_inset(val: Inset) -> Self {
+                Self {
+                    bottom: val,
+                    ..Self::ZERO
+                }
+                .with_ranks([UNSET, UNSET, SIDE, UNSET])
+            }
+
+            pub fn left_inset(val: Inset) -> Self {
+                Self {
+                    left: val,
+                    ..Self::ZERO
+                }
+                .with_ranks([UNSET, UNSET, UNSET, SIDE])
+            }
+
+            /// The ranks a declaration carries, top-first.
+            ///
+            /// An axis states two sides and marks exactly those two — marking the wrong pair is a
+            /// silent merge bug rather than a type error, which is why the pair is written at the
+            /// constructor that knows which axis it is.
+            const fn with_ranks(mut self, rank: [u8; 4]) -> Self {
+                self.rank = rank;
+                self
             }
 
             /// The four sides as the grammar wrote them.

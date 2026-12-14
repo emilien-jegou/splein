@@ -142,6 +142,35 @@ fn render_plain(spec: riode_grammar::sizing::Spec) -> String {
     }
 }
 
+/// One side or axis of a box: `pl="10%"`, `px="2px"`, `pt="8pt"`.
+///
+/// The same door a box's own tokens take, so a side cannot learn a unit the box does not honour (or
+/// the other way round), and the value is an `Inset` rather than a number: a share of the containing
+/// block and a device pixel are not widths yet.
+pub(super) fn parse_box_side(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
+    let raw = input.value();
+    let side = riode_grammar::length::share(&raw, "a padding").map_err(|error| {
+        syn::Error::new(
+            input.span(),
+            format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
+        )
+    })?;
+    Ok(match side {
+        riode_grammar::box_spacing::Side::Points(points) => {
+            let points = finite_number(points, input.span(), prop, input)?;
+            quote! { ::riode::foundation::Inset::distance(#points) }
+        }
+        riode_grammar::box_spacing::Side::Pixels(pixels) => {
+            let pixels = finite_number(pixels, input.span(), prop, input)?;
+            quote! { ::riode::foundation::Inset::pixel(#pixels) }
+        }
+        riode_grammar::box_spacing::Side::Percent(ratio) => {
+            let ratio = finite_number(ratio, input.span(), prop, input)?;
+            quote! { ::riode::foundation::Inset::share(#ratio) }
+        }
+    })
+}
+
 pub(super) fn parse_box_spacing(
     prop: &LitStr,
     ty: &Path,
@@ -174,6 +203,10 @@ pub(super) fn parse_box_spacing(
             Some(riode_grammar::box_spacing::Side::Percent(ratio)) => {
                 let ratio = finite_number(ratio, input.span(), prop, input)?;
                 quote! { ::core::option::Option::Some(::riode::foundation::Inset::share(#ratio)) }
+            }
+            Some(riode_grammar::box_spacing::Side::Pixels(pixels)) => {
+                let pixels = finite_number(pixels, input.span(), prop, input)?;
+                quote! { ::core::option::Option::Some(::riode::foundation::Inset::pixel(#pixels)) }
             }
             None => quote! { ::core::option::Option::None },
         };

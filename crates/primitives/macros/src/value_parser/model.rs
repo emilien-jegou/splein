@@ -36,6 +36,15 @@ pub(super) enum Grammar {
         prop: LitStr,
         value: LitStr,
     },
+    /// One side or axis of a box spacing, in any unit it accepts: `pl="10%"`, `px="2px"`, `pt=8`.
+    ///
+    /// A side is not the box (`p="10pt 8pt"`) and not a bare distance: it lowers to an
+    /// `Inset` — points, device pixels, or a share of the containing block — and the setter puts it in
+    /// the one slot the property names.
+    BoxSide {
+        prop: LitStr,
+        value: LitStr,
+    },
     Number {
         prop: LitStr,
         value: LitStr,

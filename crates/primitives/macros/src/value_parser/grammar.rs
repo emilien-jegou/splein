@@ -18,7 +18,7 @@ impl Parse for Grammar {
             "enum" => enums::parse_enum(&content)?,
             "size" => parse_size(&content)?,
             "box_spacing" => parse_box_spacing(&content)?,
-            "length" | "number" | "bool" => parse_simple(&grammar, &content)?,
+            "length" | "number" | "bool" | "box_side" => parse_simple(&grammar, &content)?,
             "integer" => parse_integer(&content)?,
             "weight" => parse_weight(&content)?,
             "color" => parse_color(&content)?,
@@ -85,6 +85,7 @@ fn parse_simple(grammar: &Ident, content: ParseStream<'_>) -> syn::Result<Gramma
     let value = content.parse()?;
     Ok(match grammar.to_string().as_str() {
         "length" => Grammar::Length { prop, value },
+        "box_side" => Grammar::BoxSide { prop, value },
         "number" => Grammar::Number { prop, value },
         _ => Grammar::Boolean { prop, value },
     })

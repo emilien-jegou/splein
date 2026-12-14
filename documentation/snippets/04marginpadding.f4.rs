@@ -4,11 +4,6 @@ use riode::paint::props::*;
 
 fn example() -> impl IntoElement {
     view! {
-        <g>
-            <g m="8pt 16pt 24pt 32pt" />                            // top right bottom left
-            <g m=Margin::sides(8.0, 16.0, 24.0, 32.0) />     // the same box, in Rust
-            <g m="8pt 16pt" />                                 // vertical, horizontal
-            <g m=Margin::symmetric(8.0, 16.0) />             // the same pair
-        </g>
+        <g p=4 if @pressed { p=16 } />     // 4 at rest, 16 while pressed, 4 again after
     }
 }

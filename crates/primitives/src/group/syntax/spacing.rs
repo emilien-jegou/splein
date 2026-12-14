@@ -1,8 +1,10 @@
 // Responsibility: Declares group margin and padding literal properties.
 
 // `p` and `m` take a *box*: one to four values, lowered by the `box_spacing`
-// grammar to `Padding::all`/`symmetric`/`sides`. The twelve axis and side props
-// stay single-value length grammars, because an axis and a side have one value each.
+// grammar. The twelve axis and side props take **one** value each, and it goes
+// through the same door: a side is points, device pixels or a share of the
+// containing block, exactly as a box's token is — so `p="10%"` and `pl="10%"`
+// cannot disagree about what a share is.
 crate::__riode_define_literal_prop!(
     p,
     __riode_group_p_prop,
@@ -15,7 +17,7 @@ crate::__riode_define_literal_prop!(
     box_spacing { "m", ::riode::foundation::Margin, }
 );
 
-length_props!(
+box_side_props!(
     px => __riode_group_px_prop: "px",
     py => __riode_group_py_prop: "py",
     pt => __riode_group_pt_prop: "pt",

@@ -10,7 +10,7 @@ fn points(sides: [Inset; 4], against: Option<f32>) -> [f32; 4] {
 }
 
 fn as_points(sides: [Option<riode_grammar::box_spacing::Side>; 4], against: Option<f32>) -> [f32; 4] {
-    sides.map(|side| side.map_or(0.0, |side| side.resolve(against)))
+    sides.map(|side| side.map_or(0.0, |side| side.resolve(against, 1.0)))
 }
 
 /// The inputs both paths must read the same way. `"10pt 20pt"` is the pair that used to compile and
@@ -35,12 +35,22 @@ fn the_run_time_twin_reads_what_the_attribute_reads() {
     }
 }
 
-/// A padding is laid out, so a device unit is refused on both paths — and the run-time twin
-/// degrades to no inset rather than panicking.
+/// A device pixel is a unit a spacing honours now, on both paths and per side: it is resolved against
+/// the surface where layout asks for points, so the *same* declaration is a different number of points
+/// at `@1x` and `@2x` — and the run-time twin agrees with the attribute because they share one parser.
 #[test]
-fn a_device_unit_is_refused() {
-    assert_eq!(Padding::from("12px"), Padding::ZERO);
-    assert_eq!(Margin::from("4px 8pt"), Margin::ZERO);
+fn a_device_unit_is_a_spacing_unit() {
+    let padding = Padding::from("12px");
+    assert_eq!(
+        padding.insets(),
+        [Inset::pixel(12.0); 4],
+        "a written `px` stays a device pixel until layout resolves it"
+    );
+    // Mixed units in one declaration, which is the case that proves they are three units of one
+    // grammar and not three grammars.
+    let margin = Margin::from("4px 8pt");
+    assert_eq!(margin.top, Inset::pixel(4.0));
+    assert_eq!(margin.right, Inset::Points(crate::foundation::Px::from(8.0)));
 }
 
 /// A length written in a string states its unit, so the run-time twin refuses a bare number exactly

@@ -21,8 +21,8 @@ everywhere in the table, and are held by the probes already.
 | :--- | :--- | :--- | :--- |
 | position | `x`, `y`, `scroll-offset-x`, `-y` | no | no |
 | radius | `rounded`, `squircle` | no | no |
-| padding / margin sides | `px`, `py`, `pt`, `pr`, `pb`, `pl`, `mx`, `my`, `mt`, `mr`, `mb`, `ml` | no | **no** |
-| padding / margin box | `p`, `m` | no | . |
+| padding / margin sides | `px`, `py`, `pt`, `pr`, `pb`, `pl`, `mx`, `my`, `mt`, `mr`, `mb`, `ml` | **.** | **.** |
+| padding / margin box | `p`, `m` | **.** | . |
 | size | `w`, `h` | no | . |
 | bounds | `min-w`, `max-w`, `min-h`, `max-h` | no | **no** |
 | gap | `gap`, `gap-x`, `gap-y` | no | no |
@@ -36,8 +36,10 @@ everywhere in the table, and are held by the probes already.
 
 Three findings, each one a real gap:
 
-1. **A side is not the box.** `p="10%"` is a share; `pl="10%"` is a refusal, from the same field,
-   through a different door (`length_props!` keeps a bare `f32`). My own feature, my own shortcut.
+1. ~~**A side is not the box.**~~ **Closed 2026-12-23.** A side and the box form now lower the same
+   `Inset`: `pl="10%"`, `px="2px"`, `mt=12` are one field. The shortcut was `length_props!` keeping a
+   bare `f32` on the twelve sides while `p` wore the grammar — the rank merge was already there, so
+   the fix was the door, not the model.
 2. **A bound is not a size.** `w="min(50%, 600pt)"` and `w="50%"` are legal and `max-w="50%"` is not,
    so the one spelling the prop reference recommends (`w="clamp(…)"`) cannot express the share it
    invites. `clamp` refuses a `%` and `min`/`max` accept one — the same grammar disagreeing with
@@ -72,18 +74,22 @@ keywords  fill / fit / fold on a size, em on a letter spacing, vw… on a size o
 | gap | *undecided*: the container's own share of the axis, or refused by name | the item asks the owner |
 | radius, type size, letter spacing | nothing — there is no box to take a share of | stays refused, and the message must say *that*, not "not a length" |
 
-`px` is the one uniform thing, and the goal is to keep it that way: **refused wherever the value is
-arranged, accepted wherever it is painted**, with the refusal naming `pt`. Whether a padding may state
-a device pixel is the owner's decision and the one item that changes the type — see below.
+`px` used to be the one uniform refusal; the owner made it uniform the other way. **`px` is accepted
+wherever a length is written**, and it is resolved once, at style→geometry, against the ambient scale
+(`1px = 1/scale pt`) — the same read `Measure::points(dsf)` and paint already do, so a device pixel
+travels unresolved to the one place that knows the display. `Inset` carries it as a third variant, so
+no spacing is a float that quietly lost its unit.
+
+The remaining work is the *other* families still holding a bare `f32` or a `Sizing` without a `Pixel`
+arm — each one is the same door swap the twelve sides just had.
 
 ## Items
 
-- [ ] 🧱 **The twelve spacing sides and axes take a share.** `pl="10%"`, `mx="10%"`, `mt="1em"`-style
-  uniformity with `p`: the same `Inset` the box form already lowers, so a side and a box cannot
-  disagree. Why: today `p="10%"` compiles and `pl="10%"` refuses, which is the shortcut that raised
-  this file. Where: `group/syntax/spacing.rs` (`length_props!` → the box-spacing side door),
-  `foundation::Padding`'s side setters, the vocabulary rows. Gate: `p="10%"` and
-  `p="10% 10% 10% 10%"` are one box, `pl="10%"` equals the left of that, and `pl=12` is still points.
+- [x] **The twelve spacing sides and axes take a share and a device pixel.** Landed 2026-12-23:
+  `box_side_props!` replaces `length_props!` on the twelve names, the setters take `IntoProp<Inset>`,
+  and `Inset` gained `Pixel`. Gate met — `spacing_share_probe` has 7 probes including
+  `a_side_takes_the_share_the_box_takes` and `a_device_pixel_follows_the_surface` (8px is 8pt at 1x,
+  4pt at 2x).
 - [ ] 🧱 **A bound takes what a size takes.** `min-w="50%"`, `max-w="clamp(160pt, 50%, 400pt)"`, and
   `w="clamp(240pt, fill, 50%)"` accepted — the bound inside `clamp` already is. Why: the reference is
   the same number, so a parser cannot be right about one spelling and wrong about the other. Where:
@@ -97,20 +103,30 @@ a device pixel is the owner's decision and the one item that changes the type �
 - [ ] **A refusal says which of the four it is refusing.** `"12%"` on `rounded` currently answers "the
   units are `pt` and `px`", which is the wrong sentence: the property takes no share because a radius
   has no box to take it of. Three sentences, one per answer, and the message names the property.
-- [PENDING] **May a padding state a device pixel?** `pl="12px"`. Today: no, on every arranged
-  property, because a box that grew with the display is a layout authored against one machine. The
-  alternative is to accept it and resolve at the style→geometry boundary, which makes `px` legal
-  everywhere and makes every prop's size a function of the monitor. The owner's call; it decides
-  whether `Inset` gains a third variant.
+- [x] **May a padding state a device pixel?** Decided by the owner 2026-12-23: **accepted
+  everywhere.** `pl="12px"` is legal, and `Inset::Pixel` rides unresolved to layout, where
+  `foundation::scale_factor()` turns it into points. The engine publishes that scale, republishes it
+  when the surface moves to another monitor, and invalidates the caches that read it.
+
+- [ ] 🧱 **The same door for the families still holding a bare `f32`.** `x`, `y`, `scroll-offset-x/-y`,
+  `rounded`, `squircle`, `fs`, `ls`, `gap`/`gap-x`/`gap-y` and the four bounds still take a number and
+  refuse `"12px"` — measured, not assumed (`40PropReference` has the rows). Each is the swap the
+  twelve sides just had: a grammar that builds a length instead of a float, and a type that can carry
+  the device unit. Why: the owner's rule is *one length, and every property says what a share is of* —
+  a property that refuses `px` while its sibling accepts it is the shortcut this file exists to
+  remove. Ordered by how wrong the current answer is: the bounds and `gap` argue about `%` first
+  (below), because refusing a unit nobody asked for is quieter than refusing the one the docs
+  recommend.
 - [PENDING] **What is a gap a share of?** `gap="5%"` — the container's own content size on the axis
   the gap runs along, or refused by name as CSS does.
 
 ## Decided, so it is not re-argued
 
-- **`px` is not a length that happens to be small.** It is one pixel of the surface, resolved late,
-  and its meaning depends on the display. That is why it is refused where the value is arranged: not
-  because the field is an `f32`, but because a padding of "three pixels" is a different layout at
-  every scale. The refusal names `pt` and the place `px` does belong — a stroke's width.
+- **`px` is accepted everywhere, and it is still the one spelling that follows the display.** It is
+  one pixel of the surface, resolved late, so `p="8px"` is 8 points at 1x and 4 at 2x. That is a
+  feature for the values that describe the pixel grid (a hairline, a 1px rule) and a mistake for the
+  values that describe the design — the docs say which to reach for, and the type keeps the unit
+  instead of resolving it early.
 - **The unquoted spelling is the short form.** `p=16` is points, `stroke=1` is a device pixel, and
   neither is a licence to write `"16"`.
 - **A share is a different kind of answer, not an unresolved distance** — `Inset` carries it, and

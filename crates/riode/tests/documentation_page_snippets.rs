@@ -100,6 +100,9 @@ mod snippet_04marginpadding_f4 {
 mod snippet_04marginpadding_f5 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/04marginpadding.f5.rs"));
 }
+mod snippet_04marginpadding_f6 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/04marginpadding.f6.rs"));
+}
 mod snippet_05fillstrokeradius {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/05fillstrokeradius.rs"));
 }
