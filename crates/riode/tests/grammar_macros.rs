@@ -161,7 +161,7 @@ fn the_size_macro_is_the_from_str_twin() {
     // for. Both read `riode-grammar::sizing`, so this asserts the *rendering*, not two parsers'
     // agreement: the case that used to split them is `"100px"`, which the attribute accepted and the
     // run-time reader refused — and which neither takes now, because a size is laid out.
-    let cases: [(&str, Size); 10] = [
+    let cases: [(&str, Size); 9] = [
         ("fill", Size::fill()),
         ("stretch", Size::fill()),
         ("fit", Size::Fit),
@@ -169,11 +169,10 @@ fn the_size_macro_is_the_from_str_twin() {
         ("fold", Size::Fold),
         ("fill-min", Size::Fold),
         ("50%", Size::Percent(0.5)),
-        ("240", Size::Fixed(240.0)),
         ("240pt", Size::Fixed(240.0)),
         ("100vw", Size::Vw(1.0)),
     ];
-    let built: [Size; 10] = [
+    let built: [Size; 9] = [
         sizing!("fill"),
         sizing!("stretch"),
         sizing!("fit"),
@@ -181,7 +180,6 @@ fn the_size_macro_is_the_from_str_twin() {
         sizing!("fold"),
         sizing!("fill-min"),
         sizing!("50%"),
-        sizing!("240"),
         sizing!("240pt"),
         sizing!("100vw"),
     ];
@@ -200,6 +198,10 @@ fn the_size_macro_is_the_from_str_twin() {
     // A refusal is a sentence naming the vocabulary, in both doors.
     let error = Size::from_str("wide").expect_err("not a size");
     assert!(error.contains("fill"), "{error}");
+    // A written size names its unit: `240` is refused here as it is at the attribute, and the
+    // unquoted `w=240` is the spelling that needs none.
+    let bare = Size::from_str("240").expect_err("a written size names its unit");
+    assert!(bare.contains("states no unit"), "{bare}");
 }
 
 /// `exit=`/`enter=` is the one grammar whose build-time job is a check: the value
