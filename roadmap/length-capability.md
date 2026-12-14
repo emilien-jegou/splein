@@ -157,15 +157,9 @@ no unit at all.
     child), so the reference is the constraint the box was measured in and no new plumbing is needed.
   - Gate: `gap=12` and `gap="12pt"` are one gap at any `dsf` (a 2.0-scale probe with two boxes), a
     `p="10%"` inset is `0.1 ×` the containing block's width on three widths, an indefinite parent
-    gives zero, and `gap="12px"` keeps refusing because a gap is arranged.
-- [ ] 🧱 **`Capability` per property, and the refusal names it** — a property states the units and ratios
-  it can honour; the grammar asks that property instead of choosing a door.
-  - Why: today `Bare::Layout` versus `Bare::Paint` is chosen inside each grammar, so two properties that
-    should agree can disagree silently. A capability is a fact about the property, declared once.
-  - Where: `crates/primitives/vocabulary/src/props/` (the row gains the capability),
-    `crates/core/grammar/src/length.rs` (the refusal reads it).
-  - Gate: `w="12px"` and `p="12px"` both refuse, `stroke="12pt"` accepts, and each message names the
-    property and what it may state.
+    gives zero, and `gap="12px"` keeps refusing because a gap is arranged. The refusal already names
+    the property and what it may state — `invalid value for \`gap\`: …` — and a negative inset stays
+    refused at the door that consumes the length, because a ratio is not a licence for one.
 - [ ] 🧱 **One page, one unit table** — the split (strokes in device pixels, everything else in points)
   stated once where an author meets it, with the capability column beside it.
   - Why: `05FillStrokeRadius` and `40PropReference` each state half of it today.
@@ -175,6 +169,13 @@ no unit at all.
 
 ## Decided, so it is not re-argued
 
+- **The capability is the door for a scalar length.** `parse_length` asks `props::Extent` rather than
+  hardcoding `Bare::Stated`, so a distance refuses `x="12"` and an allocation accepts `min-w="120"` —
+  one rule for `w="240"` and `min-w="120"` instead of two that happen to agree. The grammars that carry
+  a sentence of their own (`box_spacing`, `gap`, `shadow`, `shape`) still pass their `what` name
+  instead of asking, and that is not the same drift: every property they serve is a distance, so there
+  is no answer to disagree about, and a block grammar's `what` is the type's own vocabulary (`a
+  padding`) rather than a fact about one attribute.
 - **The four refinements are rows.** `min-w`/`max-w`/`min-h`/`max-h` had a setter and no vocabulary
   row, so no grammar could reach them and `min-w="120pt"` was a type error while `gap="12pt"` was
   fine. They are `BUILTIN | LITERAL | Allocation` rows now, `length_props!` in
