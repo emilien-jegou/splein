@@ -11,6 +11,21 @@ Everything shipped stays shipped: `dbus`, `io`, `xdg`, `desktop`, `power`, `netw
 `sound`'s CLI backend all exist under `crates/toolkit/` with end-user docs in
 `documentation/src/components/sections/libs/`. None of that is listed again here.
 
+## The app's event bridge is pumped by the app, not by the frame
+
+- [ ] 🧭 **Pump a bridge at the frame seam** — `Bridge<E: Send>` in `riode-toolkit-common` carries
+  cross-thread events into the reactive thread, and nothing in core pumps it: every app that uses
+  one has to call `.pump()` from a per-frame callback it remembers to write. `docs/research/application-state.md`
+  §10 names it as the missing affordance of the model it blesses.
+  - Why: a bridge nobody pumps is an app that silently stops reacting to worker events, and the
+    forgetting is invisible because the type has no way to say it.
+  - Where: `crates/core/riode-core/src/runtime/engine/frame.rs` (where `pump_tasks` is called),
+    `crates/toolkit/riode-toolkit-common/src/bridge.rs`.
+  - Gate: a bridge registered app-side is drained once per frame without an app callback, a probe
+    shows the handler running inside the frame, and an app that never registers pays nothing.
+  - Needs: a decision on how core names a toolkit type it does not depend on — a registered pump
+    closure (`AppConfig`), not a `Bridge` mention in core.
+
 ## riode-toolkit-wayland and riode-toolkit-compositor — not started
 
 - [ ] 🧱 **The whole `wayland` crate.** Neither `riode-toolkit-wayland` nor `riode-toolkit-compositor`
