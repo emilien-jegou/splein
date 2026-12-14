@@ -1188,7 +1188,7 @@ fn axis_writes(scan: &AttributeScan) -> TokenStream2 {
 /// `on_input` keep speaking byte offsets into the concatenated content —
 /// A span's numeric attribute, read through the same grammar the run's own setter uses.
 ///
-/// A literal string is the grammar's (`fw="bold"` is a weight word, `fs="13"` a `px`); anything else
+/// A literal string is the grammar's (`fw="bold"` is a weight word, `fs="13pt"` a stated point); anything else
 /// is an expression whose type the cast settles, so a span and a `<text>` cannot disagree about what
 /// a weight is spelled.
 fn span_scalar(value: &TokenStream2, name: &str, cast: TokenStream2) -> TokenStream2 {

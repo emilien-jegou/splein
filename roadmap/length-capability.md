@@ -67,28 +67,6 @@ p="10%"                         // refused only while Ratio is undeclared, and t
     grammar. That is the whole of the inconsistency an author meets.
   - Where: `crates/core/riode-core/src/dsl/prop.rs` (`Px`), `crates/primitives/src/group/props.rs`.
   - Gate: `min-w="120pt"`, `p="10pt"`, `gap="12"` all compile and agree with their numeric spelling.
-- [ ] 🧱 **A unit is required in a string, and only in a string** — *the owner decided 2026-12-22: this
-  is the rule, so the two options below collapse to the first.* — an unquoted number is the
-  property's own unit (`gap=12`, `w=240`, `stroke=1`); a quoted token must say which unit it means
-  (`"12pt"`, `"12px"`, and `"10%"` once `Ratio` is declared).
-  - Why: today `Measure::parse` takes a bare token and reads it as the property's `Bare`, so `"240"`,
-    `"8 16"` and `"10 20"` are all legal *inside strings* — three spellings of one number, and the one
-    place a reader cannot tell whether `"8"` is points or pixels without knowing the property. Enforcing
-    the unit at the string door makes the quoted form self-describing and leaves the unquoted literal as
-    the short form.
-  - **The migration is counted.** A sweep for `attr="<digit>…"` over `crates/`, `documentation/src/`
-    and `examples/` finds **roughly 220 sites**, and they are not one shape: a single value
-    (`p="12"`), a list (`p="10 20 30"`, `gap="8 16"`, `cols="220 | fill | 120"`), a bound inside a word
-    (`min(100%, 600)`, `clamp(180, fill, 320)`), and a paint length (`stroke="1 #fff"` — which *does*
-    stay unitless, because a painted bare number is a device pixel and the two doors differ). Landing
-    the rule is therefore one change at the door plus a scripted pass over those sites, with the test
-    targets as the gate — not a hand edit.
-  - The order matters: the door first (so nothing new is written the old way), then the sweep, then the
-    pages. A door change with the sweep half-done is a red tree.
-  - Where: `crates/core/grammar/src/length.rs` (`Bare`, `Measure::parse`), and then nothing else — every
-    grammar already reads through that door, which is why the rule belongs there and not in each parser.
-  - Gate: `gap="12"` and `w="240"` refuse with a message naming the two spellings (`12`, `"12pt"`);
-    `gap=12`, `gap="12pt"` and `p="10pt 20pt"` compile.
 - [ ] 🧱 **The tuple spelling and the `_` skip, for spacing** — the owner asked for these on
   2026-12-22, for `p`, `m` and `gap` alike:
 
@@ -134,21 +112,27 @@ p="10%"                         // refused only while Ratio is undeclared, and t
 
 ## The order it lands in
 
-Six steps, each one green commit, because a door change and its sweep are the same commit or the tree
-is red between them:
+Five steps, each one green commit, because a door change and its sweep are the same commit or the
+tree is red between them:
 
-1. **The door refuses a bare token in a string.** `Measure::parse` with the layout/paint `Bare` no
-   longer reads `"12"`; the refusal names both spellings (`12` and `"12pt"`). The compile errors are
-   the checklist for step 2 — do not fix them by hand.
-2. **The sweep, per shape.** Single value, then a list, then a bound inside `min`/`clamp`, then the
-   pages; the paint door is skipped on purpose, because a painted bare number is a device pixel and
-   stays legal. Tests are the gate for each shape, not the sweep's own output.
-3. **The `_` token** in `box_spacing` and `gap`, plus the per-side "unstated" on `Padding`/`Margin`.
-4. **The tuple attribute shape** in `value_parser`, reusing the placement pair grammar's `_` handling,
-   for `p`, `m` and `gap` — with `gap`'s four-value behaviour decided first (see the item).
-5. **`Length` stored by the distance props, `Px` retired.** Its size is the census's count.
-6. **The one unit table on the pages**, and the census as the closing gate that every distance
+1. ~~**The door refuses a bare token in a string.**~~ **Landed.** `Measure::parse` reads three doors —
+   `Bare::Stated` (a distance: a written length names its unit), `Bare::Points` (a size, which is
+   allocation, and `Track` with it) and `Bare::Pixels` (a painted length) — and the refusal is
+   `MeasureError::NoUnit`, whose sentence names both spellings. The sweep went with it: every
+   `p=`/`m=`/`px`…/`gap`/`fs`/`overscroll`/`shadow`/`glyph-shadow`/`shape`/`transform` literal in
+   `crates/`, `examples/` and `documentation/`, plus the run-time twins (`Gap::from`,
+   `Padding::from`, `Shadow::from_str`, `Shape::parse`, `Transform::from_str`) and the call-site
+   macros (`shadow!`, `shape!`, `transform!`, `glyph_shadow!`). The paint door was skipped on
+   purpose: a painted bare number is a device pixel.
+2. **The `_` token** in `box_spacing` and `gap`, plus the per-side "unstated" on `Padding`/`Margin`.
+3. **The tuple attribute shape** in `value_parser`, reusing the placement pair grammar's `_` handling,
+   for `p`, `m` and `gap` — with `gap` two-sided, decided.
+4. **`Length` stored by the distance props, `Px` retired.** Its size is the census's count.
+5. **The one unit table on the pages**, and the census as the closing gate that every distance
    property has a recorded representation.
 
-Steps 1 and 2 are one turn's work and must not be split. Steps 3 and 4 are the same door and land
-together. 5 is the only wide one, and 6 is documentation.
+Step 1 grew a rule the item did not name, because the sweep is where it showed up: a **size and a
+track are the one exemption**, and they are exempt together — `w="240"` and `cols="220 | fill"` are
+allocation, not distance, so a written number there needs no unit. They are also the two grammars that
+cannot honour a device unit at all, so the number is unambiguous; two doors that are the same idea
+must not disagree, and one exemption with one name (`length::allocation`) is what keeps them one.

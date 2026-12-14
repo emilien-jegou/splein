@@ -9,11 +9,11 @@
 //! the same inset and `12px` is refused, for the reason [`length::layout`] states.
 //!
 //! Two implementations used to disagree here: the attribute path took one to four values and the
-//! Rust path one, so `p="10 20"` compiled and `Padding::from("10 20")` answered `ZERO`.
+//! Rust path one, so `p="10pt 20pt"` compiled and `Padding::from("10pt 20pt")` answered `ZERO`.
 //!
 //! The arity is part of the answer, not a detail of the caller. A four-sided value carries a
 //! per-side *rank* (CSS's own precedence: `all` < axis < side), and that rank is what lets
-//! `p="10 20"` and `px={4}` disagree in a defined way instead of by write order. So the spec
+//! `p="10pt 20pt"` and `px={4}` disagree in a defined way instead of by write order. So the spec
 //! reports which form was written, and both consumers lower it to the constructor that *is* that
 //! form.
 

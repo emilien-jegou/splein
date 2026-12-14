@@ -327,19 +327,19 @@ pub mod grammar {
 /// hand-built equivalent are stated once, on its item inside [`grammar`]; these
 /// re-exports keep the same docs so a call site reads the same six lines.
 pub use grammar::paint as fill;
-/// `shadow!("0 8 24 #00000066")` — a `Shadow`, parsed while compiling.
+/// `shadow!("0pt 8pt 24pt #00000066")` — a `Shadow`, parsed while compiling.
 pub use grammar::shadow;
 /// `stroke!("1 #FFFFFF11")` — a `(width, colour)` pair, parsed while compiling.
 pub use grammar::stroke;
 /// `outline!("2 #00000066")` — a `(width, colour, offset)` triple.
 pub use grammar::outline;
-/// `shape!("squircle 12 2.4")` — a `ShapeContainer`, parsed while compiling.
+/// `shape!("squircle 12pt 2.4")` — a `ShapeContainer`, parsed while compiling.
 pub use grammar::shape;
 /// `mask!("box(24) minus band(45, 40)")` — a `Mask`, parsed while compiling.
 pub use grammar::mask;
 /// `sizing!("100vw")` — a `Size`, parsed while compiling.
 pub use grammar::sizing;
-/// `transform!("translate 0 4 rotate 2")` — a `Transform`, parsed while compiling.
+/// `transform!("translate 0pt 4pt rotate 2")` — a `Transform`, parsed while compiling.
 pub use grammar::transform;
 pub mod dsl {
     pub use riode_core::dsl::*;

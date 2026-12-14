@@ -119,9 +119,9 @@ An `<img>` has no surface of its own, but it has a layer once it asks for one, a
 ```rust
 <img src="./avatar.png" w=48 h=48 rounded=12 />                             // cropped corners
 <img src="./avatar.png" w=48 h=48 squircle=12 />                            // the iOS corner
-<img src="./avatar.png" w=48 h=48 shape="rounded 4 8 12 16" />              // four different ones
+<img src="./avatar.png" w=48 h=48 shape="rounded 4pt 8pt 12pt 16pt" />              // four different ones
 <img src="./avatar.png" w=48 h=48 mask=Mask::new(MaskBox::new(24.0)) />     // a circle
-<img src="./avatar.png" shadow="0 4 8 #00000055" clip=true />
+<img src="./avatar.png" shadow="0pt 4pt 8pt #00000055" clip=true />
 ```
 
 A shape on a picture **cuts the picture**, which is the one place a layer's shape stops being paint and starts being a crop. An image is replaced content — it has no surface of its own to fill round — so the engine clips the quad it draws by the node's shape instead. `rounded`, `squircle`, `superellipse` and `shape="rounded tl tr br bl"` all resolve to one silhouette, so all four crop:

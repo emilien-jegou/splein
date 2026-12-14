@@ -5,7 +5,7 @@ use riode::paint::props::*;
 #[component]
 pub fn Pg18_Page() -> impl IntoElement {
     view! {
-        <g rounded=12 fill="#1C1C22" shadow="0 8 24 0 #00000040" />
+        <g rounded=12 fill="#1C1C22" shadow="0pt 8pt 24pt 0pt #00000040" />
         //   offset_x offset_y blur spread — one string, the CSS shape
     }
 }

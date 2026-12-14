@@ -52,7 +52,7 @@ impl Nest {
 ///
 /// Each entry is the logical line's first line number (1-based) and its text,
 /// whitespace collapsed — reporting the start is what a human wants to jump to.
-/// Comment lines are dropped: a `// shadow="0 8 24"` in a doc comment is
+/// Comment lines are dropped: a `// shadow="0pt 8pt 24pt"` in a doc comment is
 /// documentation, not a site. A line that never closes is dropped rather than
 /// glued onto the rest of the file.
 pub(crate) fn statements(lines: &[String]) -> Vec<(usize, String)> {

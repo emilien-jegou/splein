@@ -46,12 +46,12 @@ fn the_paint_grammars_lower_to_their_values() {
             .expect("a material list");
         assert!(matches!(listed, Paint::List(materials) if materials.len() == 2));
     }
-    let shadow: Shadow = shadow!("0 8 24 #00000066");
+    let shadow: Shadow = shadow!("0pt 8pt 24pt #00000066");
     let stroke: (Measure, Color) = stroke!("1 #FFFFFF11");
     let outline: (Measure, Color, Measure) = outline!("2 #00000066");
-    let transform: Transform = transform!("translate 0 4");
+    let transform: Transform = transform!("translate 0pt 4pt");
     let mask: Mask = mask!("box(24) minus band(45, 40)");
-    let shape = shape!("squircle 12 2.4");
+    let shape = shape!("squircle 12pt 2.4");
 
     // The unit survives the macro: a bare number on a stroke is a device pixel.
     assert_eq!(stroke.0, pixels(1.0));

@@ -88,7 +88,7 @@ fn an_angle_is_degrees_or_a_side() {
 #[test]
 fn a_radial_gradient_takes_a_radius_and_a_centre() {
     assert_eq!(
-        one("radial-gradient(circle 64 at 0.5 0.5, black, white)"),
+        one("radial-gradient(circle 64pt at 0.5 0.5, black, white)"),
         Material::Radial {
             radius: 64.0,
             centre: (0.5, 0.5),

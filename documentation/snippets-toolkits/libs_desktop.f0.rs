@@ -2,7 +2,12 @@
 use riode::prelude::*;
 use riode::paint::props::*;
 
-use riode_toolkit_desktop::{use_desktop_entries, use_icon_theme, AppEntry};
+use riode_toolkit_desktop::{use_desktop_entries, use_icon_theme, AppEntry, IconTheme};
+
+/// The icon question, asked outside the view.
+fn Pgdesktop_F0_themed(icons: &IconTheme, icon: &str) -> &'static str {
+    if icons.has(icon) { "Pgdesktop_F0_themed" } else { "unthemed" }
+}
 
 #[component]
 pub fn Pgdesktop_F0_AppList() -> impl IntoElement {
@@ -19,7 +24,7 @@ pub fn Pgdesktop_F0_AppList() -> impl IntoElement {
                     <text fs=11 color="#71717A">{entry.argv(&[]).join(" ")}</text>
                     // `has` is the check; `path` the file, `None` when the theme lacks it
                     <text fs=11 color="#71717A">
-                        {move || if theme.has(&entry.icon) { "themed" } else { "unthemed" }}
+                        {Pgdesktop_F0_themed(&theme, &entry.icon)}
                     </text>
                 </row>
             }

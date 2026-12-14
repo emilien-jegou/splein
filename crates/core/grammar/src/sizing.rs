@@ -181,8 +181,9 @@ pub fn parse(input: &str) -> Result<Spec> {
         return ratio(number, Spec::Percent).map_err(|error| at(error, raw));
     }
     // A bare number or a stated point — and `px` is refused with its reason, which is the one place a
-    // grammar says no to a unit the rest of the DSL takes.
-    match length::laid_out(raw) {
+    // grammar says no to a unit the rest of the DSL takes. A size is *allocation*, not a distance, so
+    // it is the one grammar a written number may state without a unit: `w="240"` is 240 points.
+    match length::allocation(raw) {
         Ok(points) => Ok(Spec::Fixed(points)),
         // The refusal no grammar may word differently, passed through as the length module says it.
         Err(error @ MeasureError::DeviceUnitOnLayout) => {
@@ -295,10 +296,11 @@ fn clamped_size(argument: &str, raw: &str) -> Result<Spec> {
 
 /// A plain length, which is the only thing a bound may be: a number in points, never negative.
 ///
-/// Read through the length door, so `min(100%, 600pt)` is spelled the same way as every other length
-/// and `600px` is refused rather than silently becoming a bound that moves with the display.
+/// A bound is part of a size, so it reads the size door: `min(100%, 600)` is the short form and
+/// `600pt` the stated one, and `600px` is refused rather than silently becoming a bound that moves
+/// with the display.
 fn px_length(part: &str) -> Option<f32> {
-    match length::layout(part.trim(), "a bound") {
+    match length::allocation(part.trim()) {
         Ok(points) if points >= 0.0 => Some(points),
         _ => None,
     }

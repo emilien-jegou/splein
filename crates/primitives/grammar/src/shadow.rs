@@ -5,13 +5,15 @@
 //!
 //! ```text
 //! shadow="none"
-//! shadow="4"                                // Material elevation: one number
-//! shadow="inset 0 1 1 #ffffff1a"
-//! shadow="0 2 4 #00000033, 0 8 24"          // a stack
+//! shadow="4"                                  // Material elevation: one dial, no unit
+//! shadow="inset 0pt 1pt 1pt #ffffff1a"
+//! shadow="0pt 2pt 4pt #00000033, 0pt 8pt 24pt"          // a stack
 //! ```
 //!
-//! A layer is `x y blur [spread] [color]` — three to five whitespace-separated tokens, `pt`
-//! optional on every length (a shadow is laid out, so `px` is refused). A fourth token is a *spread* when it reads as a length and the
+//! A layer is `x y blur [spread] [color]` — three to five whitespace-separated tokens, each length
+//! stating `pt` (a shadow is laid out, so `px` is refused). The one-number elevation form is a
+//! *dial* rather than a distance, so it takes no unit; it is the only place a bare number means
+//! something here. A fourth token is a *spread* when it reads as a length and the
 //! *colour* when it does not, which is the only ambiguity CSS itself has, resolved the same way.
 //! `inset` may lead any layer and may be written once.
 //!
@@ -65,7 +67,7 @@ pub fn parse(input: &str) -> Result<Spec> {
     if raw.is_empty() {
         return Err(Error::new(
             0,
-            "a shadow needs at least a length: `0 8 24 #00000060`, an elevation `4`, or `none`",
+            "a shadow needs at least a length: `0pt 8pt 24pt #00000060`, an elevation `4`, or `none`",
         ));
     }
     if text::normalize(raw) == "none" {
@@ -175,17 +177,22 @@ fn parse_layer(tokens: &[(usize, &str)], at: usize, index: usize) -> Result<Laye
     Ok(layer)
 }
 
-/// A length token: an offset, a blur, a spread — all laid out, so `pt` or a bare number, and a
-/// device unit refused with the same sentence every layout grammar gives.
+/// A length token: an offset, a blur, a spread — all laid out, so a written one states `pt`, and a
+/// device unit is refused with the same sentence every layout grammar gives.
 fn length((offset, token): (usize, &str)) -> Result<f32> {
     match riode_grammar::length::laid_out(token) {
         Ok(points) => Ok(points),
-        Err(error @ riode_grammar::length::MeasureError::DeviceUnitOnLayout) => {
-            Err(riode_grammar::length::refusal(error, token, "a shadow offset"))
-        }
+        Err(
+            error @ (riode_grammar::length::MeasureError::NoUnit
+            | riode_grammar::length::MeasureError::DeviceUnitOnLayout),
+        ) => Err(riode_grammar::length::refusal(
+            error,
+            token,
+            "a shadow offset",
+        )),
         Err(_) => Err(Error::new(
             offset,
-            format!("`{token}` is not a length: write points, e.g. `8` or `8pt`"),
+            format!("`{token}` is not a length: write points, e.g. `8pt`"),
         )),
     }
 }

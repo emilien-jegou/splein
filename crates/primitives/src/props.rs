@@ -181,7 +181,7 @@ impl ApplyGroupProp for GlassTint {
     }
 }
 
-/// The shape slot itself, as a value: `shape={Shape::squircle(12.0)}` or `shape="rounded 8"`.
+/// The shape slot itself, as a value: `shape={Shape::squircle(12.0)}` or `shape="rounded 8pt"`.
 ///
 /// The one-value spellings — `rounded`, `squircle`, `superellipse` — each state a shape they can
 /// build from numbers. This is the door for a shape the caller already has, whether it came from
@@ -302,7 +302,7 @@ impl OutlineProp {
 
 impl_chain_group_prop!(OutlineProp, after_children);
 
-/// A box shadow, reachable as `shadow="0 8 32 0 #00000060"`.
+/// A box shadow, reachable as `shadow="0pt 8pt 32pt 0pt #00000060"`.
 ///
 /// The value is a `Shadow`: the build-time grammar lowers the CSS-shaped
 /// literal to one — `web_like` for the plain form, `.add_layer(..)` for a

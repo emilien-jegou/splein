@@ -10,7 +10,7 @@ pub fn Page() -> impl IntoElement {
             <g transform=Transform::from_translation(8.0, 0.0) />
             <g transform=Transform::from_scale(1.5, 1.5) />
             <g transform=Transform::from_rotation_degrees(5.7) />
-            <g transform="translate 4 0 rotate 5.7" />
+            <g transform="translate 4pt 0pt rotate 5.7" />
         </g>
     }
 }`
@@ -29,13 +29,13 @@ A transform composes into the box's painted matrix. It moves, rotates and scales
 ## Two spellings, one value
 
 ```rust
-<g transform="translate 4 8 rotate 6" />                  // ops compose left to right
+<g transform="translate 4pt 8pt rotate 6" />                  // ops compose left to right
 <g transform=Transform::from_translation(4.0, 8.0) />     // the same, as a value
 ```
 
 - **The string literal** is for a fixed transform — `transform="rotate 12 scale 1.2"` reads exactly as it composes.
 - **The Rust value** is for anything computed — a rotation driven by a signal, a scale from a press state.
-- **A string that only exists at run time** — a theme, a config, the network — goes through `Transform::from_str`, which reads the same grammar and folds the same way: `"translate 4 8 rotate 6".parse::<Transform>()`.
+- **A string that only exists at run time** — a theme, a config, the network — goes through `Transform::from_str`, which reads the same grammar and folds the same way: `"translate 4pt 8pt rotate 6".parse::<Transform>()`.
 
 | Op / constructor | Notes |
 | :--- | :--- |
@@ -46,13 +46,13 @@ A transform composes into the box's painted matrix. It moves, rotates and scales
 
 One number where two are expected is CSS's own reading, in both ops: `translate 4` is `(4, 0)` — the x, with the y filled in as zero — and `scale 1.2` is uniform. A `px` suffix is accepted on each value, so `translate 4px 8px` is the same list read the long way; the suffix names the unit the number already is and never changes the value.
 
-Because the ops compose left to right, `translate 4 8 rotate 6` and `rotate 6 translate 4 8` land the box in different places: the rotation turns the later translation's axes.
+Because the ops compose left to right, `translate 4pt 8pt rotate 6` and `rotate 6 translate 4pt 8pt` land the box in different places: the rotation turns the later translation's axes.
 
 The whole vocabulary in one box, in paint order:
 
 ```rust
 // one string, parsed while compiling; ops apply left to right
-<g transform="translate 12 4 rotate 45 scale 1.1" w=80 h=80 fill="#2A2A31" />
+<g transform="translate 12pt 4pt rotate 45 scale 1.1" w=80 h=80 fill="#2A2A31" />
 
 // the same grammar as a value, parsed while compiling
 <g transform=transform!("rotate 45") />
@@ -84,13 +84,13 @@ pub fn Pulse() -> impl IntoElement {
 
 The symptom is an overlap or a hole you cannot explain from the props, because the props that decide the slot are `w`, `h` and the flow of the container. If you need the layout to move, change those; reach for `transform` when only the picture should move.
 
-The second bite is order. `translate 4 8 rotate 6` is not `rotate 6 translate 4 8`, and both compile: there is no warning for writing them the wrong way round.
+The second bite is order. `translate 4pt 8pt rotate 6` is not `rotate 6 translate 4pt 8pt`, and both compile: there is no warning for writing them the wrong way round.
 
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
-| `transform="translate 4 8 rotate 6"` | `transform: translate(4px, 8px) rotate(6deg)` |
+| `transform="translate 4pt 8pt rotate 6"` | `transform: translate(4px, 8px) rotate(6deg)` |
 | `Transform::from_scale(1.2, 1.2)` | `scale(1.2)` |
 | ops composing left to right | the matrix multiplication order |
 | animating a transform | a GPU-composited CSS transition |

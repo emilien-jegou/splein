@@ -7,7 +7,7 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::LitStr;
 
-/// `shadow="0 8 32 0 #00000060"` → a `Shadow` expression.
+/// `shadow="0pt 8pt 32pt 0pt #00000060"` → a `Shadow` expression.
 ///
 /// The CSS `box-shadow` grammar with the additions the stage actually has:
 /// `inset`, Material's one-number `elevation` form, `none`, and layered
@@ -117,8 +117,8 @@ mod shadow_tests {
     }
 
     /// A holed literal lowers to a live prop: the fixed text is a `format!` pattern, the hole is the
-    /// argument, and the value is re-parsed at read time — the shape the roadmap's `shadow="0 8
-    /// {blur} 0 #00000040"` names.
+    /// argument, and the value is re-parsed at read time — the shape the roadmap's `shadow="0pt 8pt
+    /// {blur} 0pt #00000040"` names.
     #[test]
     fn a_hole_lowers_to_a_dynamic_prop() {
         let lowered = shadow("0 8 {blur} 0 #00000040").expect("a holed shadow lowers").to_string();

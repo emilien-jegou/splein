@@ -5,8 +5,8 @@ pub fn Page() -> impl IntoElement {
     view! {
         <g w="fill" h="fill" p=24
             fill="linear-gradient(90deg, #ff0000, #0000ff 60%)"
-            shape="rounded 4 8 16 8"
-            shadow="0 8 24 #00000066"
+            shape="rounded 4pt 8pt 16pt 8pt"
+            shadow="0pt 8pt 24pt #00000066"
             stroke="2 #ffffff"
             mask="box(24, 8) minus band(45, 40)"
             transform="rotate 12 scale 1.2"
@@ -36,8 +36,8 @@ Each prop has one grammar, one production per keyword:
 | Prop | Literal | Behind it |
 | :--- | :--- | :--- |
 | `fill` | `fill="linear-gradient(90deg, #f00, #00f 60%)"` | `Fill` (`linear-gradient`, `radial-gradient`, a colour) |
-| `shape` | `shape="rounded 4 8 16 8"` | `RoundedRect` / `Squircle` |
-| `shadow` | `shadow="0 8 24 #00000066"`, or `shadow="inset 0 1 1 #ffffff1a"` | `Shadow` (x y blur, then a colour; `inset` leads any layer, and `Shadow::inset()` is the value form) |
+| `shape` | `shape="rounded 4pt 8pt 16pt 8pt"` | `RoundedRect` / `Squircle` |
+| `shadow` | `shadow="0pt 8pt 24pt #00000066"`, or `shadow="inset 0pt 1pt 1pt #ffffff1a"` | `Shadow` (x y blur, then a colour; `inset` leads any layer, and `Shadow::inset()` is the value form) |
 | `stroke` | `stroke="2 #ffffff"` | `Stroke` (width, color) |
 | `mask` | `mask="box(24, 8) minus band(45, 40)"` | `Mask` (`box`, `ellipse`, `band`; `plus`/`and`/`minus`) |
 | `transform` | `transform="rotate 12 scale 1.2"` | `Transform` (`translate` `scale` `rotate`) |
@@ -100,18 +100,18 @@ pub fn StageOrder() -> impl IntoElement {
     view! {
         <row gap=16 w="fill" h=160 place="center">
             // 1. shape: the geometry every later stage is clipped to
-            <g w=120 h=88 shape="rounded 12 12 12 12" fill="#1C1C22" />
+            <g w=120 h=88 shape="rounded 12pt 12pt 12pt 12pt" fill="#1C1C22" />
 
             // 2. + stroke: the outline lands on that geometry's edge
-            <g w=120 h=88 shape="rounded 12 12 12 12" fill="#1C1C22" stroke="2 #3F3F46" />
+            <g w=120 h=88 shape="rounded 12pt 12pt 12pt 12pt" fill="#1C1C22" stroke="2 #3F3F46" />
 
             // 3. + shadow: under the surface, above the shape
-            <g w=120 h=88 shape="rounded 12 12 12 12" fill="#1C1C22" stroke="2 #3F3F46"
-               shadow="0 8 24 #00000066" />
+            <g w=120 h=88 shape="rounded 12pt 12pt 12pt 12pt" fill="#1C1C22" stroke="2 #3F3F46"
+               shadow="0pt 8pt 24pt #00000066" />
 
             // 4. + mask: the surface is cut, the stroke and shadow above it are not
-            <g w=120 h=88 shape="rounded 12 12 12 12" fill="#1C1C22" stroke="2 #3F3F46"
-               shadow="0 8 24 #00000066" mask="box(120, 60)" />
+            <g w=120 h=88 shape="rounded 12pt 12pt 12pt 12pt" fill="#1C1C22" stroke="2 #3F3F46"
+               shadow="0pt 8pt 24pt #00000066" mask="box(120, 60)" />
         </row>
     }
 }

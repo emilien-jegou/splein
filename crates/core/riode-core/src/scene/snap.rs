@@ -143,7 +143,7 @@ mod tests {
     /// test: it is one pixel at `@1x` and one and a half at `@1.5`, which is what a point means.
     #[test]
     fn a_one_pixel_rule_is_one_device_pixel_at_every_scale() {
-        let one = crate::foundation::Measure::parse("1px", crate::foundation::Bare::Paint)
+        let one = crate::foundation::Measure::parse("1px", crate::foundation::Bare::Pixels)
             .expect("a device pixel");
         for scale in [1.0_f32, 1.25, 1.5, 2.0, 3.0] {
             let points = one.points(scale);

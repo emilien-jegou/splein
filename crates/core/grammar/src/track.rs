@@ -476,13 +476,13 @@ fn ratio(number: &str, at: usize) -> Result<f32> {
 
 /// A non-negative finite length in points, with an optional `pt` suffix.
 ///
-/// A track is **laid out**, so this is the same door every other layout length reads: `200` and
-/// `200pt` are the same track, and `200px` is refused rather than converted. The vocabulary sentence
-/// is this grammar's own — a track also takes a percentage, a viewport unit, `fit` and `fill` — but
-/// the device-unit refusal is not, because no grammar may word that one differently.
+/// A track is a size written in a list, so it reads the **allocation** door: `200` and `200pt` are the
+/// same track, and `200px` is refused rather than converted. The vocabulary sentence is this
+/// grammar's own — a track also takes a percentage, a viewport unit, `fit` and `fill` — but the
+/// device-unit refusal is not, because no grammar may word that one differently.
 fn points(token: &str, at: usize) -> Result<f32> {
     let raw = token.trim();
-    let value = match length::laid_out(raw) {
+    let value = match length::allocation(raw) {
         Ok(value) => value,
         Err(error @ MeasureError::DeviceUnitOnLayout) => {
             return Err(length::refusal(error, raw, "a track"))

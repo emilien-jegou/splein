@@ -10,7 +10,7 @@ fn stroke(input: &str) -> super::Spec {
 }
 
 fn px(value: f32) -> Measure {
-    Measure::parse(&value.to_string(), Bare::Paint).expect("a bare number is a device unit")
+    Measure::parse(&value.to_string(), Bare::Pixels).expect("a bare number is a device unit")
 }
 
 /// The spelling that already worked still parses to the same two facts.

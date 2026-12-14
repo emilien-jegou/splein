@@ -10,7 +10,7 @@ fn bare_hex_lowers_to_the_colour_ctor() {
 
 #[test]
 fn box_shadow_lower_to_the_shadow_tuple() {
-    let _ = view! { <g shadow="0 8 32 0 #00000060" /> };
+    let _ = view! { <g shadow="0pt 8pt 32pt 0pt #00000060" /> };
 }
 
 #[test]

@@ -4,11 +4,11 @@ export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     view! {
         <g m=16 p=24>            // 16 on all four sides
-            <g m="8 16">             // 8 top/bottom, 16 left/right
+            <g m="8pt 16pt">             // 8 top/bottom, 16 left/right
             </g>
-            <g m="8 16 24">          // 8 top, 16 sides, 24 bottom
+            <g m="8pt 16pt 24pt">          // 8 top, 16 sides, 24 bottom
             </g>
-            <g m="8 16 24 32">       // top right bottom left (CSS order)
+            <g m="8pt 16pt 24pt 32pt">       // top right bottom left (CSS order)
             </g>
             <g mx=8 my=4>        // axis shorthands
             </g>
@@ -34,12 +34,12 @@ Think of `style={{ padding: 16 }}`: the value lives on the element, so nothing e
 
 | Written | Top | Right | Bottom | Left |
 | :--- | --: | --: | --: | --: |
-| `m="16"` | 16 | 16 | 16 | 16 |
-| `m="8 16"` | 8 | 16 | 8 | 16 |
-| `m="8 16 24"` | 8 | 16 | 24 | 16 |
-| `m="8 16 24 32"` | 8 | 16 | 24 | 32 |
+| `m="16pt"` | 16 | 16 | 16 | 16 |
+| `m="8pt 16pt"` | 8 | 16 | 8 | 16 |
+| `m="8pt 16pt 24pt"` | 8 | 16 | 24 | 16 |
+| `m="8pt 16pt 24pt 32pt"` | 8 | 16 | 24 | 32 |
 
-A bare number is points, and writing `pt` says the same thing out loud — `m="16pt 8pt"` is `m="16 8"`. A `px` suffix is **refused**, on a padding and on every other property that is laid out (a margin, a gap, a size): a padding that followed the display would be a different layout on every monitor, and one view is authored once. The error says so and names the fix, so `m="16px 8px"` fails while compiling rather than quietly meaning something else. The two are read as they are written — vertical first, horizontal second, the order the table reads — so five values, or a bare word, is also a compile error that quotes the form the prop accepts. The grammar is read while compiling, so `m="8 x 24"` never reaches the app.
+**A length written in a string states its unit**, so `m="16pt"` is the form and `m="16"` is a compile error that says which unit to write. The unquoted spelling is the short one and keeps the property's own unit — `m=16` is sixteen points. A `px` suffix is **refused**, on a padding and on every other property that is laid out (a margin, a gap, a size): a padding that followed the display would be a different layout on every monitor, and one view is authored once. The error says so and names the fix, so `m="16px 8px"` fails while compiling rather than quietly meaning something else. The two are read as they are written — vertical first, horizontal second, the order the table reads — so five values, or a bare word, is also a compile error that quotes the form the prop accepts. The grammar is read while compiling, so `m="8pt x 24pt"` never reaches the app.
 
 ## One field, written in parts
 
@@ -54,7 +54,7 @@ Two rules follow, and they are why this is a merge rather than a chain of assign
 - **The more specific spelling wins, whatever the write order.** Sides (`mt`) beat axes (`my`), which beat the box (`m`). The box is resolved once, by rank, so `pt=12 pr=8` and `pr=8 pt=12` are the same box.
 - **A part may be live.** Each part is a `Prop<Padding>` / `Prop<Margin>` underneath, so `px={gutter}` follows a signal and the box re-pads without a rebuild; `p={move || Padding::all(space.get())}` is the whole-box form. A string has no holes — a live side is a value.
 
-`p` takes a whole `Padding` (`p="10 20"`, `p={Padding::symmetric(10.0, 20.0)}`), while a *part* takes a number. So `p={4}` and `px={4}` are different claims: four sides against two.
+`p` takes a whole `Padding` (`p="10pt 20pt"`, `p={Padding::symmetric(10.0, 20.0)}`), while a *part* takes a number. So `p={4}` and `px={4}` are different claims: four sides against two.
 
 ## An arm that is off writes nothing
 
@@ -71,24 +71,24 @@ That is the difference from CSS that matters most. There is no `p: 0` to fall ba
 The box string lowers to the same struct the long form writes:
 
 ```rust
-<g m="8 16 24 32" />                            // top right bottom left
+<g m="8pt 16pt 24pt 32pt" />                            // top right bottom left
 <g m=Margin::sides(8.0, 16.0, 24.0, 32.0) />     // the same box, in Rust
-<g m="8 16" />                                 // vertical, horizontal
+<g m="8pt 16pt" />                                 // vertical, horizontal
 <g m=Margin::symmetric(8.0, 16.0) />             // the same pair
 ```
 
 Strings are for statics a designer pastes; the Rust value is for boxes whose sides come from signals or computation. A box that only exists at run time reads the same shorthand, parsed by the same function:
 
 ```rust
-let card = Padding::from("10 20");      // vertical 10, horizontal 20 — rank axis
-let page = Margin::from("8 16 24 32");  // top right bottom left — rank sides
+let card = Padding::from("10pt 20pt");      // vertical 10, horizontal 20 — rank axis
+let page = Margin::from("8pt 16pt 24pt 32pt");  // top right bottom left — rank sides
 ```
 
 An unparseable string does not panic: it logs once and answers the zero box, because a spacing is not worth taking the process down for. The attribute is the spelling the compiler checks; `From` is for the config value.
 
 ## Every spacing number here is physical
 
-`m`, `p` and `gap` are physical: `top` is the top of the screen whatever the box's direction, and `gap="8 16"` is rows first, then columns, in a `<row>` as much as in a `<col>`. `justify` and `items` are the exception — they are `justify-content` and `align-items`, and stay flow-relative, because that mental model transfers from CSS.
+`m`, `p` and `gap` are physical: `top` is the top of the screen whatever the box's direction, and `gap="8pt 16pt"` is rows first, then columns, in a `<row>` as much as in a `<col>`. `justify` and `items` are the exception — they are `justify-content` and `align-items`, and stay flow-relative, because that mental model transfers from CSS.
 
 ## The one that bites
 
@@ -104,10 +104,10 @@ The symptom is a box that keeps padding you tried to switch off, or ignores the 
 | riode | web |
 | :--- | :--- |
 | `m=16` / `p=16` | `margin: 16px` / `padding: 16px` |
-| `m="8 16 24 32"` | `margin: 8px 16px 24px 32px` |
+| `m="8pt 16pt 24pt 32pt"` | `margin: 8px 16px 24px 32px` |
 | `mx` / `my` | `margin-inline` / `margin-block` |
 | sides beat axes beat box | last-write-wins, replaced by a fixed rank |
 | `m=16` on one box | one element's inline style — no rule shared across the tree |
-| points (`pt`) | CSS px at 1×; a bare number is points, and `px` is refused because a padding is laid out |
+| points (`pt`) | CSS px at 1×; a written length states `pt`, and `px` is refused because a padding is laid out |
 
 </SectionShell>

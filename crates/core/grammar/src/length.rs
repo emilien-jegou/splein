@@ -12,6 +12,11 @@
 //! layout length and `stroke=1` is one pixel. [`Bare`] is the caller stating which, because the parser
 //! cannot know and a default would be the guess this module exists to remove.
 //!
+//! A bare number is a *short form of the attribute*: `gap=8`, `w=240`, `stroke=1`. Written **inside a
+//! string**, a length states its unit (`"8pt"`, `"12px 0"`) — the string is the form a reader meets
+//! out of context, and `"8"` there would be a number whose unit is a fact about the property. Sizes
+//! are the one exemption (a size is allocation rather than distance, [`allocation`]).
+//!
 //! A device unit on a laid-out property is **refused**, never converted: see [`layout`].
 //!
 //! Resolution needs one number, the device scale factor — `1px` is `1 / dsf` points — and not the
@@ -33,16 +38,23 @@ pub enum Measure {
     Pixels(Finite),
 }
 
-/// What a bare number means, which is the property's own answer rather than the type's.
+/// What a bare number means inside a string, which is the property's own answer rather than the
+/// type's.
 ///
-/// Two variants rather than a bool, because the two call sites read differently where they appear and
+/// Variants rather than a bool, because the call sites read differently where they appear and
 /// `parse("8")` with no argument would be exactly the guess this module avoids.
+///
+/// `Stated` is the default for a *distance*: a length written in a string names its unit, because
+/// the property is not there to be known. The unquoted spelling (`gap=8`) is the short form and keeps
+/// the property's own unit, so nothing is lost — see [`refusal`]'s `NoUnit` sentence.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Bare {
-    /// The property is laid out, so a bare number is `pt`.
-    Layout,
+    /// The property is a distance: a written length must state its unit, `"8"` is refused.
+    Stated,
+    /// The property is a *size*, which is allocation rather than distance: a bare number is `pt`.
+    Points,
     /// The property is painted, so a bare number is `px`.
-    Paint,
+    Pixels,
 }
 
 /// Why a stated dimension was rejected.
@@ -50,6 +62,8 @@ pub enum Bare {
 pub enum MeasureError {
     /// The number was not a finite, non-negative length.
     NotALength,
+    /// The number stated no unit, and this property requires one.
+    NoUnit,
     /// The suffix was neither `pt` nor `px`.
     UnknownUnit,
     /// A device unit on a property that is laid out.
@@ -72,8 +86,8 @@ impl Measure {
     /// No length at all.
     pub const ZERO: Self = Self::Points(Finite::constant(0.0));
 
-    /// Reads a value the way a property's value grammar does: a bare number takes `bare`, and a `pt`
-    /// or `px` suffix overrides it.
+    /// Reads a value the way a property's value grammar does: a value with no unit takes `bare`, and
+    /// a `pt` or `px` suffix overrides it.
     ///
     /// The suffix is only ever *after* a number, which is what keeps the unit names free for the
     /// properties that already use them — `px=8` is horizontal padding and `p="8px"` is a value, and a
@@ -89,8 +103,9 @@ impl Measure {
         let length = Finite::new(number).ok_or(MeasureError::NotALength)?;
         match unit {
             "" => Ok(match bare {
-                Bare::Layout => Self::Points(length),
-                Bare::Paint => Self::Pixels(length),
+                Bare::Stated => return Err(MeasureError::NoUnit),
+                Bare::Points => Self::Points(length),
+                Bare::Pixels => Self::Pixels(length),
             }),
             "pt" => Ok(Self::Points(length)),
             "px" => Ok(Self::Pixels(length)),
@@ -144,10 +159,23 @@ impl Measure {
 ///
 /// The door for a grammar that has its own sentence about what a length *is* in its vocabulary — `a
 /// track`, `a shadow offset` — and therefore cannot use [`layout`]'s generic wording. What it does
-/// not get a say in is the one rule: a device unit is refused here, before the grammar sees it,
-/// because these properties are arranged rather than painted.
+/// not get a say in is the two rules: a written length states its unit, and a device unit is refused
+/// here, before the grammar sees it, because these properties are arranged rather than painted.
 pub fn laid_out(token: &str) -> core::result::Result<f32, MeasureError> {
-    match Measure::parse(token, Bare::Layout)? {
+    match Measure::parse(token, Bare::Stated)? {
+        Measure::Points(points) => Ok(points.get()),
+        Measure::Pixels(_) => Err(MeasureError::DeviceUnitOnLayout),
+    }
+}
+
+/// A laid-out length in points where a *size* is being read: a bare number is points.
+///
+/// The one property of this door is that a size is **allocation**, not a distance: `w="240"` asks for
+/// 240 points of the parent's space, and a box's size is not something the unit rule was about. Kept
+/// separate from [`laid_out`] so the exemption is one call site rather than a variant every grammar
+/// may pick up by accident.
+pub fn allocation(token: &str) -> core::result::Result<f32, MeasureError> {
+    match Measure::parse(token, Bare::Points)? {
         Measure::Points(points) => Ok(points.get()),
         Measure::Pixels(_) => Err(MeasureError::DeviceUnitOnLayout),
     }
@@ -162,7 +190,15 @@ pub fn refusal(error: MeasureError, token: &str, what: &str) -> Error {
     match error {
         MeasureError::NotALength => Error::new(
             0,
-            format!("`{token}` is not {what}: expected a number, e.g. `8`"),
+            format!("`{token}` is not {what}: expected a number, e.g. `8pt`"),
+        ),
+        MeasureError::NoUnit => Error::new(
+            0,
+            format!(
+                "`{token}` states no unit, and a length written in a string always names one: \
+                 write `{token}pt` (`{token}px` where the property is painted). The unquoted \
+                 spelling states the property's own unit already, so `{token}` there needs nothing"
+            ),
         ),
         MeasureError::UnknownUnit => Error::new(
             0,
@@ -174,9 +210,9 @@ pub fn refusal(error: MeasureError, token: &str, what: &str) -> Error {
         MeasureError::DeviceUnitOnLayout => Error::new(
             0,
             format!(
-                "`{token}` is a device unit and {what} is laid out: write it in `pt` (`8pt`, or \
-                 `8`), because a size here would follow the display. `px` belongs to what is \
-                 painted, such as a stroke's width"
+                "`{token}` is a device unit and {what} is laid out: write it in `pt` (`8pt`), \
+                 because a size here would follow the display. `px` belongs to what is painted, \
+                 such as a stroke's width"
             ),
         ),
     }

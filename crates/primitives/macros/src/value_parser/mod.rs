@@ -54,7 +54,7 @@ pub(crate) fn filter_value(input: &syn::LitStr) -> syn::Result<proc_macro2::Toke
     filter::parse_filter(&syn::LitStr::new("filter", input.span()), input)
 }
 
-/// The glyph-shadow grammar as a value: `glyph_shadow!("0 2 4 #00000066")` lowers
+/// The glyph-shadow grammar as a value: `glyph_shadow!("0pt 2pt 4pt #00000066")` lowers
 /// to the run's `GlyphShadow` — the string half of the box `shadow=`, published
 /// so a theme can spell it without a constructor chain.
 pub(crate) fn text_shadow_value(input: &syn::LitStr) -> syn::Result<proc_macro2::TokenStream> {

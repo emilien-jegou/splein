@@ -169,7 +169,7 @@ fn literal_grammars_lower_to_constructors_at_macro_expansion() {
     let def = cx.enter_keyed("paint_grammar", || {
         view! {
             <g fill="linear-gradient(90deg, #101014, #1C1C22)"
-               shadow="0 8 32 0 #00000060"
+               shadow="0pt 8pt 32pt 0pt #00000060"
                outline="2 #6366F1 2"
                stroke="1 #FFFFFF14" />
         }
@@ -196,7 +196,7 @@ fn a_radial_gradient_literal_lands_in_the_surface_slot() {
 
     let def = cx.enter_keyed("radial_fill", || {
         view! {
-            <g fill="radial-gradient(circle 64 at 0.5 0.5, #101014, #1C1C22)" />
+            <g fill="radial-gradient(circle 64pt at 0.5 0.5, #101014, #1C1C22)" />
         }
         .into_def()
     });
@@ -232,9 +232,9 @@ fn shape_mask_and_transform_takes_their_string_grammars() {
 
     let def = cx.enter_keyed("geometry_grammars", || {
         view! {
-            <g shape="rounded 4 8 16 8"
+            <g shape="rounded 4pt 8pt 16pt 8pt"
                mask="box(24) minus band(45, 40)"
-               transform="translate 4 8 scale 1.2" />
+               transform="translate 4pt 8pt scale 1.2" />
         }
         .into_def()
     });
@@ -266,7 +266,7 @@ fn the_shadow_grammar_takes_inset_elevation_and_layers() {
 
     let def = cx.enter_keyed("shadow_grammar", || {
         view! {
-            <g shadow="inset 0 1 1 #ffffff1a" />
+            <g shadow="inset 0pt 1pt 1pt #ffffff1a" />
         }
         .into_def()
     });

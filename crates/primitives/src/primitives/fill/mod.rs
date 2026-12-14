@@ -301,7 +301,7 @@ mod paint_grammar_tests {
             Ok(Paint::Gradient(_))
         ));
         assert!(matches!(
-            "radial-gradient(circle 64 at 0.5 0.5, black, white)".parse::<Paint>(),
+            "radial-gradient(circle 64pt at 0.5 0.5, black, white)".parse::<Paint>(),
             Ok(Paint::Gradient(_))
         ));
     }

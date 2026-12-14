@@ -3,7 +3,7 @@ import SectionShell from "../layout/SectionShell"
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <g rounded=12 fill="#1C1C22" shadow="0 8 24 0 #00000040" />
+        <g rounded=12 fill="#1C1C22" shadow="0pt 8pt 24pt 0pt #00000040" />
         //   offset_x offset_y blur spread — one string, the CSS shape
     }
 }
@@ -22,11 +22,11 @@ pub fn Page() -> impl IntoElement {
 
 | Written | Meaning |
 | :--- | :--- |
-| `shadow="0 8 24 #00000040"` | offset_x offset_y blur, colour |
-| `shadow="0 8 24 0 #00000040"` | + spread (the fourth length) |
-| `shadow="inset 0 1 2 #ffffff20"` | inner shadow, drawn inward from the shape's edges |
+| `shadow="0pt 8pt 24pt #00000040"` | offset_x offset_y blur, colour |
+| `shadow="0pt 8pt 24pt 0pt #00000040"` | + spread (the fourth length) |
+| `shadow="inset 0pt 1pt 2pt #ffffff20"` | inner shadow, drawn inward from the shape's edges |
 | `shadow="8"` | Material's one-number elevation form |
-| `shadow="0 2 4 #0002, 0 8 16"` | layered — one layer per comma |
+| `shadow="0pt 2pt 4pt #0002, 0pt 8pt 16pt"` | layered — one layer per comma |
 | `shadow="none"` | no shadow |
 
 The lengths are logical px, and a `px` suffix on any of them is accepted and ignored. A colour is the four hex widths or the six words — the same vocabulary `fill` reads — stated **once**, on the first layer; a later layer uses that colour.
@@ -36,7 +36,7 @@ The lengths are logical px, and a `px` suffix on any of them is accepted and ign
 A comma is a layer. Porting a snippet you already have usually takes one edit: move the colour onto the first layer.
 
 ```rust
-<g rounded=12 fill="#1C1C22" shadow="0 2 4 #00000033, 0 8 24" />
+<g rounded=12 fill="#1C1C22" shadow="0pt 2pt 4pt #00000033, 0pt 8pt 24pt" />
 ```
 
 The layers composite over one another with **one colour between them**: where two overlap, coverage accumulates toward full and never past it. A soft halo and a tight core therefore read as one silhouette with more shape, not as two shadows laid on top, and the darkest a stack can get is the colour you wrote.
@@ -46,7 +46,7 @@ Two rules belong to this engine rather than to CSS, and the compiler refuses bot
 - **A shadow carries one colour.** The stage draws the falloff once, tinted, and cannot tint two falloffs differently. Only the first layer may name a colour:
 
   ```text
-  shadow="0 2 4 #00000033, 0 8 24 #0000004d"
+  shadow="0pt 2pt 4pt #00000033, 0pt 8pt 24pt #0000004d"
         ^ layer 1 carries a colour — one shadow per node, one colour per shadow;
           write the colour on the first layer
   ```
@@ -54,7 +54,7 @@ Two rules belong to this engine rather than to CSS, and the compiler refuses bot
 - **Only the first layer carries a spread.** The spread widens the shape the falloff is drawn from, and there is one such shape per node:
 
   ```text
-  shadow="0 2 4 1 #00000033, 0 8 24 2"
+  shadow="0pt 2pt 4pt 1pt #00000033, 0pt 8pt 24pt 2pt"
         ^ layer 1 carries a spread — the stage layers the falloff only;
           write the spread on the first layer
   ```
@@ -74,44 +74,44 @@ A shadow with no offset and a big blur is a glow. A shadow with spread and no of
 The Rust value and the string are one `Shadow`:
 
 ```rust
-<g shadow="0 8 24 0 #00000066" />
+<g shadow="0pt 8pt 24pt 0pt #00000066" />
 <g shadow=Shadow::drop((0, 8), 24, Color::hex_alpha(0x000000, 0.40)) />
 ```
 
-Stacks and tokens have both forms too: `shadow="0 2 4 #0002, 0 8 16"` is `Shadow::drop((0, 2), 4, Color::hex_alpha(0x000000, 0.13)).drops(&[(0.0, 8.0, 16.0)])`. Those are `f32` triples, so an integer literal does not reach them. `shadow="8"`, the bare-number elevation, is `Shadow::elevation(8.0)`. `inset` is a flag on the same shadow, not a different pass.
+Stacks and tokens have both forms too: `shadow="0pt 2pt 4pt #0002, 0pt 8pt 16pt"` is `Shadow::drop((0, 2), 4, Color::hex_alpha(0x000000, 0.13)).drops(&[(0.0, 8.0, 16.0)])`. Those are `f32` triples, so an integer literal does not reach them. `shadow="8"`, the bare-number elevation, is `Shadow::elevation(8.0)` — a dial rather than a distance, so it is the one number here that takes no unit. `inset` is a flag on the same shadow, not a different pass.
 
 The grammar as a value, for a shadow that lives in Rust:
 
 ```rust
-let toast: Shadow = shadow!("0 8 24 #00000066");
-let stacked: Shadow = shadow!("0 2 4 #00000033, 0 8 24");
+let toast: Shadow = shadow!("0pt 8pt 24pt #00000066");
+let stacked: Shadow = shadow!("0pt 2pt 4pt #00000033, 0pt 8pt 24pt");
 let lifted: Shadow = shadow!("8");
 ```
 
-`shadow!` is parsed while compiling, so `shadow!("0 8 24 #00000")` is an error at that literal naming the colour: a colour is checked against the same vocabulary `fill` reads, not accepted as "whatever is not a length". Layered shadows keep their layering, which the constructor form restates by hand.
+`shadow!` is parsed while compiling, so `shadow!("0pt 8pt 24pt #00000")` is an error at that literal naming the colour: a colour is checked against the same vocabulary `fill` reads, not accepted as "whatever is not a length". Layered shadows keep their layering, which the constructor form restates by hand.
 
-The fourth door is the one a theme file uses, where the string arrives at run time: `Shadow::from_str("0 8 24 #00000066")` runs the same parser and answers with the error instead of a value. It is a `FromStr` rather than a free function because `Shadow` is the primitives' own type, so the trait has a home.
+The fourth door is the one a theme file uses, where the string arrives at run time: `Shadow::from_str("0pt 8pt 24pt #00000066")` runs the same parser and answers with the error instead of a value. It is a `FromStr` rather than a free function because `Shadow` is the primitives' own type, so the trait has a home.
 
 ## The same grammar on text
 
 A shadow under a glyph run is a different pass — the box stage cannot blur letterforms — so it is its own prop, `glyph-shadow`, and its own value, `GlyphShadow`. The string grammar is the box one:
 
 ```rust
-<col text:glyph-shadow="0 2 4 #00000066" text:fs=14>"legible over anything"</col>
-<col text:glyph-shadow=glyph_shadow!("0 2 4 #00000066")>"the same value"</col>
+<col text:glyph-shadow="0pt 2pt 4pt #00000066" text:fs=14>"legible over anything"</col>
+<col text:glyph-shadow=glyph_shadow!("0pt 2pt 4pt #00000066")>"the same value"</col>
 ```
 
 On the `<text>` element itself the prop takes the same string, lowered while compiling, so nothing has to be imported to write it:
 
 ```rust
-<text glyph-shadow="0 2 4 #00000066">"legible"</text>
-<text glyph-shadow=glyph_shadow!("0 2 4 #00000066")>"the same value"</text>
+<text glyph-shadow="0pt 2pt 4pt #00000066">"legible"</text>
+<text glyph-shadow=glyph_shadow!("0pt 2pt 4pt #00000066")>"the same value"</text>
 ```
 
 One colour for the whole shadow, layers of falloff bottom first, so a soft halo plus a tight core is one literal:
 
 ```rust
-let halo = glyph_shadow!("0 0 12 #00000055, 0 1 2");   // one colour, two layers
+let halo = glyph_shadow!("0pt 0pt 12pt #00000055, 0pt 1pt 2pt");   // one colour, two layers
 ```
 
 A glyph shadow has the same six-layer budget and composites the same way. `glyph_shadow!("none")` is the identity — an unshadowed run, as a value, so a disabled state does not need a second code path.
@@ -128,7 +128,7 @@ The tail loss has no error to warn you, so it is silent: a seventh layer simply 
 
 | riode | web |
 | :--- | :--- |
-| `shadow="0 8 24 0 #00000040"` | `box-shadow: 0 8px 24px 0 rgba(0,0,0,0.4)` |
+| `shadow="0pt 8pt 24pt 0pt #00000040"` | `box-shadow: 0 8px 24px 0 rgba(0,0,0,0.4)` |
 | `shadow="inset …"` | `box-shadow: inset …` |
 | `shadow="8"` | Material's elevation, which CSS spells as a stack |
 | layers on one comma | the same comma list, with one colour for all of them |

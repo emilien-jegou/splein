@@ -15,7 +15,7 @@ impl FromStr for Shadow {
     /// One parser, in `riode-grammar::shadow`, the same one the `shadow=` attribute uses.
     ///
     /// It used to be two, and they disagreed about what a *layer* is: this one split on commas
-    /// *and* whitespace, so `shadow="0 2 4 #333, 0 8 24"` compiled and `Shadow::from_str` of the
+    /// *and* whitespace, so `shadow="0pt 2pt 4pt #333, 0pt 8pt 24pt"` compiled and `Shadow::from_str` of the
     /// same string refused it. The stage's two limits — one colour, a spread on the first layer
     /// only — are refused in the grammar, so both paths refuse the same strings for the same reason.
     fn from_str(s: &str) -> Result<Self, String> {
@@ -75,31 +75,41 @@ mod tests {
 
     #[test]
     fn a_stated_unit_is_read_rather_than_ignored() {
-        let shadow: Shadow = "0 8pt 24pt 0 #00000040".parse().expect("valid shadow");
+        let shadow: Shadow = "0pt 8pt 24pt 0pt #00000040".parse().expect("valid shadow");
         assert_eq!(shadow.max_softness(), web(0.0, 8.0, 24.0, 0.0));
         assert!(shadow.max_softness() > 0.0, "the blur must survive its unit");
-        let unitless: Shadow = "0 8 24 0 #00000040".parse().expect("valid shadow");
-        assert_eq!(shadow.max_softness(), unitless.max_softness());
+        // The same shadow with its points written as the short form of each unit.
+        let stated: Shadow = "0pt 8pt 24pt 0pt #00000040".parse().expect("valid shadow");
+        assert_eq!(shadow, stated);
+    }
+
+    /// A written length states its unit, and the sentence the door gives is the one an author meets
+    /// here — so this is the place the shadow grammar is proved to pass it through.
+    #[test]
+    fn a_token_without_a_unit_names_the_one_to_write() {
+        let error = "0 8pt 24pt 0pt #00000040".parse::<Shadow>().unwrap_err();
+        assert!(error.contains("states no unit"), "{error}");
+        assert!(error.contains("0pt"), "{error}");
     }
 
     #[test]
     fn a_token_that_is_not_a_length_is_an_error() {
-        let error = "0 8em 24 0 #00000040".parse::<Shadow>().unwrap_err();
+        let error = "0pt 8em 24pt 0pt #00000040".parse::<Shadow>().unwrap_err();
         assert!(error.contains("8em"), "{error}");
-        assert!(error.contains("not a length"), "{error}");
+        assert!(error.contains("not a length") || error.contains("units are"), "{error}");
     }
 
     /// A shadow is laid out, so a device unit is refused where it used to be stripped.
     #[test]
     fn a_device_unit_is_refused() {
-        let error = "0 8px 24px 0 #00000040".parse::<Shadow>().unwrap_err();
+        let error = "0pt 8px 24px 0pt #00000040".parse::<Shadow>().unwrap_err();
         assert!(error.contains("device unit"), "{error}");
     }
 
     #[test]
     fn the_fourth_token_is_a_spread_or_a_colour() {
-        let spread: Shadow = "0 4pt 12pt 2pt".parse().expect("valid shadow");
-        let colored: Shadow = "0 4pt 12pt black".parse().expect("valid shadow");
+        let spread: Shadow = "0pt 4pt 12pt 2pt".parse().expect("valid shadow");
+        let colored: Shadow = "0pt 4pt 12pt black".parse().expect("valid shadow");
         assert_eq!(spread.max_softness(), web(0.0, 4.0, 12.0, 2.0));
         assert_eq!(colored.max_softness(), web(0.0, 4.0, 12.0, 0.0));
         assert_eq!(spread.spread, 2.0, "the spread is a spread, not a colour");
@@ -116,7 +126,7 @@ mod tests {
 
     #[test]
     fn inset_still_prefixes() {
-        let shadow: Shadow = "inset 0 1pt 2pt 0 #00000033".parse().expect("valid shadow");
+        let shadow: Shadow = "inset 0pt 1pt 2pt 0pt #00000033".parse().expect("valid shadow");
         assert_eq!(shadow.max_softness(), web(0.0, 1.0, 2.0, 0.0));
     }
 }

@@ -30,7 +30,7 @@ fn live_fill(tint: Signal<Color>) -> impl IntoElement {
 /// there is no expression form for "a shadow whose blur is live".
 #[allow(dead_code)]
 fn holed_shadow(blur: Signal<f32>) -> impl IntoElement {
-    view! { <g shadow="0 8 {blur.get()} 0 #00000040" /> }
+    view! { <g shadow="0pt 8pt {blur.get()} 0pt #00000040" /> }
 }
 
 /// And the same for a paint: a gradient whose stop is live keeps the gradient's own grammar, which has
@@ -48,7 +48,7 @@ fn holed_geometry(radius: Signal<f32>, x: Signal<f32>) -> impl IntoElement {
         <g
             shape="rounded {radius.get()}"
             mask="box({radius.get()}) minus band(45, 40)"
-            transform="translate {x.get()} 0"
+            transform="translate {x.get()} 0pt"
             outline="{radius.get()} #6366F1 2"
             stroke="{radius.get()} #FFFFFF14" />
     }

@@ -59,9 +59,9 @@ fn the_split_words_are_the_ones_the_enum_names() {
 
 #[test]
 fn a_shadow_literal_reaches_a_container_the_way_it_reaches_a_run() {
-    let container = template(view! { <col text:glyph-shadow="0 2 12 #00000080">"x"</col> });
+    let container = template(view! { <col text:glyph-shadow="0pt 2pt 12pt #00000080">"x"</col> });
     let literal: riode_core::scene::glyph_shadow::GlyphShadow =
-        crate::text::syntax::glyph_shadow::__prop!("0 2 12 #00000080");
+        crate::text::syntax::glyph_shadow::__prop!("0pt 2pt 12pt #00000080");
     // The shadow is a *deferred* entry rather than a builder field (2026-12-16, so that a binding or
     // a condition can re-apply it), so the assertion reads the config the template folds into.
     let leaf = container.into_leaf();
@@ -80,7 +80,7 @@ fn a_shadow_literal_reaches_a_container_the_way_it_reaches_a_run() {
     // marker struct — the generated call was a bare `prop::<glyph_shadow>`. It is a *deferred* prop
     // entry, not a field write (it lands on `TextConfig` at build, so a conditional or signal value
     // re-applies), which is why this half asserts that it builds rather than that the field is set.
-    let _run = view! { <text glyph-shadow="0 2 12 #00000080">"x"</text> };
+    let _run = view! { <text glyph-shadow="0pt 2pt 12pt #00000080">"x"</text> };
 }
 
 #[test]

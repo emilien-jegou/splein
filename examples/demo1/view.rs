@@ -44,14 +44,14 @@ fn compile_only_probes() {
     // none of these builders is mounted.
     if false {
         let _ = view! { <scroll axis="horizontal" /> };
-        let _ = view! { <scroll axis="vertical" overscroll="12" /> };
+        let _ = view! { <scroll axis="vertical" overscroll="12pt" /> };
         let _ = view! {
             <col
                 w="50%"
                 aspect-ratio="16:9"
-                my="4"
-                mx="8"
-                p="2"
+                my="4pt"
+                mx="8pt"
+                p="2pt"
                 z="3"
                 items="stretch"
                 justify="space-between"
@@ -59,12 +59,12 @@ fn compile_only_probes() {
                 anchor="center"
                 hit-test="opaque"
                 clip="false"
-                gap="8"
+                gap="8pt"
                 visible="false"
                 fill="#336699"
                 blend="multiply"
                 opacity="0.5"
-                rounded="8"
+                rounded="8pt"
             />
         };
         let _ = view! {
@@ -241,8 +241,8 @@ fn ConditionalVocabulary(#[axe(group)] axes: VocabularyAxes) -> impl IntoElement
             }
             if @pressed {
                 fill="#112233"
-                py="4"
-                px="8"
+                py="4pt"
+                px="8pt"
             }
             if @hovered {
                 m=5.0

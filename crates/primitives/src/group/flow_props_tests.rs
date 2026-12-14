@@ -63,9 +63,9 @@ fn the_literal_form_matches_the_builder_form() {
 fn every_flow_prop_accepts_its_string_spelling() {
     let layout = view! {
         <row
-            gap="8 16"
-            gap-x="8"
-            gap-y="6"
+            gap="8pt 16pt"
+            gap-x="8pt"
+            gap-y="6pt"
             justify="between"
             items="center"
             content="between"

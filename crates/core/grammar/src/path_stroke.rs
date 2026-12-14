@@ -139,7 +139,7 @@ pub fn parse(input: &str) -> Result<Spec> {
         ));
     };
     let mut spec = Spec {
-        width: length::parse(width, Bare::Paint, "a width")?,
+        width: length::parse(width, Bare::Pixels, "a width")?,
         colour: Colour::Named(colour::Named::Black),
         dash: [0.0; 4],
         dash_len: 0,
@@ -153,7 +153,7 @@ pub fn parse(input: &str) -> Result<Spec> {
             match name {
                 "dash" => dash(&mut spec, argument, at)?,
                 "offset" => {
-                    spec.offset = length::parse(argument, Bare::Paint, "a dash offset")?;
+                    spec.offset = length::parse(argument, Bare::Pixels, "a dash offset")?;
                 }
                 _ => spec.cap = cap(argument, at)?,
             }

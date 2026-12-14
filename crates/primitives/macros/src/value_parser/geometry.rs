@@ -84,7 +84,7 @@ pub(super) fn parse_shape(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStr
     })
 }
 
-/// `transform="scale 1.2 translate 4 8"` — ops compose left to right.
+/// `transform="scale 1.2 translate 4pt 8pt"` — ops compose left to right.
 ///
 /// The grammar is `riode-grammar::geometry`'s, the same one `Transform::from_str` reads: it names
 /// the ops, fills a one-number `translate`'s y with zero and a one-number `scale`'s second axis.
@@ -159,7 +159,7 @@ mod geometry_tests {
     #[test]
     fn ops_compose_left_to_right() {
         // translate first, then the uniform scale: the later op is the outer matrix.
-        let built = transform("translate 4 8 scale 1.2")
+        let built = transform("translate 4pt 8pt scale 1.2")
             .expect("a chain")
             .to_string()
             .replace(' ', "");

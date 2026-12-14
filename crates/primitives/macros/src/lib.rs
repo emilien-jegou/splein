@@ -114,7 +114,7 @@ pub fn filter(tokens: TokenStream) -> TokenStream {
     grammar_entry(grammar::filter_macro(tokens.into()))
 }
 
-/// The glyph-shadow grammar at the call site: `glyph_shadow!("0 2 4 #00000066")`.
+/// The glyph-shadow grammar at the call site: `glyph_shadow!("0pt 2pt 4pt #00000066")`.
 ///
 /// The same string grammar `shadow=` takes, lowered to the run's `GlyphShadow`: one colour, layered
 /// falloff. `glyph_shadow!("none")` is the identity.

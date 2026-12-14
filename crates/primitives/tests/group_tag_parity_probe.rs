@@ -69,7 +69,7 @@ macro_rules! body {
         |_cx: &Cx| {
             IntoElement::into_element({
                 view! {
-                    <$tag $($extra)* w="fill" h=120.0 shadow="0 8 24 #00000066"
+                    <$tag $($extra)* w="fill" h=120.0 shadow="0pt 8pt 24pt #00000066"
                           text:color="#FFFFFF" role="button"
                           if @hovered { fill=0xFF0000 } />
                 }

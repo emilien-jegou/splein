@@ -23,7 +23,7 @@ fn fill_takes_a_linear_gradient_literal() {
 #[test]
 fn shadow_takes_the_box_shadow_offsets() {
     let built = view! {
-        <g shadow="0 8 32 0 #00000060" />
+        <g shadow="0pt 8pt 32pt 0pt #00000060" />
     };
     let def = built.into_def();
     assert!(def.paint.underlay.is_some(), "the shadow landed in underlay");
@@ -57,7 +57,7 @@ fn a_literal_keeps_the_constructor_form_for_live_values() {
 #[test]
 fn fill_takes_a_radial_gradient_literal() {
     let built = view! {
-        <g fill="radial-gradient(circle 64 at 0.5 0.5, #101014, #1C1C22)" />
+        <g fill="radial-gradient(circle 64pt at 0.5 0.5, #101014, #1C1C22)" />
     };
     let def = built.into_def();
     let surface = def.paint.surface.as_ref().expect("the radial gradient landed");

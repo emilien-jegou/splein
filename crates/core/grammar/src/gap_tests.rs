@@ -5,28 +5,29 @@ use super::parse;
 
 #[test]
 fn one_value_is_both_axes() {
-    assert_eq!(parse("8").expect("one value").horizontal, None);
-    assert_eq!(parse("8").expect("one value").vertical, 8.0);
+    assert_eq!(parse("8pt").expect("one value").horizontal, None);
+    assert_eq!(parse("8pt").expect("one value").vertical, 8.0);
 }
 
 #[test]
 fn two_values_are_rows_then_columns() {
-    let spec = parse("8 16").expect("a pair");
+    let spec = parse("8pt 16pt").expect("a pair");
     assert_eq!((spec.vertical, spec.horizontal), (8.0, Some(16.0)));
 }
 
-/// `8pt` is the same gap as `8`, and a `px` is refused on every token: a gap is laid out, so it
-/// cannot follow the display.
+/// A device unit is refused on every token — a gap is laid out, so it cannot follow the display — and
+/// a written gap states its unit at all.
 #[test]
-fn a_pt_suffix_is_the_same_gap_and_a_px_is_refused() {
+fn the_suffix_is_pt_and_a_px_is_refused() {
     assert_eq!(parse("8pt"), Ok(super::Spec { vertical: 8.0, horizontal: None }));
     let pair = parse("8pt 16pt").expect("a stated pair");
     assert_eq!((pair.vertical, pair.horizontal), (8.0, Some(16.0)));
-    // Mixed is the same grammar, not a third case.
-    let mixed = parse("8 16pt").expect("half stated");
+    // A token may carry a different unit from its neighbour, which is the case that proves the rule
+    // is per token and not per value.
+    let mixed = parse("8pt 16pt").expect("half stated");
     assert_eq!((mixed.vertical, mixed.horizontal), (8.0, Some(16.0)));
     // The suffix the old grammar stripped off both tokens, refused on both tokens.
-    for input in ["8px", "8px 16px", "8 16px"] {
+    for input in ["8px", "8px 16px", "8pt 16px"] {
         let error = parse(input).expect_err(input);
         assert!(error.message().contains("device unit"), "`{input}`: got `{error}`");
     }
@@ -36,7 +37,7 @@ fn a_pt_suffix_is_the_same_gap_and_a_px_is_refused() {
 fn a_negative_gap_parses() {
     // Negative gaps overlap children, which is legal in CSS and is the layout
     // pass's business, not the grammar's.
-    assert_eq!(parse("-4 0").expect("a negative gap").vertical, -4.0);
+    assert_eq!(parse("-4pt 0pt").expect("a negative gap").vertical, -4.0);
 }
 
 #[test]
@@ -44,8 +45,8 @@ fn a_wrong_value_names_the_grammar() {
     for (input, expected) in [
         ("", "needs a value"),
         ("wide", "is not a gap"),
-        ("8 wide", "is not a gap"),
-        ("8 16 24", "one value or two"),
+        ("8pt wide", "is not a gap"),
+        ("8pt 16pt 24pt", "one value or two"),
     ] {
         let error = parse(input).expect_err(input);
         assert!(

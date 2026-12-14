@@ -7,12 +7,12 @@ use riode_grammar::{Bare, Measure};
 
 /// One device pixel, the unit a stroke's bare number is.
 fn px(value: f32) -> Measure {
-    Measure::parse(&value.to_string(), Bare::Paint).expect("a bare number is a device unit")
+    Measure::parse(&value.to_string(), Bare::Pixels).expect("a bare number is a device unit")
 }
 
 /// One point, the unit a `pt` suffix states.
 fn pt(value: f32) -> Measure {
-    Measure::parse(&format!("{value}pt"), Bare::Paint).expect("a stated point")
+    Measure::parse(&format!("{value}pt"), Bare::Pixels).expect("a stated point")
 }
 
 /// A parsed spec, for the shorter assertions below.

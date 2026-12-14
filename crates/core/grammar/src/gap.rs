@@ -1,7 +1,7 @@
 // Responsibility: The gap grammar — one value for both axes, or a main/cross pair — parsed once
 // for the `gap=` attribute and for `Gap::from`.
 
-//! `gap="8"` sets both axes; `gap="8 16"` is CSS's pair — rows first, then columns — in every
+//! `gap="8pt"` sets both axes; `gap="8pt 16pt"` is CSS's pair — rows first, then columns — in every
 //! container, whatever direction its children flow in.
 //!
 //! One implementation because the two consumers used to disagree: the compiler

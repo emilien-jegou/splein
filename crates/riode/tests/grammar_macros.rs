@@ -70,7 +70,7 @@ mod snippets {
         let drag = drag!("x snap=0,110,220 elastic=0.15 momentum").bind();
         let eased = drag!("y bounds=0..120 transition=spring:smooth").bind();
         view! {
-            <col p="10 20" gap={6} w="100vw" h="60vh">
+            <col p="10pt 20pt" gap={6} w="100vw" h="60vh">
                 <g attach={drag} w={220} h={36} />
                 <g attach={eased} w={220} h={36} />
             </col>
@@ -96,29 +96,26 @@ fn the_transition_attribute_is_built_through_the_same_grammar() {
     );
 }
 
-/// `p="10 20"` — the box grammar the CSS-trained author tries first. Each arity
+/// `p="10pt 20pt"` — the box grammar the CSS-trained author tries first. Each arity
 /// lowers to the constructor that *is* that declaration, so the precedence rank
-/// (`all` < axis < side) survives: `p="10 20"` is `symmetric`, not `sides`, and
+/// (`all` < axis < side) survives: `p="10pt 20pt"` is `symmetric`, not `sides`, and
 /// a later `px=` still wins.
 #[test]
 fn the_box_spacing_grammar_lowers_every_arity() {
-    let one: Padding = riode::group::syntax::p::__prop!("12");
+    let one: Padding = riode::group::syntax::p::__prop!("12pt");
     assert_eq!(one.to_array(), [12.0; 4]);
 
-    let pair: Padding = riode::group::syntax::p::__prop!("10 20");
+    let pair: Padding = riode::group::syntax::p::__prop!("10pt 20pt");
     assert_eq!(pair.to_array(), [10.0, 20.0, 10.0, 20.0]);
 
-    let three: Padding = riode::group::syntax::p::__prop!("10 20 30");
+    let three: Padding = riode::group::syntax::p::__prop!("10pt 20pt 30pt");
     assert_eq!(three.to_array(), [10.0, 20.0, 30.0, 20.0]);
 
-    let four: Padding = riode::group::syntax::p::__prop!("1 2 3 4");
+    let four: Padding = riode::group::syntax::p::__prop!("1pt 2pt 3pt 4pt");
     assert_eq!(four.to_array(), [1.0, 2.0, 3.0, 4.0]);
 
-    // The `pt` suffix is the same inset as the bare number, and `m` is the same grammar one type
-    // over.
-    let suffixed: Padding = riode::group::syntax::p::__prop!("8pt");
-    assert_eq!(suffixed.to_array(), [8.0; 4]);
-    let margin: Margin = riode::group::syntax::m::__prop!("10 20");
+    // Every written length states its unit, and `m` is the same grammar one type over.
+    let margin: Margin = riode::group::syntax::m::__prop!("10pt 20pt");
     assert_eq!(margin.to_array(), [10.0, 20.0, 10.0, 20.0]);
 }
 
@@ -146,7 +143,7 @@ fn the_filter_macro_is_the_from_str_twin() {
 /// The glyph shadow, whose layers are the other list the DSL spells as a string.
 #[test]
 fn the_glyph_shadow_grammar_is_a_value() {
-    let shadow: riode::scene::glyph_shadow::GlyphShadow = glyph_shadow!("0 2 4 #00000066");
+    let shadow: riode::scene::glyph_shadow::GlyphShadow = glyph_shadow!("0pt 2pt 4pt #00000066");
     assert_eq!(shadow.layers.len(), 1);
     assert!(!shadow.layers[0].is_noop());
 
@@ -243,24 +240,24 @@ fn the_phase_grammar_is_checked_while_compiling() {
 /// accepted where any other laid-out length in the DSL accepts one.
 ///
 /// The grammar used to index the second number unconditionally, so
-/// `transform="translate 4"` panicked the compiler instead of compiling or
+/// `transform="translate 4pt"` panicked the compiler instead of compiling or
 /// explaining itself — the worst of the three outcomes.
 #[test]
 fn a_transform_takes_one_number_and_a_pt_suffix() {
-    let x_only: Transform = transform!("translate 4");
+    let x_only: Transform = transform!("translate 4pt");
     assert_eq!(x_only, Transform::from_translation(4.0, 0.0));
 
     let suffixed: Transform = transform!("translate 4pt 8pt");
     assert_eq!(suffixed, Transform::from_translation(4.0, 8.0));
 
     // A following op is not mistaken for the missing y.
-    let chained: Transform = transform!("translate 4 rotate 30");
+    let chained: Transform = transform!("translate 4pt rotate 30");
     let expected = Transform::from_rotation_degrees(30.0)
         .multiply(&Transform::from_translation(4.0, 0.0));
     assert_eq!(chained, expected);
 
     // The attribute and the run-time twin read one parser, so they are one answer.
-    let parsed: Transform = "translate 4 rotate 30".parse().expect("the grammar's own answer");
+    let parsed: Transform = "translate 4pt rotate 30".parse().expect("the grammar's own answer");
     assert_eq!(chained, parsed);
 
     // The shape grammar reads the same numbers, suffix and all — it shares the
@@ -290,8 +287,8 @@ fn every_paint_prop_reads_the_same_colour_words() {
     let outlined: (Measure, Color, Measure) = outline!("2 white");
     assert_eq!(outlined, (pixels(2.0), Color::WHITE, Measure::ZERO));
 
-    let shadowed: Shadow = shadow!("0 2 4 white");
-    let same_shadow: Shadow = shadow!("0 2 4 #ffffff");
+    let shadowed: Shadow = shadow!("0pt 2pt 4pt white");
+    let same_shadow: Shadow = shadow!("0pt 2pt 4pt #ffffff");
     assert_eq!(shadowed, same_shadow, "the word and the hex name one colour");
 
     // The case-insensitive spelling, because a stylesheet-trained author writes
@@ -335,10 +332,10 @@ fn the_shadow_grammar_agrees_with_its_runtime_twin() {
     agrees!(
         "none",
         "4",
-        "0 8 24 #00000060",
-        "inset 0 1 1 #ffffff1a",
-        "0 8pt 24pt 2 #00000060",
-        "0 2 4 #00000033, 0 8 24",
+        "0pt 8pt 24pt #00000060",
+        "inset 0pt 1pt 1pt #ffffff1a",
+        "0pt 8pt 24pt 2pt #00000060",
+        "0pt 2pt 4pt #00000033, 0pt 8pt 24pt",
     );
 }
 

@@ -4,7 +4,7 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::LitStr;
 
-/// `gap="8"` sets both axes; `gap="8 16"` is CSS's pair — rows first, then columns.
+/// `gap="8pt"` sets both axes; `gap="8pt 16pt"` is CSS's pair — rows first, then columns.
 ///
 /// Parsed in `riode-grammar`, by the *same* function `Gap::from` calls. The two
 /// paths used to disagree — the compiler accepted a suffix the run-time parser

@@ -34,7 +34,7 @@ pub(crate) fn filter_macro(input: TokenStream2) -> syn::Result<TokenStream2> {
     crate::value_parser::filter_value(&literal)
 }
 
-/// `glyph_shadow!("0 2 4 #00000066")` — the glyph run's shadow, as a value.
+/// `glyph_shadow!("0pt 2pt 4pt #00000066")` — the glyph run's shadow, as a value.
 ///
 /// One colour for the whole shadow and layered falloff, exactly the box
 /// `shadow=` grammar lowered to `scene::glyph_shadow::GlyphShadow` instead of

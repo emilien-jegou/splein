@@ -3,7 +3,13 @@ use riode::prelude::*;
 use riode::paint::props::*;
 
 // The desktop toolkit: XDG entries and icons, read live.
-use riode_toolkit_desktop::{use_desktop_entries, use_icon_theme, AppEntry};
+use riode_toolkit_desktop::{use_desktop_entries, use_icon_theme, AppEntry, IconTheme};
+
+/// One question, asked outside the view: a `{…}` child is a value, and a branch written there is
+/// refused on purpose.
+fn Pgdesktop_themed(icons: &IconTheme, icon: &str) -> &'static str {
+    if icons.has(icon) { "Pgdesktop_themed" } else { "unthemed" }
+}
 
 #[component]
 pub fn Pgdesktop_Page() -> impl IntoElement {
@@ -15,7 +21,7 @@ pub fn Pgdesktop_Page() -> impl IntoElement {
             for entry in apps.all() key={|e: &AppEntry| e.id.clone()} {
                 <text fs=13>{entry.name.clone()}</text>
                 // the theme answers the file for an icon *name*, None when it lacks it
-                <text fs=11>{move || if icons.has(&entry.icon) { "themed" } else { "unthemed" }}</text>
+                <text fs=11>{Pgdesktop_themed(&icons, &entry.icon)}</text>
             }
         </col>
     }

@@ -307,7 +307,7 @@ which namespaces exist instead of failing in the parser.
 
 ### A painted slot on a component tag lands on its root
 
-`<Card shadow="0 8 24 #00000055" />` is not a prop the component declared, and it does not need to be:
+`<Card shadow="0pt 8pt 24pt #00000055" />` is not a prop the component declared, and it does not need to be:
 a **paint** attribute written on a component tag is lifted onto the component's root node, which is
 where a shadow means something. A plain prop the component does *not* declare is still refused by
 name, so the two cases are told apart rather than merged — and a conditional `if @hovered { shadow=… }`

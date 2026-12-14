@@ -49,7 +49,7 @@ pub use crate::primitives::shadow::{Shadow, ShadowLayer};
 pub use crate::primitives::stroke::{OutsetStroke, Stroke};
 // The named props a view states with braces (`shape=`, `outline=`, `blend={{ … }}`) are NOT here.
 // Every marker in `props` is spelled like the slot it fills and lives in the *value* namespace, so a
-// glob of it turns an ordinary `let shadow = shadow!("0 8 24 #00000066")` into a pattern match
+// glob of it turns an ordinary `let shadow = shadow!("0pt 8pt 24pt #00000066")` into a pattern match
 // against a unit struct — the façade's own `paint_grammar_macros` test failed exactly that way when
 // this line existed. A page that states a slot by name imports the marker it needs
 // (`use riode_primitives::props::shape;`), which is a deliberate act rather than a prelude's side

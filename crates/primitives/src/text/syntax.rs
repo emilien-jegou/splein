@@ -222,7 +222,7 @@ mod tests {
     fn the_glyph_shadow_literal_lowers_to_the_payload() {
         use riode_core::foundation::Color;
         use riode_core::scene::glyph_shadow::GlyphShadow;
-        let lowered = __riode_text_glyph_shadow_prop!("0 2 12 0 #00000080");
+        let lowered = __riode_text_glyph_shadow_prop!("0pt 2pt 12pt 0pt #00000080");
         let expected =
             GlyphShadow::web_like(0.0, 2.0, 12.0, 0.0, Color::rgba8(0, 0, 0, 0x80));
         assert_eq!(lowered, expected);

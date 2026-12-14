@@ -27,7 +27,7 @@ fn device(scale: f32) -> Transform {
 /// sink's alignment.
 #[test]
 fn a_one_pixel_rule_is_one_device_pixel_at_every_scale() {
-    let one = Measure::parse("1px", riode_core::foundation::Bare::Paint).expect("a device pixel");
+    let one = Measure::parse("1px", riode_core::foundation::Bare::Pixels).expect("a device pixel");
 
     for scale in [1.0_f32, 1.25, 1.5, 2.0, 3.0] {
         let points = one.points(scale);

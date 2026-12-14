@@ -68,7 +68,7 @@ impl GroupElement {
         self.flow.distribution = flow_field(&self.condition(), current_d, base_d, place.map(|p| p.justify));
         self
     }
-    /// One to two values: `gap=8` is both axes, `gap="8 16"` is the
+    /// One to two values: `gap=8` is both axes, `gap="8pt 16pt"` is the
     /// positional pair — main first, then cross (T2.2).
     pub fn gap(mut self, g: impl IntoProp<Gap>) -> Self {
         let base = self.layout.gap;
@@ -96,7 +96,7 @@ impl GroupElement {
     /// Every padding shorthand is a *part* of one field, so `p=12 px=4` is two parts merged by
     /// `Padding`'s own precedence (the more specific declaration wins, an equal one wins by write
     /// order), and a part may be a signal — it composes with the parts around it instead of replacing
-    /// them. The literal grammar lowers `p="10 20"` to the same parts (`p` then `px`/`py` per arity).
+    /// them. The literal grammar lowers `p="10pt 20pt"` to the same parts (`p` then `px`/`py` per arity).
     pub fn p(mut self, v: impl IntoProp<Padding>) -> Self {
         self = self.merge_padding(v.into_prop());
         self
@@ -265,9 +265,9 @@ mod tests {
         let plain = GroupElement::default().col().gap(8.0);
         assert_eq!(layout(&plain).effective_gap().along(Direction::Vertical), (8.0, 8.0));
 
-        // And the pair form does not flip with the direction: `gap="8 16"` is 8 between rows and
+        // And the pair form does not flip with the direction: `gap="8pt 16pt"` is 8 between rows and
         // 16 between columns in a `<col>` *and* in a `<row>`.
-        let pair = Gap::from("8 16");
+        let pair = Gap::from("8pt 16pt");
         assert_eq!(pair.along(Direction::Vertical), (8.0, 16.0));
         assert_eq!(pair.along(Direction::Horizontal), (16.0, 8.0));
     }

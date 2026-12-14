@@ -228,9 +228,9 @@ crate::impl_value_from_number!(Padding, Padding::all);
 
 /// The space between a container's children.
 ///
-/// **Physical, in CSS's order**: `gap="8 16"` is eight points between rows and sixteen between
+/// **Physical, in CSS's order**: `gap="8pt 16pt"` is eight points between rows and sixteen between
 /// columns — `row-gap` then `column-gap` — in every container, whatever `direction` its children
-/// flow in. That is what `gap: 8px 16px` means in CSS and what `p="10 20"` means one prop over, so
+/// flow in. That is what `gap: 8px 16px` means in CSS and what `p="10pt 20pt"` means one prop over, so
 /// an author who has learned one has learned all of them.
 ///
 /// It used to be *logical* (`main`, `cross`), which read the same string as vertical-then-horizontal
@@ -319,10 +319,10 @@ crate::impl_from_string_via_str!(Gap);
 
 /// The run-time twin of `p=`/`m=` — one to four values, the same parser the attribute uses.
 ///
-/// This used to take one value and answer `ZERO` for anything else, so `p="10 20"` compiled and
-/// `Padding::from("10 20")` silently lost the inset. The arity decides which constructor runs,
+/// This used to take one value and answer `ZERO` for anything else, so `p="10pt 20pt"` compiled and
+/// `Padding::from("10pt 20pt")` silently lost the inset. The arity decides which constructor runs,
 /// because that is what carries the per-side precedence rank (`all` < axis < side) — the same rule
-/// that lets `p="10 20"` and `px={4}` disagree in a defined way.
+/// that lets `p="10pt 20pt"` and `px={4}` disagree in a defined way.
 macro_rules! box_spacing_from_str {
     ($name:ident) => {
         impl From<&str> for $name {
@@ -367,47 +367,32 @@ mod box_spacing_tests;
 mod gap_grammar_tests {
     use super::*;
 
-    /// The inputs both entry points must read the same way. `"8pt 16pt"` is the
-    /// pair form the compiler path used to strip and this one used to refuse: one
-    /// parser now, so the fixture is short — but it still proves the divergence is
-    /// gone, and `"8px"` proves the device unit is refused on both paths.
+    /// The inputs both entry points must read the same way. One parser now, so the fixture is
+    /// short — but it still proves the divergence is gone, and the refusals prove the two rules a
+    /// written length obeys hold on this path as well as at the attribute.
     #[test]
     fn the_run_time_twin_reads_what_the_attribute_reads() {
-        assert_eq!(Gap::from("8"), Gap::both(8.0));
         assert_eq!(Gap::from("8pt"), Gap::both(8.0));
         // A gap is laid out, so a device unit is refused rather than converted, and this path
         // degrades to the closed gap instead of panicking.
         assert_eq!(Gap::from("8px"), Gap::default());
-        assert_eq!(
-            Gap::from("8 16"),
-            Gap::Split {
+        let pair = Gap::Split {
             vertical: Px::from(8.0),
             horizontal: Px::from(16.0),
-        }
-        );
-        assert_eq!(
-            Gap::from("8pt 16pt"),
-            Gap::Split {
-            vertical: Px::from(8.0),
-            horizontal: Px::from(16.0),
-        }
-        );
-        assert_eq!(
-            Gap::from("8 16pt"),
-            Gap::Split {
-            vertical: Px::from(8.0),
-            horizontal: Px::from(16.0),
-        }
-        );
+        };
+        assert_eq!(Gap::from("8pt 16pt"), pair);
     }
 
     /// A value that arrives at run time degrades instead of taking the process
     /// down — that is the whole difference between this path and the attribute,
-    /// which cannot receive a bad value at all.
+    /// which cannot receive a bad value at all. A written length that states no unit joins the
+    /// list: `gap=8` is the short form, `"8"` is not a gap.
     #[test]
     fn an_unreadable_value_degrades_instead_of_panicking() {
         assert_eq!(Gap::from("wide"), Gap::default());
-        assert_eq!(Gap::from("8 16 24"), Gap::default());
+        assert_eq!(Gap::from("8pt"), Gap::default());
+        assert_eq!(Gap::from("8pt 16pt"), Gap::default());
+        assert_eq!(Gap::from("8pt 16pt 24pt"), Gap::default());
         assert_eq!(Gap::from(""), Gap::default());
     }
 }

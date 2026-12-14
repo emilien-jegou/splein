@@ -10,11 +10,11 @@
 //! shape="squircle 12"               // exponent 4.0
 //! shape="squircle 12 5"
 //!
-//! transform="translate 4 8 scale 1.2"
+//! transform="translate 4pt 8pt scale 1.2"
 //! transform="rotate 12"
 //! ```
 //!
-//! A transform is a **list of ops applied left to right**: `translate 4 8 scale 1.2` moves the box
+//! A transform is a **list of ops applied left to right**: `translate 4pt 8pt scale 1.2` moves the box
 //! and then scales it about the origin, so each later op is the outer transform. The list is kept
 //! as written here and folded by each consumer, because the fold is where the matrix type lives.
 //!
@@ -24,7 +24,7 @@
 //!   laid-out size, so the suffix is a spelling a stylesheet-trained author will reach for — and a
 //!   transform that refused it would be the one place their habit failed.
 //! - `translate` fills a missing y with `0`, which is CSS's `translate(tx)`. The unconditionally
-//!   indexed second number here is what *panicked the proc macro* on `transform="translate 4"`.
+//!   indexed second number here is what *panicked the proc macro* on `transform="translate 4pt"`.
 //! - `scale 1.2` is uniform: both axes get the one number, filled in here rather than by each
 //!   reader.
 //!
@@ -118,8 +118,12 @@ pub fn parse_shape(input: &str) -> Result<Shape> {
                 return Err(Error::new(name_at, "`squircle` needs a radius"));
             };
             let radius = length((at, radius), "a radius")?;
+            // An exponent is a *ratio* — `2` is a circle, `4` the classic squircle — so it is not a
+            // length and takes no unit. `squircle 12pt 4` is the spelling.
             let exponent = match numbers.get(1) {
-                Some(token) => length(*token, "an exponent")?,
+                Some((at, token)) => text::number(token)
+                    .map(Finite::get)
+                    .ok_or_else(|| Error::new(*at, format!("`{token}` is not an exponent")))?,
                 None => SQUIRCLE_EXPONENT,
             };
             if numbers.len() > 2 {
@@ -218,12 +222,15 @@ fn words(raw: &str) -> Vec<(usize, &str)> {
     text::tokens(raw, &[','])
 }
 
-/// A length token: a radius, an offset. Laid out, so `pt` or a bare number — and `px` refused.
+/// A length token: a radius, an offset. Laid out, so it states `pt` — and `px` is refused.
+///
+/// Both refusals the unit model words are passed through as it words them: a radius that states no
+/// unit and a radius that states a device one are the same sentence wherever an author meets them.
 fn length(token: (usize, &str), expected: &str) -> Result<f32> {
     let (at, token) = token;
     match length::laid_out(token) {
         Ok(points) => Ok(points),
-        Err(error @ MeasureError::DeviceUnitOnLayout) => {
+        Err(error @ (MeasureError::NoUnit | MeasureError::DeviceUnitOnLayout)) => {
             Err(length::refusal(error, token, expected))
         }
         Err(_) => Err(Error::new(at, format!("`{token}` is not {expected}"))),

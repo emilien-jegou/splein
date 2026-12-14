@@ -83,7 +83,7 @@ fn materials(build: impl FnOnce(&Cx) -> Element) -> usize {
 #[test]
 fn a_painted_slot_on_a_component_tag_is_delivered_to_its_root_node() {
     let bare = materials(|_cx| view! { <Card title="plain" /> });
-    let shadowed = materials(|_cx| view! { <Card title="shadowed" shadow="0 8 24 #00000066" /> });
+    let shadowed = materials(|_cx| view! { <Card title="shadowed" shadow="0pt 8pt 24pt #00000066" /> });
     assert_eq!(bare, 0, "the bare card paints no material");
     assert!(
         shadowed > bare,

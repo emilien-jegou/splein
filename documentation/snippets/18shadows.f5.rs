@@ -4,6 +4,6 @@ use riode::paint::props::*;
 
 fn example() {
     let _ = {
-    let halo = glyph_shadow!("0 0 12 #00000055, 0 1 2");   // one colour, two layers
+    let halo = glyph_shadow!("0pt 0pt 12pt #00000055, 0pt 1pt 2pt");   // one colour, two layers
     };
 }

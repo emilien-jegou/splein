@@ -9,9 +9,9 @@ fn example() {
     let edge: (Measure, Color) = stroke!("1 #FFFFFF11");
     let ring: (Measure, Color, Measure) = outline!("2 #00000066");
     let radius: f32 = 8.0;   // `rounded=` takes one number, so it has no grammar and no macro
-    let cut = shape!("squircle 12 2.4");
+    let cut = shape!("squircle 12pt 2.4");
     let faded = filter!("saturate 1.2");
-    let drop = glyph_shadow!("0 4 8 #00000066");
+    let drop = glyph_shadow!("0pt 4pt 8pt #00000066");
     let tilted = transform!("scale 1.2 rotate 3");
     let cut_out = mask!("box(8)");
     };

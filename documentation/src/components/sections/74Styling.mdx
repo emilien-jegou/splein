@@ -7,7 +7,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         <col gap=16 p=24 w="fill" h="fill" fill="#0B0B0F">
             <col gap=8 w=280 p=16 rounded=14 fill="#15151B"
-                 stroke="1 #FFFFFF14" shadow="0 12 32 #00000088">
+                 stroke="1 #FFFFFF14" shadow="0pt 12pt 32pt #00000088">
                 <text fs=15 fw=600 color="#FFFFFF">"Night shift"</text>
                 <text fs=13 lh=1.5 color="#9CA3AF">
                     "Starts at 22:00 and keeps the window open until morning."
@@ -58,9 +58,9 @@ written as attributes. Both take the CSS shorthand:
 | Written | Top | Right | Bottom | Left |
 | :--- | --: | --: | --: | --: |
 | `p=16` | 16 | 16 | 16 | 16 |
-| `p="8 16"` | 8 | 16 | 8 | 16 |
-| `p="8 16 24"` | 8 | 16 | 24 | 16 |
-| `p="8 16 24 32"` | 8 | 16 | 24 | 32 |
+| `p="8pt 16pt"` | 8 | 16 | 8 | 16 |
+| `p="8pt 16pt 24pt"` | 8 | 16 | 24 | 16 |
+| `p="8pt 16pt 24pt 32pt"` | 8 | 16 | 24 | 32 |
 
 `px`/`py` and `pt`/`pr`/`pb`/`pl` are the same field written in parts, not separate
 values: `p=8 px=4` is one padding whose horizontal rank is 4 inside an 8 box. The more
@@ -92,7 +92,7 @@ If you know flexbox you know these; the axis is stated by the tag, so there is n
 <g fill="linear-gradient(120deg, #2563EB, #7C3AED)" />  // a gradient
 <g stroke="1 #FFFFFF14" />                              // an edge, painted inside the box
 <g outline="2 #6366F1 2" />                             // a ring outside it, with a gap
-<g shadow="0 12 32 #00000088" />                        // x y blur colour, CSS's order
+<g shadow="0pt 12pt 32pt #00000088" />                        // x y blur colour, CSS's order
 <g clip=true />                                         // cut children to the shape
 <g opacity=0.6 />                                       // the whole subtree, once
 ```
@@ -170,12 +170,12 @@ means reading every spelling on it.
 | :--- | :--- |
 | `w="fill"` | `flex: 1` / `width: 100%` |
 | `w="50%"` | `width: 50%` |
-| `p="8 16"` | `padding: 8px 16px` |
+| `p="8pt 16pt"` | `padding: 8px 16px` |
 | `gap=8` | `gap: 8px` on a flex container |
 | `rounded=12` | `border-radius: 12px` |
 | `fill="#15151B"` | `background: #15151B` |
 | `stroke="1 #FFFFFF14"` | `box-shadow: inset 0 0 0 1px #ffffff14` |
-| `shadow="0 12 32 #00000088"` | `box-shadow: 0 12px 32px #00000088` |
+| `shadow="0pt 12pt 32pt #00000088"` | `box-shadow: 0 12px 32px #00000088` |
 | `if @hovered { fill=… }` | `:hover { background: … }` |
 | `text:fs=13` on a box | `font-size` on the element owning the text node |
 | a class name | nothing — there is no sharing mechanism, only components |

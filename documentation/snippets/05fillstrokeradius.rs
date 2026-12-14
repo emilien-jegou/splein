@@ -9,7 +9,7 @@ pub fn Pg05_Page() -> impl IntoElement {
     view! {
         <g>
             <g rounded=16 fill="#1C1C22" />
-            <g shape="rounded 4 8 16 8" fill="#2563eb" />
+            <g shape="rounded 4pt 8pt 16pt 8pt" fill="#2563eb" />
             <g fill="#336133" outline="2 #6366F1" />
         </g>
     }

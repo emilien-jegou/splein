@@ -4,8 +4,8 @@ use riode::paint::props::*;
 
 fn example() {
     let _ = {
-    let toast: Shadow = shadow!("0 8 24 #00000066");
-    let stacked: Shadow = shadow!("0 2 4 #00000033, 0 8 24");
+    let toast: Shadow = shadow!("0pt 8pt 24pt #00000066");
+    let stacked: Shadow = shadow!("0pt 2pt 4pt #00000033, 0pt 8pt 24pt");
     let lifted: Shadow = shadow!("8");
     };
 }

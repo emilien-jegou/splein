@@ -2,7 +2,7 @@
 
 // `p` and `m` take a *box*: one to four values, lowered by the `box_spacing`
 // grammar to `Padding::all`/`symmetric`/`sides`. The twelve axis and side props
-// stay single-value length grammars, because `px="1 2"` has no meaning.
+// stay single-value length grammars, because an axis and a side have one value each.
 crate::__riode_define_literal_prop!(
     p,
     __riode_group_p_prop,

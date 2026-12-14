@@ -114,10 +114,10 @@ impl std::str::FromStr for Transform {
     /// The `transform=` grammar, read as a value — the twin of `transform="…"` and of `transform!`.
     ///
     /// The parser is `riode_grammar::geometry`'s, so the ops, the `px` suffix and the two
-    /// defaulted numbers (`translate 4` has a zero y, `scale 1.2` is uniform) are one answer for
+    /// defaulted numbers (`translate 4pt` has a zero y, `scale 1.2` is uniform) are one answer for
     /// both doors.
     ///
-    /// **The fold is left to right**, the grammar's meaning: `translate 4 8 scale 1.2` moves the box
+    /// **The fold is left to right**, the grammar's meaning: `translate 4pt 8pt scale 1.2` moves the box
     /// and then scales it, so each later op premultiplies the one before. Building this the other way
     /// round is a visibly different transform on any non-uniform scale and invisible on a rotation,
     /// which is why the order is asserted in a test rather than trusted to the doc.
@@ -167,7 +167,7 @@ mod transform_grammar_tests {
     #[test]
     fn the_twin_agrees_with_the_constructors() {
         assert_eq!(
-            "translate 4 8".parse::<Transform>(),
+            "translate 4pt 8pt".parse::<Transform>(),
             Ok(Transform::from_translation(4.0, 8.0))
         );
         assert_eq!(
@@ -176,7 +176,7 @@ mod transform_grammar_tests {
             "one number is uniform"
         );
         assert_eq!(
-            "translate 4".parse::<Transform>(),
+            "translate 4pt".parse::<Transform>(),
             Ok(Transform::from_translation(4.0, 0.0)),
             "CSS's one-number translate"
         );
@@ -185,7 +185,7 @@ mod transform_grammar_tests {
     /// The list applies left to right, so the last op is the outer matrix.
     #[test]
     fn the_list_folds_left_to_right() {
-        let parsed = "translate 4 8 scale 1.2".parse::<Transform>().expect("a chain");
+        let parsed = "translate 4pt 8pt scale 1.2".parse::<Transform>().expect("a chain");
         let by_hand = Transform::from_scale(1.2, 1.2).multiply(&Transform::from_translation(4.0, 8.0));
         assert_eq!(parsed, by_hand);
         let reversed = Transform::from_translation(4.0, 8.0).multiply(&Transform::from_scale(1.2, 1.2));

@@ -94,7 +94,7 @@ fn a_span_in_a_paragraph_reads_the_same_word() {
     let cx = Cx::new(Rc::clone(&runtime));
     let _ = cx.enter_keyed("root", || {
         IntoElement::into_element(view! {
-            <text>"one "<span fw="bold" fs="13">"two"</span></text>
+            <text>"one "<span fw="bold" fs="13pt">"two"</span></text>
         })
     });
     runtime.borrow_mut().end_build_window(true);

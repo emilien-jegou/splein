@@ -4,7 +4,7 @@ use riode::paint::props::*;
 
 fn example() {
     let _ = {
-    let card = Padding::from("10 20");      // vertical 10, horizontal 20 — rank axis
-    let page = Margin::from("8 16 24 32");  // top right bottom left — rank sides
+    let card = Padding::from("10pt 20pt");      // vertical 10, horizontal 20 — rank axis
+    let page = Margin::from("8pt 16pt 24pt 32pt");  // top right bottom left — rank sides
     };
 }

@@ -6,11 +6,11 @@ use riode::paint::props::*;
 pub fn Pg04_Page() -> impl IntoElement {
     view! {
         <g m=16 p=24>            // 16 on all four sides
-            <g m="8 16">             // 8 top/bottom, 16 left/right
+            <g m="8pt 16pt">             // 8 top/bottom, 16 left/right
             </g>
-            <g m="8 16 24">          // 8 top, 16 sides, 24 bottom
+            <g m="8pt 16pt 24pt">          // 8 top, 16 sides, 24 bottom
             </g>
-            <g m="8 16 24 32">       // top right bottom left (CSS order)
+            <g m="8pt 16pt 24pt 32pt">       // top right bottom left (CSS order)
             </g>
             <g mx=8 my=4>        // axis shorthands
             </g>

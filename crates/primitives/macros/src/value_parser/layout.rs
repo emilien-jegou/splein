@@ -165,7 +165,7 @@ pub(super) fn parse_box_spacing(
     // Each arity lowers to the constructor that *is* that declaration, rather than to a struct
     // literal: the four-sided types carry a per-side `rank` (CSS's own precedence, `all` < axis <
     // side), so a literal would have to invent one and a later `px=` could no longer win over
-    // `p="10 20"`. The three-value form needs no arm of its own — the grammar fills
+    // `p="10pt 20pt"`. The three-value form needs no arm of its own — the grammar fills
     // `right == left`, so `sides` is exactly what `"10 20 30"` means.
     Ok(match spec.arity {
         riode_grammar::box_spacing::Arity::All => quote! { #ty::all(#top) },

@@ -7,7 +7,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         <g>
             <g rounded=16 fill="#1C1C22" />
-            <g shape="rounded 4 8 16 8" fill="#2563eb" />
+            <g shape="rounded 4pt 8pt 16pt 8pt" fill="#2563eb" />
             <g fill="#336133" outline="2 #6366F1" />
         </g>
     }
@@ -30,12 +30,12 @@ That is where the comparison stops. There is no `:hover`, no descendant selector
 | Written | Meaning |
 | :--- | :--- |
 | `shape="rect"` | square corners |
-| `shape="rounded 12"` | one radius, all four corners |
-| `shape="rounded 4 8 16 8"` | per-corner: tl tr br bl |
-| `shape="squircle 24"` | superellipse, exponent 4 |
-| `shape="squircle 24 3.2"` | superellipse with your exponent |
+| `shape="rounded 12pt"` | one radius, all four corners |
+| `shape="rounded 4pt 8pt 16pt 8pt"` | per-corner: tl tr br bl |
+| `shape="squircle 24pt"` | superellipse, exponent 4 |
+| `shape="squircle 24pt 3.2"` | superellipse with your exponent |
 
-`rounded=n` and `squircle=n` are the one-radius shorthands, and the exponent has one of its own — `superellipse=(24.0, 3.2)`, the pair `shape="squircle 24 3.2"` spells. All of them state the one shape, so they are mutually exclusive on a box: using two is a compile error.
+`rounded=n` and `squircle=n` are the one-radius shorthands, and the exponent has one of its own — `superellipse=(24.0, 3.2)`, the pair `shape="squircle 24pt 3.2"` spells. All of them state the one shape, so they are mutually exclusive on a box: using two is a compile error.
 
 ## Fill, stroke, outline
 
@@ -43,7 +43,7 @@ That is where the comparison stops. There is no `:hover`, no descendant selector
 
 ```text
 fill="linear-gradient(90deg, #f00, #00f 60%)"
-fill="radial-gradient(circle 120 at 30% 40%, #fff, #000)"
+fill="radial-gradient(circle 120pt at 30% 40%, #fff, #000)"
 ```
 
 A stop is a colour, or a colour with a position.
@@ -52,7 +52,7 @@ A stop is a colour, or a colour with a position.
 so half of it is drawn outside the box. `outline` is the ring outside: `outline="2 #6366F1 2"` is
 width, colour and gap, and it floats clear of the box.
 
-**The width takes a unit, and a stroke is a painted property, so a bare number is pixels.** `stroke="1"` and `stroke="1px"` are one device pixel; `stroke="1pt"` is a point, which is one pixel at 1x and one and a half at 1.5x. Sizes take it the other way round — `w=8` and `w=8pt` are the same box on every display — because a box is laid out once and a rule is drawn on the grid. (`px` on a *size* is refused: it would make a box's size a function of the display.)
+**The width takes a unit, and a stroke is a painted property, so a bare number is pixels.** `stroke="1"` and `stroke="1px"` are one device pixel; `stroke="1pt"` is a point, which is one pixel at 1x and one and a half at 1.5x. Sizes take it the other way round — `w=8` and `w=8pt` are the same box on every display, and a size is the one grammar a number written *in a string* need not state a unit for — because a box is laid out once and a rule is drawn on the grid. (`px` on a *size* is refused: it would make a box's size a function of the display.)
 
 ### A rule on one edge
 
@@ -117,7 +117,7 @@ A colour is written the same way wherever one is accepted — `fill`, `stroke`, 
 
 ```rust
 <g stroke="1 white" />                  // a word, in a prop that takes a colour *after* a width
-<g shadow="0 2 4 #00000033, 0 8 24" />  // a hex colour, in a shadow layer
+<g shadow="0pt 2pt 4pt #00000033, 0pt 8pt 24pt" />  // a hex colour, in a shadow layer
 <g fill="transparent" />                // the absence of paint
 ```
 
@@ -134,7 +134,7 @@ use riode::paint::Shape;
 fn painted() -> impl IntoElement {
     view! {
         <g w=200 h=80>
-            <g fill="#336699" stroke="1 #ffffff1a" shape="rounded 4 8 16 8" />
+            <g fill="#336699" stroke="1 #ffffff1a" shape="rounded 4pt 8pt 16pt 8pt" />
 
             <g fill=Paint::solid(0x336699)
                stroke=(1.0, Color::hex_alpha(0xffffff, 0.10))
@@ -173,9 +173,9 @@ let sky: Gradient = fill!("linear-gradient(90deg, #ff0000, #0000ff)");
 let edge: (Measure, Color) = stroke!("1 #FFFFFF11");
 let ring: (Measure, Color, Measure) = outline!("2 #00000066");
 let radius: f32 = 8.0;   // `rounded=` takes one number, so it has no grammar and no macro
-let cut = shape!("squircle 12 2.4");
+let cut = shape!("squircle 12pt 2.4");
 let faded = filter!("saturate 1.2");
-let drop = glyph_shadow!("0 4 8 #00000066");
+let drop = glyph_shadow!("0pt 4pt 8pt #00000066");
 let tilted = transform!("scale 1.2 rotate 3");
 let cut_out = mask!("box(8)");
 ```
@@ -192,9 +192,9 @@ use std::str::FromStr;
 let wash: Paint = Paint::from_str("linear-gradient(90deg, 0.2 red, blue 80%)").unwrap();
 let edge: Stroke = Stroke::from_str("1 #FFFFFF11").unwrap();
 let ring: OutsetStroke = OutsetStroke::from_str("2 #00000066 2").unwrap();
-let lift: Shadow = Shadow::from_str("0 8 24 #00000066").unwrap();
+let lift: Shadow = Shadow::from_str("0pt 8pt 24pt #00000066").unwrap();
 let fade: ColorMatrix = ColorMatrix::from_str("saturate 1.2").unwrap();
-let cut = Shape::parse("rounded 8");
+let cut = Shape::parse("rounded 8pt");
 let hole = parse_mask("box(24) minus band(45, 40)");
 ```
 
@@ -211,7 +211,7 @@ A gradient stop takes **either order**: `0.2 red` reads like a hand-written stop
 | riode | web |
 | :--- | :--- |
 | `fill` | `background` / `background-color` |
-| `shape="rounded 12"`, `rounded=12` | `border-radius` |
+| `shape="rounded 12pt"`, `rounded=12` | `border-radius` |
 | `stroke="1 #ffffff14"` | an inset `box-shadow`, or a `border` that does not grow the box |
 | `stroke-b="1 #33333A"` | `border-bottom`, minus the box it would grow |
 | a dashed or dotted border | a `<vec>` with `dash(…) cap(…)` — a border has no length to walk |

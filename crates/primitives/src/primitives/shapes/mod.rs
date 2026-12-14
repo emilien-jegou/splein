@@ -92,13 +92,14 @@ mod shape_grammar_tests {
     #[test]
     fn the_twin_agrees_with_the_constructors() {
         let passes = |container: riode_core::foundation::ShapeContainer| container.passes.len();
-        assert_eq!(passes(Shape::parse("rounded 8")), passes(Shape::rounded(8.0)));
         assert_eq!(passes(Shape::parse("rounded 8pt")), passes(Shape::rounded(8.0)));
-        assert_eq!(passes(Shape::parse("squircle 12")), passes(Shape::squircle(12.0)));
+        assert_eq!(passes(Shape::parse("squircle 12pt")), passes(Shape::squircle(12.0)));
         assert_eq!(
-            passes(Shape::parse("squircle 12 5")),
+            passes(Shape::parse("squircle 12pt 5")),
             passes(Shape::superellipse(12.0, 5.0))
         );
+        // A radius written in a string states its unit; the constructor does not have to.
+        assert!(Shape::try_parse("rounded 8").is_err());
         // `rect` still carries one pass — the rectangle the clip reads — so it is compared to the
         // constructor, not to zero.
         assert_eq!(passes(Shape::parse("rect")), passes(Shape::rect()));

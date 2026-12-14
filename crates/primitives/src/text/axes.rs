@@ -67,9 +67,8 @@ impl From<&str> for LetterSpacing {
     /// Parses `"0.05em"` (relative), `"1.5pt"` (absolute), or `"1.5"` (absolute points).
     ///
     /// Tracking is laid out with the run, so the absolute form is a length in points and `px` is not
-    /// one — exactly as it is for every other laid-out length in the DSL.
-    ///
-    /// CSS lets a bare number mean "normal" — zero tracking — and so does this: a bare `0` or an
+    /// one — exactly as it is for every other laid-out length in the DSL. The bare spelling is the
+    /// setter's own (`ls=1.6`), so this door reads it as points rather than refusing it; an
     /// unparseable token lands on zero, which is the only value that can never be wrong.
     fn from(src: &str) -> Self {
         let token = src.trim();
@@ -78,8 +77,12 @@ impl From<&str> for LetterSpacing {
                 return Self::Em(value);
             }
         }
-        riode_core::foundation::length::laid_out(token)
-            .map_or_else(|_| Self::Absolute(0.0), Self::Absolute)
+        match riode_core::foundation::Measure::parse(token, riode_core::foundation::Bare::Points) {
+            Ok(measure) => measure
+                .laid_out()
+                .map_or_else(|| Self::Absolute(0.0), |points| Self::Absolute(points.get())),
+            Err(_) => Self::Absolute(0.0),
+        }
     }
 }
 

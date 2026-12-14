@@ -8,7 +8,7 @@ use riode::paint::Shape;
 fn Pg05_F3_painted() -> impl IntoElement {
     view! {
         <g w=200 h=80>
-            <g fill="#336699" stroke="1 #ffffff1a" shape="rounded 4 8 16 8" />
+            <g fill="#336699" stroke="1 #ffffff1a" shape="rounded 4pt 8pt 16pt 8pt" />
 
             <g fill=Paint::solid(0x336699)
                stroke=(1.0, Color::hex_alpha(0xffffff, 0.10))

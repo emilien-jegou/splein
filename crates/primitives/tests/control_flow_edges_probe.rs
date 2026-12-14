@@ -91,14 +91,20 @@ mod component_child {
 mod scanning_and_hygiene {
     use super::*;
 
-    /// The prepass never opens a group, so Rust's own control flow stays Rust's: an `if`, a `match`
-    /// and a `for` in a braced attribute or a child block are the language's, not the DSL's.
+    /// The prepass never opens a group, so Rust's own control flow stays Rust's in a *value*
+    /// position: an `if` in a braced attribute, a block with statements, and a `format!` are the
+    /// language's, not the DSL's.
+    ///
+    /// A braced `if` or `match` written as a `<text>` child is the one spelling that is refused —
+    /// it is built once and frozen, and a string in a text cannot become a flow node — so the
+    /// spelling a text takes is the closure, which the run reads on every frame. That refusal is
+    /// pinned by `engine::tests`, and these two lines are the spellings it names.
     #[allow(dead_code)]
     fn rust_control_stays_rust(x: f32, wide: bool) -> impl IntoElement {
         view! {
             <col gap={ if wide { 8.0 } else { 4.0 } }>
-                <text>{ if x > 0.0 { "pos" } else { "neg" } }</text>
-                <text>{ match x as i32 { 0 => "zero", _ => "other" } }</text>
+                <text>{ move || if x > 0.0 { "pos" } else { "neg" } }</text>
+                <text>{ move || match x as i32 { 0 => "zero", _ => "other" } }</text>
                 <text>{ { let mut out = String::new(); for _ in 0..3 { out.push('x'); } out } }</text>
             </col>
         }

@@ -64,7 +64,7 @@ fn compiled(paragraph: Element) -> ShadowProbe {
 #[test]
 fn the_literal_grammar_reaches_the_draw_call() {
     let probe = compiled(IntoElement::into_element(view! {
-        <text fs=48.0 glyph-shadow="0 2 12 0 #00000080"> "Riode" </text>
+        <text fs=48.0 glyph-shadow="0pt 2pt 12pt 0pt #00000080"> "Riode" </text>
     }));
     assert!(!probe.shadows.is_empty(), "the run painted");
     for shadow in &probe.shadows {

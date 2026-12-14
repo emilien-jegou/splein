@@ -7,7 +7,7 @@
 //! fill="red"                                          // a colour, or any spelling of one
 //! fill="linear-gradient(90deg, #101014, #1C1C22)"
 //! fill="linear-gradient(to right, red, 50% white, blue)"
-//! fill="radial-gradient(circle 64 at 0.5 0.5, #101014, #1C1C22)"
+//! fill="radial-gradient(circle 64pt at 0.5 0.5, #101014, #1C1C22)"
 //! fill="#101014, linear-gradient(90deg, …)"            // a material list, in paint order
 //! ```
 //!

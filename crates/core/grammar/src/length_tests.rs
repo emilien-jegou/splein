@@ -1,34 +1,64 @@
-// Responsibility: Proof that a stated dimension keeps its unit, resolves against the scale factor, and
-// is refused where a device unit would make layout depend on the display.
+// Responsibility: Proof that a stated dimension keeps its unit, that a written length names it, and
+// that a device unit is refused where a device unit would make layout depend on the display.
 
-use super::{layout, parse, Bare, Measure, MeasureError};
 use super::Finite;
+use super::{allocation, laid_out, layout, parse, Bare, Measure, MeasureError};
 
 fn points(value: f32) -> Finite {
     Finite::new(value).expect("a fixture is finite")
 }
 
 #[test]
-fn a_bare_number_takes_the_property_s_own_unit() {
-    // A width and a stroke are the same text and two different dimensions, which is the whole reason
-    // the caller states the kind instead of the parser guessing.
-    assert_eq!(Measure::parse("8", Bare::Layout), Ok(Measure::Points(points(8.0))));
-    assert_eq!(Measure::parse("8", Bare::Paint), Ok(Measure::Pixels(points(8.0))));
+fn a_written_length_states_its_unit_and_a_refusal_says_so() {
+    // The rule the whole module now turns on: a string is the form a reader meets out of context, so
+    // the unit is in it. `12` alone is a number whose unit is a fact about the property.
+    assert_eq!(Measure::parse("12", Bare::Stated), Err(MeasureError::NoUnit));
+    assert_eq!(
+        Measure::parse("12pt", Bare::Stated),
+        Ok(Measure::Points(points(12.0)))
+    );
+    assert_eq!(
+        Measure::parse("12px", Bare::Stated),
+        Ok(Measure::Pixels(points(12.0)))
+    );
+}
+
+#[test]
+fn the_refusal_names_both_spellings() {
+    let refused = layout("12", "a gap").expect_err("a written length states its unit");
+    let message = refused.message();
+    assert!(message.contains("`12pt`"), "{message}");
+    assert!(message.contains("`12px`"), "{message}");
+    assert!(message.contains("unquoted"), "{message}");
+}
+
+#[test]
+fn a_bare_number_still_means_what_the_property_says() {
+    // The two doors that accept one: a size (allocation) and a painted length. The short form is the
+    // unquoted attribute, so this is what keeps `w="240"` and `stroke="1 #fff"` writable.
+    assert_eq!(
+        Measure::parse("8", Bare::Points),
+        Ok(Measure::Points(points(8.0)))
+    );
+    assert_eq!(
+        Measure::parse("8", Bare::Pixels),
+        Ok(Measure::Pixels(points(8.0)))
+    );
 }
 
 #[test]
 fn the_suffix_overrides_the_property_s_default() {
     for suffix in ["pt", " px", "pt "] {
         let text = format!("12{suffix}");
-        let parsed = Measure::parse(&text, Bare::Layout).expect("a stated dimension");
+        let parsed = Measure::parse(&text, Bare::Pixels).expect("a stated dimension");
         assert_eq!(!parsed.is_device(), suffix.trim() == "pt", "{text}");
     }
     assert_eq!(
-        Measure::parse("1px", Bare::Layout),
+        Measure::parse("1px", Bare::Points),
         Ok(Measure::Pixels(points(1.0)))
     );
     assert_eq!(
-        Measure::parse("1pt", Bare::Paint),
+        Measure::parse("1pt", Bare::Pixels),
         Ok(Measure::Points(points(1.0)))
     );
 }
@@ -65,28 +95,50 @@ fn a_nonsense_scale_resolves_as_one_rather_than_dividing_by_zero() {
 
 #[test]
 fn a_device_unit_is_refused_where_a_box_is_laid_out() {
-    let pixel_width = Measure::parse("8px", Bare::Layout).expect("the value parses");
+    let pixel_width = Measure::parse("8px", Bare::Stated).expect("the value parses");
     assert_eq!(pixel_width.laid_out(), None);
     assert_eq!(
-        Measure::parse("8pt", Bare::Layout).and_then(|size| Ok(size.laid_out())),
+        Measure::parse("8pt", Bare::Stated).and_then(|size| Ok(size.laid_out())),
         Ok(Some(points(8.0)))
     );
+    assert_eq!(laid_out("8pt"), Ok(8.0));
+    assert_eq!(laid_out("8"), Err(MeasureError::NoUnit));
+}
+
+#[test]
+fn a_size_is_the_one_grammar_a_written_number_needs_no_unit_in() {
+    // The exemption is a named door rather than a variant any grammar may reach for, and it is the
+    // only difference: a device unit is refused here exactly as everywhere else.
+    assert_eq!(allocation("240"), Ok(240.0));
+    assert_eq!(allocation("240pt"), Ok(240.0));
+    assert_eq!(allocation("240px"), Err(MeasureError::DeviceUnitOnLayout));
 }
 
 #[test]
 fn a_value_that_is_not_a_length_says_which_part_was_wrong() {
     // A sign is carried, not refused: `-8` is an offset in `Place` and a nonsense width, and the unit
     // grammar has no property to ask which it is. What is refused is a number that is not one.
-    assert_eq!(Measure::parse("-4", Bare::Layout), Ok(Measure::Points(points(-4.0))));
-    assert_eq!(Measure::parse("auto", Bare::Layout), Err(MeasureError::NotALength));
-    assert_eq!(Measure::parse("8%", Bare::Layout), Err(MeasureError::UnknownUnit));
-    assert_eq!(Measure::parse("8em", Bare::Layout), Err(MeasureError::UnknownUnit));
-    assert_eq!(Measure::parse("", Bare::Layout), Err(MeasureError::NotALength));
+    assert_eq!(
+        Measure::parse("-4pt", Bare::Stated),
+        Ok(Measure::Points(points(-4.0)))
+    );
+    assert_eq!(
+        Measure::parse("auto", Bare::Stated),
+        Err(MeasureError::NotALength)
+    );
+    assert_eq!(
+        Measure::parse("8%", Bare::Stated),
+        Err(MeasureError::UnknownUnit)
+    );
+    assert_eq!(
+        Measure::parse("8em", Bare::Stated),
+        Err(MeasureError::UnknownUnit)
+    );
+    assert_eq!(Measure::parse("", Bare::Stated), Err(MeasureError::NotALength));
 }
 
 #[test]
 fn the_layout_door_names_the_fix_when_a_device_unit_is_refused() {
-    assert_eq!(layout("8", "a width"), Ok(8.0));
     assert_eq!(layout("8pt", "a width"), Ok(8.0));
 
     let refused = layout("8px", "a width").expect_err("a device unit is not a width");
@@ -100,6 +152,9 @@ fn the_layout_door_names_the_fix_when_a_device_unit_is_refused() {
 fn a_painted_property_takes_the_device_unit_the_layout_refuses() {
     // The same text, and the two doors disagree on purpose: a stroke's width may be a device unit,
     // because it is resolved against the surface rather than arranged against its siblings.
-    assert_eq!(parse("1px", Bare::Paint, "a width"), Ok(Measure::Pixels(points(1.0))));
-    assert!(parse("1em", Bare::Paint, "a width").is_err());
+    assert_eq!(
+        parse("1px", Bare::Pixels, "a width"),
+        Ok(Measure::Pixels(points(1.0)))
+    );
+    assert!(parse("1em", Bare::Pixels, "a width").is_err());
 }

@@ -133,7 +133,7 @@ fn words<'a>(input: &'a str, grammar: &str) -> Result<Tokens<'a>> {
 /// A length token, through the one length grammar: bare is a device pixel here, `pt` overrides it.
 fn length(token: Option<(usize, &str)>, expected: &str) -> Result<Measure> {
     let (_, token) = token.ok_or_else(|| Error::new(0, format!("expected {expected}")))?;
-    length::parse(token, Bare::Paint, expected)
+    length::parse(token, Bare::Pixels, expected)
 }
 
 /// The colour token, through the one colour grammar. `None` is black.

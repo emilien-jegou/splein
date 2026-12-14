@@ -7,14 +7,18 @@ use riode_toolkit_polkit::use_polkit;
 #[component]
 pub fn Pgpolkit_Page() -> impl IntoElement {
     let polkit = use_polkit();
+    // The flow borrows the toolkit handle, and a text closure is `'static`, so what crosses into
+    // the view is the two values it reads: the prompt it already has, and the signal.
     let flow = polkit.flow();
+    let prompt = flow.prompt();
+    let required = flow.response_required();
 
     view! {
         <col gap=8>
             // the prompt is a String, not an Option: nothing outstanding reads as ""
-            <text fs=14>{flow.prompt()}</text>
+            <text fs=14>{prompt}</text>
             <text fs=12>
-                {move || if flow.response_required().get() { "needs an answer" } else { "no answer yet" }}
+                {move || if required.get() { "needs an answer" } else { "no answer yet" }}
             </text>
         </col>
     }

@@ -7,8 +7,8 @@ pub fn Pg64_Page() -> impl IntoElement {
     view! {
         <g w="fill" h="fill" p=24
             fill="linear-gradient(90deg, #ff0000, #0000ff 60%)"
-            shape="rounded 4 8 16 8"
-            shadow="0 8 24 #00000066"
+            shape="rounded 4pt 8pt 16pt 8pt"
+            shadow="0pt 8pt 24pt #00000066"
             stroke="2 #ffffff"
             mask="box(24, 8) minus band(45, 40)"
             transform="rotate 12 scale 1.2"
