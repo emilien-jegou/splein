@@ -212,3 +212,50 @@ fn one_axis_takes_one_answer() {
         }
     }
 }
+
+// A braced child is a value. Written around a branch it reads like a branch and freezes instead, and
+// nothing downstream can tell: the arm chosen at mount type-checks, renders, and is simply the arm
+// that stays. The refusal has to name the two spellings that are live — the unbraced flow node
+// between a container's children, and the closure a `<text>` can read every frame.
+//
+// Probed through `view_expand`, so what is asserted is the error an author gets, not that a helper
+// was called.
+#[test]
+fn a_braced_branch_is_refused_with_the_live_spelling() {
+    for (input, kind) in [
+        (r#"<col>{if open { "a" } else { "b" }}</col>"#, "if"),
+        (r#"<col>{match status { _ => "a" }}</col>"#, "match"),
+        (r#"<col>{for row in rows { "a" }}</col>"#, "for"),
+    ] {
+        let input = TokenStream2::from_str(input).unwrap();
+        let error = view_expand(input).expect_err("a braced branch must not compile");
+        let message = error.to_string();
+        assert!(message.contains(kind), "the refusal must name the branch: {message}");
+        assert!(
+            message.contains("flow node"),
+            "the refusal must offer the unbraced spelling: {message}"
+        );
+        assert!(
+            message.contains("closure"),
+            "the refusal must offer the `<text>` spelling: {message}"
+        );
+    }
+}
+
+#[test]
+fn a_braced_value_is_still_a_splice() {
+    // The other half of the rule: braces are how a value reaches a child, so a call, a field or a
+    // plain expression stays legal. A refusal that also took these would have removed the spelling
+    // it is recommending.
+    for input in [
+        r#"<col>{items}</col>"#,
+        r#"<col>{format!("{}", count)}</col>"#,
+        r#"<col>{children.into_iter().collect::<Vec<_>>()}</col>"#,
+    ] {
+        let tokens = TokenStream2::from_str(input).unwrap();
+        assert!(
+            view_expand(tokens).is_ok(),
+            "a braced value must keep compiling: {input}"
+        );
+    }
+}

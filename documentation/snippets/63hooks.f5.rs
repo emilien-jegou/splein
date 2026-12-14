@@ -1,4 +1,4 @@
-// 63Hooks.mdx, fence 4 — compiled by `scripts/doc-snippets.py`.
+// 63Hooks.mdx, fence 5 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
 use riode::paint::props::*;
 

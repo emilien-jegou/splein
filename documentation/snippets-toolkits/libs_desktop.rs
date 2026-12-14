@@ -15,7 +15,7 @@ pub fn Pgdesktop_Page() -> impl IntoElement {
             for entry in apps.all().get() key={|e: &AppEntry| e.id.clone()} {
                 <text fs=13>{entry.name.clone()}</text>
                 // the theme answers the file for an icon *name*, None when it lacks it
-                <text fs=11>{if icons.has(&entry.icon) { "themed" } else { "unthemed" }}</text>
+                <text fs=11>{move || if icons.has(&entry.icon) { "themed" } else { "unthemed" }}</text>
             }
         </col>
     }

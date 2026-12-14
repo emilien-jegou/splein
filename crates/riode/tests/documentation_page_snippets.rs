@@ -582,8 +582,8 @@ mod snippet_63hooks_f1 {
 mod snippet_63hooks_f3 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/63hooks.f3.rs"));
 }
-mod snippet_63hooks_f4 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/63hooks.f4.rs"));
+mod snippet_63hooks_f5 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/63hooks.f5.rs"));
 }
 mod snippet_64paintvalues {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/64paintvalues.rs"));

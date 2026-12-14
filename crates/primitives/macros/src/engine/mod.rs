@@ -80,6 +80,7 @@ pub(crate) fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
                 Node::Block(b) => {
                     let inner = match b {
                         riode_rsx::node::NodeBlock::ValidBlock(block) => {
+                            children::refuse_frozen_branch(block)?;
                             crate::primitives::attr::strip_braces(block)
                         }
                         other => quote! { #other },

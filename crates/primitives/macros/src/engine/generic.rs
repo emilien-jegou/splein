@@ -963,7 +963,10 @@ fn append_children(
                 }
                 Node::Block(b) if !super::children::is_control_child(child) => {
                     let inner = match b {
-                        riode_rsx::node::NodeBlock::ValidBlock(block) => strip_braces(block),
+                        riode_rsx::node::NodeBlock::ValidBlock(block) => {
+                            super::children::refuse_frozen_branch(block)?;
+                            strip_braces(block)
+                        }
                         other => quote! { #other },
                     };
                     chain = quote! { #chain.child(#inner) };
@@ -1000,7 +1003,10 @@ fn append_children(
                     super::interpolate::text_child(&t.value_string())
                 }
                 Node::Block(b) => match b {
-                    riode_rsx::node::NodeBlock::ValidBlock(blk) => strip_braces(blk),
+                    riode_rsx::node::NodeBlock::ValidBlock(blk) => {
+                        super::children::refuse_frozen_branch(blk)?;
+                        strip_braces(blk)
+                    }
                     other => quote! { #other },
                 },
                 _ => unreachable!(),

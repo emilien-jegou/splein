@@ -223,9 +223,18 @@ view! {
 ```
 
 The `match` sits **between children**, so it is one of the DSL's flow nodes (`if`, `match`, `for`) and
-re-evaluates when the state it read changes. Wrapping it in braces — `{match user.get() { … }}` —
-compiles and freezes instead: a brace is an expression splice, so the arm is chosen once. The same
-trap as `.get()` in a text hole.
+re-evaluates when the state it read changes. A brace is an expression *splice* instead: the value is
+built once, when the body runs, and that one value is what the tree keeps. Written around a branch
+it reads like a branch and behaves like a constant, so it is a compile error rather than a warning —
+`{match value { … }}` does not compile, and the message names both live spellings: drop the braces
+between a container's children, or make it a closure for a string inside a `<text>`:
+
+```rust
+// norun: the first line is the mistake, and it is refused by the macro
+<col>{if open.get() { "shown" } else { "hidden" }}</col>        // frozen: does not compile
+<col>if open.get() { "shown" } else { "hidden" }</col>          // a flow node: re-evaluates
+<text>{move || if open.get() { "shown" } else { "hidden" }}</text>  // a text is not a container
+```
 
 `restart()` abandons the run in flight and starts a new one (`Pending` while it works — the previous
 answer is not shown), and `cancel()` abandons it without a successor. Both work by *dropping* the

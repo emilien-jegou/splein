@@ -93,6 +93,7 @@ pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<Toke
             // answer. A `<col>` is asked instead — see `GroupElement::content`.
             let inner = match b {
                 riode_rsx::node::NodeBlock::ValidBlock(block) => {
+                    refuse_frozen_branch(block)?;
                     crate::primitives::attr::strip_braces(block)
                 }
                 other => quote! { #other },
@@ -116,8 +117,44 @@ pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<Toke
     }
 }
 
-pub(crate) fn is_control_child(node: &ViewNode) -> bool {
-    let Node::Block(riode_rsx::node::NodeBlock::ValidBlock(inner)) = node else {
+/// Refuses a braced child whose value is a branch.
+///
+/// `{ … }` between children is an *expression splice*: the value is built once, when the body
+/// runs, and spliced into the tree. Written around an `if`, a `match`, a `for`, a `while` or a
+/// `loop`, that reads like a branch and behaves like a constant — the arm chosen at mount is the arm
+/// that stays, so a `match user.get()` renders "loading" forever, `.get()` freeze being invisible
+/// because the text it produced the first time looks plausible. Between children, the same `if` or
+/// `match` *without* braces is a flow node, and re-evaluates. The two spellings are one character
+/// apart and their difference never surfaces as an error, which is why this is a compile error
+/// rather than a paragraph: no type checker catches it, and no runtime symptom names it.
+///
+/// Braces around a plain value stay fine — that is what the splice is for.
+pub(crate) fn refuse_frozen_branch(block: &syn::Block) -> syn::Result<()> {
+    let [syn::Stmt::Expr(expr, _)] = block.stmts.as_slice() else {
+        return Ok(());
+    };
+    let kind = match expr {
+        syn::Expr::If(_) => "if",
+        syn::Expr::Match(_) => "match",
+        syn::Expr::ForLoop(_) => "for",
+        syn::Expr::While(_) => "while",
+        syn::Expr::Loop(_) => "loop",
+        _ => return Ok(()),
+    };
+    Err(syn::Error::new_spanned(
+        expr,
+        format!(
+            "view!: a braced child is a value, so this `{kind}` would be built once and frozen at \
+             mount. Between the children of a container, write the same `{kind}` without braces and \
+             it becomes a flow node that re-evaluates when what it reads changes. A string inside a \
+             `<text>` cannot be a flow node, so there it has to be a closure — `{{move || …}}` — \
+             which the text reads on every frame. Keep the braces only for a value you want \
+             exactly once."
+        ),
+    ))
+}
+
+pub(crate) fn is_control_child(node: &ViewNode) -> bool {    let Node::Block(riode_rsx::node::NodeBlock::ValidBlock(inner)) = node else {
         return false;
     };
     if inner.stmts.len() != 1 {

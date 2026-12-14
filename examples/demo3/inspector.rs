@@ -94,6 +94,11 @@ fn tab(label: &'static str, active: bool) -> Element {
 }
 
 fn key_value(key: &'static str, val: &'static str, icon: Option<&ImageSource>) -> Element {
+    // A plain argument, not live state: the icon is chosen once, so a value is the right shape here.
+    let icon_child = match icon {
+        Some(icon) => view! { <img src={icon.clone()} w=10 h=10 /> }.into_element(),
+        None => view! { <g /> }.into_element(),
+    };
     view! {
         <row w="fill" items="center">
             <g w=74.0>
@@ -101,11 +106,7 @@ fn key_value(key: &'static str, val: &'static str, icon: Option<&ImageSource>) -
             </g>
             <text fs=13.0 color=0x888888>{val}</text>
             <g w="fill" />
-            {if let Some(icon) = icon {
-                view! { <img src={icon.clone()} w=10 h=10 /> }.into_element()
-            } else {
-                view! { <g /> }.into_element()
-            }}
+            {icon_child}
         </row>
     }
     .into_element()

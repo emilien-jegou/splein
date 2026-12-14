@@ -19,7 +19,7 @@ pub fn Pgdesktop_F0_AppList() -> impl IntoElement {
                     <text fs=11 color="#71717A">{entry.argv(&[]).join(" ")}</text>
                     // `has` is the check; `path` the file, `None` when the theme lacks it
                     <text fs=11 color="#71717A">
-                        {if theme.has(&entry.icon) { "themed" } else { "unthemed" }}
+                        {move || if theme.has(&entry.icon) { "themed" } else { "unthemed" }}
                     </text>
                 </row>
             }

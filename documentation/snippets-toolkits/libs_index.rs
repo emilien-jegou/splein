@@ -12,8 +12,8 @@ pub fn Pglibs_index_Battery() -> impl IntoElement {
 
     view! {
         <text fs=13>
-            {match power.display_device().get() {
-                Some(device) => format!("{:.0}%", device.percentage().get() * 100.0),
+            {move || match power.display_device() {
+                Some(device) => format!("{:.0}%", device.percentage() * 100.0),
                 None => "no battery".to_string(),
             }}
         </text>

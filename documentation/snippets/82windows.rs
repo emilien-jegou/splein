@@ -16,7 +16,7 @@ pub fn Pg82_Page() -> impl IntoElement {
     view! {
         <col gap=8 p=16>
             <g on:click={move |_| { windows.show("settings"); }}>"Open settings"</g>
-            <text fs=12>{if open { "settings is open" } else { "settings is closed" }}</text>
+            <text fs=12>{move || if open { "settings is open" } else { "settings is closed" }}</text>
         </col>
     }
 }
