@@ -90,7 +90,10 @@ written rather than queued.
     `21AutoGrid`. `40PropReference` gets the table (property | unit a bare number means | what a
     written one must state), and the other three pages link to it instead of restating it. The prose
     was corrected as the door landed, so no page lies today; what is missing is the one place to read
-    the whole rule.
+    the whole rule. The table also carries the **extent** column the vocabulary now states
+    (`none`/`allocation`/`distance`/`paint`), which is what answers "may I write `px` here" — and
+    `74Styling`'s bound row (`min-w=120`) gains the written twin, since `min-w="120pt"` is legal
+    now that the four refinements are rows.
 
 ## The anchors page teaches placement, and the ref page stops lying, 2026-12-19
 

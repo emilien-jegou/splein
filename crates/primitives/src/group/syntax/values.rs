@@ -74,6 +74,13 @@ length_props!(
     gap_y => __riode_group_gap_y_prop: "gap_y",
     rounded => __riode_group_rounded_prop: "rounded",
     squircle => __riode_group_squircle_prop: "squircle",
+    // A bound on a size, through the same door as every other written length: `min-w="120pt"` and
+    // `min-w=120` are one bound, and the string form names its unit because a string is the spelling
+    // a reader meets out of context.
+    min_w => __riode_group_min_w_prop: "min_w",
+    max_w => __riode_group_max_w_prop: "max_w",
+    min_h => __riode_group_min_h_prop: "min_h",
+    max_h => __riode_group_max_h_prop: "max_h",
 );
 
 macro_rules! integer_props {

@@ -42,8 +42,8 @@ p="10%"                         // refused only while Ratio is undeclared, and t
 Every property whose value is a number, one row each: what it is stored in today, and which of the
 three domains it belongs to. The domain is a fact about the property and lives on its vocabulary row
 (`props::Extent`), so `dsl-inventory.json` carries it and the probe below keeps this table equal to
-it. Sizes, bounds and the two `w`/`h` names are the exception the table names: not rows, because
-every tag speaks them.
+it. `w` and `h` are the one exception the table names: not rows, because every tag speaks them. The
+four refinements are rows, which is what makes `min-w="120pt"` reachable at all.
 
 Three domains, and the fourth answer — *not a measurement* — is the majority, which is why it is
 written by omission on the row rather than stated 88 times, which is how many of the table's 138
@@ -116,7 +116,7 @@ rows measure nothing:
 | `outline` | `Measure` — keeps `pt` or `px` | paint |
 <!-- END CENSUS -->
 
-56 rows. What it says about the step that is left: **25 of the 38 distances are a number at the
+56 rows: 54 vocabulary rows and the two size names. What it says about the step that is left: **25 of the 38 distances are a number at the
 root** — 22 a plain `f32` of points (the twelve axis/side offsets, `gap-x`/`gap-y`, `x`/`y`,
 `scroll-offset-x`/`-y`, `overscroll`, `rounded`, `squircle`, `fs`) and three `Px`-backed (`p`, `m`,
 `gap`). The other 13 are grammars that already read a length — the six placement coordinates,
@@ -138,15 +138,26 @@ no unit at all.
 
 ## Items
 
-- [ ] 🧱 **`Length` as the one value** — `Measure` grows `Percent` (and `Viewport` if the census shows a
-  property that can honour one), keeps `points(dsf)`, and becomes the type every distance property
-  stores.
-  - Why: this is the mechanism. While a property's field is `f32`, no amount of grammar work makes
-    `gap="10%"` expressible.
-  - Where: `crates/core/grammar/src/length.rs` (`Measure`), `foundation/*` for storage,
-    `layout/` for the resolve.
-  - Gate: `gap=12`, `gap="12pt"` and `gap="12px"` differ by exactly the scale factor and nothing else,
-    which is a probe with a 2.0 dsf and three boxes.
+- [ ] 🧱 **`Length` as the one value, and the ratio axis with it** — `Measure` grows `Percent`, keeps
+  `points(dsf)`, gains the resolve that a ratio needs, and becomes the type every distance property
+  stores. **This is the wide step and it may not be split**: while `Padding` holds a `Px` per side,
+  no amount of grammar work makes `gap="10%"` expressible.
+  - Why: this is the mechanism, and it is not a substitution. `Padding::horizontal()` is an `f32`
+    today and the layout arithmetic adds it to a size, so a ratio means the resolved inset is a *sum*
+    of a percentage and a point, computed where style becomes geometry — which changes the signature
+    every one of the **76** resolution call sites uses (`.horizontal()`, `.vertical()`, `.to_array()`,
+    `.along()`; `layout/group_measure.rs`, `layout/min_size.rs`, `layout/measure.rs`,
+    `foundation/arranger.rs`, `text/leaf.rs`, `baseline.rs`).
+  - Where: `crates/core/grammar/src/length.rs` (`Measure`), `foundation/spacing.rs` and `units.rs` for
+    storage, `layout/` for the one resolve.
+  - The reference, decided with the item: **a percentage resolves against the containing block's
+    inline size**, as CSS resolves `padding: 10%`, and an *indefinite* reference resolves to zero
+    rather than to a guess. The engine already hands the parent's content width down as
+    `constraints.max_width` (`group_measure.rs` subtracts a parent's own padding before measuring a
+    child), so the reference is the constraint the box was measured in and no new plumbing is needed.
+  - Gate: `gap=12` and `gap="12pt"` are one gap at any `dsf` (a 2.0-scale probe with two boxes), a
+    `p="10%"` inset is `0.1 ×` the containing block's width on three widths, an indefinite parent
+    gives zero, and `gap="12px"` keeps refusing because a gap is arranged.
 - [ ] 🧱 **`Capability` per property, and the refusal names it** — a property states the units and ratios
   it can honour; the grammar asks that property instead of choosing a door.
   - Why: today `Bare::Layout` versus `Bare::Paint` is chosen inside each grammar, so two properties that
@@ -155,12 +166,6 @@ no unit at all.
     `crates/core/grammar/src/length.rs` (the refusal reads it).
   - Gate: `w="12px"` and `p="12px"` both refuse, `stroke="12pt"` accepts, and each message names the
     property and what it may state.
-- [ ] 🧱 **`Px` retires into the capability** — the eight `f32` props take the capability type; an `f32`
-  stays accepted as an impl rather than as the signature.
-  - Why: `min-w` and `gap` currently disagree about `pt` because one is typed `f32` and the other reads a
-    grammar. That is the whole of the inconsistency an author meets.
-  - Where: `crates/core/riode-core/src/dsl/prop.rs` (`Px`), `crates/primitives/src/group/props.rs`.
-  - Gate: `min-w="120pt"`, `p="10pt"`, `gap="12"` all compile and agree with their numeric spelling.
 - [ ] 🧱 **One page, one unit table** — the split (strokes in device pixels, everything else in points)
   stated once where an author meets it, with the capability column beside it.
   - Why: `05FillStrokeRadius` and `40PropReference` each state half of it today.
@@ -169,6 +174,14 @@ no unit at all.
   - Gate: the page's table matches the vocabulary rows, and `doc-snippets.py --check` is current.
 
 ## Decided, so it is not re-argued
+
+- **The four refinements are rows.** `min-w`/`max-w`/`min-h`/`max-h` had a setter and no vocabulary
+  row, so no grammar could reach them and `min-w="120pt"` was a type error while `gap="12pt"` was
+  fine. They are `BUILTIN | LITERAL | Allocation` rows now, `length_props!` in
+  `group/syntax/values.rs` gives them the one length door, and `length_bounds_probe.rs` holds that
+  the string and the number are one bound. `Px` stays as the *expression* door and that is not a
+  leftover: a computed number is always points — a device pixel is a spelling, never a value — so an
+  `impl Px` signature is the honest one for a value that did not come from a string.
 
 - **A size keeps `Sizing`.** `w`/`h` feed allocation, so their vocabulary stays the keyword/ratio set;
   `clamp`/`min`/`max` are words in the string (2026-12-22).
@@ -197,9 +210,15 @@ tree is red between them:
    vocabulary table), read by `value_parser/box_tuple.rs` because `_` is a word rather than
    `Expr::Infer`; a value that is not a tuple passes through untouched. `gap` refuses `_` by name,
    pointing at `p`. Proved by `spacing_tuple_probe.rs` (5 tests).
-3. **`Length` stored by the distance props, `Px` retired.** Its size is the census's count.
-4. **The one unit table on the pages**, and the census as the closing gate that every distance
-   property has a recorded representation.
+3. **The census.** **Landed** — the table above, `props::Extent` on the row, and the probe that keeps
+   the two equal. It sized step 4 and corrected two facts on the way (`shadow` is arranged,
+   `outline` is painted).
+4. ~~**The vocabulary knows every bound.**~~ **Landed with the census.** `min-w`/`max-w`/`min-h`/`max-h`
+   are rows, so a written length reaches them; the census shrank from six non-rows to two, and
+   `length_bounds_probe.rs` holds the spelling.
+5. **`Length` stored by the distance props, and the ratio axis with it.** The wide step, unsplittable,
+   sized by the 25-of-38 count and the 76 resolution sites.
+6. **The one unit table on the pages**, and the census table moving there as the closing gate.
 
 Step 1 grew a rule the item did not name, because the sweep is where it showed up: a **size and a
 track are the one exemption**, and they are exempt together — `w="240"` and `cols="220 | fill"` are

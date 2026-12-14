@@ -19,17 +19,11 @@ const ROADMAP: &str = include_str!("../../../../roadmap/length-capability.md");
 
 /// Props that measure a length and are deliberately not rows, with the domain they are in.
 ///
-/// `w`/`h` are the size vocabulary (`sizes.rs`) — every tag speaks them, so a row would be a name the
-/// table says no container owns — and a refinement is the same size prop without a `Sizing` grammar
-/// to give it keywords: `min-w=120pt` is one number, spelled the one way.
-const NOT_ROWS: &[(&str, Extent)] = &[
-    ("w", Extent::Allocation),
-    ("h", Extent::Allocation),
-    ("min-w", Extent::Allocation),
-    ("max-w", Extent::Allocation),
-    ("min-h", Extent::Allocation),
-    ("max-h", Extent::Allocation),
-];
+/// `w`/`h` are the size vocabulary (`sizes.rs`): every tag speaks them, so a row would be a name the
+/// table says no container owns, and their value is a `Sizing` rather than one number. The four
+/// refinements used to be here too; they are rows now, which is what lets `min-w="120pt"` reach a
+/// grammar at all.
+const NOT_ROWS: &[(&str, Extent)] = &[("w", Extent::Allocation), ("h", Extent::Allocation)];
 
 /// The rows of the census table, between the two markers that fence it from the rest of the file.
 ///
@@ -133,6 +127,8 @@ fn a_size_is_an_allocation_without_a_row() {
     assert!(!GROUP_PROPERTIES.iter().any(|property| property.name == "w"));
     // A kebab spelling reaches the same row as its Rust name.
     assert_eq!(extent("auto-rows"), Extent::Allocation);
-    // A refinement has no row and no size to answer for it: the census records it instead.
-    assert_eq!(extent("min-w"), Extent::NotAMeasurement);
+    // A refinement is a row of its own and answers from it, which is what lets a written length
+    // reach `min-w` at all; it is a share of the space, so it is an allocation like a size.
+    assert_eq!(extent("min-w"), Extent::Allocation);
+    assert!(GROUP_PROPERTIES.iter().any(|property| property.name == "min_w"));
 }

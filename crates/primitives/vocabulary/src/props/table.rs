@@ -203,6 +203,14 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("mt", BUILTIN | LITERAL | GATED, Distance),
     property!("mx", BUILTIN | LITERAL | GATED, Distance),
     property!("my", BUILTIN | LITERAL | GATED, Distance),
+    // A floor and a ceiling on a size: allocation, so a written length there needs no unit and
+    // `min-w="120pt"` is the same bound as `min-w=120`. They are rows now rather than only setters,
+    // because a bound with no row is a name the grammar cannot reach — which is why the eight `f32`
+    // props disagreed with `gap` about `pt` for as long as they did.
+    property!("max_h", BUILTIN | LITERAL, Allocation),
+    property!("max_w", BUILTIN | LITERAL, Allocation),
+    property!("min_h", BUILTIN | LITERAL, Allocation),
+    property!("min_w", BUILTIN | LITERAL, Allocation),
     // The `on:` namespace has no rows here: it is not a flat property with a namespaced spelling,
     // it is a namespace whose members `schema/namespace.rs` states once. A row per event would be
     // that list a second time, and the element path resolves `on:pointer-down` through the
