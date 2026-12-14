@@ -48,12 +48,4 @@ The wall delta is the engine's, and **no hook reaches it**: `Clock::wall_delta` 
 
 **Do not measure animation with wall time.** `Instant::now` keeps running while the clock is stopped or clamped, so anything driven off it drifts from the springs and transitions. A spinner on `Instant::now()` jumps a whole second after the window was hidden for a second; on this clock it resumes where it stopped.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `use_frame_clock()` | `requestAnimationFrame` + your own accumulator |
-| the 0.1 s clamp | the "tab was backgrounded" jump, handled for you |
-| fixed quantum | a fixed-timestep game loop |
-
 </SectionShell>

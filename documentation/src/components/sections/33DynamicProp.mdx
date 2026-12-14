@@ -11,7 +11,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         <col gap=8>
             // a closure prop re-evaluates when the values it reads change
-            <g fill="#101014" opacity=Prop::dynamic(move || if dark.get() { 1.0 } else { 0.5 }) text:fs=13 text:color="#E4E4E7">
+            <g fill="#101014" opacity=Prop::dynamic(move || if dark() { 1.0 } else { 0.5 }) text:fs=13 text:color="#E4E4E7">
                 // text children interpolate: the binding re-runs on change
                 "radius: {radius}"
             </g>
@@ -28,15 +28,14 @@ pub fn Page() -> impl IntoElement {
 
 ## Three ways to say a value
 
-In React a prop is a snapshot: state changes, the component re-runs, a new prop goes
-down. Here the body runs once, on mount, so a prop cannot be re-passed. A prop is a
+The body runs once, on mount, so a prop cannot be re-passed. A prop is a
 **binding** instead — a value, or a reader of values:
 
 ```rust
 // norun: continues the `width` signal above
 <g fill="#1C1C22" />                                    // a constant
 <g w=width />                                         // a Signal<f32> or a Signal<Sizing> — both bind
-<g opacity=Prop::dynamic(move || if dark.get() { 1.0 } else { 0.5 }) />
+<g opacity=Prop::dynamic(move || if dark() { 1.0 } else { 0.5 }) />
 ```
 
 A prop bound to a signal, to a `use_memo` derivation or to a bare closure is a live binding: when a
@@ -50,10 +49,10 @@ signal.
 | :--- | :--- |
 | any prop = signal / computed | yes, per prop |
 | a child that is a signal, a computed, or a holed literal | yes — the run's content is a prop |
-| `{count.get()}` as a child | **no — a plain value, frozen at build** |
+| `{count()}` as a child | **no — a plain value, frozen at build** |
 | a local variable in the body | no — bodies run once per mount |
 
-The impostor is `.get()`. `{count.get()}` produces a `String`, and a `String` child is
+The impostor is `.get()`. `{count()}` produces a `String`, and a `String` child is
 a constant run — it renders what it was handed at build. Drop the `.get()` and the same
 child is a binding: `{count}`, `{label}` and `"{count} of {limit}"` all re-fill. Keep
 the value on a prop, or branch with an `if` chain or a `for` loop.
@@ -66,6 +65,7 @@ capability and works with all three, and it cannot write back:
 
 ```rust
 fn price_label(price: impl SignalRead<f32>) -> String {
+    // the trait's read: a capability parameter has no call form
     format!("{:.2} EUR", price.get())
 }
 
@@ -97,7 +97,7 @@ pub fn Tint() -> impl IntoElement {
 
     view! {
         <col gap=8>
-            <g w=80 h=40 fill={move || Paint::from(accent.get())} />
+            <g w=80 h=40 fill={move || Paint::from(accent())} />
             <g w=80 h=40 fill=wash />
         </col>
     }
@@ -116,7 +116,7 @@ binding and can read signals:
 ```rust
 // norun: continues the `dark` signal above
 <g fill="#336699" />                 // a static colour, stated once
-<g opacity=Prop::dynamic(move || if dark.get() { 1.0 } else { 0.5 }) />
+<g opacity=Prop::dynamic(move || if dark() { 1.0 } else { 0.5 }) />
                                      // a live number that follows a signal
 "radius: {radius}"                   // interpolation: a live run
 ```
@@ -134,19 +134,10 @@ prop value, `"radius: {radius}"` is a literal string, not a binding.
 ## The one that bites
 
 **You passed a value where a signal was wanted.** It is the only way a prop goes stale
-here, and it is always visible at the call site: `<g w=width.get() />` sets the size
+here, and it is always visible at the call site: `<g w=width() />` sets the size
 once, at mount, and never again.
 
-Its React twin is "why is my style stale" — a value captured somewhere that no longer
+The failure it prevents is the stale capture — a value read somewhere that no longer
 runs. The answer here is always the same: read the signal, not its value.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `Prop::dynamic(move \|\| …)` | a `useMemo` that cannot go stale |
-| the prop updating | React re-running the component — here only the binding |
-| `Signal::combine` | deriving from several states |
-| `style={{ … }}` objects | the same idea: props are values, the binding is live |
-| a prop written bare | an attribute written bare |
 </SectionShell>

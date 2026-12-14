@@ -25,7 +25,9 @@ registry with the loading done before the first frame.
 
 ## Loading faces
 
-`load_font` registers bytes under the family name the font carries. Call it once at startup,
+`load_font` registers bytes under the family name the font carries — the same call a
+reusable library makes for its own face, `load_font(include_bytes!("fonts/app.ttf"))`
+next to its components. Call it once at startup,
 before the first frame: every face you load is available to the whole process, and there is
 no per-view loading.
 
@@ -175,18 +177,5 @@ you. An app that has no emoji pays nothing; an app that has them pays once.
 Until 2026-12-13 an emoji painted **nothing at all**, with any font: the pipeline asked the shaper for
 a colour payload and then discarded it. `GlyphCounters::colour_glyphs` in a frame trace was the counter
 that said so, and it still counts colour glyphs now that they are drawn.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| the platform's own fonts | the browser default font |
-| an embedded face | a base64 `@font-face` |
-| `load_font(bytes)` at startup | `document.fonts.add(…)` |
-| loading is a frame fact | `document.fonts.ready` |
-| a missing glyph | `.notdef` / a fallback per run |
-
-Fonts are loaded before the first frame, not during it. There is no flash of unstyled text to
-design around, and no layout shift when a face lands.
 
 </SectionShell>

@@ -1,25 +1,27 @@
 // Responsibility: Host-agnostic RSX compilation engine, token stream tree lowering, and primitive dispatch.
 
 pub(crate) mod ast;
+pub(crate) mod attr_node;
+pub(crate) mod axis_value;
 pub(crate) mod child_for;
 pub(crate) mod child_if;
 pub(crate) mod child_match;
-pub(crate) mod component_arms;
-pub(crate) mod attr_node;
-pub(crate) mod axis_value;
 pub(crate) mod children;
+pub(crate) mod component_arms;
+mod component_expr;
+pub(crate) mod component_value;
 pub(crate) mod flow;
 pub(crate) mod flow_util;
 pub(crate) mod for_node;
 pub(crate) mod generic;
-pub(crate) mod shorthand;
-mod spread;
 pub(crate) mod if_node;
+mod interpolate;
 pub(crate) mod match_node;
 pub(crate) mod nested;
 pub(crate) mod placement;
-mod interpolate;
 mod prop_value;
+pub(crate) mod shorthand;
+mod spread;
 
 pub(crate) use ast::element_expr;
 pub(crate) use children::is_control_child;

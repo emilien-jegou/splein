@@ -116,17 +116,17 @@ Each entry of the list is one of these:
 | `fit` | exactly as big as what lands in it |
 | `fit(min)` | as big as its content at its **narrowest** — for text, its longest unbreakable word |
 | `fit(max)` | as big as its content at its **widest** — nothing wrapping it |
-| `clamp(180, fill, 320)` | a share, but never under 180 and never over 320 |
-| `min(25%, 280)` | the smaller of two lengths: a sidebar that is a quarter of the space or 280 pt |
-| `max(200, 30%)` | the larger of two lengths |
-| `repeat(3, fill \| 200)` | that sequence, three times |
-| `repeat(auto, 180)` | as many 180pt tracks as fit |
+| `clamp(180pt, fill, 320pt)` | a share, but never under 180pt and never over 320pt |
+| `min(25%, 280pt)` | the smaller of two lengths: a sidebar that is a quarter of the space or 280pt |
+| `max(200pt, 30%)` | the larger of two lengths |
+| `repeat(3, fill \| 200pt)` | that sequence, three times |
+| `repeat(auto, 180pt)` | as many 180pt tracks as fit |
 
 Two of those deserve a sentence each, because they are where a CSS habit misleads.
 
 **`fill` has no content floor.** A weighted track divides the free space; it does not grow to fit its
 widest child the way CSS grid's automatic minimum does. If a column must never be narrower than its
-contents, say so — `clamp(180, fill, 320)`, or `fit` if it should be exactly its content and never take
+contents, say so — `clamp(180pt, fill, 320pt)`, or `fit` if it should be exactly its content and never take
 a share. That is one rule, and the reason `fill` never surprises you with a column wider than the share
 you asked for.
 
@@ -196,7 +196,7 @@ ratio, and a table's header and body can share one list instead of each stating 
 
 ```rust
 // norun: a fragment: one list, two containers
-let columns = use_signal(TrackList::from("80 | clamp(120, fill, 200) | 40"));
+let columns = use_signal(TrackList::from("80pt | clamp(120pt, fill, 200pt) | 40pt"));
 
 view! {
     <col w="fill">
@@ -369,22 +369,5 @@ a focus ring landing in the wrong place.
 nothing.** A `ResizeObserver`, a window-size signal, a breakpoint — each one is a
 second copy of a count the layout pass already made, and it will be one frame
 behind the grid it is trying to steer. Declare `cols` and let the row count.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `cols="repeat(auto, 180pt)"` | `grid-template-columns: repeat(auto-fill, 180px)` |
-| the wrap behaviour | CSS grid's implicit rows |
-| the gallery pattern | the same, minus the media queries and the container queries |
-| `cols=3` | `grid-template-columns: repeat(3, 1fr)` |
-| `cols="fit(max) \ | fill"` | `grid-template-columns: max-content 1fr` |
-| `clamp(180, fill, 320)` | `minmax(180px, 1fr)` with a ceiling |
-| `auto-rows=160` | `grid-auto-rows: 160px` — 160pt in riode |
-| `<col rows=2>` | the same grid, transposed |
-| `wrap="auto"` | `flex-wrap: wrap`, without the `align-content` guesswork |
-| `span=(2, 1)` | `grid-column: span 2` (but physical, not flow-relative) |
-| `at=(0, 1)` | `grid-column: 1; grid-row: 2` |
-| `pack="dense"` | `grid-auto-flow: dense` |
 
 </SectionShell>

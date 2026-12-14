@@ -61,6 +61,9 @@ unknown word is a build error rather than an unpainted selection. The stage list
 (`[Fill::solid(…)]`) is the long form, for a highlight that layers or rounds; a producer closure
 (`{|geo| …}`) is the third spelling, for a stage the run's own geometry shapes.
 
+Keyboard selection rides the caret in editable runs: select-all (Primary+A) and
+range extension (Shift+arrows, Shift+click) work without the app writing a handler.
+
 ## Editable is the superset
 
 `editable` implies `selectable` — a caret needs a span to own — and adds typing, IME and
@@ -100,15 +103,5 @@ Selection is opt-in per run, so a paragraph the user cannot select is not a brow
 CSS override to hunt: the `<text>` never asked to be selectable. Add `selectable` to the run
 that holds the words — the highlight belongs to that run, so two runs side by side need it
 twice.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| a selectable run | `user-select: text` (the default on body text) |
-| the caret/word boundaries | the browser's selection model |
-| `selection-fill` | `::selection` styling |
-
-The one that bites: **selection is opt-in per run**, not a global default.
 
 </SectionShell>

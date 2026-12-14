@@ -33,9 +33,8 @@ pub fn Page() -> impl IntoElement {
 3. **Unmount.** The mount is destroyed, and with it every signal it allocated, every
    timer it started, every effect it registered.
 
-The third moment is the one a React developer underestimates, because in React unmounting
-is something that usually happens to *your* component by someone else's `if`. Here it is
-the same — and the cleanup that React makes you write in a `useEffect` return is, for
+The third moment is unmounting — usually caused by someone else's `if` removing your
+component. The cleanup that other frameworks make you write by hand is, for
 framework-owned things, already written.
 
 ## Timers are cancelled for you
@@ -48,7 +47,9 @@ let blink = use_interval_toggle(0.6);            // a Signal<bool> that flips on
 ```
 
 All three are owned by the mount. Remove the component and the clock stops — there is no
-leaked `setInterval` to find later.
+leaked `setInterval` to find later. The same ownership applies to background work:
+`use_async` cancels its task when the owning component unmounts, so a fetch outliving
+its row is not a thing you write cleanup for.
 
 ## Effects, and the teardown you do write
 
@@ -147,22 +148,6 @@ refs) need nothing.
 The second bite: **a `use_*` call must run on every mount, in the same order.** Hooks are
 identified by call order within the body, so a `use_signal` inside an `if` that is
 sometimes false gets a different slot each time. Declare state at the top, unconditionally
-— the same discipline React enforces with its own error message, minus the message.
-
-## In React terms
-
-| riode | React |
-| :--- | :--- |
-| the body runs once per mount | the body runs on every render |
-| `use_interval(1.0, f)` | `useEffect(() => { const id = setInterval(f, 1000); return () => clearInterval(id) }, [])` |
-| `use_effect(‖ …)` returning a closure | `useEffect` with a cleanup, and no dependencies |
-| `use_effect_post_layout(‖dt‖ …)` | `useEffect` + `requestAnimationFrame` |
-| `use_ref()` + `ref={handle}` | `useRef` + `ref={}` |
-| `use_exit(…)` in the body | a library like `framer-motion`'s `AnimatePresence` |
-| state is dropped by the mount, automatically | state is dropped by the mount, automatically |
-
-The one that bites: **there is no re-render to sweep up after you.** In React a stale
-closure is corrected by the next render; here the body never runs again, so a value
-captured in a handler is the value from mount — read a signal when you need the present.
+— declared at the top, unconditionally, or the slots quietly shift.
 
 </SectionShell>

@@ -102,14 +102,4 @@ Every named effect here is a `Pass` — a WGSL body and a lane count — so one 
 
 The second bite is cost. Composite work isolates the element as its own layer: one frosted panel over changing content is free, and one per list row multiplies that by the row count. Frost the container once instead.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `filter=` | the CSS `filter` property — nearly the same function grammar |
-| `blur=8` | `backdrop-filter: blur(...)` |
-| the composite pass | the browser's own filter compositing |
-| a filter on the box | a rule on that element only; there is no class to share |
-| one layer per filtered box | the same layer cost, `will-change` and all |
-
 </SectionShell>

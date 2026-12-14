@@ -52,22 +52,22 @@ That is why `bind` and `track` both exist: `t.bind(x)` claims the slot (right fo
 
 ## The daily set
 
-| Hook | Gives you | Spelling | Replaces (React terms) |
-| :--- | :--- | :--- | :--- |
-| `use_signal(initial)` | `Signal<T>` — a `Copy` handle with `.get`, `.set`, `.increment`, `.decrement`, `.toggle`, `.update(\|n\| …)`; derive with `.map(\|n\| …)` | `use_signal(0)` | `useState` + `useMemo` |
-| the transition follower | a `Signal<f32>` that follows a `Readable<f32>` | `t.bind(x)` / `t.track(x)` / `x.tracked(t)` | `requestAnimationFrame` + easing |
-| a value whose writes animate | an `Animated` — `.set(v)` writes the target, `.get()` / `.signal()` read the present | `Transition::ease(0.3).animate(0.0)` / `Spring::snappy().animate(0.0)` | `useMotionValue` + `animate` |
-| the rate a value changes at | a `Signal<f32>` of units per second | `x.velocity()` | a hand-rolled delta tracker |
-| a drag | a `DragValue` with `.raw` and `.value` signals — one axis, snap points, bounds, elasticity and coasting, all named by the spec | `drag!("x snap=0,110,220 elastic=0.15 momentum").bind()` | a pointer-drag `useRef` rig |
-| `use_ref()` | an `ElementRef` for imperative access to one node | `use_ref()` | `useRef` on a DOM node |
-| `use_frame_clock()` | a `Signal<f64>` of monotonic seconds, driven by the frame clock | `use_frame_clock()` | `requestAnimationFrame` timestamps |
-| `use_input()` | an `Rc<InputController>` — focus routing, the root key handler, `bind(…)` | `use_input()` | a keyboard-manager singleton |
-| `use_portal()` | a `PortalRef` to mount content into a portal anchor | `use_portal()` | `createPortal` |
-| `use_query(key).fetch(fetcher)` | a keyed, cached read with status to branch on | `use_query(KEY).fetch(load)` | TanStack-style `useQuery` |
-| `use_mutation().run(work)` | a `Mutation<I, O>` you trigger with its handle | `use_mutation().run(save)` | `useMutation` |
-| context | a value read against the nearest `<Provider data={…}>` | `Ctx::new()` as a prop marker, or a `#[context]` argument | `createContext` + `useContext` |
-| a viewport question | how far through the viewport a box is, and whether it crossed a threshold | `r.viewport_progress()` / `r.in_view(0.3)` | an `IntersectionObserver` |
-| `use_memo(move \| \| …)` | one derived value owned by this component: created once, re-armed with this build's captures, and shared by every reader — see [Signals](/signals) | `use_memo(move \| \| count() * 2)` | `useMemo` |
+| Hook | Gives you | Spelling |
+| :--- | :--- | :--- |
+| `use_signal(initial)` | `Signal<T>` — a `Copy` handle with `.get`, `.set`, `.increment`, `.decrement`, `.toggle`, `.update(\|n\| …)`; derive with `.map(\|n\| …)` | `use_signal(0)`|
+| the transition follower | a `Signal<f32>` that follows a `Readable<f32>` | `t.bind(x)` / `t.track(x)` / `x.tracked(t)`|
+| a value whose writes animate | an `Animated` — `.set(v)` writes the target, `.get()` / `.signal()` read the present | `Transition::ease(0.3).animate(0.0)` / `Spring::snappy().animate(0.0)`|
+| the rate a value changes at | a `Signal<f32>` of units per second | `x.velocity()`|
+| a drag | a `DragValue` with `.raw` and `.value` signals — one axis, snap points, bounds, elasticity and coasting, all named by the spec | `drag!("x snap=0,110,220 elastic=0.15 momentum").bind()`|
+| `use_ref()` | an `ElementRef` for imperative access to one node | `use_ref()`|
+| `use_frame_clock()` | a `Signal<f64>` of monotonic seconds, driven by the frame clock | `use_frame_clock()`|
+| `use_input()` | an `Rc<InputController>` — focus routing, the root key handler, `bind(…)` | `use_input()`|
+| `use_portal()` | a `PortalRef` to mount content into a portal anchor | `use_portal()`|
+| `use_query(key).fetch(fetcher)` | a keyed, cached read with status to branch on | `use_query(KEY).fetch(load)`|
+| `use_mutation().run(work)` | a `Mutation<I, O>` you trigger with its handle | `use_mutation().run(save)`|
+| context | a value read against the nearest `<Provider data={…}>` | `Ctx::new()` as a prop marker, or a `#[context]` argument|
+| a viewport question | how far through the viewport a box is, and whether it crossed a threshold | `r.viewport_progress()` / `r.in_view(0.3)`|
+| `use_memo(move \| \| …)` | one derived value owned by this component: created once, re-armed with this build's captures, and shared by every reader — see [Signals](/signals) | `use_memo(move \| \| count() * 2)`|
 | the FLIP follower alone | a `Signal<Transform>` plus a `FlipHandle` | `use_layout(r.clone(), Spring::snappy())` — the ref by value, it is `Clone` | the escape hatch: layout motion is declared on the container (`layout-motion="animate"`, inherited) |
 
 `use_memo` is the derivation hook: one value per component instance, re-armed with this build's
@@ -208,11 +208,11 @@ let user = use_resource(move || async move {
     std::future::ready(Ok::<String, String>(label)).await
 });
 
-// not `let text = match user.get() …`: a value computed in the body is a value
+// not `let text = match user() …`: a value computed in the body is a value
 // computed once, at mount. The branch has to be a flow node to be live.
 view! {
     <col gap=4>
-        match user.get() {
+        match user() {
             Resource::Pending => { "loading" }
             Resource::Ready(name) => { {name.clone()} }
             Resource::Failed(error) => { {format!("failed: {error}")} }
@@ -231,9 +231,9 @@ between a container's children, or make it a closure for a string inside a `<tex
 
 ```rust
 // norun: the first line is the mistake, and it is refused by the macro
-<col>{if open.get() { "shown" } else { "hidden" }}</col>        // frozen: does not compile
-<col>if open.get() { "shown" } else { "hidden" }</col>          // a flow node: re-evaluates
-<text>{move || if open.get() { "shown" } else { "hidden" }}</text>  // a text is not a container
+<col>{if open() { "shown" } else { "hidden" }}</col>        // frozen: does not compile
+<col>if open() { "shown" } else { "hidden" }</col>          // a flow node: re-evaluates
+<text>{move || if open() { "shown" } else { "hidden" }}</text>  // a text is not a container
 ```
 
 `restart()` abandons the run in flight and starts a new one (`Pending` while it works — the previous
@@ -251,7 +251,7 @@ is why nothing has to be captured fresh:
 
 ```rust
 let count = use_signal(0);
-<g on:click={move |_| count.set(count.get() + 1)}>"count"</g>   // always current
+<g on:click={move |_| count.set(count() + 1)}>"count"</g>   // always current
 ```
 
 A plain captured variable would freeze at whatever the body saw when it ran — that is the failure
@@ -306,8 +306,9 @@ reading `stringify!` output — build what you need from the signature instead.
 
 ## The one that bites
 
-**A hook claims a slot in call order, so it is called unconditionally, from a stable scope.** Same
-rule as React's, and the same mistake produces it: a `use_signal` written inside `if flag { … }`.
+**A hook claims a slot in call order, so it is called unconditionally, from a stable
+scope.** The mistake that breaks it is the ordinary one: a `use_signal` written inside
+`if flag { … }`.
 
 The symptom is not a warn about hook order. Later hooks quietly pick up the state that belonged to
 their neighbour — a count that shows someone else's number, a transition that follows the wrong
@@ -343,15 +344,5 @@ component that vanishes into an empty box, hides the cause where the author is n
 One case still stops the build: a hook called where no component body is running at all. There is no
 scope, so no runtime to allocate on, and every substitute is a signal nobody watches — a window that
 is silently dead rather than one that says why.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `use_signal(0)` | `useState` |
-| `t.bind(x)` / `x.tracked(t)` | `useSpring` / `useMotionValue` |
-| `use_effect(…)` | `useEffect`, without a dependency array |
-| `use_ref()` | `useRef` |
-| a hook behind a branch | a hook behind a branch, same rule |
 
 </SectionShell>

@@ -114,27 +114,12 @@ snaps, and no amount of `transition=` changes it. The three routes that do work:
 
 1. move the box instead — a gated `x`/`y` arm, which the follower owns;
 2. drive it by hand — bind a spring to a signal and read it in a producer
-   (`transform={move || Transform::scale(zoom.get())}`), which is a live binding, not the
+   (`transform={move || Transform::scale(zoom())}`), which is a live binding, not the
    follower;
 3. leave it to layout motion, if the change is really a relayout.
 
 The second bite: **a transition on a box that never changes.** An untriggered follower
 costs nothing, but a follower you have not gated will never move, and the fix is always
 the arm — a plain write has no target to chase.
-
-## In React terms
-
-| riode | React / CSS |
-| :--- | :--- |
-| `transition=Transition::ease(0.25)` on a box | `transition: all 250ms` on an element |
-| `if @hovered { x=20 }` plus a transition | `:hover { transform: translateX(20px) }` |
-| `enter=` / `exit=` | an `<AnimatePresence>` with `initial`/`exit` |
-| `use_exit(…)` in a body | the same, declared by the component itself |
-| `layout-motion="animate"` on the container | the layout animation of a motion library |
-| `Spring::snappy()` | a spring, as in `framer-motion`'s `type: "spring"` |
-
-Where the analogy stops: CSS can interpolate *any* property, and riode currently
-interpolates placement. If you are porting a screen that animates widths and gaps, expect
-to restructure it around position rather than translate it line for line.
 
 </SectionShell>

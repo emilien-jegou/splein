@@ -129,7 +129,7 @@ window closing is not the app quitting.
       <g>
           <Button on:click={move |_| menu.set(true)} label="Rename…" />
 
-          if menu.get() {
+          if menu() {
               <popup
                   anchor={PopupAnchor::Rect { x: 40.0, y: 16.0, w: 120.0, h: 28.0 }}
                   side="above"
@@ -192,4 +192,12 @@ window closing is not the app quitting.
   tool for content that must paint in another element's layer rather than at a coordinate.
 - **Hot reload reaches one window per swap.** Extensions are process-wide today, so with two windows
   open a code swap updates the one that draws first. `roadmap/windows.md` has both, with the reason.
+## When the display changes
+
+Moving the window to a monitor with a different density triggers a resize and a redraw:
+the layout re-solves in points, which never changed, and the renderer re-rasterizes at
+the new scale. Fractional scale factors are supported. If the GPU device is lost or the
+display unplugs, a stale surface gets one automatic retry before the failure is
+reported to the app.
+
 </SectionShell>

@@ -10,9 +10,9 @@ pub fn Page() -> impl IntoElement {
     view! {
         <col gap=12 fill="#101014">
             // Rust's chain, between children: the branch's children mount and unmount with it
-            if open.get() {
+            if open() {
                 <g p=12 rounded=8 fill="#1C1C22">"now you see me"</g>
-            } else if pending.get() {
+            } else if pending() {
                 <text fs=13 color="#9CA3AF">"one moment"</text>
             } else {
                 <text fs=13 color="#9CA3AF">"hidden"</text>
@@ -43,7 +43,7 @@ This page is the first. The second is a *prop switch*, and it looks like this:
 <g fill="#2563EB" if @hovered { fill="#3B82F6" } />
 ```
 
-`if @hovered` inside an opening tag sets a prop. `if open.get()` between children builds
+`if @hovered` inside an opening tag sets a prop. `if open()` between children builds
 and removes a branch. The `@` is the only thing telling them apart.
 
 Reach for a branch when the subtree is genuinely different — different children, different
@@ -59,7 +59,7 @@ You write Rust's chain, and you write it between children:
 // norun: a fragment: it continues the code above
 view! {
     <col gap=8>
-        if open.get() {
+        if open() {
             <g w="fill" h=40 />
             <text fs=13>"two siblings — a body is a child list"</text>
         } else {
@@ -74,7 +74,7 @@ before the branch runs.
 
 ```rust
 // norun: a fragment: it continues the code above
-if let Some(row) = selected.get() {
+if let Some(row) = selected() {
     <text fs=13>{row.title.clone()}</text>
 }
 ```
@@ -82,11 +82,9 @@ if let Some(row) = selected.get() {
 A body is a child list like any other: several elements, text beside elements, another
 branch, or nothing.
 
-In React terms the whole thing is `cond ? <A /> : <B />` with the braces of a file
-format instead of a template. One consequence is worth stating early: **each branch has
-its own state.** A component inside the `if` that mounts again gets fresh signals — that
-is React's behaviour too when the element type or key changes, and here it is the rule
-rather than something you have to trigger.
+One consequence is worth stating early: **each branch has its own state.** A
+component inside the `if` that mounts again gets fresh signals — the branch is part of
+the tree's identity, so a different branch is a different subtree, built fresh.
 
 ## `match` — several subtrees, one value
 
@@ -95,11 +93,11 @@ the compiler's:
 
 ```rust
 // norun: a fragment: it continues the code above
-match status.get() {
+match status() {
     Status::Loading => { <g w=40.0 h=40.0 rounded=20.0 fill="#3B82F6" /> }
-    Status::Ready if retries.get() > 0 => {
+    Status::Ready if retries() > 0 => {
         <text fs=13>"retrying"</text>
-        <text fs=12 color="#9CA3AF">{format!("retries: {}", retries.get())}</text>
+        <text fs=12 color="#9CA3AF">{format!("retries: {}", retries())}</text>
     }
     Status::Ready | Status::Failed => { <text fs=13>"settled"</text> }
     _ => { }
@@ -128,13 +126,17 @@ that is rustc's rule, not riode's.
 
 The items expression is read again on every flatten, so the loop takes the **handle**:
 `for row in rows` over a `Signal<Vec<Row>>` re-reads it when a row arrives or leaves, while
-`rows.get()` hands the loop one `Vec` captured at build — the same snapshot-versus-producer rule a
+`rows()` hands the loop one `Vec` captured at build — the same snapshot-versus-producer rule a
 child follows.
 
 What the key buys: a row that moves keeps its component state, its scroll offset and its
 animations, because the framework moves it instead of rebuilding it. Without a key the
 diff falls back to position, so state follows the *slot* rather than the *item* — the
 classic symptom is a text input that jumps to the wrong row after a delete.
+
+Filtering and sorting are the same win: the key is stable, so the rows that survive a
+filter keep their state, and a sort reorders the mounted rows instead of rebuilding
+them.
 
 [Deeper: keyed lists](/docs/keyed-for)
 
@@ -148,7 +150,7 @@ once, at mount, and splicing the `Vec` later adds nothing to the screen:
 let items = use_signal(vec!["a", "b"]);
 view! {
     <col>
-        {items.get().iter().map(|s| view! { <text fs=13>{s}</text> }).collect::<Vec<_>>()}
+        {items().iter().map(|s| view! { <text fs=13>{s}</text> }).collect::<Vec<_>>()}
     </col>
 }
 ```
@@ -172,24 +174,9 @@ name, quoting the Rust form that replaced each:
 ```rust
 // norun: the refusal this page is about — the compiler says
 // `view!: `<if>` is not a tag — control flow is written as `if cond { … }` …`
-<if {open.get()}> "x" </if>
+<if {open()}> "x" </if>
 ```
 
 One spelling for one idea, and no second door to keep in your head.
-
-## In React terms
-
-| riode | React |
-| :--- | :--- |
-| `if cond { … } else { … }` | `cond ? <A /> : <B />` |
-| `match value { … }` | a `switch` in a render, or a map of components |
-| `for item in items key={.id} { … }` | `items.map(item => <Row key={item.id} />)` |
-| `key={…}` | the `key` prop |
-| `if @hovered { fill=… }` in a tag | a CSS `:hover` rule |
-| the branch's own `use_signal` | state that resets when the element remounts |
-
-The one that bites in both worlds, for opposite reasons: in React a missing `key` costs
-you a warning and a wrong animation; here it costs you state landing on the wrong row,
-silently.
 
 </SectionShell>

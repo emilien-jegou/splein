@@ -7,10 +7,10 @@ pub fn Pg03_F2_Inked() -> impl IntoElement {
     let tint = use_signal(Color::hex(0x9CA3AF));
 
     view! {
-        <col gap=4 text:color={move || tint.get()}
+        <col gap=4 text:color={move || tint()}
              if @hovered { text:color="#FFFFFF" }>
             <text color="red">"a grammar word"</text>
-            <text color={move || tint.get()}>"a producer: the same slot, re-read"</text>
+            <text color={move || tint()}>"a producer: the same slot, re-read"</text>
         </col>
     }
 }

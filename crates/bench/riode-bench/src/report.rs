@@ -1,3 +1,4 @@
+// Responsibility: Projects stored benchmark metrics into named reports.
 //! Named report projections over stored distributions and declared timeseries.
 
 use super::*;
@@ -514,68 +515,100 @@ pub(crate) fn report_metric_values(
     metric: &str,
     runs: &[(String, Vec<ReportFrame>, Vec<EventRecord>)],
 ) -> (Vec<f64>, Vec<f64>) {
+    match metric.strip_prefix("frame.") {
+        Some(field) => frame_metric_values(metric, field, runs),
+        None => event_metric_values(metric, runs),
+    }
+}
+
+fn frame_metric_values(
+    metric: &str,
+    field: &str,
+    runs: &[(String, Vec<ReportFrame>, Vec<EventRecord>)],
+) -> (Vec<f64>, Vec<f64>) {
     let mut values = Vec::new();
     let mut shares = Vec::new();
-    let frame_metric = metric.strip_prefix("frame.");
     for (_, frames, events) in runs {
-        if let Some(field) = frame_metric {
-            let renderer = events.iter().find_map(|event| {
-                (event.kind == "metadata" && event.name == "backend_renderer")
-                    .then_some(match event.value.as_ref() {
-                        Some(BenchValue::String(value)) => Some(value.as_str()),
-                        _ => None,
-                    })
-                    .flatten()
-            });
-            if field == "present_ns" && renderer == Some("wgpu") {
+        if field == "present_ns" && renderer(events) == Some("wgpu") {
+            continue;
+        }
+        for frame in frames {
+            let Some(value) = frame.metrics.get(metric).copied() else {
                 continue;
+            };
+            values.push(value);
+            if let Some(share) = frame_share(field, value, frame) {
+                shares.push(share);
             }
-            for frame in frames {
-                let value = frame.metrics.get(metric).copied();
-                if let Some(value) = value {
-                    values.push(value);
-                    if field != "total_ns" && field != "present_interval_ns" {
-                        if let Some(total) =
-                            frame.metrics.get("frame.total_ns").filter(|v| **v > 0.0)
-                        {
-                            shares.push(value / total * 100.0);
-                        }
-                    }
-                }
-            }
-        } else {
-            let mut by_frame = BTreeMap::<u64, f64>::new();
-            for event in events {
-                if event.kind == "counter" && event.name == *metric {
-                    let value = match event.value.as_ref() {
-                        Some(BenchValue::U64(value)) => Some(*value as f64),
-                        Some(BenchValue::I64(value)) => Some(*value as f64),
-                        Some(BenchValue::F64(value)) => Some(*value),
-                        _ => None,
-                    };
-                    if let Some(value) = value {
-                        *by_frame.entry(event.frame_id).or_default() += value;
-                    }
-                }
-            }
-            for frame in frames {
-                let value = by_frame.get(&frame.record.frame_id).copied();
-                if let Some(value) = value {
-                    values.push(value);
-                    let duration_metric = metric.ends_with("_ns")
-                        || (metric.starts_with("marker.") && !metric.ends_with(".calls"));
-                    if duration_metric {
-                        if let Some(total) =
-                            frame.metrics.get("frame.total_ns").filter(|v| **v > 0.0)
-                        {
-                            shares.push(value / total * 100.0);
-                        }
-                    }
+        }
+    }
+    (values, shares)
+}
+
+fn renderer(events: &[EventRecord]) -> Option<&str> {
+    events.iter().find_map(|event| {
+        (event.kind == "metadata" && event.name == "backend_renderer")
+            .then_some(match event.value.as_ref() {
+                Some(BenchValue::String(value)) => Some(value.as_str()),
+                _ => None,
+            })
+            .flatten()
+    })
+}
+
+fn frame_share(field: &str, value: f64, frame: &ReportFrame) -> Option<f64> {
+    if matches!(field, "total_ns" | "present_interval_ns") {
+        return None;
+    }
+    frame
+        .metrics
+        .get("frame.total_ns")
+        .filter(|total| **total > 0.0)
+        .map(|total| value / total * 100.0)
+}
+
+fn event_metric_values(
+    metric: &str,
+    runs: &[(String, Vec<ReportFrame>, Vec<EventRecord>)],
+) -> (Vec<f64>, Vec<f64>) {
+    let mut values = Vec::new();
+    let mut shares = Vec::new();
+    for (_, frames, events) in runs {
+        let by_frame = event_values_by_frame(metric, events);
+        for frame in frames {
+            let Some(value) = by_frame.get(&frame.record.frame_id).copied() else {
+                continue;
+            };
+            values.push(value);
+            if event_metric_is_duration(metric) {
+                if let Some(total) = frame
+                    .metrics
+                    .get("frame.total_ns")
+                    .filter(|total| **total > 0.0)
+                {
+                    shares.push(value / total * 100.0);
                 }
             }
         }
     }
     (values, shares)
+}
+
+fn event_values_by_frame(metric: &str, events: &[EventRecord]) -> BTreeMap<u64, f64> {
+    let mut by_frame = BTreeMap::<u64, f64>::new();
+    for event in events {
+        if event.kind != "counter" || event.name != metric {
+            continue;
+        }
+        if let Some(value) = event_validation::numeric_event_value(event.value.as_ref()) {
+            *by_frame.entry(event.frame_id).or_default() += value;
+        }
+    }
+    by_frame
+}
+
+fn event_metric_is_duration(metric: &str) -> bool {
+    metric.ends_with("_ns") || (metric.starts_with("marker.") && !metric.ends_with(".calls"))
 }
 
 pub(crate) fn quantile(values: &[f64], numerator: usize, denominator: usize) -> f64 {

@@ -17,7 +17,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-In React you reach for a portal and fixed positioning when a box has to escape the flow and paint on top. Here the box says so itself, with one prop; when the *content* has to live somewhere else in the tree altogether, that is `<portal>` ([Portals](/docs/portal)) — or `<popup>` when it needs a surface of its own.
+A box that has to escape the flow and paint on top says so itself, with one prop. When the *content* has to live somewhere else in the tree altogether, that is `<portal>` ([Portals](/docs/portal)) — or `<popup>` when it needs a surface of its own.
 
 ## What `layer="overlay"` does
 
@@ -55,14 +55,5 @@ A box is above another because its **layer is later**, not because a z-index com
 **No stacking-context arithmetic.** You cannot lift a box above an overlay by giving it a bigger `z`, because `z` only orders siblings inside one layer.
 
 The symptom: a `z=9999` that changes nothing, and a tooltip stuck under an overlay it should have covered. To go above, the box has to be in the later layer.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `layer="overlay"` | a later painting layer + fixed positioning, minus the ceremony |
-| `z` | `z-index`, but scoped to the layer, not global |
-| `position="fixed"` | `position: fixed` |
-| the escape from reflow | the same reason portals exist |
 
 </SectionShell>

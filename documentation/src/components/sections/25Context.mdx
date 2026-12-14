@@ -29,11 +29,11 @@ pub fn Card(paint: Prop<Paint>) -> impl IntoElement {
   code={code}
 >
 
-React's `createContext` gives you a key, and `useContext(Ctx)` reads the nearest value when the
-component runs. riode keeps the key and moves the moment. The key is the payload type —
-`const THEME: Ctx<Theme> = Ctx::new();` and nothing else, since two contexts over one type need a
-newtype. The read is not a hook: `THEME.clone()` hands back a *marker* carrying the context's identity
-and transformations, and the reconciler resolves it where the marker is bound into a prop.
+The key is the payload type — `const THEME: Ctx<Theme> = Ctx::new();` and nothing else,
+since two contexts over one type need a newtype. The read is not a hook:
+`THEME.clone()` hands back a *marker* carrying the context's identity and
+transformations, and the reconciler resolves it where the marker is bound into a prop —
+the nearest `Provider` above the box wins.
 
 That is where the analogy stops, and for a reason: children are built before their provider runs, so a
 body cannot look a value up — there is no node yet.
@@ -139,19 +139,5 @@ fallback is genuinely fine; leave it out when you want to find out that a provid
 
 The good half: the chain is checked at compile time, so a `Ctx<Theme>` can never be provided with a
 `Signal<Color>`. The failure lands at the provider, not three levels down.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `Ctx<T>` (the payload type is the key) | `createContext` |
-| `<Provider data={...}>` | `<Ctx.Provider value={...}>` |
-| `THEME.map(...)` bound into a prop | `useContext(Ctx)` — but resolved at bind time, not at call time |
-| re-providing down the tree | the same: the nearest provider wins |
-| `#[context] theme: Theme` as an argument | `useContext(Ctx)` at the top of the component |
-
-Context shares values down a view subtree. For state shared outside that provider relationship but
-still within one reactive runtime, see [runtime-scoped `shared`](/docs/libs-common). It is keyed by
-runtime identity: separately constructed runtimes do not get the same shared value.
 
 </SectionShell>

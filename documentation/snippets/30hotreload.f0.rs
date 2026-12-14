@@ -12,7 +12,7 @@ pub fn Pg30_F0_Page() -> impl IntoElement {
             // edit this text, save: the number keeps its value across the swap
             <text fs=18>{count.map(|n| format!("{n} — edit me and save"))}</text>
             <g px=12 py=6 rounded=6 fill="#2563eb"
-               on:click={move |_| count.set(count.get() + 1)}>"+1"</g>
+               on:click={move |_| count.set(count() + 1)}>"+1"</g>
         </col>
     }
 }

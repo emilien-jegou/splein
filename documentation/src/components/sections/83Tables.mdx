@@ -108,7 +108,7 @@ A row is a box, so a selected row is a paint decision on one box — no row mode
 let selected = use_signal(Option::<u64>::None);
 
 <g
-    fill={move || if selected.get() == Some(row.id) {
+    fill={move || if selected() == Some(row.id) {
         Paint::from("#1F2937")
     } else {
         Paint::from("#00000000")

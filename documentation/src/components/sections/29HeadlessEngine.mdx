@@ -14,7 +14,7 @@ engine.frame();
   code={code}
 >
 
-In React you test through `react-test-renderer` or jsdom, and both stand in for a browser that never ran. riode has no DOM to mock: the tree, the layout solver and the scene compiler are ordinary code, so a test builds the real engine and steps it by hand.
+riode has no DOM to mock: the tree, the layout solver and the scene compiler are ordinary code, so a test builds the real engine and steps it by hand.
 
 ## Drive the same engine
 
@@ -56,16 +56,6 @@ Pixel assertions run the produced `Scene` through the wgpu renderer into a textu
 
 **A panic in a component body does not fail the test.** The frame boundary catches it and keeps the last good scene, so an assertion that passes against a stale frame is lying to you. Check `last_frame_error()` after any frame that runs component code the test does not control.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `Engine` driven by `advance` + `frame` | `react-test-renderer` |
-| asserting on a resolved rect | asserting on `getBoundingClientRect` in jsdom |
-| stepping time and asserting a trajectory | fake timers |
-| a pixel assertion | a screenshot diff |
-
-**Time is an argument.** Nothing in the engine reads the wall clock, so a test steps 1/60 s at a time and asserts the same numbers on every machine.
 
 ## Running the whole app on your own loop
 

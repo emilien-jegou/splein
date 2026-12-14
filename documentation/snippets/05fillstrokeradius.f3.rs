@@ -12,7 +12,7 @@ fn Pg05_F3_painted() -> impl IntoElement {
 
             <g fill=Paint::solid(0x336699)
                stroke=(1.0, Color::hex_alpha(0xffffff, 0.10))
-               shape=Shape::corners(4.0, 8.0, 16.0, 8.0) />
+               shape=Shape::corners().tl(4.0).tr(8.0).br(16.0).bl(8.0).call() />
 
             <g fill=Paint::gradient(Gradient::linear(90.0, [(0.0, 0xFF0000), (1.0, 0x0000FF)])) />
         </g>

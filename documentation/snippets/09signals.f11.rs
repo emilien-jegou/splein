@@ -7,7 +7,7 @@ pub fn Pg09_F11_Effected() -> impl IntoElement {
     let count = use_signal(0);
     let doubled = use_signal(0);
     use_effect(move || {
-        doubled.set(count.get() * 2);
+        doubled.set(count() * 2);
         || ()
     });
 

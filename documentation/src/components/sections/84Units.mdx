@@ -1,0 +1,141 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        <col gap=16 p=24 w="fill" h="fill" fill="#0B0B0F">
+            <text fs=15 color="#FFFFFF">"Points design the box. Pixels draw the hairline."</text>
+            <g w="50%" h=1 fill="#FFFFFF33" />
+            <g w="fill" h=1 stroke="1px #FFFFFF22" />
+            <row gap=(8, 16)>
+                <g w=120 h=40 fill="#2563EB" rounded=8 />
+                <g w="min(100%, 280pt)" h=40 fill="#15151B" rounded=8 />
+            </row>
+        </col>
+    }
+}
+`
+
+<SectionShell
+  description="Every number in the DSL means one thing, and the property it is written on decides which. Points, device pixels and shares — one page, because this is the question every other page assumes."
+  code={code}
+>
+
+A number on its own means nothing — "16" is sixteen of what? CSS answers with a global
+default and a stylesheet full of conventions. Here the **property** answers: each
+attribute states which unit a bare number is, and which units it accepts when written
+out. Once you know the rule and the three units, you never have to look up an
+individual property again.
+
+## The three units
+
+| Unit | Means | Follows the display? |
+| :--- | :---- | :------------------- |
+| `pt` | points — the unit the layout is designed in | no |
+| `px` | device pixels — one pixel of the surface | yes: `8px` is 8 at 1x, 4 points at 2x |
+| `%` | a share of something the property names | the share follows what it is of |
+
+`pt` is what you design in: `w=240` is 240 points on every monitor, and the engine
+scales the rendering to match. `px` is what you *paint* in: a hairline that should be
+exactly one pixel, on any display, is `1px`. `%` is the relative one, and the only
+question it leaves you is *a share of what* — answered per property below.
+
+## A bare number, and a number in a string
+
+Two spellings, one rule:
+
+- **Unquoted — the attribute's short form.** `w=240`, `gap=8`, `stroke=1`. The
+  property states its own unit, so the number carries nothing.
+- **In a string — always state the unit.** `w="240pt"`, `gap="8pt 16pt"`. A string
+  travels: into configs, out of generators, past the property that is reading it. A
+  bare `8` inside one is a compile error that tells you to write `8pt`.
+
+```rust
+<g w=240 />                 // 240 points
+<g w="240pt" />             // the same box, spelled out
+<g p="12pt 8px 5%" />       // one padding, three units — all legal on a spacing
+```
+
+The exception is a **painted** width, where a bare number is device pixels because
+that is what paint measures in: `stroke=1` is one surface pixel, `stroke="1pt"` one
+point, and the three spellings `1`, `1px` and `1pt` are three different hairlines.
+
+## What each property accepts
+
+| Property family | Bare number | `pt` | `px` | `%` |
+| :--- | :-- | :-- | :-- | :-- |
+| size — `w`, `h`, `min-w`, `max-w`… | points | yes | **refused** | share of the parent's axis |
+| track — `cols`, `auto-rows` | points | yes | **refused** | share, inside `min`/`max`/`clamp` |
+| spacing — `p`, `m` and every side | points | yes | yes | share of the containing box's width |
+| `gap`, `gap-x`, `gap-y` | points | yes | yes | no |
+| painted — `stroke`, shadow blur | **pixels** | yes | yes | no |
+| distance — `x`, `y`, `rounded`, `fs`, `ls` | points | yes | yes | no |
+
+The refusals are the design. A `w="8px"` is refused with its reason — *a size here
+would follow the display* — because a layout that changed when the window moved to a
+denser monitor would move everything you aligned to it. A gap takes no share because
+the only box it could be a share of is its own container, which is a different
+question than "how far apart are my children".
+
+## A share of what
+
+Every `%` names its reference, and there are only two:
+
+- **A size** is a share of the **parent's axis** — `w="50%"` is half of what the
+  parent handed out on that axis. `h="50%"` is half the parent's height.
+- **A spacing side** is a share of the **containing box's width** — all four sides,
+  including top and bottom, exactly as CSS resolves a percentage padding. That is
+  what makes `p="10%"` a square inset on a tall column.
+
+```rust
+<g w="50%" p="10%" />        // half the parent wide, a tenth of it inset
+```
+
+A track list takes a share inside `min`, `max` and `clamp` — `cols="min(25%, 280pt) | fill"` —
+because a bare `25%` as a track would be a share with nothing to divide yet.
+
+## The grammar inside the string
+
+Sizes and tracks take words, and the words compose — always inside the string, never
+as calls at the attribute:
+
+```rust
+<g w="fill" />                     // the space left in the parent
+<g w="fill(2)" />                  // twice the weight of the other fills
+<g w="fit" />                      // exactly the content — the default
+<g w="fold" />                     // the content, but shrinking beats overflowing
+<g w="50vw" />                     // half the window's width (vh, vmin, vmax too)
+<g w="min(100%, 600pt)" />         // the size, never wider than 600pt
+<g w="max(200pt, 30%)" />          // the size, never narrower than 200pt
+<g w="clamp(240pt, fill, 480pt)" />  // a share with a floor and a ceiling
+```
+
+`clamp(a, fill, b)` is the spelling to reach for a column that flexes but never
+disappears or overflows — it is `minmax(a, 1fr)` with the ceiling CSS never had.
+
+## Sides, tuples and `_`
+
+A spacing, a gap and a size each have a form without quotes, and it is the form that
+can skip a side:
+
+```rust
+<g p=(8, 16) />              // vertical, horizontal
+<g p=(8, 16, 24, 36) />      // top right bottom left
+<g p=(8, 16, _, 36) />       // the same, leaving the bottom unstated
+<col gap=(8, 16) />          // rows, then columns
+```
+
+`_` means *unstated* — the side keeps whatever another declaration writes — not zero.
+The whole merge story, and why `pt=12 pr=8` beats write order, is on
+[Margin and padding](/docs/margin-padding).
+
+## The one deliberate exception
+
+`lh` — line height — takes a bare number as a **multiplier**, because
+`line-height: 1.5` is CSS's meaning and the one every author brings with them. The
+absolute form is the one that states a unit: `lh="18pt"`, or the ratio spelled
+`lh="150%"`. One property, one exception, and it is the same exception CSS makes.
+
+</SectionShell>

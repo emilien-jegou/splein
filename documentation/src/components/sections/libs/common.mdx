@@ -81,13 +81,4 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-## In React terms
 
-| React mapping | riode |
-| :--- | :--- |
-| a module-scope singleton | `shared(&use_runtime(), init)` — runtime-scoped, not process-scoped |
-
-Engine-agnostic by contract: `riode-core` reactivity only, never the engine,
-a renderer, or a platform crate. The pump is a plain call, so a test or a
-standalone daemon pumps its own bridge — which is what keeps every toolkit
-testable without the engine.

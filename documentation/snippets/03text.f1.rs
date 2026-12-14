@@ -14,7 +14,7 @@ pub fn Pg03_F1_Heading() -> impl IntoElement {
             // the signal goes in bare when it already has the prop's type
             <text fs=size color=ink>"Display"</text>
             // a derived value is a closure, read where the run is measured
-            <text fs={move || size.get() * 0.6}>"deck"</text>
+            <text fs={move || size() * 0.6}>"deck"</text>
         </col>
     }
 }

@@ -18,9 +18,9 @@ pub fn Measured() -> impl IntoElement {
 
 ## Create, bind, read
 
-In React, `useRef` gives you an empty box, you fill it with a DOM node, and every
-`getBoundingClientRect()` forces a reflow. Here the handle is created empty, an
-element claims it, and its reads return geometry the frame has already computed.
+The handle is created empty, an element claims it, and its reads return geometry the
+frame has already computed — reading never forces a reflow, because the measurement
+happened in layout, once.
 
 ```rust
 #[component]
@@ -264,12 +264,4 @@ symptom is a measurement silently absent rather than wrong: everything reports "
 laid out". The reverse mistake is expecting a ref to re-render — nothing re-runs when
 a box resizes.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `use_ref()` + `bind-ref` | `useRef` + `ref` on the element |
-| `rect()` after layout | `getBoundingClientRect()` — no forced reflow, the frame's geometry is already published |
-| `ref.subscribe::<ClickInfo>()` | `addEventListener` on the node, typed, with no string name |
-| `handle.axis::<T>(name)` | a prop drilled down and a callback drilled back up |
 </SectionShell>

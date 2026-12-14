@@ -27,7 +27,7 @@ pub fn Page() -> impl IntoElement {
 
 ## A leaf that paints a picture
 
-`<img>` is a leaf like `<text>`: it has an intrinsic size, it scales inside the box you give it, and it holds an `ImageSource`. In React you write `<img src={url}>` and the browser fetches, decodes and caches. Here the element never fetches — it paints a picture that something else produced.
+`<img>` is a leaf like `<text>`: it has an intrinsic size, it scales inside the box you give it, and it holds an `ImageSource`. The element never fetches — it paints a picture that something else produced (a baked asset, `load_asset`, or a fetch component you own).
 
 ## Where the bytes come from
 
@@ -62,7 +62,7 @@ All four land on the same `ImageSource` (premultiplied RGBA8), so a remote pictu
 
 ```rust
 // norun: continues the `picture` above
-<img src={move || picture.get()} />      // error: expected `ImageSource`, found closure
+<img src={move || picture()} />      // error: expected `ImageSource`, found closure
 ```
 
 A picture that changes is a branch that changes. The leaf is rebuilt with a new source, which is what a `match` arm does when an async value moves:
@@ -76,7 +76,7 @@ pub fn Remote() -> impl IntoElement {
 
     view! {
         <col gap=8>
-            match picture.get() {
+            match picture() {
                 AsyncValue::Ready(Ok(source)) => {
                     <img src=source w=320 h=200 fit="cover" />
                 },
@@ -262,17 +262,5 @@ When nothing plays, `clip.error()` says why: `NoDecoder` (no backend installed �
 **A shape on a `<img>` crops the picture; a shape on a wrapping `<g>` does not.** You move `rounded=12` from the wrapper onto the picture expecting the same result, and the picture is cut along the silhouette instead — right for an avatar, wrong if you were painting a frame.
 
 The other direction is the one you will actually see: a `<g rounded=12>` around a picture, and square corners poking out of the rounded box, because the box painted round and the picture overflowed it. If the corners must be cut, the shape goes on the picture.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `<img src="a.png">` (baked) | `import a from "./a.png"` — resolved at build |
-| `src={load_asset(…)}` | a URL string produced at runtime |
-| `src` cannot be a producer | `src={url}`, where the browser re-fetches on change |
-| `fit` | `object-fit` |
-| `tint` | `filter: brightness(...)` on a monochrome asset |
-| `rounded` / `mask` on the picture | `border-radius` + `overflow: hidden` on a wrapper, or `clip-path` |
-| `ImageLimits` | nothing — the browser decides, and an `<img>` decode is unbounded |
 
 </SectionShell>

@@ -46,6 +46,10 @@ one at `@2x`, and the corner is one pixel either way.
 
 ## Fill, stroke, outline
 
+Alpha goes on the paint, not the box: `fill="#2563EB66"` fades the background while the
+text and children above it stay full-strength. `opacity=` is the different tool — one
+number for the whole subtree, children included.
+
 `fill` takes a solid colour, or a gradient:
 
 ```text
@@ -145,7 +149,7 @@ fn painted() -> impl IntoElement {
 
             <g fill=Paint::solid(0x336699)
                stroke=(1.0, Color::hex_alpha(0xffffff, 0.10))
-               shape=Shape::corners(4.0, 8.0, 16.0, 8.0) />
+               shape=Shape::corners().tl(4.0).tr(8.0).br(16.0).bl(8.0).call() />
 
             <g fill=Paint::gradient(Gradient::linear(90.0, [(0.0, 0xFF0000), (1.0, 0x0000FF)])) />
         </g>
@@ -163,7 +167,7 @@ pub fn Swatch() -> impl IntoElement {
     let tint = use_signal(Color::hex(0x2563EB));
 
     view! {
-        <g w=80 h=40 rounded=8 fill={move || Paint::from(tint.get())} />
+        <g w=80 h=40 rounded=8 fill={move || Paint::from(tint())} />
     }
 }
 ```
@@ -212,19 +216,5 @@ A gradient stop takes **either order**: `0.2 red` reads like a hand-written stop
 ## The one that bites
 
 **There is no cascade and no `:hover`.** A fill that changes on hover is the same prop under a condition — `<g fill="#1C1C22" if @hovered { fill="#2A2A31" } />`. Nothing is overridden, because the box has one fill at a time. The symptom of forgetting this is a state style that never applies: you wrote it where a stylesheet rule would go, waiting for a cascade that does not exist. Write the second fill on the box, beside the first.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `fill` | `background` / `background-color` |
-| `shape="rounded 12pt"`, `rounded=12` | `border-radius` |
-| `stroke="1 #ffffff14"` | an inset `box-shadow`, or a `border` that does not grow the box |
-| `stroke-b="1 #33333A"` | `border-bottom`, minus the box it would grow |
-| a dashed or dotted border | a `<vec>` with `dash(…) cap(…)` — a border has no length to walk |
-| `stroke-dashoffset` | `dash(…) offset(…)` on the same `stroke=` |
-| `outline="2 #6366F1 2"` | `outline` + `outline-offset` |
-| `fill="linear-gradient(…)"` | `linear-gradient(…)` |
-| a `fill` under `@hovered` | a `:hover` rule, with no cascade around it |
 
 </SectionShell>

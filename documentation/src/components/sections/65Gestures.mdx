@@ -51,7 +51,10 @@ mechanism for that.
 ## `on:pinch` is three behaviours
 
 A pinch, a two-finger pan and a twist are the **same event** — three readings of the
-two points a gesture is made of — so there is one word, not three:
+two points a gesture is made of — so there is one word, not three. Zoom and pan compose
+without drift because `PinchInfo.scale` is the cumulative scale from the gesture's
+start and `delta` is per-sample: apply the scale once and add each `delta` to the pan
+position, and neither reading accumulates rounding from the other.
 
 ```rust
 let zoom = use_signal(1.0f32);
@@ -64,7 +67,7 @@ let pan = use_signal(Point::ZERO);
 ```
 
 - `scale` is **cumulative**: `1.0` at the start, `1.4` when the contacts are 40 %
-  further apart than they began. Writing `zoom.set(zoom.get() * p.scale)` is the
+  further apart than they began. Writing `zoom.set(zoom() * p.scale)` is the
   classic drift; the payload already did the accumulating, so `zoom.set(p.scale)`
   is the whole handler.
 - `rotation` accumulates the same way, in radians, folded into `(-π, π]`.
@@ -250,18 +253,6 @@ Four things worth stating:
 **A gesture is recognised by the engine, not by the platform.** So the thresholds,
 the disarms and the payload accumulation are one answer for the whole app instead of
 one per handler — which also means the payload is worth reading before you write any
-maths of your own. `zoom.set(zoom.get() * p.scale)` is that mistake in one line.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `on:pinch` | two `pointerdown`s plus hand-written distance maths |
-| `on:swipe` | a library's `useSwipeable` |
-| `on:long-press` | `setTimeout` in `onPointerDown`, and hoping nobody moves |
-| `on:context-menu` | `onContextMenu` |
-| `on:pointer-cancel` | `pointercancel` |
-| `on:key` / `on:key-up` | `onKeyDown` / `onKeyUp` |
-| `on:focus` / `on:blur` | `onFocus` / `onBlur`, with `focusin`'s bubbling for free |
+maths of your own. `zoom.set(zoom() * p.scale)` is that mistake in one line.
 
 </SectionShell>

@@ -50,12 +50,4 @@ Interruption is the normal case, not the edge case: the spring retargets from it
 
 **The spring advances by elapsed time, not by frames.** The frame delta is clamped at 100 ms, so a stalled frame advances the motion by at most that instead of teleporting it to the target. Inside, it takes substeps sized from its own frequency — a quarter radian of oscillation each — so a stiff spring stays numerically stable. A 30 fps window lands where a 144 fps one does, which is why a headless test can step time and assert the trajectory.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `Spring::new(k, c, m)` | framer-motion's `{ stiffness, damping, mass }` |
-| retargeting | no re-mount, no `key` bump |
-| `t.bind(x)` / `x.tracked(t)` | `useSpring` / `useMotionValue` |
-
 </SectionShell>

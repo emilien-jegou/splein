@@ -1,0 +1,85 @@
+import SectionShell from "../layout/SectionShell"
+
+<SectionShell
+  description="What riode does and does not do, on one page — every capability a mainstream app asks about, answered honestly. Partial means the framework owns part of it and the app owns the rest."
+>
+
+This is the page to read before committing to riode for a project. It does not sell;
+where a capability is absent, it says so, because "no" from this page costs you an hour
+and "maybe" would cost you weeks.
+
+## Text
+
+| Capability | Status |
+| :--- | :--- |
+| Shaping, layout, wrapping, truncation | present |
+| Keyboard selection and caret in editable runs | present |
+| Colour emoji | present |
+| **Rich text in one paragraph** (links, inline spans) | partial — the framework owns the cursor and geometry; the paragraph the app assembles |
+| Subpixel (LCD) text | absent — grayscale antialiasing only |
+| `text-transform` | absent — apply the case before the string reaches the view |
+| A text measurement API the app can call | partial — geometry is computed in layout; no pre-layout call |
+
+## Windows and desktop
+
+| Capability | Status |
+| :--- | :--- |
+| Second windows, popups past the window edge, tooltips | present |
+| Layer-shell surfaces, click-through, reserved screen space | present |
+| Window minimum size, icon, decorations | present |
+| Keyboard reorder in a list | absent — pointer reorder only |
+| Primary selection (middle-click paste) | absent |
+| Export to PNG / SVG / PDF, printing | absent |
+| Programmatic screenshot of a live app | absent |
+
+## Layout
+
+| Capability | Status |
+| :--- | :--- |
+| Flex rows/columns, wrapping grid, absolute and fixed | present |
+| Fill, fit, fold, percentages, viewport units, clamp | present |
+| Percentage padding and gap | present — a gap share is refused by design |
+| Frozen table quadrants (headers that never scroll away) | present |
+| A live partition — columns the view rewrites | present |
+| Sticky rows per scroll viewport | present — per-element sticky is not |
+| Custom layout algorithms (radial, tree, free-form) | absent — a custom canvas is the workaround |
+
+## Media and assets
+
+| Capability | Status |
+| :--- | :--- |
+| Images: bake, fetch, cover/contain, tint | present |
+| Video | present |
+| SVG: rasterize markup to pixels at runtime | present |
+| SVG as vectors inside a box | absent — the runtime path is a rasterizer |
+| Image as a paint (fills, gradients on boxes) | absent |
+
+## State, theming, correctness
+
+| Capability | Status |
+| :--- | :--- |
+| Signals, computed, context, persisted values | present |
+| Panic boundaries — a panic costs one component, not the process | present |
+| Focus scopes, keymaps, accessibility (AT-SPI) | present |
+| A theme system with variants and tokens | absent — context is the channel; this page is honest about it |
+| A form/validation layer, a store layer, undo/redo | absent — app-owned patterns |
+
+## Testing, tooling, shipping
+
+| Capability | Status |
+| :--- | :--- |
+| Headless engine tests, pixel tests, hot reload | present |
+| An LSP (completion, hover, diagnostics) | present |
+| Release build + Flatpak manifest, checked in CI | present |
+| Click simulation in tests | partial — you drive the engine's event queue yourself |
+| An element-tree inspector | partial — hovered box, not a tree browser |
+
+## What "absent" costs
+
+An absent row is not a licence to break your app: panics are contained, text never
+mis-shapes, layout never drifts. The gaps are *missing conveniences and patterns*, not
+landmines. The one exception to check for your project is right-click menus in the
+browser sense — there is no compositor-menu escape hatch — and the web target, which
+does not exist and is not planned.
+
+</SectionShell>

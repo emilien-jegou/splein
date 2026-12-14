@@ -75,6 +75,10 @@ answer "on that box's edge" — that needs a coordinate.
 `left`, `right`, `top`, `bottom`, `center-x`, `center-y`. Each one takes a
 number, or a reading from another box, or a reading shifted by a number.
 
+Two coordinates on one axis pin a panel between two edges — `left=16 right=16` on a
+`fixed` box is a bar that stretches with the window, because the window surface
+supplies the changing bounds and the box follows.
+
 ```rust
 # let save = use_ref();
 <g w=400 h=200>
@@ -204,18 +208,5 @@ without them it fits onto its content, and a slot has nothing to centre.
 parent's box and nowhere else; `fixed` is pinned to the window. If you are
 looking for a high enough z-index number to fix the paint order, that is the
 wrong prop — whether a box paints over its siblings is a prop you declare.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `absolute` | `position: absolute` |
-| `anchor="center"` | the `inset-0 m-auto` centring trick — declared, not computed |
-| `left`, `top`, `right`, `bottom`, `center-x`, `center-y` | `left: 10px` — except these are positions, not inward gaps |
-| `left={handle.right()}` | measuring a DOM node, then setting a style from it |
-| `within={Boundary::WINDOW}` | a clamp computed from `window.innerWidth` and `getBoundingClientRect()` |
-| `fixed` | `position: fixed` |
-| margins on an absolute box | the `top`/`left`/… offsets, as a bias |
-| no `relative` anywhere | the direct parent is always the containing block |
 
 </SectionShell>

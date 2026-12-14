@@ -11,7 +11,7 @@ pub fn Pg15_Page() -> impl IntoElement {
         // mounted, only the value switches.
         <g p=8 rounded=8 fill="#2563eb"
            if @pressed { p=6 }
-           on:click={move |_| presses.set(presses.get() + 1)}>
+           on:click={move |_| presses.set(presses() + 1)}>
             "press me"
         </g>
     }

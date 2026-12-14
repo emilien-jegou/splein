@@ -107,19 +107,4 @@ Text has no inheritance: `font-family` is per run, like `fs` and `color`. Set it
 and the run three boxes down still draws in the machine's font. The fix is `text:font-family` on the
 container that owns the runs, or a `<text>` wrapper if the face should be the default everywhere.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `font-family="mono"` | `font-family: monospace` |
-| `font-family="Inter"` | `font-family: Inter, sans-serif` |
-| a run that names nothing | the browser default font |
-| `variations="wght 650"` | `font-variation-settings: "wght" 650` |
-| `features="smcp, tabular-nums"` | `font-feature-settings` |
-| a family loaded at startup | `@font-face` + `document.fonts.ready` |
-
-The one that bites: **a family you loaded is not the default**. In the browser, loading a font does
-not change what unstyled text looks like, and the same is true here — name the family on the run, or
-through `text:font-family` on the box that owns it.
-
 </SectionShell>

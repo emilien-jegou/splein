@@ -25,7 +25,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-Styling in riode is props, and the paint props are string literals with their own grammars. In React you write CSS; here you write `fill="linear-gradient(90deg, #f00, #00f 60%)"` and the compiler parses it.
+Styling in riode is props, and the paint props are string literals with their own grammars: `fill="linear-gradient(90deg, #f00, #00f 60%)"`, parsed by the compiler.
 
 ## Strings, not Rust
 
@@ -246,15 +246,5 @@ The leaf owns only its content behaviour. Layout, reconciliation, input routing 
 The symptom is the good one: you paste `fill="linear-gradient(to right, #f00, #00f)"` from a stylesheet, and the build stops with an error that quotes the prop and the forms it accepts. Fix the literal; there is nothing to debug at run time.
 
 The trap that does not warn is next door: `fill=0x18181BCC` compiles, and paints opaque `#18181B`, because the integer form drops the alpha byte.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `Fill` / `Gradient` / `Paint` | `background` values |
-| `Shadow` | `box-shadow` |
-| `Blur` / `ColorMatrix` | `filter` functions |
-| `Mask` | `clip-path` / `mask-image` |
-| `Shape` / `RoundedRect` | `border-radius`, plus a squircle CSS cannot express |
 
 </SectionShell>

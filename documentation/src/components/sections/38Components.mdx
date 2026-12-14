@@ -34,10 +34,9 @@ pub fn Toolbar() -> impl IntoElement {
   code={code}
 >
 
-A React function component is called again on every render. A riode component is called once, when it
-mounts. The body builds a tree and returns it; after that, the only parts of the tree that change are
-the ones that read a signal. The mental model inverts: there is no render to be cheap and no reason to
-memoise a body.
+A riode component is called once, when it mounts. The body builds a tree and returns
+it; after that, the only parts of the tree that change are the ones that read a signal.
+There is no render to be cheap and no reason to memoise a body.
 
 You still write a props signature and you still write markup. The signature is the function's
 arguments; the markup is `view!`.
@@ -74,9 +73,21 @@ let press = riode::input::Handler::new(|_: &ClickInfo| save());
 An argument named `on_press` is the attribute `on-press`. Rust arguments are snake_case, tag
 attributes are kebab-case, and a snake_case attribute at a call site is a compile error.
 
-Because the body runs once, an expression in it is evaluated at mount: `let total = rows.get().len();`
+Because the body runs once, an expression in it is evaluated at mount: `let total = rows().len();`
 is the length the list had when the component appeared. Read inside the view instead —
 `{rows.map(|r| r.len())}` — where the tree is updated.
+
+The three words this page turns on — **element** (the description `view!` builds),
+**mount** (the live instance in the tree) and **placement** (where a description was put)
+— are defined once, in the [glossary](/docs/glossary).
+
+## A generic component, and the honest limit
+
+The macro accepts Rust generics on a component function, and inside the body nothing
+changes. What is **not established** is call-site syntax for one: a `view!` tag has no
+turbofish, so a generic component is reached through a wrapper — a non-generic `fn` that
+names the type and calls it, kept beside the component. If a tag ever grows `<>`, this
+paragraph is what changes.
 
 ## Children arrive as an argument
 
@@ -101,7 +112,9 @@ A `Vec<Element>` mounts once, so a body that places it twice places one descript
 two placements share a hook scope. A component that wants to place the caller's content more than
 once takes a `Children` recipe instead (`riode::dsl::Children`), handed over explicitly as
 `content={kids}` and built per placement with `content.build()`, or named per site with
-`content.place("header")` so each placement seats its own scope.
+`content.place("header")` so each placement seats its own scope. That is also the answer
+to "several named slots": there is no slot syntax — a component takes one `children`
+argument, and structured content is two components or a `Children` argument per region.
 
 ## State lives in the body, identity comes from the key
 
@@ -601,7 +614,7 @@ let on_input: std::rc::Rc<dyn Fn(&str)> =
     std::rc::Rc::new(move |value: &str| name.set(value.to_owned()));
 view! {
     <Input
-        value=name.get()
+        value=name()
         on-input=on_input
     />
 }
@@ -616,24 +629,11 @@ These are field components, not a browser-compatible input API.
 **A component body runs once per mount.** It is not re-invoked when state changes; the views that
 read the signal are what update. So an expression in the body is a constant, not a render.
 
-The symptom is silent, which is what makes it worth a paragraph. You write `let label = count.get().to_string();`
+The symptom is silent, which is what makes it worth a paragraph. You write `let label = count().to_string();`
 above the `view!` and pass `{label}` to a `<text>`. The text never moves off the value it had at
 mount, however many times `count` changes elsewhere. Nothing errors, because nothing is wrong: you
 read a signal where it is sampled once. Move the read into the view — `{count.map(|n| n.to_string())}` —
 or make the argument `Prop<T>` if the value is arriving from a caller. That is also the whole answer
 to "when does this re-render": it does not. The signal's readers repaint.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `#[component] fn Card()` | a function component |
-| `children: Vec<Element>` | `props.children` |
-| `use_signal(0)` | `useState(0)`, minus the render |
-| `Prop<T>` argument | a prop read on every render |
-| `String` argument | a prop captured once at mount |
-| `#[prop(expand)] on: Listener` | rest props, with a namespace |
-| `key=` at the call site | the `key` prop |
-| a body that runs once per mount | a render function, run per state change |
 
 </SectionShell>

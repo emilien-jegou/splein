@@ -26,9 +26,9 @@ A signal is a value that a view reads and a handler writes. `use_signal(0)` crea
 reads it, `count.increment()` writes it. When the value moves, the text that read it is rewritten in
 place: the component does not run again and no tree is diffed.
 
-In React you would keep the number in the component that renders it and thread a setter down. Here the
-value lives behind a handle. `Signal<T>` is `Copy`, so you pass the handle itself — to closures, to
-functions, to child components — and every place that read it updates on its own.
+The value lives behind a handle. `Signal<T>` is `Copy`, so you pass the handle itself — to closures,
+to functions, to child components — and every place that read it updates on its own. No threading a
+setter down: hand the child the signal and it owns both the read and the write.
 
 **`use_signal` takes a value, not a closure.** `use_signal(Vec::new())` is a `Signal<Vec<T>>`;
 `use_signal(|| Vec::new())` is a `Signal<closure>`. The hook has no lazy form, because a component body
@@ -62,12 +62,13 @@ pub fn Reading() -> impl IntoElement {
 Two holes, two independent signals, one string. Change `count` and only that number changes — the
 template around it is not rebuilt.
 
-## `count()` is a read, too
+## A handle is a read
 
-A handle is callable: `count()` is `count.get()`, in the same tracked sense — inside a memo, an
-effect or a grown expression it subscribes exactly as the explicit spelling does. Neither is
-faster, and `.get()` is not deprecated; the call is there so a derived expression reads like the
-arithmetic it is.
+A handle is callable: `count()` is the read, and it is tracked — inside a memo, an effect or a
+grown expression it subscribes exactly as the view's holes do, so a derived expression reads
+like the arithmetic it is. The method spelling (`.get()`) survives for the reads that have no
+simple receiver — `exit.progress().get()`, a value that arrived from a call chain — but the
+call is the spelling to write when you can.
 
 ```rust
 #[component]
@@ -105,7 +106,7 @@ pub fn Writing() -> impl IntoElement {
         <col gap=8>
             <g on:click={move |_| count.set(0)}>"reset"</g>
             <g on:click={move |_| count.update(|n| *n += 10)}>"+10"</g>
-            <g on:click={move |_| name.set(name.get().to_uppercase())}>
+            <g on:click={move |_| name.set(name().to_uppercase())}>
                 {name.map(|n| n.to_uppercase())}
             </g>
             <g on:click={move |_| open.toggle()}>"{open}"</g>
@@ -142,8 +143,8 @@ pub fn Derived() -> impl IntoElement {
 }
 ```
 
-`label` is a `Computed<String>`, and it reads anywhere a signal reads: in a hole, in a prop, or with
-`.get()` inside another derivation.
+`label` is a `Computed<String>`, and it reads anywhere a signal reads: in a hole, in a prop, or
+by calling it inside another derivation.
 
 `combine` does the same from two sources, re-deriving when either one moves:
 
@@ -247,7 +248,7 @@ pub fn Sheet() -> impl IntoElement {
 
     view! {
         <g w=320 h=200
-           x=Prop::Static(0.0f32).when(move || open.get(), 240.0f32) />
+           x=Prop::Static(0.0f32).when(move || open(), 240.0f32) />
     }
 }
 ```
@@ -258,7 +259,7 @@ nothing re-runs. Three spellings, in the order to reach for them:
 | The value | The spelling |
 | :--- | :--- |
 | comes from a signal of the prop's own type | `x={pos}` |
-| is derived from something | `x={move \| \| pos.get() * 2.0}` |
+| is derived from something | `x={move \| \| pos() * 2.0}` |
 | is one of two constants | `x={Prop::Static(0.0f32).when(cond, 240.0f32)}` |
 
 ## Where hooks come in
@@ -288,7 +289,7 @@ pub fn Effected() -> impl IntoElement {
     let count = use_signal(0);
     let doubled = use_signal(0);
     use_effect(move || {
-        doubled.set(count.get() * 2);
+        doubled.set(count() * 2);
         || ()
     });
 
@@ -311,9 +312,9 @@ pub fn Gliding() -> impl IntoElement {
 
     view! {
         <col gap=8>
-            // the producer, so the follower is read every frame; `glide.get()` here
+            // the producer, so the follower is read every frame; `glide()` here
             // would be one read at build and the box would never move
-            <g transform={move || Transform::from_translation(glide.get(), 0.0)} />
+            <g transform={move || Transform::from_translation(glide(), 0.0)} />
             <g on:click={move |_| x.increment()}>"nudge"</g>
         </col>
     }
@@ -392,7 +393,7 @@ says:
 pub fn Trap() -> impl IntoElement {
     let count = use_signal(0);
     // Read once, at build time: a plain value, not a live one.
-    let snapshot = format!("{} items", count.get());
+    let snapshot = format!("{} items", count());
 
     view! {
         <col gap=8>
@@ -407,7 +408,7 @@ pub fn Trap() -> impl IntoElement {
 Click `+1` and the first line moves while `snapshot` sits still. It is a `String` computed when the
 component mounted, and no amount of clicking will refresh it. Keep the value in a signal and read it
 where it is *bound* — a hole, a prop, a derivation — not where the body runs. The same rule explains
-why `glide.get()` above needed `move ||`: a read inside a prop closure happens when the prop is
+why `glide()` above needed `move ||`: a read inside a prop closure happens when the prop is
 resolved, which is every frame.
 
 ## Where to go next
@@ -416,18 +417,5 @@ resolved, which is every frame.
 - [Hooks](/docs/hooks) — the whole `use_*` family and the recall rules.
 - [Keyed lists](/docs/keyed-for) — signals inside a list, and why identity matters.
 - [Context](/docs/context) — a value many components read without threading it.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `use_signal(0)` | `useState(0)` |
-| `count.get()` / `count()` | reading the value in a render |
-| `count.set(3)` / `.update(\|n\| …)` | the setter |
-| `count.map(\|n\| …)` | `useMemo` over a dependency |
-| passing a `Signal<T>` down | prop-drilling a state and its setter |
-
-There are no dependency arrays, because there is nothing to re-run: a `Copy` handle reads live state
-wherever it is used, so the failure mode those arrays exist to prevent does not happen here.
 
 </SectionShell>

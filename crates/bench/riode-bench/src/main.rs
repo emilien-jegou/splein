@@ -1,11 +1,15 @@
+// Responsibility: Runs benchmark commands, reports, comparisons, and stored-run validation.
+
 use clap::Parser;
 mod cli;
 use cli::{Cli, Command};
 use riode_bench::{BenchStore, BenchValue, EventRecord, FrameRecord, TreatmentActionSeries};
 mod config;
+mod event_validation;
 mod report;
 mod session;
 mod stats;
+mod summary_validation;
 use session::StoreSession;
 use stats::*;
 mod runner;
@@ -67,6 +71,15 @@ struct CriticalPolicy<'a> {
     directions: &'a MetricDirections,
 }
 
+struct CompareOptions {
+    runs: Vec<String>,
+    git_ref: Option<String>,
+    exploratory: bool,
+    noise_floor_percent: f64,
+    metrics: Vec<String>,
+    fail_on_regression: bool,
+}
+
 #[allow(clippy::too_many_lines)]
 fn run() -> Result<(), String> {
     let cli = Cli::parse();
@@ -82,92 +95,11 @@ fn run() -> Result<(), String> {
     let directions = metric_directions(&manifest.metrics)?;
 
     match command {
-        Command::List => {
-            for target in &manifest.targets {
-                println!("{} ({})", target.id, target.package);
-                for scenario in manifest
-                    .scenarios
-                    .iter()
-                    .filter(|scenario| scenario.target == target.id)
-                {
-                    println!(
-                        "  {} — {} (tags: [{}], parameters: {:?}, capture: {}, primary: {} {}; repetitions: {})",
-                        scenario.id,
-                        scenario.description,
-                        scenario.tags.join(", "),
-                        scenario.parameters,
-                        scenario.capture,
-                        scenario.primary_metric.metric.id(),
-                        scenario.primary_metric.statistic,
-                        scenario.repetitions,
-                    );
-                }
-            }
-            if !manifest.reports.is_empty() {
-                println!("Reports:");
-                for report in &manifest.reports {
-                    println!("  {} — {}", report.id, report.title);
-                }
-            }
-        }
+        Command::List => print_manifest_list(&manifest),
         Command::Audit => audit_workspace(&manifest)?,
-        Command::Scenarios => {
-            for scenario in &manifest.scenarios {
-                println!(
-                    "{} → {} | primary={} {} | warmup={} sample={} @ {}Hz | repetitions={} timeout={}s",
-                    scenario.id,
-                    scenario.target,
-                    scenario.primary_metric.metric.id(),
-                    scenario.primary_metric.statistic,
-                    scenario.warmup_frames,
-                    scenario.sample_frames,
-                    scenario.pacing_hz,
-                    scenario.repetitions,
-                    scenario.timeout_seconds,
-                );
-                println!(
-                    "  markers: [{}]",
-                    scenario
-                        .demanded_markers
-                        .iter()
-                        .map(|marker| marker.id())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
-                println!(
-                    "  metrics: [{}]",
-                    scenario
-                        .demanded_metrics
-                        .iter()
-                        .map(|metric| metric.id())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
-                println!("  tags: {:?}", scenario.tags);
-                println!("  workload parameters: {:?}", scenario.parameters);
-            }
-        }
-        Command::Markers => {
-            for marker in &manifest.markers {
-                println!("{}", marker.id());
-            }
-        }
-        Command::Runs => {
-            let run_ids = session.run_ids()?;
-            let store = session.store()?;
-            for run_id in run_ids.iter() {
-                let status = store.status(run_id).unwrap_or_else(|_| "unknown".into());
-                let metadata = store
-                    .metadata(run_id)
-                    .ok()
-                    .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-                    .unwrap_or_default();
-                println!(
-                    "{run_id} [{status}] {}",
-                    metadata["target_id"].as_str().unwrap_or("unknown target")
-                );
-            }
-        }
+        Command::Scenarios => print_scenarios(&manifest),
+        Command::Markers => print_markers(&manifest),
+        Command::Runs => print_runs(&session)?,
         Command::Show {
             path,
             parameters,
@@ -234,65 +166,20 @@ fn run() -> Result<(), String> {
             noise_floor_percent,
             metrics,
             fail_on_regression,
-        } => match (git_ref, runs.as_slice()) {
-            (Some(git_ref), [scenario]) => compare_reference(ReferenceRequest {
-                current_manifest: &manifest,
-                directions: &directions,
-                current_manifest_file: &manifest_file,
-                session: &session,
-                git_ref: &git_ref,
-                scenario_id: scenario,
+        } => run_compare(
+            &session,
+            &manifest,
+            &manifest_file,
+            &directions,
+            CompareOptions {
+                runs,
+                git_ref,
                 exploratory,
                 noise_floor_percent,
+                metrics,
                 fail_on_regression,
-                critical_pct: manifest.thresholds.critical_pct,
-                requested_metrics: &metrics,
-                selected_parameters: None,
-            })?,
-            (Some(_), _) => {
-                return Err("compare --ref requires exactly one scenario ID".into());
-            }
-            (None, [baseline, candidates @ ..]) if !candidates.is_empty() => {
-                if candidates.len() == 1 {
-                    compare_runs_selected(
-                        &session,
-                        baseline,
-                        &candidates[0],
-                        ComparePolicy {
-                            thresholds: CompareThresholds {
-                                exploratory,
-                                noise_floor_percent,
-                                fail_on_regression,
-                                critical_pct: manifest.thresholds.critical_pct,
-                            },
-                            statistic: "p50",
-                            directions: &directions,
-                        },
-                        &metrics,
-                    )?;
-                } else {
-                    compare_matrix(
-                        &session,
-                        baseline,
-                        candidates,
-                        ComparePolicy {
-                            thresholds: CompareThresholds {
-                                exploratory,
-                                noise_floor_percent,
-                                fail_on_regression,
-                                critical_pct: manifest.thresholds.critical_pct,
-                            },
-                            statistic: "p50",
-                            directions: &directions,
-                        },
-                        &metrics,
-                    )?;
-                }
-            }
-            (None, _) => {
-                return Err("compare requires a baseline and one or more candidates, or --ref <git-ref> <scenario>".into());
-            }
-        },
+            },
+        )?,
         Command::CompareRepeated {
             baseline,
             candidate,
@@ -320,6 +207,151 @@ fn run() -> Result<(), String> {
         } => scale_runs(&session, &parameter, &metric, &runs, exploratory)?,
     }
     Ok(())
+}
+
+fn print_manifest_list(manifest: &Manifest) {
+    for target in &manifest.targets {
+        println!("{} ({})", target.id, target.package);
+        for scenario in manifest
+            .scenarios
+            .iter()
+            .filter(|scenario| scenario.target == target.id)
+        {
+            println!(
+                "  {} — {} (tags: [{}], parameters: {:?}, capture: {}, primary: {} {}; repetitions: {})",
+                scenario.id,
+                scenario.description,
+                scenario.tags.join(", "),
+                scenario.parameters,
+                scenario.capture,
+                scenario.primary_metric.metric.id(),
+                scenario.primary_metric.statistic,
+                scenario.repetitions,
+            );
+        }
+    }
+    if !manifest.reports.is_empty() {
+        println!("Reports:");
+        for report in &manifest.reports {
+            println!("  {} — {}", report.id, report.title);
+        }
+    }
+}
+
+fn print_scenarios(manifest: &Manifest) {
+    for scenario in &manifest.scenarios {
+        println!(
+            "{} → {} | primary={} {} | warmup={} sample={} @ {}Hz | repetitions={} timeout={}s",
+            scenario.id,
+            scenario.target,
+            scenario.primary_metric.metric.id(),
+            scenario.primary_metric.statistic,
+            scenario.warmup_frames,
+            scenario.sample_frames,
+            scenario.pacing_hz,
+            scenario.repetitions,
+            scenario.timeout_seconds,
+        );
+        println!(
+            "  markers: [{}]",
+            scenario
+                .demanded_markers
+                .iter()
+                .map(|marker| marker.id())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        println!(
+            "  metrics: [{}]",
+            scenario
+                .demanded_metrics
+                .iter()
+                .map(|metric| metric.id())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        println!("  tags: {:?}", scenario.tags);
+        println!("  workload parameters: {:?}", scenario.parameters);
+    }
+}
+
+fn print_markers(manifest: &Manifest) {
+    for marker in &manifest.markers {
+        println!("{}", marker.id());
+    }
+}
+
+fn print_runs(session: &StoreSession) -> Result<(), String> {
+    let run_ids = session.run_ids()?;
+    let store = session.store()?;
+    for run_id in run_ids.iter() {
+        let status = store.status(run_id).unwrap_or_else(|_| "unknown".into());
+        let metadata = store
+            .metadata(run_id)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+            .unwrap_or_default();
+        println!(
+            "{run_id} [{status}] {}",
+            metadata["target_id"].as_str().unwrap_or("unknown target")
+        );
+    }
+    Ok(())
+}
+
+fn run_compare(
+    session: &StoreSession,
+    manifest: &Manifest,
+    manifest_file: &std::path::Path,
+    directions: &MetricDirections,
+    options: CompareOptions,
+) -> Result<(), String> {
+    let CompareOptions {
+        runs,
+        git_ref,
+        exploratory,
+        noise_floor_percent,
+        metrics,
+        fail_on_regression,
+    } = options;
+    match (git_ref, runs.as_slice()) {
+        (Some(git_ref), [scenario]) => compare_reference(ReferenceRequest {
+            current_manifest: manifest,
+            directions,
+            current_manifest_file: manifest_file,
+            session,
+            git_ref: &git_ref,
+            scenario_id: scenario,
+            exploratory,
+            noise_floor_percent,
+            fail_on_regression,
+            critical_pct: manifest.thresholds.critical_pct,
+            requested_metrics: &metrics,
+            selected_parameters: None,
+        }),
+        (Some(_), _) => Err("compare --ref requires exactly one scenario ID".into()),
+        (None, [baseline, candidates @ ..]) if !candidates.is_empty() => {
+            let policy = ComparePolicy {
+                thresholds: CompareThresholds {
+                    exploratory,
+                    noise_floor_percent,
+                    fail_on_regression,
+                    critical_pct: manifest.thresholds.critical_pct,
+                },
+                statistic: "p50",
+                directions,
+            };
+            if candidates.len() == 1 {
+                compare_runs_selected(session, baseline, &candidates[0], policy, &metrics)
+            } else {
+                compare_matrix(session, baseline, candidates, policy, &metrics)
+            }
+        }
+        (None, _) => Err(
+            "compare requires a baseline and one or more candidates, or --ref <git-ref> <scenario>"
+                .into(),
+        ),
+    }
 }
 
 struct ShowOptions {
@@ -721,6 +753,142 @@ struct SuiteMarkerAggregate {
     work_percent: Vec<f64>,
 }
 
+#[derive(Default)]
+struct SuiteMetrics {
+    frame_metrics: BTreeMap<String, SuiteMarkerAggregate>,
+    markers: BTreeMap<String, SuiteMarkerAggregate>,
+    cpu_user_ns: f64,
+    cpu_system_ns: f64,
+    rss_peak_bytes: u64,
+    rss_sum_bytes: f64,
+    rss_sample_count: u64,
+    gpu_utilization: Vec<f64>,
+}
+
+impl SuiteMetrics {
+    fn collect_run(
+        &mut self,
+        session: &StoreSession,
+        store: &BenchStore,
+        run_id: &str,
+    ) -> Result<(Option<f64>, Vec<f64>), String> {
+        let startup_budget = startup_frame_budget_percent(store, run_id)?;
+        let startup = session_metric_values(
+            session,
+            store,
+            run_id,
+            "system.process_start_to_first_render_ns",
+        )?;
+        let summary = session.summary(run_id)?;
+        let pacing_hz = session.metadata(run_id)?.pacing_hz;
+        let frame_times = run_frame_times(session, store, run_id)?;
+        self.collect_frame_metrics(session, store, run_id, pacing_hz, &frame_times, &summary)?;
+        self.collect_semantic_metrics(session, store, run_id, pacing_hz, &frame_times, &summary)?;
+        self.collect_resources(session, store, run_id, &summary)?;
+        Ok((startup_budget, startup))
+    }
+
+    #[allow(clippy::too_many_arguments)] // The three collectors read the same facts of one completed run.
+    fn collect_frame_metrics(
+        &mut self,
+        session: &StoreSession,
+        store: &BenchStore,
+        run_id: &str,
+        pacing_hz: u64,
+        frame_times: &BTreeMap<String, BTreeMap<u64, f64>>,
+        summary: &session::SummaryView,
+    ) -> Result<(), String> {
+        for metric in summary
+            .metrics
+            .keys()
+            .filter(|metric| metric.ends_with("_ns"))
+        {
+            let values = session_metric_values(session, store, run_id, metric)?;
+            let aggregate = self.frame_metrics.entry(metric.clone()).or_default();
+            aggregate.values_ns.extend(values.iter().copied());
+            if metric != "frame.present_interval_ns" && pacing_hz > 0 {
+                aggregate.budget_percent.extend(
+                    values
+                        .iter()
+                        .filter_map(|value| budget_percent(*value, Some(pacing_hz))),
+                );
+            }
+            aggregate
+                .work_percent
+                .extend(work_share_values(frame_times, metric));
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)] // The three collectors read the same facts of one completed run.
+    fn collect_semantic_metrics(
+        &mut self,
+        session: &StoreSession,
+        store: &BenchStore,
+        run_id: &str,
+        pacing_hz: u64,
+        frame_times: &BTreeMap<String, BTreeMap<u64, f64>>,
+        summary: &session::SummaryView,
+    ) -> Result<(), String> {
+        for metric in summary.semantic_metrics.keys() {
+            let values = session_metric_values(session, store, run_id, metric)?;
+            let aggregate = self.markers.entry(metric.clone()).or_default();
+            aggregate.values_ns.extend(values.iter().copied());
+            if pacing_hz > 0 {
+                aggregate.budget_percent.extend(
+                    values
+                        .iter()
+                        .filter_map(|value| budget_percent(*value, Some(pacing_hz))),
+                );
+            }
+            aggregate
+                .work_percent
+                .extend(work_share_values(frame_times, metric));
+        }
+        Ok(())
+    }
+
+    fn collect_resources(
+        &mut self,
+        session: &StoreSession,
+        store: &BenchStore,
+        run_id: &str,
+        summary: &session::SummaryView,
+    ) -> Result<(), String> {
+        for (metric, total) in [
+            ("system.process_cpu_user_ns", &mut self.cpu_user_ns),
+            ("system.process_cpu_system_ns", &mut self.cpu_system_ns),
+        ] {
+            if let Some(value) = session_metric_values(session, store, run_id, metric)?.first() {
+                *total += *value;
+            }
+        }
+        self.gpu_utilization.extend(session_metric_values(
+            session,
+            store,
+            run_id,
+            "system.gpu_utilization_pct",
+        )?);
+        self.rss_peak_bytes = self.rss_peak_bytes.max(
+            summary
+                .process_memory
+                .as_ref()
+                .map(|memory| memory.peak_bytes)
+                .unwrap_or_default(),
+        );
+        let rss_samples = session_process_rss_samples(session, store, run_id)?;
+        if !rss_samples.is_empty() {
+            self.rss_sum_bytes += rss_samples.iter().sum::<f64>();
+            self.rss_sample_count += rss_samples.len() as u64;
+        } else if let Some(memory) = summary.process_memory.as_ref() {
+            let sample_count = memory.sample_count as u64;
+            self.rss_sum_bytes += memory.mean_bytes * sample_count as f64;
+            self.rss_sample_count += sample_count;
+        }
+        Ok(())
+    }
+}
+
 fn aggregate_timing_rows(
     aggregates: &BTreeMap<String, SuiteMarkerAggregate>,
     active_only: bool,
@@ -1049,14 +1217,7 @@ fn print_all_stats(
     let mut rows = Vec::new();
     let mut total_frames = 0u64;
     let mut revisions = BTreeMap::<String, bool>::new();
-    let mut frame_metrics = BTreeMap::<String, SuiteMarkerAggregate>::new();
-    let mut markers = BTreeMap::<String, SuiteMarkerAggregate>::new();
-    let mut suite_cpu_user_ns = 0.0;
-    let mut suite_cpu_system_ns = 0.0;
-    let mut suite_rss_peak_bytes = 0u64;
-    let mut suite_rss_sum_bytes = 0.0;
-    let mut suite_rss_sample_count = 0u64;
-    let mut suite_gpu_utilization = Vec::new();
+    let mut suite_metrics = SuiteMetrics::default();
     let mut host_header = None;
     let mut workload_tiers = 0usize;
     let mut evaluated_scenarios = std::collections::BTreeSet::new();
@@ -1119,86 +1280,12 @@ fn print_all_stats(
             let mut startup_budget_values = Vec::new();
             let mut startup_values = Vec::new();
             for run_id in run_ids {
-                if let Some(value) = startup_frame_budget_percent(&store, run_id)? {
+                let (startup_budget, startup) =
+                    suite_metrics.collect_run(session, &store, run_id)?;
+                if let Some(value) = startup_budget {
                     startup_budget_values.push(value);
                 }
-                startup_values.extend(session_metric_values(
-                    session,
-                    &store,
-                    run_id,
-                    "system.process_start_to_first_render_ns",
-                )?);
-                let summary = session.summary(run_id)?;
-                let run_metadata = session.metadata(run_id)?;
-                let pacing_hz = run_metadata.pacing_hz;
-                let frame_times = run_frame_times(session, &store, run_id)?;
-                for metric in summary
-                    .metrics
-                    .keys()
-                    .filter(|metric| metric.ends_with("_ns"))
-                {
-                    let values = session_metric_values(session, &store, run_id, metric)?;
-                    let aggregate = frame_metrics.entry(metric.clone()).or_default();
-                    aggregate.values_ns.extend(values.iter().copied());
-                    if metric != "frame.present_interval_ns" && pacing_hz > 0 {
-                        aggregate.budget_percent.extend(
-                            values
-                                .iter()
-                                .filter_map(|value| budget_percent(*value, Some(pacing_hz))),
-                        );
-                    }
-                    aggregate
-                        .work_percent
-                        .extend(work_share_values(&frame_times, metric));
-                }
-                for metric in summary.semantic_metrics.keys() {
-                    let values = session_metric_values(session, &store, run_id, metric)?;
-                    let aggregate = markers.entry(metric.clone()).or_default();
-                    aggregate.values_ns.extend(values.iter().copied());
-                    if pacing_hz > 0 {
-                        aggregate.budget_percent.extend(
-                            values
-                                .iter()
-                                .filter_map(|value| budget_percent(*value, Some(pacing_hz))),
-                        );
-                    }
-                    aggregate
-                        .work_percent
-                        .extend(work_share_values(&frame_times, metric));
-                }
-                for (metric, total) in [
-                    ("system.process_cpu_user_ns", &mut suite_cpu_user_ns),
-                    ("system.process_cpu_system_ns", &mut suite_cpu_system_ns),
-                ] {
-                    if let Some(value) =
-                        session_metric_values(session, &store, run_id, metric)?.first()
-                    {
-                        *total += *value;
-                    }
-                }
-                suite_gpu_utilization.extend(session_metric_values(
-                    session,
-                    &store,
-                    run_id,
-                    "system.gpu_utilization_pct",
-                )?);
-                suite_rss_peak_bytes = suite_rss_peak_bytes.max(
-                    summary
-                        .process_memory
-                        .as_ref()
-                        .map(|memory| memory.peak_bytes)
-                        .unwrap_or_default(),
-                );
-                let rss_samples = session_process_rss_samples(session, &store, run_id)?;
-                if !rss_samples.is_empty() {
-                    suite_rss_sum_bytes += rss_samples.iter().sum::<f64>();
-                    suite_rss_sample_count += rss_samples.len() as u64;
-                } else if let Some(memory) = summary.process_memory.as_ref() {
-                    let mean = memory.mean_bytes;
-                    let count = memory.sample_count as u64;
-                    suite_rss_sum_bytes += mean * count as f64;
-                    suite_rss_sample_count += count;
-                }
+                startup_values.extend(startup);
             }
             let startup_budget = if startup_budget_values.is_empty() {
                 "unavailable".to_owned()
@@ -1267,8 +1354,16 @@ fn print_all_stats(
     );
 
     for (heading, aggregates, active_only) in [
-        ("2. Aggregate Frame Metrics", &frame_metrics, false),
-        ("3. Aggregate Semantic Markers", &markers, true),
+        (
+            "2. Aggregate Frame Metrics",
+            &suite_metrics.frame_metrics,
+            false,
+        ),
+        (
+            "3. Aggregate Semantic Markers",
+            &suite_metrics.markers,
+            true,
+        ),
     ] {
         let rows = aggregate_timing_rows(aggregates, active_only);
         if rows.is_empty() {
@@ -1294,8 +1389,11 @@ fn print_all_stats(
     let resource_rows = vec![
         vec![
             "Peak RSS Memory".into(),
-            if suite_rss_peak_bytes > 0 {
-                format!("{:.1} MiB", suite_rss_peak_bytes as f64 / 1_048_576.0)
+            if suite_metrics.rss_peak_bytes > 0 {
+                format!(
+                    "{:.1} MiB",
+                    suite_metrics.rss_peak_bytes as f64 / 1_048_576.0
+                )
             } else {
                 "unavailable".into()
             },
@@ -1303,10 +1401,12 @@ fn print_all_stats(
         ],
         vec![
             "Average RSS Memory".into(),
-            if suite_rss_sample_count > 0 {
+            if suite_metrics.rss_sample_count > 0 {
                 format!(
                     "{:.1} MiB",
-                    suite_rss_sum_bytes / suite_rss_sample_count as f64 / 1_048_576.0
+                    suite_metrics.rss_sum_bytes
+                        / suite_metrics.rss_sample_count as f64
+                        / 1_048_576.0
                 )
             } else {
                 "unavailable".into()
@@ -1317,19 +1417,20 @@ fn print_all_stats(
             "Host CPU (User / Sys)".into(),
             format!(
                 "{:.2}s / {:.2}s",
-                suite_cpu_user_ns / 1_000_000_000.0,
-                suite_cpu_system_ns / 1_000_000_000.0
+                suite_metrics.cpu_user_ns / 1_000_000_000.0,
+                suite_metrics.cpu_system_ns / 1_000_000_000.0
             ),
             "—".into(),
         ],
         vec![
             "GPU Utilization (device-wide)".into(),
-            if suite_gpu_utilization.is_empty() {
+            if suite_metrics.gpu_utilization.is_empty() {
                 "unavailable".into()
             } else {
                 format!(
                     "{:.2}%",
-                    suite_gpu_utilization.iter().sum::<f64>() / suite_gpu_utilization.len() as f64
+                    suite_metrics.gpu_utilization.iter().sum::<f64>()
+                        / suite_metrics.gpu_utilization.len() as f64
                 )
             },
             "Informational".into(),
@@ -4919,7 +5020,10 @@ fn bootstrap_paired_median_ci(values: &[f64], label: &str) -> (f64, f64) {
     }
     medians.sort_by(f64::total_cmp);
     let lower = RESAMPLES.saturating_mul(25) / 1_000;
-    let upper = RESAMPLES.saturating_mul(975).div_ceil(1_000).saturating_sub(1);
+    let upper = RESAMPLES
+        .saturating_mul(975)
+        .div_ceil(1_000)
+        .saturating_sub(1);
     let lower = lower.min(RESAMPLES - 1);
     let upper = upper.min(RESAMPLES - 1);
     (medians[lower], medians[upper])
@@ -5144,7 +5248,7 @@ fn legacy_run_data(
             if event.kind != "counter" {
                 continue;
             }
-            if let Some(value) = numeric_event_value(event.value.as_ref()) {
+            if let Some(value) = event_validation::numeric_event_value(event.value.as_ref()) {
                 if event.name == "process_rss_bytes" {
                     if value >= 0.0 {
                         process_rss.push(value);
@@ -5515,15 +5619,6 @@ fn validate_run_in_store(
             ));
         }
     }
-    let mut observed_metadata = std::collections::HashSet::new();
-    let mut observed_values = BTreeMap::<String, BenchValue>::new();
-    let mut marker_status = BTreeMap::<String, String>::new();
-    let mut semantic_metric_samples = BTreeMap::<String, Vec<f64>>::new();
-    let mut semantic_metric_frame_ids = BTreeMap::<String, std::collections::BTreeSet<u64>>::new();
-    let mut observed_milestones = std::collections::HashSet::new();
-    let mut last_milestone_rank = None::<u8>;
-    let mut milestone_samples = BTreeMap::<String, (u64, String)>::new();
-
     let mut frame_count = 0usize;
     let mut previous_frame_id = None;
     let mut sampled_frame_ids = std::collections::BTreeSet::new();
@@ -5553,368 +5648,42 @@ fn validate_run_in_store(
         ));
     }
 
-    let mut started = std::collections::HashSet::new();
-    let mut ended = std::collections::HashSet::new();
-    let mut active_actions = BTreeMap::<u64, String>::new();
-    let mut completed_actions = std::collections::HashSet::new();
-    let mut active_treatment: Option<String> = None;
-    let mut event_count = 0usize;
-    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
-        for event in chunk {
-            let index = event_count + 1;
-            let name = event.name.as_str();
-            match event.kind.as_str() {
-                "scenario_start" => {
-                    if !expected_scenarios.contains(name) {
-                        return Err(format!("unexpected scenario marker {name:?}"));
-                    }
-                    if !started.insert(name.to_owned()) {
-                        return Err(format!("scenario {name:?} has duplicate start markers"));
-                    }
-                }
-                "scenario_end" => {
-                    if !started.contains(name) {
-                        return Err(format!("scenario {name:?} ended before it started"));
-                    }
-                    if !ended.insert(name.to_owned()) {
-                        return Err(format!("scenario {name:?} has duplicate end markers"));
-                    }
-                }
-                "action_start" => {
-                    let sequence = match event.value.as_ref() {
-                        Some(BenchValue::U64(sequence)) => *sequence,
-                        _ => {
-                            return Err(format!(
-                                "action start event {index} has no sequence ID"
-                            ))
-                        }
-                    };
-                    if active_actions
-                        .insert(sequence, name.to_owned())
-                        .is_some()
-                    {
-                        return Err(format!("action sequence {sequence} has duplicate starts"));
-                    }
-                }
-                "action_end" => {
-                    let sequence = match event.value.as_ref() {
-                        Some(BenchValue::U64(sequence)) => *sequence,
-                        _ => {
-                            return Err(format!("action end event {index} has no sequence ID"))
-                        }
-                    };
-                    let Some(start_name) = active_actions.remove(&sequence) else {
-                        return Err(format!(
-                            "action {name:?} sequence {sequence} ended without a start"
-                        ));
-                    };
-                    if start_name != name {
-                        return Err(format!(
-                            "action sequence {sequence} changed name from {start_name:?} to {name:?}"
-                        ));
-                    }
-                    completed_actions.insert(name.to_owned());
-                }
-                "frame_present" => {}
-                "milestone" => {
-                    let rank = match name {
-                        "window_appeared" => 0,
-                        "first_render" => 1,
-                        "visual_settled" => 2,
-                        _ => return Err(format!("unknown milestone {name:?}")),
-                    };
-                    if !observed_milestones.insert(name.to_owned()) {
-                        return Err(format!("milestone {name:?} was emitted more than once"));
-                    }
-                    if last_milestone_rank.is_some_and(|last| rank <= last) {
-                        return Err(format!("milestone {name:?} is out of order"));
-                    }
-                    let Some(BenchValue::String(origin)) = event.value.as_ref() else {
-                        return Err(format!("milestone {name:?} has no origin"));
-                    };
-                    if !matches!(origin.as_str(), "client" | "engine" | "backend") {
-                        return Err(format!("milestone {name:?} has invalid origin {origin:?}"));
-                    }
-                    milestone_samples.insert(name.to_owned(), (event.elapsed_ns, origin.clone()));
-                    last_milestone_rank = Some(rank);
-                }
-                "metadata" => {
-                    if event.value.is_none() {
-                        return Err(format!("metadata event {index} has no typed value"));
-                    }
-                    observed_metadata.insert(event.name.clone());
-                    observed_values.insert(
-                        event.name.clone(),
-                        event.value.clone().expect("metadata value checked above"),
-                    );
-                    if let Some(marker) = name.strip_prefix("marker_status.") {
-                        let Some(BenchValue::String(status)) = event.value.as_ref() else {
-                            return Err(format!(
-                                "marker status metadata {name:?} has no string value"
-                            ));
-                        };
-                        if !matches!(status.as_str(), "available" | "unavailable") {
-                            return Err(format!(
-                                "marker status metadata {name:?} has invalid value {status:?}"
-                            ));
-                        }
-                        if marker_status
-                            .insert(marker.to_owned(), status.clone())
-                            .is_some()
-                        {
-                            return Err(format!("duplicate marker status for {marker:?}"));
-                        }
-                    }
-                }
-                "counter" => {
-                    if !matches!(
-                        event.value.as_ref(),
-                        Some(BenchValue::I64(_) | BenchValue::U64(_) | BenchValue::F64(_))
-                    ) {
-                        return Err(format!("counter event {index} has no numeric value"));
-                    }
-                    if name.starts_with("marker.") && !name.ends_with(".calls") {
-                        if let Some(value) = numeric_event_value(event.value.as_ref()) {
-                            if !semantic_metric_frame_ids
-                                .entry(name.to_owned())
-                                .or_default()
-                                .insert(event.frame_id)
-                            {
-                                return Err(format!(
-                                    "semantic metric {name:?} has duplicate samples for frame {}",
-                                    event.frame_id
-                                ));
-                            }
-                            semantic_metric_samples
-                                .entry(name.to_owned())
-                                .or_default()
-                                .push(value);
-                        }
-                    }
-                }
-                "treatment_start" => {
-                    if event.value.is_none() {
-                        return Err(format!("treatment event {index} has no typed value"));
-                    }
-                    if !active_actions.is_empty() {
-                        return Err(format!(
-                            "treatment {name:?} started while actions are active"
-                        ));
-                    }
-                    if let Some(active) = active_treatment.as_ref() {
-                        return Err(format!(
-                            "treatment {name:?} started while treatment {active:?} is active"
-                        ));
-                    }
-                    active_treatment = Some(name.to_owned());
-                }
-                "treatment_end" => {
-                    if active_treatment.as_deref() != Some(name) {
-                        return Err(format!(
-                            "treatment {name:?} ended without a matching active start"
-                        ));
-                    }
-                    if !active_actions.is_empty() {
-                        return Err(format!("treatment {name:?} ended while actions are active"));
-                    }
-                    active_treatment = None;
-                }
-                kind => {
-                    return Err(format!("event record {index} has unknown kind {kind:?}"));
-                }
-            }
-            event_count += 1;
-        }
-        Ok(())
-    })?;
-    for scenario in scenarios {
-        let id = scenario
-            .as_str()
-            .ok_or("run metadata contains an invalid scenario ID")?;
-        if !started.contains(id) || !ended.contains(id) {
-            return Err(format!("scenario {id:?} is missing start or end marker"));
-        }
-    }
-    if let Some(missing) = required_metadata
-        .iter()
-        .find(|name| !observed_metadata.contains(**name))
-    {
-        return Err(format!(
-            "run is missing required client metadata field {missing:?}"
-        ));
-    }
-    if let Some(missing) = required_actions
-        .iter()
-        .find(|name| !completed_actions.contains(**name))
-    {
-        return Err(format!(
-            "run is missing required action marker pair {missing:?}"
-        ));
-    }
-    for marker in &demanded_markers {
-        match marker_status.get(*marker) {
-            Some(status) if status == "available" => {}
-            Some(_) => {
-                return Err(format!(
-                    "demanded semantic marker {marker:?} was unavailable during the run"
-                ));
-            }
-            None => {
-                return Err(format!(
-                    "run is missing availability status for demanded marker {marker:?}"
-                ));
-            }
-        }
-    }
-    for (name, expected) in scenario_parameters {
-        let actual = observed_values
-            .get(name)
-            .ok_or_else(|| format!("run is missing workload parameter metadata {name:?}"))?;
-        let actual = bench_value_json(actual);
-        if &actual != expected {
-            return Err(format!(
-                "workload parameter metadata {name:?} is {actual}; expected {expected}"
-            ));
-        }
-    }
-    if !active_actions.is_empty() {
-        return Err(format!(
-            "run has unfinished action markers: {}",
-            active_actions.into_values().collect::<Vec<_>>().join(", ")
-        ));
-    }
-    if let Some(active) = active_treatment {
-        return Err(format!("run has unfinished treatment {active:?}"));
-    }
-
-    let summary: serde_json::Value =
-        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
-    let summary_schema = summary["schema_version"].as_u64();
-    if summary_schema != Some(2) {
-        return Err("run summary has an unsupported or missing schema_version; expected 2".into());
-    }
-    if summary["frame_count"].as_u64() != Some(frame_count as u64) {
-        return Err(format!(
-            "run summary frame_count {:?} does not match stored frame count {frame_count}",
-            summary["frame_count"]
-        ));
-    }
-    if summary["event_count"].as_u64() != Some(event_count as u64) {
-        return Err(format!(
-            "run summary event_count {:?} does not match stored event count {event_count}",
-            summary["event_count"]
-        ));
-    }
-    validate_frame_summary_samples(&summary["metrics"], &frame_samples)?;
-    if summary_schema == Some(2) {
-        let stored_semantic_metrics = summary["semantic_metrics"]
-            .as_object()
-            .ok_or("schema-2 run summary has no semantic_metrics object")?;
-        if stored_semantic_metrics.len() != semantic_metric_samples.len() {
-            return Err(
-                "semantic metric summary entries do not match stored counter samples".into(),
-            );
-        }
-        let distributions = stored_semantic_metrics
-            .iter()
-            .map(|(id, metric)| (id.clone(), metric["distribution"].clone()))
-            .collect::<serde_json::Map<_, _>>();
-        validate_named_summary_samples(
-            &serde_json::Value::Object(distributions),
-            &semantic_metric_samples,
-            "semantic metrics",
-        )?;
-        for metric in demanded_metrics
-            .iter()
-            .filter(|metric| metric.starts_with("marker."))
-        {
-            let Some(values) = semantic_metric_samples.get(*metric) else {
-                return Err(format!(
-                    "run is missing demanded semantic metric {metric:?}"
-                ));
-            };
-            if values.len() != frame_count {
-                return Err(format!(
-                    "semantic metric {metric:?} has {} samples; expected one per frame ({frame_count})",
-                    values.len()
-                ));
-            }
-            if semantic_metric_frame_ids.get(*metric) != Some(&sampled_frame_ids) {
-                return Err(format!(
-                    "semantic metric {metric:?} is not sampled exactly once for every frame"
-                ));
-            }
-            let summary_metric = &stored_semantic_metrics[*metric];
-            if summary_metric["unit"] != "ns"
-                || summary_metric["direction"] != "lower"
-                || summary_metric["capability"] != "host_cpu"
-            {
-                return Err(format!(
-                    "semantic metric {metric:?} has invalid unit/direction/capability metadata"
-                ));
-            }
-        }
-        for marker in &demanded_markers {
-            if summary["marker_availability"][*marker]["status"] != "available" {
-                return Err(format!(
-                    "run summary availability for demanded marker {marker:?} is missing or unavailable"
-                ));
-            }
-        }
-        let stored_availability = summary["marker_availability"]
-            .as_object()
-            .ok_or("schema-2 run summary has no marker_availability object")?;
-        if stored_availability.len() != marker_status.len() {
-            return Err("marker availability summary does not match status events".into());
-        }
-        for (marker, status) in &marker_status {
-            if stored_availability[marker]["status"].as_str() != Some(status) {
-                return Err(format!(
-                    "marker availability summary for {marker:?} does not match its status event"
-                ));
-            }
-            if status == "unavailable" && stored_availability[marker]["reason"].as_str().is_none() {
-                return Err(format!(
-                    "unavailable marker {marker:?} has no capability reason"
-                ));
-            }
-        }
-        let stored_milestones = summary["milestones"]
-            .as_object()
-            .ok_or("schema-2 run summary has no milestones object")?;
-        if stored_milestones.len() != milestone_samples.len() {
-            return Err("milestone summary entries do not match milestone events".into());
-        }
-        for (name, (elapsed_ns, origin)) in &milestone_samples {
-            if stored_milestones[name]["elapsed_ns"].as_u64() != Some(*elapsed_ns)
-                || stored_milestones[name]["origin"].as_str() != Some(origin)
-            {
-                return Err(format!(
-                    "milestone summary {name:?} does not match its event"
-                ));
-            }
-        }
-        if metadata.get("timeseries").is_some() {
-            validate_declared_timeseries(
-                &metadata["timeseries"],
-                &summary["timeseries"],
-                &sampled_frame_ids,
-            )?;
-        }
-    }
-    let (action_durations, action_present_latencies) = action_values(store, run_id)?;
-    validate_named_summary_samples(&summary["actions"], &action_durations, "actions")?;
-    validate_named_summary_samples(
-        &summary["action_to_present"],
-        &action_present_latencies,
-        "action_to_present",
+    let event_report = event_validation::validate(
+        store,
+        run_id,
+        event_validation::EventPolicy {
+            expected_scenarios: expected_scenarios
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect(),
+            required_metadata: required_metadata
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect(),
+            required_actions: required_actions
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect(),
+            demanded_markers: demanded_markers
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect(),
+            scenario_parameters: scenario_parameters.clone(),
+        },
     )?;
-    let dropped = summary["dropped_records"]
-        .as_u64()
-        .ok_or("summary has no dropped_records counter")?;
-    if dropped != 0 {
-        return Err(format!("run is incomplete: {dropped} records were dropped"));
-    }
+    let event_count = event_report.event_count;
+
+    summary_validation::validate(summary_validation::SummaryInputs {
+        store,
+        run_id,
+        frame_count,
+        frame_samples: &frame_samples,
+        sampled_frame_ids: &sampled_frame_ids,
+        metadata: &metadata,
+        demanded_metrics: &demanded_metrics,
+        demanded_markers: &demanded_markers,
+        events: &event_report,
+    })?;
     if print_success {
         println!(
             "Valid run {}: {} frames, {} events, commit {}",
@@ -6293,8 +6062,9 @@ fn validate_declared_timeseries(
         }
         let sampled = u64::try_from(sampled_frame_ids.len()).unwrap_or(u64::MAX);
         let expected_count = sampled / every_frames;
-        let expected_count = usize::try_from(expected_count.min(u64::try_from(max_points).unwrap_or(u64::MAX)))
-            .unwrap_or(usize::MAX);
+        let expected_count =
+            usize::try_from(expected_count.min(u64::try_from(max_points).unwrap_or(u64::MAX)))
+                .unwrap_or(usize::MAX);
         // WGPU skips presents when a frame has no damage, so present intervals
         // can be absent at any measured sample, not only the first one.
         let sparse_present_intervals = metric == "frame.present_interval_ns" && every_frames == 1;
@@ -6347,15 +6117,6 @@ fn validate_declared_timeseries(
         }
     }
     Ok(())
-}
-
-fn numeric_event_value(value: Option<&BenchValue>) -> Option<f64> {
-    match value {
-        Some(BenchValue::U64(value)) => Some(*value as f64),
-        Some(BenchValue::I64(value)) => Some(*value as f64),
-        Some(BenchValue::F64(value)) => Some(*value),
-        _ => None,
-    }
 }
 
 fn validate_metadata_name_list<'a>(
@@ -7199,9 +6960,14 @@ mod tests {
         // Treatment series and counters are run-view reads, so they need the session: the
         // counters come from the raw event chunks the run already holds.
         let store = session.store().unwrap();
-        let treatment_samples = session_treatment_action_values(&session, &store, "test-run").unwrap();
+        let treatment_samples =
+            session_treatment_action_values(&session, &store, "test-run").unwrap();
         assert_eq!(
-            treatment_samples[&("rendering_strategy".into(), "\"fine\"".into(), "scroll".into())],
+            treatment_samples[&(
+                "rendering_strategy".into(),
+                "\"fine\"".into(),
+                "scroll".into()
+            )],
             [100.0]
         );
         assert_eq!(
@@ -8048,7 +7814,12 @@ mod tests {
         assert!(!is_critical_regression(100.0, 120.0, 5.0, Informational));
         assert!(is_critical_regression(100.0, 106.0, 5.0, Lower));
         assert_eq!(
-            metric_assessment(-10.0, Some(-10.0), (-20.0, -1.0), median_policy(5.0, Higher)),
+            metric_assessment(
+                -10.0,
+                Some(-10.0),
+                (-20.0, -1.0),
+                median_policy(5.0, Higher)
+            ),
             "regression candidate (within-run separation only)"
         );
         assert_eq!(

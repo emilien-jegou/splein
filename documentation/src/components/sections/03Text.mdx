@@ -68,7 +68,7 @@ pub fn Heading() -> impl IntoElement {
             // the signal goes in bare when it already has the prop's type
             <text fs=size color=ink>"Display"</text>
             // a derived value is a closure, read where the run is measured
-            <text fs={move || size.get() * 0.6}>"deck"</text>
+            <text fs={move || size() * 0.6}>"deck"</text>
         </col>
     }
 }
@@ -77,7 +77,7 @@ pub fn Heading() -> impl IntoElement {
 - **A signal of the right type goes in bare.** `fs` is a *length*, and a `Signal<f32>` is a length in
   points, so `fs={size}` works; a `Signal<i32>` is a type error, not a cast hidden in the macro.
 - **A derived value is a closure**, read where the run is measured, so it tracks whatever the closure
-  reads. `fs={move || size.get() * 0.6}` and `fs={size.map(|s| s * 0.6)}` are both lengths in points —
+  reads. `fs={move || size() * 0.6}` and `fs={size.map(|s| s * 0.6)}` are both lengths in points —
   a computed number is points, because a device pixel is a spelling an author writes and a program
   cannot compute one. To derive a *device* size, say so: `fs={Length::pixels(1.0)}`.
 - **An arm is a subclass of base.** `if @hovered { text:fs=30 }` means 30 while hovered and the
@@ -93,10 +93,10 @@ pub fn Inked() -> impl IntoElement {
     let tint = use_signal(Color::hex(0x9CA3AF));
 
     view! {
-        <col gap=4 text:color={move || tint.get()}
+        <col gap=4 text:color={move || tint()}
              if @hovered { text:color="#FFFFFF" }>
             <text color="red">"a grammar word"</text>
-            <text color={move || tint.get()}>"a producer: the same slot, re-read"</text>
+            <text color={move || tint()}>"a producer: the same slot, re-read"</text>
         </col>
     }
 }
@@ -281,17 +281,5 @@ chip is a `<row>` of a run, the chip, and another run — three flex items, not 
 Typography looks like a poster you hang once; here it is per run. Put a `<text>` inside three
 styled boxes and it still paints 14 px white, because there is no cascade and no stylesheet — a
 symptom that reads as "my theme is not applied" rather than as a missing prop.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `<text>` | a `<span>` that is its own flex item |
-| `fs=13`, `fw`, `color` | `font-size`, `font-weight`, `color` |
-| nothing inherited | the browser's default inheritance is **off** |
-| `italic`, `ls` | `font-style`, `letter-spacing` |
-
-The one that bites: **every run restates its typography.** A theme does not reach a `<text>` by
-being a parent; its values ride props, usually through a context.
 
 </SectionShell>

@@ -35,8 +35,4 @@ power.on_battery().get();
 let display = power.display_device().get();   // the battery the bar shows
 ```
 
-## In React terms
 
-| React | riode |
-| :--- | :--- |
-| `UPower` via `Gio` plus hand-wired signal plumbing | `use_power(...)` — `on_battery()` and `display_device()` update as daemon signals arrive |

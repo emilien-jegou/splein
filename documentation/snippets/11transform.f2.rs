@@ -8,6 +8,6 @@ pub fn Pg11_F2_Pulse() -> impl IntoElement {
 
     view! {
         <g w=80 h=40 rounded=10 fill="#2563EB"
-           transform={move || Transform::from_scale(scale.get(), scale.get())} />
+           transform={move || Transform::from_scale(scale(), scale())} />
     }
 }

@@ -71,16 +71,17 @@ element can hold:
 <Card count=count.map(|n| n * 2) />          // an argument, live at the call site
 ```
 
-**Outside the view, with `.get()`.** In a handler, in an effect, in ordinary Rust:
+**Outside the view, with the call.** In a handler, in an effect, in ordinary Rust:
 
 ```rust
 // norun: fragments
-let now = count.get();                       // a plain i32, read once
-if count.get() > 9 { count.set(0); }
+let now = count();                       // a plain i32, read once
+if count() > 9 { count.set(0); }
 ```
 
-`.get()` is a snapshot. That is what you want in a handler and almost never what you
-want in the body — the third section of this page is about exactly that.
+A call in a handler is a snapshot — the value as of the moment it ran. That is what
+you want in a handler and almost never what you want in the body — the third section
+of this page is about exactly that.
 
 ## Writing
 
@@ -131,15 +132,20 @@ The cell lives until the component that created it unmounts. A signal handed to 
 that outlives its parent is still valid — that is why the handle is a handle and not a
 reference.
 
+For a large list or table the same rule scales: keep each slice of state near the thing
+that reads it — one signal per row's worth of change, not one giant `Vec` nobody owns —
+and virtualize what is off-screen (see [Scrolling](/docs/scroll)), so a change invalidates
+one visible row instead of a list the size of the data.
+
 ## The one that bites
 
-**`count.get()` in the body is a snapshot.** It reads the value at mount time and the
+**`count()` in the body is a snapshot.** It reads the value at mount time and the
 component never runs again, so the screen freezes at that number while the handler keeps
 updating it:
 
 ```rust
 // norun: the mistake
-let label = count.get().to_string();        // read once, at mount
+let label = count().to_string();        // read once, at mount
 view! { <text>"{label}"</text> }            // never changes again
 ```
 
@@ -148,28 +154,5 @@ hole directly: `"{count}"`.
 
 The subtler version of the same mistake is a `let` that calls a helper which reads a
 signal. If the value should follow changes, it belongs in the `view!`, not above it.
-
-## In React terms
-
-| riode | React |
-| :--- | :--- |
-| `use_signal(0)` | `useState(0)` |
-| `count.get()` | the variable you destructured |
-| `count.set(v)` | `setCount(v)` |
-| `{count}` in the view | `{count}` in JSX — but only that spot re-evaluates |
-| `count.map(\|n\| …)` | a derived value you would put in `useMemo` |
-| `width.combine(height, f)` | `useMemo(() => f(width, height), [width, height])` |
-| `Signal<T>` is `Copy` — pass it anywhere | setters are stable, values are not |
-
-Two differences worth holding onto:
-
-- **No dependency arrays.** The dependency is the read, tracked at the moment it happens.
-- **No stale-closure hazard in the view.** The view is not a function that captured
-  values; it is a tree element whose holes re-read their signals every frame. The
-  equivalent hazard only exists in *handlers*, and there you control it, because a
-  closure that was built with `.map` is a value like any other.
-
-The one that bites: **reading in the body instead of in the view.** In React, reading
-state in the body is normal — the body re-runs. Here it is a freeze.
 
 </SectionShell>

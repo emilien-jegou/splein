@@ -89,8 +89,7 @@ pub(crate) fn text_child_sites(text: &str) -> Vec<usize> {
         let open = at + offset;
         at = open + 1;
         let parent = PARENTS.iter().find(|parent| {
-            text[open + 1..].starts_with(**parent)
-                && tag_boundary(bytes, open + 1 + parent.len())
+            text[open + 1..].starts_with(**parent) && tag_boundary(bytes, open + 1 + parent.len())
         });
         let Some(parent) = parent else {
             continue;
@@ -180,7 +179,8 @@ pub(crate) fn redundant_brace_sites(text: &str) -> Vec<usize> {
     while let Some(offset) = text[at..].find('<') {
         let open = at + offset;
         at = open + 1;
-        let Some(name_end) = text[open + 1..].find(|c: char| c.is_whitespace() || c == '>' || c == '/')
+        let Some(name_end) = text[open + 1..]
+            .find(|c: char| c.is_whitespace() || c == '>' || c == '/')
             .map(|end| open + 1 + end)
         else {
             continue;
@@ -330,71 +330,78 @@ pub(crate) fn snake_attribute_sites(text: &str) -> Vec<usize> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] != b'<' {
+        if bytes[i] == b'<' {
+            i = scan_tag_attributes(text, i, &mut out);
+        } else {
             i += 1;
-            continue;
         }
-        let mut k = i + 1;
-        while k < bytes.len() && bytes[k].is_ascii_whitespace() {
-            k += 1;
-        }
-        if k < bytes.len() && bytes[k] == b'/' {
-            i = k;
-            continue;
-        }
-        let mut depth = 0usize;
-        let mut expect_name = true;
-        while k < bytes.len() {
-            let b = bytes[k];
-            match b {
-                b'{' => {
-                    depth += 1;
-                    expect_name = false;
-                }
-                b'}' => {
-                    depth = depth.saturating_sub(1);
-                }
-                b'"' => {
-                    k += 1;
-                    while k < bytes.len() && bytes[k] != b'"' {
-                        k += 1;
-                    }
-                    expect_name = false;
-                }
-                b'>' if depth == 0 => {
-                    k += 1;
-                    break;
-                }
-                b'=' if depth == 0 => expect_name = true,
-                b' ' | b'\t' | b'\n' | b'\r' if depth == 0 => expect_name = true,
-                _ if depth == 0 && expect_name && (b.is_ascii_alphabetic() || b == b'@') => {
-                    let start = k;
-                    while k < bytes.len()
-                        && (bytes[k].is_ascii_alphanumeric()
-                            || matches!(bytes[k], b'_' | b'-' | b':' | b'@'))
-                    {
-                        k += 1;
-                    }
-                    let mut after = k;
-                    while after < bytes.len() && bytes[after].is_ascii_whitespace() {
-                        after += 1;
-                    }
-                    if after < bytes.len()
-                        && bytes[after] == b'='
-                        && text[start..k].contains('_')
-                    {
-                        out.push(start);
-                    }
-                    expect_name = false;
-                    continue;
-                }
-                _ => {}
-            }
-            k += 1;
-        }
-        i = k;
     }
     out
+}
+
+fn scan_tag_attributes(text: &str, opening: usize, sites: &mut Vec<usize>) -> usize {
+    let bytes = text.as_bytes();
+    let mut cursor = opening + 1;
+    while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+        cursor += 1;
+    }
+    if cursor < bytes.len() && bytes[cursor] == b'/' {
+        return cursor;
+    }
+
+    let mut depth = 0usize;
+    let mut expect_name = true;
+    while cursor < bytes.len() {
+        match bytes[cursor] {
+            b'{' => {
+                depth += 1;
+                expect_name = false;
+            }
+            b'}' => depth = depth.saturating_sub(1),
+            b'"' => {
+                cursor = skip_quoted_value(bytes, cursor);
+                expect_name = false;
+                continue;
+            }
+            b'>' if depth == 0 => return cursor + 1,
+            b'=' if depth == 0 => expect_name = true,
+            b' ' | b'\t' | b'\n' | b'\r' if depth == 0 => expect_name = true,
+            byte if depth == 0 && expect_name && (byte.is_ascii_alphabetic() || byte == b'@') => {
+                cursor = scan_attribute_name(text, cursor, sites);
+                expect_name = false;
+                continue;
+            }
+            _ => {}
+        }
+        cursor += 1;
+    }
+    cursor
+}
+
+fn skip_quoted_value(bytes: &[u8], quote: usize) -> usize {
+    let mut cursor = quote + 1;
+    while cursor < bytes.len() && bytes[cursor] != b'"' {
+        cursor += 1;
+    }
+    cursor + 1
+}
+
+fn scan_attribute_name(text: &str, start: usize, sites: &mut Vec<usize>) -> usize {
+    let bytes = text.as_bytes();
+    let mut end = start;
+    while end < bytes.len()
+        && (bytes[end].is_ascii_alphanumeric() || matches!(bytes[end], b'_' | b'-' | b':' | b'@'))
+    {
+        end += 1;
+    }
+    let mut after = end;
+    while after < bytes.len() && bytes[after].is_ascii_whitespace() {
+        after += 1;
+    }
+    if after < bytes.len() && bytes[after] == b'=' && text[start..end].contains('_') {
+        sites.push(start);
+    }
+    end
 }
 
 #[cfg(test)]

@@ -124,15 +124,4 @@ Then the visual difference: layers **composite** rather than add, so a stack of 
 
 The tail loss has no error to warn you, so it is silent: a seventh layer simply does not appear. And a shadow follows the box's `shape` exactly — a rounded shadow means a rounded box, with no radius mismatch to debug.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `shadow="0pt 8pt 24pt 0pt #00000040"` | `box-shadow: 0 8px 24px 0 rgba(0,0,0,0.4)` |
-| `shadow="inset …"` | `box-shadow: inset …` |
-| `shadow="8"` | Material's elevation, which CSS spells as a stack |
-| layers on one comma | the same comma list, with one colour for all of them |
-| `glyph-shadow` | `text-shadow`, in its own pass |
-| a shadow on the box | a shadow on that element — no class, no shared rule |
-
 </SectionShell>

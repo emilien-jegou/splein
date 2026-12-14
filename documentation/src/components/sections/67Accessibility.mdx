@@ -123,6 +123,12 @@ The window in that path is the arena's own id and the generation is the node's: 
 windows are two object trees, and a node id reused after a removal is a new object
 rather than a stale one whose name changed under the client.
 
+A custom control declares its own vocabulary the same way the built-ins do —
+`role="button" label="Close the panel" tab-index=0` — and the screen reader receives
+those automatically, because publishing is the host extension's job, not the control's.
+Without `atspi_host()` nothing reaches the bus; that is the one line to check when a
+custom control is invisible to Orca.
+
 ## What publishes it
 
 The declaration is the tree; an app extension is what serves it. One line:
@@ -173,15 +179,5 @@ each of them a number rather than a bug:
   have seen it on yours.
 - **The states are as true as the app that declares them**, because there is one record and it is
   read, not enforced.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `role="button"` | `role="button"` |
-| `label="Close"` | `aria-label` (and there is no `aria-labelledby` yet) |
-| `tab-index=0` / `-1` | `tabindex="0"` / `tabindex="-1"` |
-| `sample_tree` | the accessibility tree a browser builds for you |
-| nothing publishing it | the browser's own tree, always published |
 
 </SectionShell>

@@ -1,21 +1,13 @@
 export const meta = { title: "riode-toolkit-util", blurb: "Reactive utility hooks for riode: containers, remembered values, clock-driven ti" }
 
 No backend, no threads, no policy: pure reactivity over what `riode-core`
-already provides. The crate exists because these ten-liners are otherwise
-reimplemented in every widget, and because `use_debounced` is what the
-storage write-behind and the query key-change path both need.
+already provides — the container, remember and timed hooks every widget
+otherwise reimplements.
 
 - `containers`: toggle, counter, map, set, list — a signal plus methods.
 - `remembered`: the previous value, "am I mounted", and N-input derivations.
 - `timed`: debounce, throttle, countdown, stopwatch, gated interval — all
   reading the injected `riode_toolkit_common::Clock`, so tests never sleep.
-
-## The degrade rule
-
-Because the crate ships no daemon- or service-backed hook, the family's one
-degrade rule never fires here: there is no absent daemon to make a head
-inert, and no hook that can block the render. Degrade is silent — nothing
-logs, because there is no degrade path at all.
 
 ## The rest of the family
 
@@ -88,5 +80,5 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-`use_debounced` maps to React's `useDebouncedValue`: a settled signal
-instead of a callback, so stale closures never reach the view.
+`use_debounced` yields a settled signal instead of a callback, so stale
+closures never reach the view.

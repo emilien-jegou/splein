@@ -170,7 +170,7 @@ let zone_fill = drop.map(|state| if state.is_hovering() { "#1b2a4a" } else { "#1
 
 // and act once per delivery. An effect, not the body: a body runs once per mount.
 use_effect(move || {
-    for path in drop.get().dropped() {
+    for path in drop().dropped() {
         open(path.clone());
     }
 });

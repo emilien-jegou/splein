@@ -12,6 +12,6 @@ fn example() {
     Transition::ease(0.25).in_out_quint();    // the symmetric quintic
     Transition::ease(0.25).out_expo();        // almost all of it at once, then a glide
     Transition::ease(0.25).curve(Ease::OutCubic);                    // a curve you hold
-    Transition::ease(0.25).curve(Ease::curve(0.4, 0.0, 0.2, 1.0));   // a custom bezier
+    Transition::ease(0.25).curve(Ease::curve(riode::anim::Curve { x1: 0.4, y1: 0.0, x2: 0.2, y2: 1.0 }));   // a custom bezier
     };
 }

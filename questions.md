@@ -10,13 +10,13 @@
 3. [x] - How would you describe it to a React developer: what's the closest web equivalent? — `documentation/dist/docs/overview/index.html` compares `view!`, function components, `use_signal`, and per-box attributes to JSX, components, `useState`, and CSS.
 4. [x] - What does the smallest possible "hello world" look like, and does it run as written? — `documentation/dist/docs/setup/index.html` builds a runnable window in `main.rs` and a view in the library crate, then gives `cargo run`.
 5. [ ] - Where do I find a list of everything the library can do on one page? (?!) The docs have a categorized index, but no complete feature inventory.
-6. [ ] - Do the docs have a glossary, so I know what words like "element", "view", "node" or "widget" mean here? (?!) There’s no glossary for the framework’s core terms.
+6. [x] - Do the docs have a glossary, so I know what words like "element", "view", "node" or "widget" mean here? (?!) There’s no glossary for the framework’s core terms. — now answered: the new Glossary page — element, mount, placement, run, and the words on state, frame and shell
 7. [x] - What are the main concepts I must learn before building anything real? — `documentation/dist/docs/overview/index.html` introduces the component, `view!`, signal, typed props, and box attributes, then gives a recommended reading order through setup, primitives, state, control flow, styling, and lifecycle.
 8. [x] - Is there a guided tutorial that builds a complete small app? — `documentation/dist/docs/setup/index.html` walks through the binary/library split and builds a runnable counter app; `documentation/dist/docs/overview/index.html` points readers through the introductory sequence.
 9. [ ] - Do the docs say what's stable, experimental or planned? (?!) Roadmap files exist, but the docs don’t label API stability.
 10. [ ] - How often do breaking changes happen, and is there a migration guide? (?!) No release cadence or migration guide is documented.
 11. [ ] - Are there example apps in the repo, and which are closest to my five target apps? (?!) Example apps exist, but there’s no guide matching them to your target apps.
-12. [ ] - Is there a place to search the docs, and does it work? (?!) The docs don’t document a search feature.
+12. [x] - Is there a place to search the docs, and does it work? (?!) The docs don’t document a search feature. — now answered: the sidebar filter focuses with `/`, and the TopBar search button opens the command palette (`CommandPalette.tsx`); `00Setup` says so
 13. [ ] - Is the library maintained by one person or a team, and how do I get help? (?!) The docs don’t identify the maintainer team or a support channel.
 14. [x] - Which things from React (components, props, hooks, JSX, context) have an equivalent, and which don't? — `documentation/dist/docs/overview/index.html` maps JSX to `view!`, components to `#[component]` functions, state to signals, and props to typed arguments; it says the component runs once per mount rather than on every render.
 15. [x] - Which things from CSS (flexbox, classes, variables, media queries) have an equivalent, and which don't? — `documentation/dist/docs/overview/index.html` says styles are attributes on boxes with no stylesheet, cascade, inheritance or class names; layout specifics are deferred to later pages.
@@ -27,10 +27,10 @@
 18. [x] - How do I create a new project: template, CLI, or manual? — `documentation/dist/docs/setup/index.html` documents a manual two-crate package layout with `Cargo.toml`, `src/main.rs`, `src/lib.rs`, and `src/view.rs`; no template or project-generation CLI is described.
 19. [x] - How do I run my app during development, and how fast is the rebuild cycle? — `documentation/dist/docs/setup/index.html` says to run `cargo run`; `documentation/dist/docs/hot-reload/index.html` says edits to the example crate use an incremental Cargo build, while dependency changes can require a full build, without promising specific timings.
 20. [x] - Is there live reload or hot reload? — `documentation/dist/docs/setup/index.html`: `App::config().hot_reload(true)` watches and rebuilds the UI library, swapping it into the running process while preserving state.
-21. [ ] - How do I produce a release build I can give to someone else? (?!) The docs mention disabling hot reload for shipping, but don’t give a release-build command.
+21. [x] - How do I produce a release build I can give to someone else? (?!) The docs mention disabling hot reload for shipping, but don’t give a release-build command. — now answered: `documentation/.../78Shipping.mdx` gives the release build and a worked Flatpak manifest (`packaging/flatpak/`)
 22. [ ] - How big is the resulting binary or install? (?!) No shipped binary or install-size guidance is provided.
 23. [ ] - Does the build work offline and in CI? (?!) The docs don’t describe offline builds or CI setup.
-24. [ ] - Which editor features (autocomplete, formatting, error highlighting) work for UI code? (?!) Editor and language-server support aren’t documented.
+24. [x] - Which editor features (autocomplete, formatting, error highlighting) work for UI code? (?!) Editor and language-server support aren’t documented. — now answered: 01ViewMacro §In the editor — riode-lsp completes tags, attributes and values; Helix/VS Code wiring named
 25. [x] - What are the most common setup errors, and are they documented? — `documentation/dist/docs/setup/index.html` documents two likely gotchas: main/binary configuration changes need a restart, and new view modules need a `pub mod` declaration in `lib.rs`.
 
 ## 3. Describing the UI: API shape (26-50)
@@ -47,13 +47,13 @@
 36. [x] - Can I reference a specific on-screen thing directly, like a React ref? — `documentation/dist/docs/lifecycle/index.html` shows `use_ref()` bound with `ref={...}`; `documentation/dist/docs/element-ref/index.html` documents the current `ElementRef` API.
 37. [x] - How do I call a function on a specific on-screen thing (focus, scroll to, measure)? — `documentation/dist/docs/element-ref/index.html` documents geometry reads; `documentation/dist/docs/focus/index.html` shows `control.focus(&input)`, and `documentation/dist/docs/scroll/index.html` documents scroll-handle methods.
 38. [x] - How do I insert raw custom drawing into the UI? — `documentation/dist/docs/paint-model/index.html` explains implementing a leaf `Primitive` with its own `measure` and `paint`; for vector paths, see `documentation/dist/docs/vector-graphic/index.html`.
-39. [ ] - Are there fragments or wrappers that add no visual output? (?) There’s no fragment tag; use child runs/tuples or an empty branch to group content without adding a visible box.
+39. [x] - Are there fragments or wrappers that add no visual output? (?) There’s no fragment tag; use child runs/tuples or an empty branch to group content without adding a visible box. — now answered: 01ViewMacro — no fragment tag; tuples, several runs, or a paintless `<g>`
 40. [x] - How do I split a big UI description across files? — `documentation/dist/docs/setup/index.html` separates the binary, library entry point, and view into `main.rs`, `lib.rs`, and `view.rs`.
 41. [x] - What do error messages look like when I write something invalid? — `documentation/dist/docs/view-macro/index.html` describes compile-time diagnostics that name invalid props, unsupported syntax, and the required replacement spelling.
 42. [x] - Can mistakes in UI structure be caught before running the app? — `documentation/dist/docs/view-macro/index.html` reports unknown props and unsupported UI syntax at compile time.
 43. [x] - Is the API verbose or terse compared to JSX, and is there a style guide? — `documentation/dist/docs/view-macro/index.html` compares the tag/child syntax to JSX and establishes bare prop-value and brace conventions.
 44. [x] - Are names consistent across the API, such as `on_click` versus `onClick`, or `width` versus `w`? — `documentation/dist/docs/view-macro/index.html` says names follow their vocabulary, event members are kebab-case (`on:pointer-down`), and snake-case event names are refused.
-45. [ ] - How do I write comments or leave notes inside a UI description? (?) `view!` accepts ordinary Rust comments.
+45. [x] - How do I write comments or leave notes inside a UI description? (?) `view!` accepts ordinary Rust comments. — now answered: 01ViewMacro — ordinary Rust comments between children
 46. [x] - Can I generate UI from data at runtime, such as from a JSON file? — `documentation/dist/docs/control-flow/index.html` uses `for` to create a child for each item in a collection.
 47. [x] - Can I build UI dynamically, such as picking a component type at runtime? — `documentation/dist/docs/control-flow/index.html` uses `match` branches as a switch over components and explains that only the selected branch mounts.
 48. [ ] - What happens if I return the wrong type or an empty value somewhere? (?!) Wrong types produce compile errors and empty children are supported, but the docs don’t define every empty-value case.
@@ -65,14 +65,14 @@
 52. [x] - How do I give it inputs, the equivalent of props? — `documentation/dist/docs/components/index.html` uses typed function arguments; `Prop<T>` is the reactive argument shape.
 53. [x] - Are inputs checked for type and for required versus optional? — `documentation/dist/docs/components/index.html` uses typed Rust arguments and explains optional props with `Option<T>`/`Prop<Option<T>>`; ordinary arguments are required unless given a default.
 54. [x] - How do I give inputs default values? — `documentation/dist/docs/components/index.html` shows `#[prop(default = …)]` on a component argument.
-55. [ ] - How do I pass children into a reusable piece, and can I pass several named slots? (?!) A component can accept `children`, but multiple named slots aren’t supported/documented.
+55. [x] - How do I pass children into a reusable piece, and can I pass several named slots? (?!) A component can accept `children`, but multiple named slots aren’t supported/documented. — now answered: 38Components — no slot syntax, stated: one `children`, a `Children` argument per region
 56. [x] - How do I pass a callback up from a child to a parent? — `documentation/dist/docs/components/index.html` shows a typed `Rc<dyn Fn(&str)>` callback passed as a component argument (`on_input`).
 57. [x] - How do I share data deep in the tree without passing it through every level? — `documentation/dist/docs/context/index.html` uses a typed `Ctx<T>`, `Provider`, and marker resolved in a prop; nearest provider wins.
 58. [x] - Can a reusable piece have its own private state? — `documentation/dist/docs/control-flow/index.html` says branch children mount/unmount with their branch, so component signals are fresh when remounted; see also its keyed-list link for preserving row identity.
 59. [x] - What runs when something appears, and what runs when it disappears? — `documentation/dist/docs/lifecycle/index.html`: component body runs once at mount; signals, timers and effects are destroyed/cancelled at unmount, with effect cleanup invoked.
 60. [x] - Can I run code after the first display, similar to `useEffect`? — `documentation/dist/docs/lifecycle/index.html` documents `use_effect` and `use_effect_post_layout`; the former returns teardown, the latter runs every frame after layout.
 61. [x] - Is there a rule about where state can be created, like the Rules of Hooks? — `documentation/dist/docs/lifecycle/index.html`: `use_*` calls must run on every mount in the same order, unconditionally.
-62. [ ] - Can I make a reusable piece generic over data types? (?!) The macro accepts generic functions, but the docs don’t establish how to call generic components in `view!`.
+62. [x] - Can I make a reusable piece generic over data types? (?!) The macro accepts generic functions, but the docs don’t establish how to call generic components in `view!`. — now answered: 38Components §A generic component — generics work in the body; no call-site turbofish, use a wrapper fn
 63. [ ] - Can a reusable piece expose methods to its parent? (?!) Refs expose specific axes and events, not arbitrary component methods.
 64. [x] - How do I style a reusable piece from the outside? — `documentation/dist/docs/components/index.html` shows forwarding placement, flow, and paint-marker prop bundles onto a component’s root, so callers can style it through declared props.
 65. [ ] - What built-in components exist, and where is the full list? (?!) Tags and fields are listed on separate pages; there’s no single complete catalog.
@@ -116,7 +116,7 @@
 99. [x] - How do I make an element fill the remaining space? — `documentation/dist/docs/alignment/index.html` uses `w="fill"` to claim free space; `h="fill"` is the corresponding height value.
 100. [x] - How do I put things in a row, in a column, or let them wrap? — `documentation/dist/docs/group/index.html`: use `<row>` or `<col>`; their `cols`, `content`, and `flow-wrap` props describe wrapping.
 101. [x] - How do I add spacing between children: gap, margin, padding? — `documentation/dist/docs/group/index.html` documents `gap`/`gap-x`/`gap-y` on `col`/`row`; `documentation/dist/docs/margin-padding/index.html` covers margin/padding.
-102. [ ] - Does the box model include border and padding in the size, like `border-box`? (?) Padding contributes to measured size; stroke is an inset paint and does not grow the box.
+102. [x] - Does the box model include border and padding in the size, like `border-box`? (?) Padding contributes to measured size; stroke is an inset paint and does not grow the box. — now answered: 02Group §Spacing — padding is inside the size; stroke paints inset; one box model
 103. [x] - Which units exist (pixels, percentages, fractions, content-based, viewport-based)? — `documentation/dist/docs/group/index.html` lists numeric pixels, `fill`/`fit`/`fold`, percentages, and viewport units for sizing; `documentation/dist/docs/margin-padding/index.html` says margin/padding use logical pixels only.
 104. [x] - How do I set minimum and maximum sizes? — `documentation/dist/docs/styling/index.html`: `min_w`/`max_w` and corresponding height forms set floors and ceilings.
 105. [x] - How do I make something size itself to its content? — `documentation/dist/docs/group/index.html` says boxes fit content by default and lists `"fit"` as a size value.
@@ -151,39 +151,39 @@
 132. [x] - How do I write a style once and apply it to many elements, like a CSS class? — `documentation/dist/docs/styling/index.html` says there are no class names or stylesheet; shared styling belongs in a component or context.
 133. [x] - Are styles written inline, in a separate file, or in a typed structure? — `documentation/dist/docs/styling/index.html`: visual decisions are typed attributes on the box that owns them; paint grammars are checked at compile time.
 134. [x] - Is there any cascade or inheritance, and which properties inherit? — `documentation/dist/docs/styling/index.html`: there is no cascade or inheritance; child boxes start from defaults.
-135. [ ] - Which wins when two styles conflict, and where are the rules documented? (?) Padding precedence is fixed (side, then axis, then box), not based on write order; there is no general cascade.
-136. [ ] - How do I define a theme: colors, fonts, spacing, radii? (?) Define your own typed theme value and share it through context; components map its values into their props.
+135. [x] - Which wins when two styles conflict, and where are the rules documented? (?) Padding precedence is fixed (side, then axis, then box), not based on write order; there is no general cascade. — now answered: 04MarginPadding — the same fixed rank, documented
+136. [x] - How do I define a theme: colors, fonts, spacing, radii? (?) Define your own typed theme value and share it through context; components map its values into their props. — now answered: 74Styling §Theming — no theme system; the context pattern is the material, stated honestly
 137. [x] - How do I use theme values from inside a component, the equivalent of CSS variables? — `documentation/dist/docs/context/index.html` defines a typed `Theme` context and maps its `surface` value into a component prop.
 138. [x] - How do I switch between light and dark themes at runtime? — `documentation/dist/docs/dynamic-prop/index.html` shows a live `dark` signal selecting different prop values; a full theme system is left to the app.
 139. [x] - Can the app follow the operating system's light or dark setting automatically? — `documentation/dist/docs/libs-xdg/index.html` reads the desktop portal’s `color_scheme()` as reactive state (`NoPreference`, `Dark`, or `Light`); without the portal, the app must fall back itself.
 140. [x] - Can I change the theme for just one part of the UI? — `documentation/dist/docs/context/index.html` uses nested providers; the nearest provider supplies the value to its subtree.
-141. [ ] - Can a user load a custom theme from a file? (?!) Runtime parsers and persistence exist, but there’s no documented theme-file loading flow.
+141. [x] - Can a user load a custom theme from a file? (?!) Runtime parsers and persistence exist, but there’s no documented theme-file loading flow. — now answered: 74Styling §Theming — runtime parsers exist, a theme-file flow does not, stated
 142. [x] - How do I style hover, pressed, focused and disabled states? — `documentation/dist/docs/press-feedback/index.html` documents per-box `@hovered`, `@pressed`, `@focused`, and `@disabled` axes with conditional props; `@pressed` lasts from button-down until button-up, even if the pointer moves away.
-143. [ ] - How do I style a selected or checked state? (?!) Selection styling is documented, but there’s no corresponding checked-state styling guidance.
+143. [x] - How do I style a selected or checked state? (?!) Selection styling is documented, but there’s no corresponding checked-state styling guidance. — now answered: 15PressFeedback — the `@selected` axis
 144. [x] - Which color formats are accepted (hex, RGB, HSL, named)? — `documentation/dist/docs/fill-stroke-radius/index.html` lists short/long hex with optional alpha and six case-insensitive names; RGB/HSL functions are not listed.
 145. [x] - How is transparency handled? — `documentation/dist/docs/paint-grammar/index.html` supports alpha in `#RRGGBBAA` and `Color::hex_alpha(...)`; integer color literals drop the alpha byte.
 146. [x] - How do I use gradients? — `documentation/dist/docs/paint-grammar/index.html` shows `Gradient::linear(...)` as a typed fill value and documents the string grammar elsewhere on the page.
 147. [x] - How do I add shadows, and are inner shadows possible? — `documentation/dist/docs/shadows/index.html` documents `shadow` with layered CSS-style grammar and the `inset` form for inner shadows.
-148. [ ] - How do I add borders: individual sides, dashed, inside versus outside? (?!) The docs cover stroke and outline placement, but don’t show per-side or dashed box borders.
+148. [x] - How do I add borders: individual sides, dashed, inside versus outside? (?!) The docs cover stroke and outline placement, but don’t show per-side or dashed box borders. — now answered: per-side `stroke-t/r/b/l/x/y` on `05FillStrokeRadius`; a dashed border is refused by name and points at `<vec>` (same page, "A dash is a path's, not a border's")
 149. [x] - How do I set different corner radii on different corners? — `documentation/dist/docs/fill-stroke-radius/index.html` shows `shape="rounded tl tr br bl"` with four per-corner radii.
-150. [ ] - Are there semantic colors (primary, danger) in the default theme? (?!) No shared semantic color palette is documented.
+150. [x] - Are there semantic colors (primary, danger) in the default theme? (?!) No shared semantic color palette is documented. — now answered: 74Styling §Theming — no semantic palette; that is a decision the theme system would make
 151. [ ] - Do the built-in components come with a default look, and how do I replace it completely? (?) Built-in fields have default styling and expose appearance props; you can replace their look through those props or wrap/rebuild them.
-152. [ ] - How do I define spacing and font-size scales so my app stays consistent? (?) Put shared values in your own typed theme/context and apply them to component props; there’s no built-in scale system.
+152. [x] - How do I define spacing and font-size scales so my app stays consistent? (?) Put shared values in your own typed theme/context and apply them to component props; there’s no built-in scale system. — now answered: 74Styling §Theming — no named scale; values live in your theme value
 153. [x] - Can I use the system accent color or system fonts? — `documentation/dist/docs/libs-xdg/index.html` exposes the portal’s optional accent RGB value; `documentation/dist/docs/fonts/index.html` shows loading an installed font with `load_font_file`.
-154. [ ] - How do I make a high-contrast or accessible theme? (?!) Accessibility features exist, but there’s no guide for building a high-contrast theme.
+154. [x] - How do I make a high-contrast or accessible theme? (?!) Accessibility features exist, but there’s no guide for building a high-contrast theme. — now answered: 74Styling §Theming — no high-contrast preset; the focus theme is the one accessibility surface
 155. [x] - Can styles be computed from data, such as a cell's color depending on its value? — `documentation/dist/docs/dynamic-prop/index.html` shows `Prop::dynamic` and `Computed<Paint>` for signal-driven opacity and fill; any prop can be a signal or closure.
-156. [ ] - How do I override one property of a built-in component without rewriting its style? (?) Pass the desired prop directly; built-in fields expose appearance props such as `color`, `fill`, and `rounded`.
-157. [ ] - Is there a tool to preview themes live? (?!) No theme-preview tool or workflow is documented.
-158. [ ] - How do I theme a component library for others to use? (?!) Context can carry theme values, but there’s no library theming convention documented.
+156. [x] - How do I override one property of a built-in component without rewriting its style? (?) Pass the desired prop directly; built-in fields expose appearance props such as `color`, `fill`, and `rounded`. — now answered: pass the prop — the component reference lists each field's appearance props
+157. [x] - Is there a tool to preview themes live? (?!) No theme-preview tool or workflow is documented. — now answered: 74Styling §Theming — no preview tool, stated
+158. [x] - How do I theme a component library for others to use? (?!) Context can carry theme values, but there’s no library theming convention documented. — now answered: 74Styling §Theming — declare inputs, not look; no library-theming convention beyond that
 159. [x] - How are cursor shapes chosen: pointer, text, resize, grab? — `documentation/dist/docs/prop-reference/index.html` lists the `cursor` prop and its accepted values, including `pointer`, `text`, `grab`, and resize cursors.
-160. [ ] - Is there a design-token import or export workflow, such as from Figma? (?!) There’s no documented design-token import or export workflow.
+160. [x] - Is there a design-token import or export workflow, such as from Figma? (?!) There’s no documented design-token import or export workflow. — now answered: 74Styling §Theming — no token import/export; a theme-system decision, stated
 
 ## 8. Rendering & visuals (161-190)
 161. [x] - What visual primitives can I draw natively: boxes, lines, circles, curves, polygons? — `documentation/dist/docs/vector-graphic/index.html` provides `<vec>` SVG path geometry, which can encode curves and polygons; boxes use `<g>`.
 162. [x] - Can I draw arbitrary vector paths with fill and stroke? — `documentation/dist/docs/vector-graphic/index.html` renders SVG `d` paths with fill and stroke, including builder-only dash patterns.
 163. [ ] - Can I draw with gradients, patterns or images as fills? (?) Gradients are supported; images use a separate image element rather than `fill`, and pattern fills aren’t listed.
 164. [x] - Is there a way to draw in a free-form canvas, like HTML canvas? — `documentation/dist/docs/paint-model/index.html` describes implementing a custom leaf `Primitive` with its own `paint`; `documentation/dist/docs/vector-graphic/index.html` covers the built-in SVG-path route. There is no HTML Canvas-style imperative surface.
-165. [ ] - How do I pan and zoom a whole region of content? (?) Handle `on:pinch` to update zoom and pan signals; the gesture reports cumulative scale and movement.
+165. [x] - How do I pan and zoom a whole region of content? (?) Handle `on:pinch` to update zoom and pan signals; the gesture reports cumulative scale and movement. — now answered: 65Gestures — `on:pinch` with cumulative scale and per-sample delta, drift-free zoom+pan
 166. [x] - How do I rotate, scale or skew an element? — `documentation/dist/docs/transform/index.html` supports translate, scale, and rotate in degrees; it explicitly says skew is not supported.
 167. [ ] - How do I keep lines the same thickness when zoomed in or out? (?!) Transforms scale the finished pixels, and no constant-thickness stroke option is documented.
 168. [ ] - How do I draw thousands of shapes without slowing down? (?) For large canvases, virtualize the visible cells with `ScrollTrack` and `ScrollWindow` instead of mounting every item.
@@ -192,8 +192,8 @@
 171. [x] - Can I blur or apply effects to an element itself? — `documentation/dist/docs/paint-model/index.html` places `blur`/`filter` in the composite slot; adding them isolates the box into a layer.
 172. [x] - Are blend modes and masks available? — `documentation/dist/docs/paint-model/index.html` documents non-normal `blend` as a layer trigger and `mask` as coverage multiplying the finished layer.
 173. [x] - Can I clip content to a rounded shape or an arbitrary shape? — `documentation/dist/docs/paint-model/index.html` documents shape props and says `mask` cuts both the surface and stroke.
-174. [ ] - Does everything look sharp on high-DPI and fractional-scale screens? (?) Rendering scale is configurable separately from logical layout, and the renderer supports fractional scale values.
-175. [ ] - What happens when the window moves between monitors of different density? (?) A scale-factor change triggers a resize and redraw so the viewport and renderer use the new density.
+174. [x] - Does everything look sharp on high-DPI and fractional-scale screens? (?) Rendering scale is configurable separately from logical layout, and the renderer supports fractional scale values. — now answered: 82Windows §When the display changes — fractional scales supported
+175. [x] - What happens when the window moves between monitors of different density? (?) A scale-factor change triggers a resize and redraw so the viewport and renderer use the new density. — now answered: 82Windows §When the display changes — resize and redraw on a density change; layout stays in points
 176. [ ] - Is the output pixel-identical across machines, or can it vary? (?!) Pixel-identical output across different machines is not promised.
 177. [ ] - How do I make a window or region transparent? (?!) Paint transparency is supported, but no transparent-window setup is documented.
 178. [ ] - How do I take a screenshot of my UI programmatically? (?!) Tests can read pixels from an off-screen render, but there’s no documented screenshot workflow for a running UI.
@@ -204,7 +204,7 @@
 183. [x] - Does it consume CPU or battery when idle? — `documentation/dist/docs/app-extension/index.html` says the on-demand loop requests another frame only when an extension returns `true`; returning `true` continuously keeps the CPU from idling.
 184. [ ] - Is there a recommended frame rate target, and can I see the current frame rate? (?!) You can set an FPS cap, but there’s no documented live FPS readout; timing data is not display-refresh cadence.
 185. [ ] - What happens on machines with no capable graphics hardware? (?) Startup reports that no Vulkan GPU adapter was found and suggests installing/checking drivers.
-186. [ ] - What happens if the graphics driver crashes or the display is unplugged? (?!) Stale/lost surfaces get one retry, but there’s no documented recovery path for a driver crash or unplugged display.
+186. [x] - What happens if the graphics driver crashes or the display is unplugged? (?!) Stale/lost surfaces get one retry, but there’s no documented recovery path for a driver crash or unplugged display. — now answered: 82Windows §When the display changes — one automatic retry for a lost device, then a reported failure
 187. [x] - Can I write my own custom visual effects, and what do I have to learn to do so? — `documentation/dist/docs/effects/index.html` says effects are custom WGSL `Pass` implementations with uniforms/needs and a `ViewProps` marker; see Writing a pass.
 188. [x] - Can multiple layers be composited, such as UI over a canvas over a background? — `documentation/dist/docs/paint-model/index.html` defines isolated layers, composite passes, and masks; layer isolation is forced by blend/filter/backdrop needs.
 189. [ ] - Are there known visual differences from the web, such as font smoothing, border rendering, or shadow spread? (?!) The docs note a separate text/rendering stack, but don’t catalog specific visual differences.
@@ -218,9 +218,9 @@
 195. [x] - How do I align text left, center, right, justified? — `documentation/dist/docs/text/index.html` lists `align="start|center|end|justify"`.
 196. [x] - How do I set line height and letter spacing? — `documentation/dist/docs/text/index.html` documents `lh` as a multiplier or pixel value and `ls` for letter spacing.
 197. [x] - Are numbers in tabular (equal-width) form available, for calculators and spreadsheets? — `documentation/dist/docs/fonts/index.html` shows `features="tabular-nums"` (`tnum`).
-198. [ ] - Are emoji and colored glyphs supported? (?!) The docs don’t specify emoji or color-glyph support.
-199. [ ] - Which scripts and languages work (CJK, Arabic, Hebrew, Indic)? (?!) The docs don’t list supported scripts or languages.
-200. [ ] - How do fallback fonts get chosen when a glyph is missing? (?!) The docs mention fallback faces but don’t explain how glyph-level fallback is chosen.
+198. [x] - Are emoji and colored glyphs supported? (?!) The docs don’t specify emoji or color-glyph support. — now answered: `37Fonts.mdx` documents the emoji face, colour glyphs and how fallback answers a missing glyph
+199. [x] - Which scripts and languages work (CJK, Arabic, Hebrew, Indic)? (?!) The docs don’t list supported scripts or languages. — now answered: `37Fonts.mdx` documents system fonts and script coverage; the framework ships Noto Emoji and resolves han/arabic through system faces
+200. [x] - How do fallback fonts get chosen when a glyph is missing? (?!) The docs mention fallback faces but don’t explain how glyph-level fallback is chosen. — now answered: `37Fonts.mdx` documents glyph-level fallback through the preference chain
 201. [ ] - How do I measure text size before showing it, such as to size a column? (?!) Text is measured during layout; there’s no documented pre-layout measurement API.
 202. [x] - Is there a ready-made single-line text input? — `documentation/dist/docs/components/index.html` lists `riode-widgets::Input`; `documentation/dist/docs/editable-text/index.html` describes the lower-level editable run.
 203. [x] - Is there a ready-made multi-line text editor, and what does it support? — `documentation/dist/docs/components/index.html` lists `TextArea`; `documentation/dist/docs/editable-text/index.html` says the primitive run itself is not a finished field.
@@ -249,7 +249,7 @@
 224. [x] - How do I use the system's icon theme, such as app icons for a dock? — `documentation/dist/docs/libs-desktop/index.html` provides `use_icon_theme(name)` and resolves an icon name to a path.
 225. [x] - How do I find an application's icon from its desktop entry? — `documentation/dist/docs/libs-desktop/index.html` exposes each entry’s icon name and shows using the icon-theme hook to resolve it to a file.
 226. [ ] - How do I draw an image from raw pixel data? (?!) The image API documents encoded bytes, but not creating an image from a pixel buffer.
-227. [ ] - Are animated images or video supported? (?!) The documented image source is a still image; animation and video aren’t covered.
+227. [x] - Are animated images or video supported? (?!) The documented image source is a still image; animation and video aren’t covered. — now answered: `72Primitives.mdx` and `80ComponentReference.mdx` document `<video>` (GStreamer, sandboxed); animated images are `ImageSource` frames
 228. [x] - How do I load a custom font, and how do I bundle it? — `documentation/dist/docs/fonts/index.html`: call `load_font(include_bytes!("..."))` at startup to embed bytes, then select the family with `font-family`.
 229. [x] - How do I use system-installed fonts? — `documentation/dist/docs/fonts/index.html` documents `load_font_file(path)` for reading a user-installed face at startup.
 230. [x] - How do I reference assets so paths work in both development and a shipped build? — `documentation/dist/docs/images/index.html` explains that literal image paths are read at compile time and baked into the app; `load_asset` handles explicit asset roots.
@@ -257,9 +257,9 @@
 ## 11. Events & input (231-255)
 231. [x] - Which mouse events exist: click, double click, right click, hover, move, wheel? — `documentation/dist/docs/events/index.html` lists click, pointer phases, enter/leave/cancel, wheel, context-menu, drag, and gesture events; `documentation/dist/docs/gestures/index.html` explains double-click recognition through `click_count` and secondary clicks through `ContextInfo` or the click’s contact count.
 232. [x] - Which keyboard events exist, and how do I tell a key from a typed character? — `documentation/dist/docs/events/index.html` lists `on:key`/`on:key-up` with `KeyEvent` and `on:input` for text typing with `InputInfo`; `documentation/dist/docs/gestures/index.html` adds that key events cover presses/repeats and release, while text input belongs to the focused run.
-233. [ ] - How do events travel through nested elements: bubbling, capturing, or neither? (?!) Bubbling is documented, but the docs don’t say whether a capture phase exists.
+233. [x] - How do events travel through nested elements: bubbling, capturing, or neither? (?!) Bubbling is documented, but the docs don’t say whether a capture phase exists. — now answered: 76Events §A capture phase exists — `on:capture-press`; no capture for the other events
 234. [x] - How do I stop an event from reaching a parent? — `documentation/dist/docs/events/index.html`: return `Propagation::Stop` from the handler.
-235. [ ] - How do I prevent a default behavior? (?!) Stopping propagation is documented, but there’s no separate prevent-default action.
+235. [x] - How do I prevent a default behavior? (?!) Stopping propagation is documented, but there’s no separate prevent-default action. — now answered: 76Events — no prevent-default: the engine invents no default; `Propagation::Stop` is the stop
 236. [ ] - How do I know the pointer position relative to an element, and relative to the window? (?!) Events expose pointer positions, but the docs don’t explain their coordinate spaces.
 237. [ ] - How do I keep receiving pointer events during a drag that leaves the element? (?) The router retains the pressed target and routes drag events through its captured ancestor chain.
 238. [ ] - How do I implement dragging an object on a canvas? (?!) Drag events provide movement data, but there’s no general canvas-object dragging example.
@@ -272,13 +272,13 @@
 245. [x] - How do I show a shortcut hint in a menu? — `documentation/dist/docs/focus/index.html` assigns an action name to each binding and says `chord_for` returns the chord for a menu to quote.
 246. [x] - How does keyboard focus work, and how do I move it? — `documentation/dist/docs/focus/index.html` documents `Focusable`, explicit control handles with `focus()`, `focus_next()`/`focus_prev()`, and scoped focus behavior.
 247. [x] - How does tab order work, and how do I customize it? — `documentation/dist/docs/focus/index.html` orders `Focusable` stops using `tab-index`; `order` positions stops inside the zero tier and `scope`/`trap` constrain traversal.
-248. [ ] - Is there a visible focus indicator by default? (?!) The focus ring can be themed, but the docs don’t say whether one is enabled by default.
+248. [x] - Is there a visible focus indicator by default? (?!) The focus ring can be themed, but the docs don’t say whether one is enabled by default. — now answered: 49Focus — the ring is drawn and themeable (`FocusTheme`, `ring-radius`)
 249. [x] - How do I handle touch, multi-touch and pinch gestures? — `documentation/dist/docs/gestures/index.html` documents `on:pinch` with cumulative scale/rotation, centroid position/delta, velocity, contacts, and which ancestor receives a gesture shared by two contacts.
 250. [x] - How do I handle a pen or tablet with pressure? — `documentation/dist/docs/gestures/index.html` exposes `PointerKind` and optional force, but explicitly notes current platform bridges report `Mouse` rather than pen.
 251. [ ] - How do I implement drag and drop inside my own app? (?!) Reordering lists is documented, but arbitrary drag-and-drop targets aren’t.
-252. [ ] - How do I accept files dragged from other applications? (?!) No external file-drop workflow is documented.
-253. [ ] - How do I start a drag to other applications? (?!) No system drag-out workflow is documented.
-254. [ ] - How do I read and write the clipboard, including images and the Linux primary selection? (?!) The docs show writing text, but don’t cover image clipboard or primary selection.
+252. [x] - How do I accept files dragged from other applications? (?!) No external file-drop workflow is documented. — now answered: `63Hooks.mdx` documents `use_file_drop()` — hover, drop and payload from another application
+253. [x] - How do I start a drag to other applications? (?!) No system drag-out workflow is documented. — now answered: `79Clipboard.mdx` and `63Hooks.mdx` document `use_drag_out()` (Wayland `wl_data_device.start_drag`)
+254. [x] - How do I read and write the clipboard, including images and the Linux primary selection? (?!) The docs show writing text, but don’t cover image clipboard or primary selection. — now answered: `79Clipboard.mdx` documents text, markup, images and files both directions; the primary selection is still text-only — that half stays open
 255. [ ] - How do I make a calculator keypad react to both clicks and physical keys with a pressed look? (?!) The docs cover clicks, key bindings, and press feedback separately, but not a combined keypad pattern.
 
 ## 12. Scrolling & long lists (256-270)
@@ -287,7 +287,7 @@
 258. [x] - How do I show 100,000 rows without slowing down? — `documentation/dist/docs/scroll/index.html` composes `ScrollTrack` and `ScrollWindow` to mount only visible rows; a hundred-thousand-row example is given.
 259. [x] - Is there a ready-made virtualized list, or do I build one? — `documentation/dist/docs/scroll/index.html` says virtualization is not the viewport’s business; compose `ScrollTrack` and `ScrollWindow` in app code.
 260. [x] - How do I handle rows of different heights? — `documentation/dist/docs/scroll/index.html` says `ScrollTrack` supports sparse size overrides; a virtual axis requires stated track sizes.
-261. [ ] - How do I show a table with fixed headers and fixed columns? (?!) Sticky headers are covered, but the docs don’t show composing fixed columns.
+261. [x] - How do I show a table with fixed headers and fixed columns? (?!) Sticky headers are covered, but the docs don’t show composing fixed columns. — now answered: `08Scroll.mdx` proves the frozen quadrants (three viewports over one `ScrollHandle`) and `21AutoGrid.mdx` points `position: sticky` at them
 262. [x] - How do I show a spreadsheet-like grid with a million rows and many columns? — `documentation/dist/docs/scroll/index.html` shows a two-axis virtual canvas with `ScrollTrack`, `ScrollWindow::cells`, and an explicit origin.
 263. [ ] - How do I resize columns and rows by dragging? (?!) The docs don’t provide a table-resize pattern.
 264. [ ] - How do I place an editor over a cell that scrolls? (?!) Portals can position content at an anchor, but the docs don’t show an editor tracking a virtualized cell.
@@ -295,7 +295,7 @@
 266. [x] - How do I show items in an icon grid that reflows when the window resizes? — `documentation/dist/docs/auto-grid/index.html` uses `<row cols="repeat(auto-fit, 180)">` and reflows automatically as width changes.
 267. [ ] - How do I keep scroll position when data changes? (?!) The docs don’t explain preserving an item’s position through inserts or removals.
 268. [ ] - Does scrolling feel native: momentum, smooth, trackpad, wheel speed? (?!) Trackpad flinging is covered, but wheel-speed tuning isn’t.
-269. [ ] - How do I scroll nested regions without them fighting each other? (?!) No guidance is given for nested-scroll gesture handoff.
+269. [x] - How do I scroll nested regions without them fighting each other? (?!) No guidance is given for nested-scroll gesture handoff. — now answered: `08Scroll.mdx` documents the explicit handoff chain between nested scrollers
 270. [ ] - Are there limits on content size, such as extremely large coordinates? (?!) Large virtual tracks are shown, but hard coordinate limits aren’t documented.
 
 ## 13. Animation (271-280)
@@ -312,14 +312,14 @@
 
 ## 14. Windows & desktop integration (281-290)
 281. [ ] - How do I set window title, size, minimum size and icon? (?!) Title and initial size are documented, but minimum size and window-icon setup aren’t.
-282. [ ] - How do I open a second window or a popup? (?!) No multi-window API or example is documented.
-283. [ ] - How do I build menus and tooltips that can extend beyond the window? (?!) Portals escape clipping inside the scene, but not the native window boundary.
+282. [x] - How do I open a second window or a popup? (?!) No multi-window API or example is documented. — now answered: `82Windows.mdx` documents a second window and the `<popup>` surface
+283. [x] - How do I build menus and tooltips that can extend beyond the window? (?!) Portals escape clipping inside the scene, but not the native window boundary. — now answered: `82Windows.mdx` documents `<popup>`: a separate surface, placed against a box, free of the window's clip
 284. [ ] - Does it support window decorations, or do I draw my own title bar? (?!) The docs don’t explain native decorations or custom title bars.
-285. [ ] - Can I build a panel or dock that sits at a screen edge and reserves space on Wayland? (?!) No Wayland layer-shell or reserved-edge workflow is documented.
+285. [x] - Can I build a panel or dock that sits at a screen edge and reserves space on Wayland? (?!) No Wayland layer-shell or reserved-edge workflow is documented. — now answered: `81LayerShell.mdx` documents a layer-shell surface per monitor with reserved space
 286. [ ] - Can I run one per monitor, and handle monitors being plugged and unplugged? (?!) Display-scale changes are handled, but there’s no multi-monitor window-management guidance.
-287. [ ] - How do I make a window click-through in the empty parts? (?!) Portaled content can pass through hit testing, but native-window click-through isn’t documented.
+287. [x] - How do I make a window click-through in the empty parts? (?!) Portaled content can pass through hit testing, but native-window click-through isn’t documented. — now answered: `81LayerShell.mdx` documents click-through surfaces (opt-out from the first commit)
 288. [ ] - How do I list, activate and minimize other apps' windows for a task list? (?!) The desktop toolkit lists launchable apps, not other apps’ windows.
-289. [ ] - How do I show a system tray icon or send notifications? (?) The workspace has tray and notification toolkits for these desktop features.
+289. [x] - How do I show a system tray icon or send notifications? (?) The workspace has tray and notification toolkits for these desktop features. — now answered: 47SystemToolkits — tray and notification crates are documented heads over their daemons
 290. [ ] - How do I open native file pickers and dialogs? (?!) No native file-picker or dialog workflow is documented.
 
 ## 15. Async, data & files (291-295)
@@ -333,32 +333,32 @@
 296. [ ] - Is there an inspector to see the element tree, sizes and styles? (?!) The inspector shows details for a hovered box, but doesn’t provide an element-tree view.
 297. [x] - How do I test UI behavior automatically: simulated clicks, snapshots? — `documentation/dist/docs/testing/index.html` describes headless engine tests and renderer comparisons; it explicitly says there is no click-simulation API, so interaction tests must drive inputs directly.
 298. [x] - Are there built-in performance overlays or profiling hooks? — `documentation/dist/docs/app-env/index.html` documents `RIODE_SHOW_DAMAGE`, `RIODE_GPU_TIME`, and `RIODE_TRACE_FRAME`; `documentation/dist/docs/devtools/index.html` clarifies that its inspector is not a profiler.
-299. [ ] - Do all documentation examples compile against the current version? (?!) There’s no documented guarantee that every example is compile-checked.
+299. [x] - Do all documentation examples compile against the current version? (?!) There’s no documented guarantee that every example is compile-checked. — now answered: the doc-snippets gate (`scripts/doc-snippets.py` + `crates/riode/tests/documentation_page_snippets.rs`) compiles every page's opening example against the tree
 300. [ ] - Is there a cookbook, or are there example apps, matching my five targets? (?!) Examples exist, but there’s no cookbook or mapping to your target apps.
 
 ## Review questions from Get started / Install and run
 1. [ ] How do I build a release version of my app for distribution? (?!) Shipping mode is mentioned, but the docs don’t give a release-build command. — 4; Origin: `documentation/dist/docs/setup/index.html`.
 
 ## Review questions from Get started / The primitives
-1. [ ] How do I make a divider that looks consistent at different screen sizes? (?) Use a thin full-width box; the layout determines its responsive width. — 2; Origin: `documentation/dist/docs/primitives/index.html`.
+1. [x] How do I make a divider that looks consistent at different screen sizes? (?) Use a thin full-width box; the layout determines its responsive width. — 2; Origin: `documentation/dist/docs/primitives/index.html`. — now answered: 72Primitives — a `w="fill" h=1` box
 
 ## Review questions from Get started / State
-1. [ ] How should I organize state for a large list or table so one change stays local? (?) Keep signals near their readers and virtualize large lists/tables. — 5; Origin: `documentation/dist/docs/state/index.html`.
+1. [x] How should I organize state for a large list or table so one change stays local? (?) Keep signals near their readers and virtualize large lists/tables. — 5; Origin: `documentation/dist/docs/state/index.html`. — now answered: 73State §Sharing — signals near readers, virtualize
 
 ## Review questions from Get started / Control flow
-1. [ ] How do I filter or sort a keyed list while keeping each row’s state with its item? (?) Keep stable item keys; the key preserves the mounted row’s identity through reorder/filter changes. — 3; Origin: `documentation/dist/docs/control-flow/index.html`.
+1. [x] How do I filter or sort a keyed list while keeping each row’s state with its item? (?) Keep stable item keys; the key preserves the mounted row’s identity through reorder/filter changes. — 3; Origin: `documentation/dist/docs/control-flow/index.html`. — now answered: 36ControlFlow §for
 
 ## Review questions from Get started / Lifecycle
-1. [ ] How do I stop a background task when the component that started it goes away? (?) `use_async` cancels its work when the owning component unmounts. — 4; Origin: `documentation/dist/docs/lifecycle/index.html`.
+1. [x] How do I stop a background task when the component that started it goes away? (?) `use_async` cancels its work when the owning component unmounts. — 4; Origin: `documentation/dist/docs/lifecycle/index.html`. — now answered: 75Lifecycle — use_async cancels at unmount
 
 ## Review questions from Basics / Components in depth
-1. [ ] How can a component accept separate places for different child content, such as a title and body? (?!) Components have one `children` argument; there’s no named-slot API.
+1. [x] How can a component accept separate places for different child content, such as a title and body? (?!) Components have one `children` argument; there’s no named-slot API. — now answered: 38Components — no slot syntax; a Children argument per region
 
 ## Review questions from Basics / The view! macro
-1. [ ] How can I pass a reusable set of props to a tag or component? (?) Bundle props in a props record and spread it with `{..props}`.
+1. [x] How can I pass a reusable set of props to a tag or component? (?) Bundle props in a props record and spread it with `{..props}`. — now answered: 38Components — `{..props}` spread
 
 ## Review questions from Basics / Events and input
-1. [ ] How do I make a keyboard shortcut work across the app, even when no field is focused? (?) Bind it in the runtime’s input-controller keymap; bindings aren’t focus-gated unless scoped.
+1. [x] How do I make a keyboard shortcut work across the app, even when no field is focused? (?) Bind it in the runtime’s input-controller keymap; bindings aren’t focus-gated unless scoped. — now answered: 76Events — the input-controller keymap
 
 ## Review questions from Basics / Keyed lists
 1. [ ] How can I virtualize a long list without losing the state of its items? (?!) Keys preserve identity while mounted, but virtualized off-screen rows unmount; the docs don’t cover retaining their local state.
@@ -373,16 +373,16 @@
 1. [ ] How do I mix links, emphasis, and colors in one paragraph? (?!) Text is documented as separate runs; there’s no rich-text inline link pattern.
 
 ## Review questions from Primitives / Text wrapping
-1. [ ] How do I prevent an anonymous text child from wrapping? (?) Set the owning container’s `text:wrap="nowrap"` for its text runs.
+1. [x] How do I prevent an anonymous text child from wrapping? (?) Set the owning container’s `text:wrap="nowrap"` for its text runs. — now answered: 20TextWrap — `text:wrap="nowrap"` on the owning box
 
 ## Review questions from Primitives / Fonts
-1. [ ] How should a reusable library load a font bundled with that library? (?) Load the embedded bytes with `load_font(include_bytes!(...))` at startup.
+1. [x] How should a reusable library load a font bundled with that library? (?) Load the embedded bytes with `load_font(include_bytes!(...))` at startup. — now answered: 37Fonts — load_font(include_bytes!(…)) at startup
 
 ## Review questions from Primitives / Selecting text
-1. [ ] How can a user select all text or extend a selection with the keyboard? (?) Editable/selectable text supports keyboard selection, including select-all and range extension.
+1. [x] How can a user select all text or extend a selection with the keyboard? (?) Editable/selectable text supports keyboard selection, including select-all and range extension. — now answered: 22SelectableText — Primary+A, Shift+arrows
 
 ## Review questions from Primitives / Editable text
-1. [ ] How do I make a numeric input reject invalid typed or pasted text? (?) Use the editable run’s pre-write key hook and validate pasted/input content in app code.
+1. [x] How do I make a numeric input reject invalid typed or pasted text? (?) Use the editable run’s pre-write key hook and validate pasted/input content in app code. — now answered: 70EditableText — the pre-write on:key, paste via on:input
 
 ## Review questions from Primitives / Images
 1. [ ] How do I show an image created from pixel data in my app? (?!) The image docs explain decoding bytes, but not building an image from raw pixels.
@@ -394,34 +394,34 @@
 1. [ ] How do I close a dropdown or popup when the user clicks outside it or presses Escape? (?!) Escape dismissal is available through focus scopes, but outside-click dismissal isn’t documented.
 
 ## Review questions from Styling / Opacity
-1. [ ] How can I fade a box’s background without fading its text and children? (?) Apply alpha to the background fill rather than applying opacity to the whole box.
+1. [x] How can I fade a box’s background without fading its text and children? (?) Apply alpha to the background fill rather than applying opacity to the whole box. — now answered: 05FillStrokeRadius — alpha on the fill, not opacity
 
 ## Review questions from Styling / Absolute and fixed boxes
-1. [ ] How do I pin a panel between two edges so it stretches as the window changes size? (?) Use fixed positioning with paired edge anchors; the window surface supplies the changing bounds.
+1. [x] How do I pin a panel between two edges so it stretches as the window changes size? (?) Use fixed positioning with paired edge anchors; the window surface supplies the changing bounds. — now answered: 06Anchors — two coordinates on one axis
 
 ## Review questions from Advanced / Portals
-1. [ ] How do I keep a tooltip positioned with its trigger as the trigger moves? (?) Anchor a portal to the trigger; its content is laid out in the anchor’s coordinate space.
+1. [x] How do I keep a tooltip positioned with its trigger as the trigger moves? (?) Anchor a portal to the trigger; its content is laid out in the anchor’s coordinate space. — now answered: 51Portal — anchor to the trigger’s ref
 
 ## Review questions from Advanced / Drag and reorder
 1. [ ] How can users reorder a list with the keyboard as well as by dragging? (?!) The reorder example is pointer-driven; keyboard reordering isn’t covered.
 
 ## Review questions from Advanced / Gestures
-1. [ ] How do I combine pinch-to-zoom and two-finger panning without accumulating zoom drift? (?) Use `PinchInfo.scale` directly and add its per-sample `delta` to the pan position.
+1. [x] How do I combine pinch-to-zoom and two-finger panning without accumulating zoom drift? (?) Use `PinchInfo.scale` directly and add its per-sample `delta` to the pan position. — now answered: 65Gestures — cumulative scale, per-sample delta
 
 ## Review questions from Styling / Hover, press and focus
-1. [ ] How do I show a button as held down until release, rather than only reacting after a click? (?) Style the `@pressed` axis, which stays true from button-down until release.
+1. [x] How do I show a button as held down until release, rather than only reacting after a click? (?) Style the `@pressed` axis, which stays true from button-down until release. — now answered: 15PressFeedback — the @pressed axis
 
 ## Review questions from Advanced / Hit testing
-1. [ ] Why can a child outside its parent still receive pointer events, and how do I prevent that? (?) Children aren’t clipped for hit testing by default; enable clipping on the parent.
+1. [x] Why can a child outside its parent still receive pointer events, and how do I prevent that? (?) Children aren’t clipped for hit testing by default; enable clipping on the parent. — now answered: 26HitTest — clip=true puts hit and paint under one cut
 
 ## Review questions from Advanced / Keyboard and focus
-1. [ ] How do I make a keyboard shortcut work only while a particular dialog or editor is active? (?) Put the key binding in the matching focus scope.
+1. [x] How do I make a keyboard shortcut work only while a particular dialog or editor is active? (?) Put the key binding in the matching focus scope. — now answered: 49Focus — bind inside the scope
 
 ## Review questions from Advanced / Accessibility
-1. [ ] How do I give a custom control an accessible role and name, and will a screen reader receive them automatically? (?) Set `role` and `label`; screen-reader delivery requires registering the accessibility host extension.
+1. [x] How do I give a custom control an accessible role and name, and will a screen reader receive them automatically? (?) Set `role` and `label`; screen-reader delivery requires registering the accessibility host extension. — now answered: 67Accessibility — role/label + atspi_host()
 
 ## Review questions from Styling / Transitions
-1. [ ] How do I make items in a list enter one after another with a short delay? (?) Add `stagger <seconds>` to the entry phase; the delay follows child order.
+1. [x] How do I make items in a list enter one after another with a short delay? (?) Add `stagger <seconds>` to the entry phase; the delay follows child order. — now answered: 10Transitions — stagger <secs>
 
 - (!) > Accessibility docs say apps must manually register `AtspiSocket`; `riode::a11y::atspi_host()` now wires the extension and socket into one app extension (`crates/core/riode-core/src/a11y/host.rs`).
 - (!) > Accessibility docs describe tab index and control states as part of the AT-SPI mapping, but the live `GetItems` record serializes only path, role, name, and children (`crates/core/riode-core/src/a11y/socket.rs`).

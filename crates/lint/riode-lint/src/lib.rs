@@ -6,24 +6,25 @@ mod allow;
 mod baseline;
 mod bodies;
 mod calls;
+pub mod cli;
+mod clippy;
+mod complexity;
+mod config;
+mod config_file;
 mod dependency;
+mod elements;
+mod files;
+mod guards;
 mod ladder;
 mod layout;
 mod manifest;
 mod manifest_features;
-mod elements;
-pub mod cli;
-mod clippy;
-mod config;
-mod config_file;
-mod files;
-mod guards;
 mod neutrals;
 mod panics;
 mod policy;
 mod practices;
-mod publish;
 mod practices_table;
+mod publish;
 mod vocabulary;
 
 use std::path::Path;
@@ -53,7 +54,9 @@ pub(crate) fn run(root: &Path, config: &Config, action: Action) -> u8 {
         return 2;
     }
     match action {
-        Action::Check => policy::check(root, config).max(clippy::check(root, config)),
+        Action::Check => policy::check(root, config)
+            .max(clippy::check(root, config))
+            .max(complexity::report(root, config)),
         Action::Update => policy::update(root, config).max(clippy::update(root, config)),
         Action::Report => policy::report(root, config),
     }

@@ -20,7 +20,7 @@ pub fn Spinner() -> impl IntoElement {
 
     view! {
         // the producer, not \`.get()\`: a plain Transform is a build-time snapshot
-        <g transform={move || Transform::from_rotation_degrees(angle.get())}>"⟳"</g>
+        <g transform={move || Transform::from_rotation_degrees(angle())}>"⟳"</g>
     }
 }`
 
@@ -179,13 +179,5 @@ Both doors are a *fraction* of the total, like `seek`, so a timeline whose steps
 ## The one that bites
 
 Building the timeline in the component body runs **once per mount**, like any other hook work. A second build is a second clock writing the same signals — the symptom is motion that fights itself, or speeds up each time the view re-renders. Declare it in a keyed scope (`enter_keyed`) and hold the handle.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `timeline()` steps | a Web Animations `KeyframeEffect` sequence |
-| `.seek(fraction)` | `currentTime = fraction * total` |
-| `scrub_with` | driving `currentTime` from a state value |
 
 </SectionShell>

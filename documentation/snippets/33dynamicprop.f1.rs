@@ -3,6 +3,7 @@ use riode::prelude::*;
 use riode::paint::props::*;
 
 fn Pg33_F1_price_label(price: impl SignalRead<f32>) -> String {
+    // the trait's read: a capability parameter has no call form
     format!("{:.2} EUR", price.get())
 }
 

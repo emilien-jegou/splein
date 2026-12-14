@@ -21,7 +21,7 @@ pub fn Page() -> impl IntoElement {
 
 ## A box that scrolls
 
-In React a scroller is a `<div>` with `overflow: auto`, and you read `scrollTop` off it. riode has no CSS, so the scroller is a tag: `<scroll>`. Content inside it flows like any other container, the tag clips what overflows, and that same box owns the offset.
+The scroller is a tag: `<scroll>`. Content inside it flows like any other container, the tag clips what overflows, and that same box owns the offset — read and written through its handle, not off the box.
 
 Where the analogy stops: being a viewport is a mode, not a style. The box keeps a preload band past each edge, it clamps and flings, it draws a thumb and takes keys — all of it implied by one word on the tag.
 
@@ -378,8 +378,8 @@ When the pose only exists at run time — a threshold from a theme, a state that
 ```rust
 let r = use_ref();
 let shown = r.viewport_progress().map(|v| v >= 0.3).once();   // latches: never un-reveals
-// the producer, not `shown.get()`: a plain read is one value, taken at build
-<g bind-ref=r opacity={move || if shown.get() { 1.0 } else { 0.0 }} />
+// the producer, not `shown()`: a plain read is one value, taken at build
+<g bind-ref=r opacity={move || if shown() { 1.0 } else { 0.0 }} />
 ```
 
 `once()` separates "revealed" from "currently on screen". Without it the box hides again on the way out, which is the wrong answer for a card that has already been read.
@@ -459,16 +459,5 @@ quadrant's content was drawn, which is the only place the two relationships are 
 **The viewport is the box, not the content.** You wrap `<scroll>` around what should scroll, then go looking for the element that scrolls — the one you would measure, style or hang a ref on in the DOM. There isn't one. The tag is the box *and* the clamping, fling, thumb, snap and keys that follow from being a viewport.
 
 The symptom that finds you: you reach for a child to be the "scroll container", or you add a wrapper `<g>` and the scroll range comes out short by that wrapper's size. Size `<scroll>` itself.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `<scroll>` | `overflow: auto` on the box |
-| `ScrollArea` | `scrollTop`/`scrollLeft` + a resize observer + a context |
-| `on:scroll`, `use_scroll` | an `onScroll` handler and a `ref` with `scrollTo` |
-| `snap`, `scrollbar`, `no-bounce` | `scroll-snap-*`, custom scrollbar styling, `overscroll-behavior` |
-| `scroll_into_view` | `scrollIntoView({ block: 'nearest' })` |
-| nested scrollers | the same, but the chain is explicit in the tree |
 
 </SectionShell>

@@ -81,17 +81,4 @@ A run wraps at its box, and boxes are `fit` by default, so a `<text>` with no `w
 wraps: the box grows to the length of its longest line and the wrapping you designed never
 happens. Put `w` or `w="fill"` on the run, or on the box you want it to wrap in.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `<text>` as a flex item | a block-level `<span>` |
-| `lh`, `align` | `line-height`, `text-align` |
-| `max-lines` + `overflow="ellipsis"` | `-webkit-line-clamp` |
-| `split="words"` | a SplitText library |
-| `rect()` on the ref | `getBoundingClientRect` after paint |
-
-The one that bites: **the run measures, then wraps at its box.** There is no inline flow, so
-a run never reflows around a sibling the way an HTML inline element does.
-
 </SectionShell>

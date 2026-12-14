@@ -203,15 +203,4 @@ let wide: Size = sizing!("50%");        // a unit grammar: worth a macro
 
 A second bite: **`place` beats the individual axes.** Write it on its own; combining it with `justify`/`items` on one box leaves those axes ignored.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `justify` | `justify-content` (same axis semantics) |
-| `items` | `align-items` (including `baseline`) |
-| `place` | `place-content` |
-| the distributing modes | `space-between` / `around` / `evenly`, unchanged |
-| `fit` is the default width | `width: fit-content` — the parent does not stretch a child |
-| `justify` on a `<col>` | `justify-content` on a column flex container |
-
 </SectionShell>

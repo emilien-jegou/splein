@@ -83,7 +83,10 @@ difference — a face that has them is where this shows.
 
 `on:input` is a **notification, not a veto**: it runs after the run has written. Refusing an edit
 is the props' job — `max-chars` stops the write at the limit, `single-line` refuses a newline —
-or an `on:key` handler's, which runs *before* the write and can consume the key.
+or an `on:key` handler's, which runs *before* the write and can consume the key. A numeric
+field is that handler: it checks what the key would produce and swallows the digits that
+do not parse. Paste is the boundary to know about — a paste arrives after the fact, as
+`on:input`, so a field that must reject a bad paste inspects the run there and rewrites it.
 
 ```rust
 // norun: continues the `count` signal above
@@ -102,18 +105,5 @@ the validation are yours to build.
 So a controlled field is a component that owns the run and writes it back — `riode-primitives`'
 `Input`. Expecting `value=` / `onChange=` semantics from `editable=true` is the mistake here:
 setting the signal does not replace the run's buffer.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `editable=true` | `contenteditable` |
-| `on:input` | the `input` event |
-| `max-chars` / `single-line` | `maxlength`, and an input type that has no newline |
-| `caret-fill` / `caret-theme` | `caret-color`, and a blink rate CSS cannot set |
-| no `placeholder` | `placeholder` |
-| `riode-primitives`' `Input` | a controlled component wrapping the above |
-
-The one that bites: **an editable run is not a form control.**
 
 </SectionShell>

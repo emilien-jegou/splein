@@ -15,8 +15,8 @@ pub fn Profile() -> impl IntoElement {
 
     view! {
         // a stored value driving a text size: the two hooks feed one view
-        <text fs={if compact.get() { 12 } else { 15 }}>
-            {profile.data.get().unwrap_or_default()}
+        <text fs={if compact() { 12 } else { 15 }}>
+            {(profile.data)().unwrap_or_default()}
         </text>
     }
 }`
@@ -78,7 +78,7 @@ take their directories or sources explicitly instead of reading the environment.
 
 Every hook is the same shape, which is what makes the tables worth reading:
 
-- its state is **signals**, so a view reads `head.data.get()` and re-runs only on the change
+- its state is **signals**, so a view reads `(head.data)()` and re-runs only on the change
   it touched;
 - its commands **no-op while `available` is false**, so a missing daemon is a quiet hook
   rather than an error path your app must handle;
@@ -101,7 +101,7 @@ pub fn Page() -> impl IntoElement {
     // 1. declare the hook in the component body
     let data = use_query("profile").fetch(fetch_profile).call();
     // 2. read it in the view — the hook re-runs the view when the data lands
-    view! { <text>{data.data.get().unwrap_or_default()}</text> }
+    view! { <text>{(data.data)().unwrap_or_default()}</text> }
 }
 ```
 
@@ -112,14 +112,5 @@ The full crate list, one page each, is in [Libraries](/docs/libs-index).
 **A toolkit is two halves, not one package.** The head is the hook a view holds; the backend
 does the work off the UI thread. An app without the backend still builds and still runs,
 degraded — so a hook that returns nothing is more often a missing service than a wrong call.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| a toolkit crate | an npm package |
-| `use_query(KEY).fetch(load)` | `@tanstack/react-query` |
-| `use_router(routes)` | `react-router` |
-| a head + a backend thread | a hook over a web worker |
 
 </SectionShell>

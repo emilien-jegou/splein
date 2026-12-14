@@ -25,7 +25,7 @@ fn main() {
 
 ## One extension, no engine changes
 
-React DevTools is an extension you install and then forget. Here the inspector is an
+The inspector is an
 `AppExtension` in the `riode-inspector` crate, which the facade's `devtools` feature pulls in
 — one line in the app config, and registering it *is* turning it on:
 
@@ -137,12 +137,4 @@ never written renders a row that reads `false` and refuses nothing, so the widge
 declines to light up on hover. Read the `source` column before you debug the value:
 `Unbound` means nothing feeds it, and the fix is on the producer side.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| the extension in `App::config()` | the React DevTools extension, installed per browser |
-| `F12` / `Cmd+I` | the devtools panel's own toggle |
-| the props line, in `ORDER` | the props pane, in source order |
-| the axes panel | nothing — a hook's value is only visible if the component renders it |
 </SectionShell>

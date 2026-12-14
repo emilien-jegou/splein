@@ -2,15 +2,15 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `use riode::prelude::*;
 use riode_toolkit_common::use_runtime;
-use riode_toolkit_dbus::{BusKind, PropertyGroup};
+use riode_toolkit_dbus::{BusKind, DBusObject, PropertyGroup};
 
 // One DBus object's properties as reactive state — the BlueZ pattern:
 #[component]
 pub fn Page() -> impl IntoElement {
     let battery = PropertyGroup::subscribe(
         use_runtime(), BusKind::System,
-        "org.bluez", "/org/bluez/hci0/dev_XX",   // destination, object path
-        "org.bluez.Battery1",                    // the interface to watch
+        DBusObject::new("org.bluez", "/org/bluez/hci0/dev_XX")
+            .interface("org.bluez.Battery1"),
     );
     view! {
         <text fs=13>{battery.get::<u32>("Percentage").map(|v| v.to_string()).unwrap_or_default()}</text>
@@ -51,12 +51,12 @@ Every watcher works this way:
 #[component]
 pub fn Page() -> impl IntoElement {
     use riode_toolkit_common::use_runtime;
-    use riode_toolkit_dbus::{BusKind, PropertyGroup};
+    use riode_toolkit_dbus::{BusKind, DBusObject, PropertyGroup};
 
     let battery = PropertyGroup::subscribe(
         use_runtime(), BusKind::System,
-        "org.bluez", "/org/bluez/hci0/dev_XX",    // destination, object path
-        "org.bluez.Battery1",                     // the interface to watch
+        DBusObject::new("org.bluez", "/org/bluez/hci0/dev_XX")
+            .interface("org.bluez.Battery1"),
     );
 
     view! {
@@ -76,16 +76,5 @@ that arrives during the sync window is never lost.
 a watcher's value: with no session bus the hook reports absence, and it does not fail the
 build or the frame. Treating a missing daemon as an error is the mistake — and so is reading
 the value first, because `None` means "not there yet" as often as it means "not there".
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `PropertyGroup::subscribe` | a subscription to a device or permission API |
-| the availability head | `navigator.getBattery()`'s promise, made reactive |
-| one crate per daemon | one module per browser API |
-| `use_notification_server(…)` | the Notification API |
-| `use_polkit(…)` | a permission prompt |
-| a tray icon | nothing — a page has no tray |
 
 </SectionShell>

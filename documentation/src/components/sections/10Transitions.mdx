@@ -46,7 +46,7 @@ target something can chase; a plain write is one value and no history.
 The follower is built on a scalar track, and width and transform followers are
 not written yet. A size that must move smoothly therefore has three routes: make
 it a gated `x`/`y` arm; drive it by hand — bind a `Spring` to a signal and read it
-inside a producer, `transform={move || Transform::scale(zoom.get())}`, a live
+inside a producer, `transform={move || Transform::scale(zoom())}`, a live
 binding and not the follower; or leave it to the builtin layout motion below,
 which is what a relayout wants anyway.
 
@@ -65,8 +65,10 @@ Transition::ease(0.25).out_quint();       // a sharper deceleration — a snap
 Transition::ease(0.25).in_out_quint();    // the symmetric quintic
 Transition::ease(0.25).out_expo();        // almost all of it at once, then a glide
 Transition::ease(0.25).curve(Ease::OutCubic);                    // a curve you hold
-Transition::ease(0.25).curve(Ease::curve(0.4, 0.0, 0.2, 1.0));   // a custom bezier
+Transition::ease(0.25).curve(Ease::curve(riode::anim::Curve { x1: 0.4, y1: 0.0, x2: 0.2, y2: 1.0 }));   // a custom bezier
 ```
+
+The custom bezier brings its struct in from `riode::anim::Curve`.
 
 Two things the chain will not do. `.curve` never changes a duration — the number
 stays the number you typed — and `.curve` on a spring answers the same spring,
@@ -279,16 +281,5 @@ the frame the clock lands, instead of beside it.
 disappears on the frame the branch flips. The symptom is a menu that glided in and
 blinks out. The leave half belongs to the presence machinery and `exit=`, not to a
 CSS class.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `if @hovered { x=40 }` under `transition=` | a style/className switch |
-| `Transition::spring(...)` | framer-motion's `transition` prop |
-| interruption | retargeting is automatic — no exit/re-enter dance |
-| `enter=` / `exit=` under presence | `<AnimatePresence>`'s enter/exit variants |
-| `use_exit(Transition)` in a body | an exit variant owned by the component itself |
-| a box with no `transition=` | `transition: none` |
 
 </SectionShell>

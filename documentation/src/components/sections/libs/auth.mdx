@@ -117,10 +117,4 @@ It degrades silently: with no backing service the head goes inert — a failed P
 render. The crate logs only off the degrade path: a warn when a response
 write fails, a debug when the pump loses the pipe.
 
-## In React terms
-
-| React mapping | This toolkit |
-| :--- | :--- |
-| an `<AuthDialog>` that owns the prompt/response state | `use_pam` — the head owns the whole conversation |
-
 </SectionShell>

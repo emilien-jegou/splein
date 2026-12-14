@@ -5,6 +5,6 @@ use riode::paint::props::*;
 fn example() -> impl IntoElement {
     let count = use_signal(0);
     view! {
-        <g on:click={move |_| count.set(count.get() + 1)}>"count"</g>   // always current
+        <g on:click={move |_| count.set(count() + 1)}>"count"</g>   // always current
     }
 }

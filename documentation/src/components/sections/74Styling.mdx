@@ -34,13 +34,15 @@ A visual decision is an **attribute on a box**. There is no stylesheet, no class
 and no cascade: the value you write on a box is the value that box uses. Nothing is
 inherited, so a child never quietly picks up its parent's colour.
 
-That is the whole of it. Everything below is a vocabulary.
+That is the whole of it. Everything below is a vocabulary — and every number in it
+has a unit, decided by the property it is written on: [Units: pt, px and %](/docs/units)
+is the one page that teaches that rule.
 
 ## Size
 
 | Written | Means |
 | :--- | :--- |
-| `w=200` | 200 logical pixels |
+| `w=200` | 200 points — a bare number is the property's own unit |
 | `w="fill"` | take the space that is left in the parent |
 | `w="50%"` | half the parent |
 | `w="auto"` | ask the content — the default |
@@ -76,7 +78,7 @@ are a compile error.
 
 | Attribute | Does | Values |
 | :--- | :--- | :--- |
-| `gap` | space between children | a number, or `gap-x` / `gap-y` for one axis |
+| `gap` | space between children | a number, a `(rows, cols)` tuple, or `gap-x` / `gap-y` for one axis |
 | `justify` | place children along the axis | `"start"`, `"center"`, `"end"`, `"between"`, `"around"` |
 | `items` | place children across the axis | `"start"`, `"center"`, `"end"`, `"stretch"` |
 | `place` | both at once | `place="center"` |
@@ -104,6 +106,27 @@ when it comes from a signal.
 
 [Deeper: fill, shape and outline](/docs/fill-stroke-radius) ·
 [shadows](/docs/shadows) · [effects](/docs/effects)
+
+## Theming: what exists, and what is yours
+
+There is **no theme system** — no variant axis, no token registry, no light/dark switch —
+and this page will not pretend otherwise. What exists is the material a theme is built
+from, and it is deliberately enough for most apps:
+
+- **One context per theme value.** `Ctx<Theme>` provided at the root, read where it is
+  used — typed fields, no stringly lookup, and a nested provider flips it for a subtree
+  (a "dark panel" is a provider, not a variant).
+- **The platform's preference is reactive.** Reading the desktop portal's colour-scheme
+  gives you light/dark as a signal; feed it the same `Ctx<Theme>` value.
+- **A component declares its inputs, not its look** — that is what makes it themeable:
+  colours and sizes arrive as props, and the theme maps into them.
+- **The focus ring is the one themed thing built in** — `FocusTheme`, because it is an
+  accessibility surface, not a style.
+
+What this model does not give you, and what a theme system would have to decide before it
+exists: semantic names (`primary`, `danger`), a spacing/type scale with names, design-token
+import from Figma or a file, a preview tool, and per-widget variant sets. Those are design
+decisions the framework has deliberately not made for you.
 
 ## Text
 
@@ -163,26 +186,5 @@ the reason a `<Card>` component ends up owning its own type scale.
 The second bite: **`p` and `px` are the same field.** `p=16` then `px=8` leaves an 8-pixel
 horizontal rank inside a 16 box, not two separate statements — reading a box's padding
 means reading every spelling on it.
-
-## In React terms
-
-| riode | CSS / React |
-| :--- | :--- |
-| `w="fill"` | `flex: 1` / `width: 100%` |
-| `w="50%"` | `width: 50%` |
-| `p="8pt 16pt"` | `padding: 8px 16px` |
-| `gap=8` | `gap: 8px` on a flex container |
-| `rounded=12` | `border-radius: 12px` |
-| `fill="#15151B"` | `background: #15151B` |
-| `stroke="1 #FFFFFF14"` | `box-shadow: inset 0 0 0 1px #ffffff14` |
-| `shadow="0pt 12pt 32pt #00000088"` | `box-shadow: 0 12px 32px #00000088` |
-| `if @hovered { fill=… }` | `:hover { background: … }` |
-| `text:fs=13` on a box | `font-size` on the element owning the text node |
-| a class name | nothing — there is no sharing mechanism, only components |
-
-Where the analogy stops: a stylesheet expresses *relationships* between boxes. riode has
-no such language, so a relationship becomes a component that takes props, or a context
-that carries values. That is the trade: no cascade to debug, and no stylesheet to
-centralise — the component is where shared styling lives.
 
 </SectionShell>

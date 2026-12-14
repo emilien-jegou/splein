@@ -68,11 +68,4 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-## In React terms
 
-| React | riode |
-| :--- | :--- |
-| `setInterval` + a state tick, torn down in `useEffect` | `use_wall_clock` — boundary ticks, `stop()` on the handle |
-
-Deferred to a following pass: the typed inter-instance IPC protocol
-(`use_ipc_target`, listed in `roadmap/toolkit.md`), stdin streaming into `Process`.

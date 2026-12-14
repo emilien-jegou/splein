@@ -81,15 +81,4 @@ every locale you have not tested. The second one: the locale is the platform's. 
 from the app's environment, so a French desktop formats dates in French without a setting to
 thread through.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `intl.t(...)` | `useTranslation().t(...)` (react-intl / i18next) |
-| `relative` / `relative_at` | `Intl.RelativeTimeFormat` |
-| `intl.number(…, style)` | `Intl.NumberFormat` |
-| `catalog_path` | the i18n resource bundles |
-| `use_time_zone` | `Intl.DateTimeFormat().resolvedOptions().timeZone` |
-| a locale detected from the environment | `navigator.language` |
-
 </SectionShell>

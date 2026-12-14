@@ -33,7 +33,7 @@ pixels it affects. riode's costs get their own section at the bottom, and they a
 
 | Aspect | riode | gpui (Zed) | dioxus |
 | :--- | :--- | :--- | :--- |
-| Tree model | retained box tree; bodies run once | retained element tree, rebuilt per frame | React-style vdom, diffed and reconciled |
+| Tree model | retained box tree; bodies run once | retained element tree, rebuilt per frame | vdom, diffed and reconciled |
 | Styling | compile-time prop grammars; no cascade | runtime-styled builders, `styled()` helpers | CSS, Tailwind classes (or inline) |
 | Layout | own flex solver, one pass | Taffy (flexbox/grid) | depends on renderer (web CSS, or Blitz's Taffy) |
 | Paint | named stages (shape, underlay, surface, after_children, composite); glass, blur, masks as props | paint passes, Entity, hitbox blending | delegated to the renderer (DOM/CSS on web, Blitz elsewhere) |
@@ -68,7 +68,7 @@ pub fn Counter() -> impl IntoElement {
             // `map` is the only reader: one derived value, one text run.
             <text fs=13>{count.map(|n| format!("clicks: {n}"))}</text>
             <g px=12 py=6 rounded=6 fill="#2563eb"
-               on:click={move |_| count.set(count.get() + 1)}>
+               on:click={move |_| count.set(count() + 1)}>
                 "click"
             </g>
         </col>
@@ -138,14 +138,5 @@ ecosystem, targets and maturity — which is why the costs get their own section
 models here are trees; only two own the frame.** The vdom frameworks hand the render loop to a
 browser engine, which is the constraint riode is built not to have, and the reason it cannot
 run in a browser.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| React's model | components, a virtual DOM, a per-render diff |
-| gpui's model | a context-passing retained tree, no signals |
-| dioxus | RSX and a virtual DOM, in Rust |
-| riode's model | a retained tree, signals, one frame the app owns |
 
 </SectionShell>

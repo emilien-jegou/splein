@@ -1,3 +1,4 @@
+// Responsibility: Records client benchmark frames, markers, and metadata.
 //! Client-side benchmark markers and asynchronous engine-frame recording.
 //!
 //! Applications keep ownership of their UI and actions. Register
@@ -1093,95 +1094,23 @@ impl AppExtension for BenchExtension {
     }
 
     fn on_frame(&mut self, diagnostics: &FrameDiagnostics) {
-        // Before the milestone: a milestone is stamped with the frame that observed it, and the
-        // first presented frame is the one this milestone is about.
+        // Stamp before the milestone so a first-render event belongs to this frame.
         self.handle
             .frame_id
             .store(diagnostics.frame_index, Ordering::Relaxed);
         self.mark_first_render(diagnostics);
         let frame_id = diagnostics.frame_index;
-        let handle = &self.handle;
         if self.startup_frames_seen < self.startup_frame_limit {
-            handle.send(Record::StartupFrame(duration_ns(diagnostics.timings.total)));
+            self.handle
+                .send(Record::StartupFrame(duration_ns(diagnostics.timings.total)));
             self.startup_frames_seen += 1;
         }
-        // Always drain, including warmup frames, so warmup marker work cannot
-        // leak into the measured interval.
+        // Drain warmup samples too, so no warmup work reaches the measured interval.
         let marker_samples = riode_core::runtime::take_semantic_marker_samples();
-        let demands_process_cpu = self.demands_process_cpu();
-        if let Some(window) = &mut self.window {
-            window.frames_seen += 1;
-            if window.frames_seen <= window.warmup_frames || window.stop {
-                return;
-            }
-            self.observed_markers.extend(
-                self.demanded_markers
-                    .iter()
-                    .copied()
-                    .filter(|marker| marker_samples.duration_ns(*marker).is_some()),
-            );
-            if !window.started {
-                handle.scenario_start(window.scenario_id.clone());
-                window.started = true;
-                if demands_process_cpu {
-                    self.process_cpu_start =
-                        process_cpu_times_ns().map(|(user, system)| (Instant::now(), user, system));
-                    if self.process_cpu_start.is_none() {
-                        drop(self.handle.set_metadata(
-                            "process_cpu_status",
-                            "unavailable: platform process CPU accounting is unsupported",
-                        ));
-                    }
-                }
-                if self.demanded_metrics.contains("system.gpu_utilization_pct")
-                    && self.gpu_sampler.is_none()
-                {
-                    self.gpu_sampler =
-                        NvidiaGpuSampler::start(self.handle.clone(), self.backend_device.clone());
-                    if self.gpu_sampler.is_none() {
-                        drop(self.handle.set_metadata(
-                            "gpu_telemetry_status",
-                            "unavailable: could not start the telemetry worker",
-                        ));
-                    }
-                }
-            }
-            let next_measured = window.measured_frames + 1;
-            let sample_rss = window.measured_frames == 0
-                || next_measured % RSS_SAMPLE_INTERVAL_FRAMES == 0
-                || next_measured == window.sample_frames;
-            Self::send_frame(handle, diagnostics);
-            Self::send_semantic_markers(handle, marker_samples, &self.demanded_markers);
-            if sample_rss {
-                record_process_memory(handle);
-                record_gpu_bytes(handle, diagnostics);
-            }
-            window.measured_frames += 1;
-            if window.measured_frames == window.sample_frames {
-                if let Some(sampler) = &self.gpu_sampler {
-                    sampler.stop_sampling();
-                }
-                finish_process_cpu_measurement(
-                    &self.handle,
-                    &self.demanded_metrics,
-                    &mut self.process_cpu_start,
-                );
-                handle.scenario_end(window.scenario_id.clone());
-                window.stop = true;
-            }
-            return;
-        }
-        self.observed_markers.extend(
-            self.demanded_markers
-                .iter()
-                .copied()
-                .filter(|marker| marker_samples.duration_ns(*marker).is_some()),
-        );
-        Self::send_frame(handle, diagnostics);
-        Self::send_semantic_markers(handle, marker_samples, &self.demanded_markers);
-        if frame_id == 1 || frame_id.is_multiple_of(RSS_SAMPLE_INTERVAL_FRAMES) {
-            record_process_memory(handle);
-            record_gpu_bytes(handle, diagnostics);
+        if self.window.is_some() {
+            self.record_window_frame(diagnostics, marker_samples);
+        } else {
+            self.record_unwindowed_frame(diagnostics, marker_samples, frame_id);
         }
     }
 
@@ -1352,6 +1281,116 @@ fn action_sample_limit_from_environment() -> std::io::Result<usize> {
 }
 
 impl BenchExtension {
+    fn record_window_frame(
+        &mut self,
+        diagnostics: &FrameDiagnostics,
+        marker_samples: riode_core::runtime::MarkerSamples,
+    ) {
+        let started_scenario = {
+            let Some(window) = &mut self.window else {
+                return;
+            };
+            window.frames_seen += 1;
+            if window.frames_seen <= window.warmup_frames || window.stop {
+                return;
+            }
+            if window.started {
+                None
+            } else {
+                window.started = true;
+                Some(window.scenario_id.clone())
+            }
+        };
+        self.observed_markers.extend(
+            self.demanded_markers
+                .iter()
+                .copied()
+                .filter(|marker| marker_samples.duration_ns(*marker).is_some()),
+        );
+        if let Some(scenario_id) = started_scenario {
+            self.start_window_measurement(&scenario_id);
+        }
+        let handle = &self.handle;
+        let completed = {
+            let window = self.window.as_mut().expect("window checked above");
+            let next_measured = window.measured_frames + 1;
+            let sample_rss = window.measured_frames == 0
+                || next_measured.is_multiple_of(RSS_SAMPLE_INTERVAL_FRAMES)
+                || next_measured == window.sample_frames;
+            Self::send_frame(handle, diagnostics);
+            Self::send_semantic_markers(handle, marker_samples, &self.demanded_markers);
+            if sample_rss {
+                record_process_memory(handle);
+                record_gpu_bytes(handle, diagnostics);
+            }
+            window.measured_frames += 1;
+            if window.measured_frames == window.sample_frames {
+                window.stop = true;
+                Some(window.scenario_id.clone())
+            } else {
+                None
+            }
+        };
+        if let Some(scenario_id) = completed {
+            if let Some(sampler) = &self.gpu_sampler {
+                sampler.stop_sampling();
+            }
+            finish_process_cpu_measurement(
+                &self.handle,
+                &self.demanded_metrics,
+                &mut self.process_cpu_start,
+            );
+            self.handle.scenario_end(scenario_id);
+        }
+    }
+
+    fn start_window_measurement(&mut self, scenario_id: &str) {
+        self.handle.scenario_start(scenario_id.to_owned());
+        if self.demands_process_cpu() {
+            self.process_cpu_start =
+                process_cpu_times_ns().map(|(user, system)| (Instant::now(), user, system));
+            if self.process_cpu_start.is_none() {
+                drop(self.handle.set_metadata(
+                    "process_cpu_status",
+                    "unavailable: platform process CPU accounting is unsupported",
+                ));
+            }
+        }
+        if self.demanded_metrics.contains("system.gpu_utilization_pct")
+            && self.gpu_sampler.is_none()
+        {
+            self.gpu_sampler =
+                NvidiaGpuSampler::start(self.handle.clone(), self.backend_device.clone());
+            if self.gpu_sampler.is_none() {
+                drop(self.handle.set_metadata(
+                    "gpu_telemetry_status",
+                    "unavailable: could not start the telemetry worker",
+                ));
+            }
+        }
+    }
+
+    fn record_unwindowed_frame(
+        &mut self,
+        diagnostics: &FrameDiagnostics,
+        marker_samples: riode_core::runtime::MarkerSamples,
+        frame_id: u64,
+    ) {
+        self.observed_markers.extend(
+            self.demanded_markers
+                .iter()
+                .copied()
+                .filter(|marker| marker_samples.duration_ns(*marker).is_some()),
+        );
+        let handle = &self.handle;
+        Self::send_frame(handle, diagnostics);
+        Self::send_semantic_markers(handle, marker_samples, &self.demanded_markers);
+        if frame_id == 1 || frame_id.is_multiple_of(RSS_SAMPLE_INTERVAL_FRAMES) {
+            record_process_memory(handle);
+            record_gpu_bytes(handle, diagnostics);
+        }
+    }
+
     fn send_semantic_markers(
         handle: &BenchHandle,
         samples: riode_core::runtime::MarkerSamples,
@@ -2759,9 +2798,7 @@ mod tests {
         let store = BenchStore::open(root).unwrap();
         store.ensure_run("series-run").unwrap();
         let (sender, receiver) = mpsc::channel();
-        for (frame_id, total_ns, marker_ns) in
-            [(11, 100, 10), (12, 200, 20), (13, 300, 30)]
-        {
+        for (frame_id, total_ns, marker_ns) in [(11, 100, 10), (12, 200, 20), (13, 300, 30)] {
             sender
                 .send(Record::Frame(Box::new(FrameRecord {
                     frame_id,
@@ -2823,7 +2860,7 @@ mod tests {
         ));
         let store = write_bounded_series(&root);
         let summary: serde_json::Value =
-        serde_json::from_slice(&store.summary("series-run").unwrap()).unwrap();
+            serde_json::from_slice(&store.summary("series-run").unwrap()).unwrap();
         assert_eq!(
             summary["timeseries"]["frame.total_ns"],
             serde_json::json!([{"sample_index": 2, "frame_id": 12, "value": 200.0}])

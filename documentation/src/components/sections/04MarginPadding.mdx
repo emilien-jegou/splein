@@ -84,7 +84,7 @@ Every side is a share of the **width** of that containing box, including the top
 Two rules follow, and they are why this is a merge rather than a chain of assignments:
 
 - **The more specific spelling wins, whatever the write order.** Sides (`mt`) beat axes (`my`), which beat the box (`m`). The box is resolved once, by rank, so `pt=12 pr=8` and `pr=8 pt=12` are the same box.
-- **A part may be live.** Each part is a `Prop<Padding>` / `Prop<Margin>` underneath, so `px={gutter}` follows a signal and the box re-pads without a rebuild; `p={move || Padding::all(space.get())}` is the whole-box form. A string has no holes — a live side is a value.
+- **A part may be live.** Each part is a `Prop<Padding>` / `Prop<Margin>` underneath, so `px={gutter}` follows a signal and the box re-pads without a rebuild; `p={move || Padding::all(space())}` is the whole-box form. A string has no holes — a live side is a value.
 
 `p` takes a whole `Padding` (`p="10pt 20pt"`, `p={Padding::symmetric(10.0, 20.0)}`), while a *part* takes one side — in any of the three units, written (`px="4px"`) or computed (`px={4.0}`, which is four points). So `p={4}` and `px={4}` are different claims: four sides against two.
 
@@ -152,16 +152,5 @@ Both mistakes come from the same habit: a stylesheet resolves by walking rules i
 - **An off arm leaves no trace.** When `if @hovered { p=16 }` goes back to rest, the box recovers what it declared before the arm, not `0`. A CSS rule that resets `padding: 0` on the way out has no equivalent, because nothing was ever written.
 
 The symptom is a box that keeps padding you tried to switch off, or ignores the declaration you wrote last. The fix in both cases is to write the box you mean, once.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `m=16` / `p=16` | `margin: 16px` / `padding: 16px` |
-| `m="8pt 16pt 24pt 32pt"` | `margin: 8px 16px 24px 32px` |
-| `mx` / `my` | `margin-inline` / `margin-block` |
-| sides beat axes beat box | last-write-wins, replaced by a fixed rank |
-| `m=16` on one box | one element's inline style — no rule shared across the tree |
-| points (`pt`) | CSS px at 1×; a written length states its unit, and `px` is the spelling that follows the display |
 
 </SectionShell>

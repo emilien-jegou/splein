@@ -43,7 +43,7 @@ pub fn Page() -> impl IntoElement {
             // edit this text, save: the number keeps its value across the swap
             <text fs=18>{count.map(|n| format!("{n} — edit me and save"))}</text>
             <g px=12 py=6 rounded=6 fill="#2563eb"
-               on:click={move |_| count.set(count.get() + 1)}>"+1"</g>
+               on:click={move |_| count.set(count() + 1)}>"+1"</g>
         </col>
     }
 }
@@ -58,13 +58,5 @@ The reloaded library is checked against the host by an ABI fingerprint before it
 ## The one that bites
 
 **Hot reload is a debug-build feature.** Release builds have no watcher and no swap path, so anything that assumes a reload is coming — a global you re-initialise by editing, a panic you plan to fix live — is not there when you ship.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| the dylib swap | Fast Refresh re-running the module |
-| state survives | the same guarantee, on a retained tree |
-| ABI fingerprint mismatch | a Fast Refresh "full reload" — except riode refuses instead of restarting |
 
 </SectionShell>

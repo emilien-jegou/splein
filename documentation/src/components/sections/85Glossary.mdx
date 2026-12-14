@@ -1,0 +1,68 @@
+import SectionShell from "../layout/SectionShell"
+
+<SectionShell
+  description="The words the docs use, in one page — what an element, a mount, a placement and a run are, so no concept page has to redefine them."
+>
+
+Riode's docs reuse few words, but each one means something exact. When a page says
+*element* it means one of the things on this list, not a synonym it happened to like
+that day.
+
+## The three identities
+
+The distinction underneath the whole framework — see [Components in depth](/docs/components)
+for the full story:
+
+| Word | Means | Lives |
+| :--- | :--- | :--- |
+| **element** | a *description*: the value `view!` builds for one tag — its props, its children, its identity | Rust memory, owned by the component body that built it |
+| **mount** | a *runtime instance* of one element: the live node with its state, its hooks, its paint | the tree the engine keeps |
+| **placement** | *where* a description was put into the tree — one spot in a parent, identified structurally, not by execution order | the parent's child list |
+
+One element description may be placed twice (a `Children` recipe built at two spots);
+each placement is its own mount with its own state. One mount keeps its identity across
+rebuilds as long as its placement and key are stable.
+
+## The words on the tree
+
+| Word | Means |
+| :--- | :--- |
+| **box** | the universal container: `<g>`, or `<col>`/`<row>` — the same box with an axis stated |
+| **run** | a run of text: what a `<text>` element is, and what a bare string child becomes (owned by its box, styled through `text:`) |
+| **record** | a component's props, as one typed struct — `<CardProps>`; the thing `{..bundle}` spreads into |
+| **key** | the identity a list row declares so the reconciler recognises it after the list changes |
+| **surface** | a window's drawable area — and also, for `<popup>` and layer-shell, a separate one the compositor owns |
+| **viewport** | the part of a `<scroll>` box the content shows through |
+
+## The words on state
+
+| Word | Means |
+| :--- | :--- |
+| **signal** | a value behind a `Copy` handle; a read inside a view subscribes that node to it |
+| **binding** | a prop value that is a *reader* (a signal, a closure) rather than a snapshot — re-read when its signals move |
+| **derived** | a value computed from other signals (`.map`, `.combine`, `use_memo`), tracked from its reads |
+| **context** | a typed value provided above and read below; the nearest `<Provider>` wins |
+| **effect** | a closure that runs after mount and again when what it read changes; its return value is its teardown |
+
+## The words on the frame
+
+| Word | Means |
+| :--- | :--- |
+| **layout** | measuring and placing every box; runs when something a size or a placement reads changes |
+| **paint** | turning placed boxes into a scene; the five slots of a box are filled in one `LayerPaint` |
+| **scene** | the frame's draw list, compiled from the tree; the renderer consumes it |
+| **axis** (interaction) | an engine-tracked state a box can switch on: `@hovered`, `@pressed`, `@focused`, `@disabled`, `@selected` |
+| **axis** (layout) | the direction a `<row>` or `<col>` lays out along; *main* is along it, *cross* is across it |
+| **presence** | the contract for what happens when a branch takes a box away — leave instantly, or hold the leaver while its exit runs |
+| **departure** | a removal in progress: the box is logically gone, still on screen, and purged when the exit lands |
+
+## The words on the shell
+
+| Word | Means |
+| :--- | :--- |
+| **portal** | content declared here, laid out and painted at an anchor elsewhere in the same scene |
+| **popup** | content in its own small surface, placed against a box — free of the window's clip |
+| **toolkit** | a crate of hooks over one service (query, router, intl, a DBus daemon), each a *head*: state the view reads, work on a background thread |
+| **extension** | a plain Rust type registered on the app that gets per-frame calls — the devtools inspector and the accessibility host are both ones |
+
+</SectionShell>

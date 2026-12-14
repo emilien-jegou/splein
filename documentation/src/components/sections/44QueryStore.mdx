@@ -16,14 +16,14 @@ pub fn Profile(id: u32) -> impl IntoElement {
         <col gap=4>
             // four states, one branch each: the status is a signal, so only the
             // run that reads it re-runs
-            match profile.status.get() {
+            match (profile.status)() {
                 QueryStatus::Idle | QueryStatus::Pending => { <text fs=13>"loading…"</text> }
                 QueryStatus::Success => {
-                    <text fs=13>{profile.data.get().unwrap_or_default()}</text>
+                    <text fs=13>{(profile.data)().unwrap_or_default()}</text>
                 }
                 QueryStatus::Error => {
                     <text fs=13 color="#EF4444">
-                        {profile.error.get().map(|e| e.to_string()).unwrap_or_default()}
+                        {(profile.error)().map(|e| e.to_string()).unwrap_or_default()}
                     </text>
                 }
             }
@@ -36,10 +36,9 @@ pub fn Profile(id: u32) -> impl IntoElement {
   code={code}
 >
 
-If you have used TanStack Query, the shape is familiar: a key, a fetcher, a status to branch on, and a
-cache shared across the app. `use_query(key).fetch(work).call()` is `useQuery`. Two things differ. The
-key *is* the identity — there is no dependency array, so the same key never fetches twice while cached
-and a changed key refetches. And the fetcher is blocking code on a backend thread, not a promise: it
+The shape is a key, a fetcher, a status to branch on, and a cache shared across the app. Two
+properties carry the design: the key *is* the identity — the same key never fetches twice while
+cached, and a changed key refetches — and the fetcher is blocking code on a backend thread that
 returns `Result` and receives a cancellation token.
 
 ## The shape
@@ -119,16 +118,5 @@ and a changed key does. Two components asking for the same key share one entry a
 `use_query(user.id)` and `use_query(user.email)` are two entries for one record, fetched twice.
 
 Choose the key as carefully as you choose the type, and invalidate on the key.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `use_query(key).fetch(fetcher)` | `useQuery` |
-| `use_mutation().run(work)` | `useMutation` |
-| a keyed cache | the query client's cache |
-| `QueryStatus` to branch on | `isLoading` / `isError` / `data` |
-| `client.invalidate(&Exact(key))` | `queryClient.invalidateQueries` |
-| `use_stored("theme", default)` | persisted state, written through and debounced |
 
 </SectionShell>

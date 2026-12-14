@@ -61,14 +61,4 @@ Note that `transition=` does **not** animate this prop. The motion comes from wh
 
 The value is also clamped to `0.0..=1.0` — the engine clamps rather than refuses.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `opacity=0.5` | `opacity: 0.5` |
-| it composites the whole subtree | the same — CSS opacity also groups |
-| `opacity=0.0` still takes its slot | `opacity: 0` on a `<div>` — still in the flow |
-| `transition=` does not drive it | `transition: opacity` has no equivalent; a signal drives it |
-| a change re-encodes paint only | the same cheap pair, `transform` and `opacity` |
-
 </SectionShell>

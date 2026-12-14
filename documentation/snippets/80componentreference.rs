@@ -12,7 +12,7 @@ pub fn Pg80_Page() -> impl IntoElement {
 
     view! {
         <col gap=12 p=24 w="fill" h="fill" fill="#101014">
-            <Input value=name.get() placeholder="Your name" on-input=typed w="fill" p=8 rounded=6 />
+            <Input value=name() placeholder="Your name" on-input=typed w="fill" p=8 rounded=6 />
         </col>
     }
 }

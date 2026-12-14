@@ -104,7 +104,7 @@ view! {
             fill="#dddddd"
         }
     >
-        if open.get() {
+        if open() {
             "hello"
         }
 
@@ -112,7 +112,7 @@ view! {
             {row.name}
         }
 
-        match state.get() {
+        match state() {
             Some(id) => {
                 {id}
             }
@@ -131,15 +131,14 @@ sometimes enforced at the lowest API level for de-anonymisation reasons. You can
 fastest WebGPU renderer in the world and the window will still feel slow, because the
 limitation is intrinsic to running in a browser.
 
-Plenty of web developers have started rebuilding their Electron and Tauri apps with gpui.
-Their apps are written in React or Vue, and the switch is hard. Consider the library
-dependencies those projects carry — motion.dev is the prime example, GSAP another — and ask
-how an AI is supposed to reason about those animation APIs. That question is part of what
-riode is trying to answer. Its animation library was written from the web's best-in-class
-principles, so converting a Motion component is mechanical:
+Plenty of desktop apps are being rebuilt with gpui, and the switch is hard for the same
+reason every UI rewrite is: the library dependencies a web stack carries — motion.dev is
+the prime example, GSAP another — are APIs an engine cannot reason about. That question
+is part of what riode is trying to answer. Its animation library was written from the
+web's best-in-class principles, so converting a Motion component is mechanical:
 
 ```tsx
-// motion for React
+// motion (web)
 <motion.div
   animate={{ x: isOpen ? 240 : 0 }}
   transition={{ type: "spring", bounce: 0.2, duration: 0.4 }}
@@ -154,7 +153,7 @@ let x = Transition::spring(Spring::new(250.0, 24.0, 1.0))
     .bind(open.map(|o| if o { 240.0 } else { 0.0 }));
 
 view! {
-    <g transform=Transform::from_translation(x.get(), 0.0)>"panel"</g>
+    <g transform=Transform::from_translation(x(), 0.0)>"panel"</g>
 }
 ```
 
@@ -203,18 +202,9 @@ time.
 
 ## The one that bites
 
-**The comparison is not speed, it is who owns the frame.** React hands the frame to the
-browser and asks you to fit; riode owns the frame, so the app decides what a frame costs and
-what it spends it on. If you read every claim above as "faster", you will pick riode for a
+**The comparison is not speed, it is who owns the frame.** A browser stack hands the
+frame to the browser and asks you to fit; riode owns the frame, so the app decides what a
+frame costs and what it spends it on. If you read every claim above as "faster", you will pick riode for a
 reason it does not promise — and miss the one it does.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| a retained tree | a virtual DOM diffed per render |
-| a signal read rewriting one node | a re-render, memoised |
-| layout in the engine | layout in the browser |
-| a frame budget the app owns | a frame budget the browser owns |
 
 </SectionShell>

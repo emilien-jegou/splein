@@ -128,6 +128,10 @@ otherwise write the string.
 
 ## `<img>` — a picture
 
+A divider is not a tag; it is the thinnest box there is — `<g w="fill" h=1 fill="#FFFFFF22" />`.
+Because the width is `fill`, the same line is right at every screen size, and because it is a box,
+it takes every paint prop a box takes.
+
 ```rust
 // norun: fragments
 <img src=avatar w=40 h=40 fit="cover" />          // crops to fill, keeping the ratio
@@ -320,22 +324,5 @@ coordinates. When it is a line, a column, a grid or a wrap, the containers below
 6. Content bigger than its frame: **`<scroll>`**.
 7. Children placed by a rule you compute: **`arrange=`** on any box.
 8. Anything reusable, or with state: **a component** — [components](/docs/components).
-
-## In React terms
-
-| riode | React / CSS |
-| :--- | :--- |
-| `<g>` | `<div>` with `display: inline-row`, no default styles |
-| `<col>` / `<row>` | `display: flex; flex-direction: column` / `row`, stated in the tag |
-| `gap`, `justify`, `items` | the same three flexbox ideas, with the same names |
-| a string in a box | a text node, styled by the box's `text:` attributes |
-| `<text>` | `<span>` — when a run needs to be an element |
-| `<img fit="cover">` | `object-fit: cover` |
-| `<scroll axis="y">` | `<div style={{ overflowY: "auto" }}>`, with the physics built in |
-
-The one that bites: **nothing is inherited.** In CSS you put a font on `body` and every
-`<span>` follows. Here a box styles only the runs it directly owns; a nested box starts
-from the defaults and states its own. It feels repetitive for an afternoon, and then it
-stops surprising you.
 
 </SectionShell>

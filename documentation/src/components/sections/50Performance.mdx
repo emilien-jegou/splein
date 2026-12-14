@@ -30,13 +30,12 @@ pub fn Page() -> impl IntoElement {
 
 ## One rule: invalidate small, read once
 
-In React the cost model starts with a re-render: state changes, a component runs again, the
-result is diffed. Nothing here works that way — a signal write invalidates exactly the reads
-registered against it, so nothing re-runs "nearby" unless it reads the signal too.
+The cost model starts with **who reads what**: a signal write invalidates exactly the
+reads registered against it, so nothing re-runs "nearby" unless it reads the signal too.
 
-So the model to hold is **who reads what**, and the lever is scoping: a value only one
-widget needs should not be read by a whole subtree — the instinct that keeps a `useState`
-out of a top-level provider.
+The lever is scoping: a value only one widget needs should not be read by a whole
+subtree — the instinct that keeps shared state out of a top-level provider. Keep the
+signal narrow and the invalidation stays narrow.
 
 ```rust
 // norun: a fragment: `grow`, `slide` and `fade` are the page's own signals
@@ -66,6 +65,11 @@ the container instead.
 same way can be folded into one draw, and the ones that cannot say why — see below.
 
 ## Boxes that are one draw
+
+Off-screen work is skipped twice: layout still measures the whole tree, but the renderer
+culls scene chunks outside the viewport, so a box you cannot see costs nothing at paint.
+Virtualization (see [Scrolling](/docs/scroll)) is what removes the *layout* half of the
+cost for very long lists.
 
 A grid of forty identical cards is forty boxes and **one** draw. The renderer keeps a slot array and
 addresses it by `instance_index`, so a group of same-programme surfaces is one
@@ -115,11 +119,4 @@ layout prop re-measures every frame, however cheap the write looked: an animatio
 that frequency onto paint-side props (`opacity`, `transform`, `x`/`y`), or take it out of the
 animated path.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| signal-scoped invalidation | fine-grained reactivity (solid-js), not VDOM diffing |
-| paint-only animation | `transform`/`opacity` compositing — the same reasoning |
-| `fit` re-solve | layout thrashing from interleaved reads and writes |
 </SectionShell>

@@ -68,9 +68,9 @@ The two that account for most of the "why is it in a row" reports:
 
 | Symptom | Cause | Fix |
 | :--- | :--- | :--- |
-| `{sig.get()}` in a view froze | `.get()` reads once | use `{sig.map(...)}`, or pass the handle so it stays live |
+| `{sig()}` in a view froze | `.get()` reads once | use `{sig.map(...)}`, or pass the handle so it stays live |
 | a component's local variable is stale | the body runs once, at mount | keep the changing value in a signal |
-| `{sig.get()}` froze as a child | `.get()` hands over a plain value | pass `{sig}` with no `.get()`; a binding stays live |
+| `{sig()}` froze as a child | `.get()` hands over a plain value | pass `{sig}` with no `.get()`; a binding stays live |
 | `use_computed` is not in `riode::prelude` | core's remembered derivation is `use_memo`, beside `.map()` and `Prop::dynamic(move \|\| ...)`; `use_computed` is the toolkit's two-input form | use `use_memo`, or import `use_computed` from `riode-toolkit-util` |
 | hover styling did nothing | there are no pseudo-classes | drive it from the `@hovered` axis or a signal |
 
@@ -110,13 +110,10 @@ CSS that must be doing it — look for the prop that states the behaviour. It is
 explicit, and often required. The silent failures that remain are few: a rule stated twice, a
 scope that is not stable, a hook behind a branch.
 
-## In React terms
+## The machine says no
 
-| riode | web |
-| :--- | :--- |
-| a prop that silently does nothing | an invalid CSS declaration |
-| `text:` needed for typography | inheritance, which riode does not have |
-| a `<g>` with `gap=` | a flex container with `gap`, on the wrong tag |
-| `layout-presence` removal | unmounting without an exit |
+On a machine without a capable GPU, startup reports that no Vulkan adapter was found and
+suggests installing or enabling a driver — it does not fall back to a software painter
+silently, because an app that renders slowly is worse than one that says why.
 
 </SectionShell>

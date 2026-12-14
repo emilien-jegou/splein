@@ -11,7 +11,7 @@ pub fn Pg62_F0_Counter() -> impl IntoElement {
             // `map` is the only reader: one derived value, one text run.
             <text fs=13>{count.map(|n| format!("clicks: {n}"))}</text>
             <g px=12 py=6 rounded=6 fill="#2563eb"
-               on:click={move |_| count.set(count.get() + 1)}>
+               on:click={move |_| count.set(count() + 1)}>
                 "click"
             </g>
         </col>

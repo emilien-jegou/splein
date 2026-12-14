@@ -39,29 +39,60 @@ pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
     let mut violations = Violations::new();
     for path in files::rust_files(root, config) {
         let relative = files::relative(root, &path);
-        // Tests, benches and examples are the developer's own code: a fixture
-        // legitimately builds the run-time form to pin its behaviour.
-        if files::is_test_path(&relative) {
-            continue;
+        if !files::is_test_path(&relative) {
+            violations.extend(FileScan::new(&relative, files::lines(&path)).inspect());
         }
-        let lines = files::lines(&path);
+    }
+    violations
+}
+
+struct FileScan<'a> {
+    relative: &'a str,
+    lines: Vec<String>,
+    allowed: Allowed,
+    test_regions: Vec<(usize, usize)>,
+    violations: Violations,
+}
+
+impl<'a> FileScan<'a> {
+    fn new(relative: &'a str, lines: Vec<String>) -> Self {
         let allowed = Allowed::read(&lines);
         let test_regions = files::cfg_test_regions(&lines);
-        let in_test = |number: usize| {
-            test_regions
-                .iter()
-                .any(|(start, end)| number >= *start && number <= *end)
-        };
-        for (index, line) in lines.iter().enumerate() {
+        Self {
+            relative,
+            lines,
+            allowed,
+            test_regions,
+            violations: Violations::new(),
+        }
+    }
+
+    fn inspect(mut self) -> Violations {
+        self.inspect_lines();
+        self.inspect_signatures();
+        self.inspect_elements();
+        self.inspect_bodies();
+        self.inspect_calls();
+        self.violations
+    }
+
+    fn in_test(&self, number: usize) -> bool {
+        self.test_regions
+            .iter()
+            .any(|(start, end)| number >= *start && number <= *end)
+    }
+
+    fn inspect_lines(&mut self) {
+        for (index, line) in self.lines.iter().enumerate() {
             let number = index + 1;
-            if in_test(number) || line.trim_start().starts_with("//") {
+            if self.in_test(number) || line.trim_start().starts_with("//") {
                 continue;
             }
             for practice in PRACTICES {
                 let found = match &practice.matcher {
-                    Matcher::Literal(needles) => needles
-                        .iter()
-                        .any(|needle| parses_a_literal(line, needle)),
+                    Matcher::Literal(needles) => {
+                        needles.iter().any(|needle| parses_a_literal(line, needle))
+                    }
                     Matcher::DisplayIdentity => binds_identity_to_display(line),
                     Matcher::OpaqueArguments
                     | Matcher::HookArity
@@ -72,66 +103,116 @@ pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
                     | Matcher::LongBody => false,
                 };
                 if found {
-                    record(&mut violations, &allowed, practice.id, &relative, number);
+                    record(
+                        &mut self.violations,
+                        &self.allowed,
+                        self.relative,
+                        practice.id,
+                        number,
+                    );
                 }
             }
         }
-        for line in calls::wide_signatures(&lines, MAX_POSITIONAL) {
-            if !in_test(line) {
-                record(&mut violations, &allowed, "shorthand-arity", &relative, line);
+    }
+
+    fn inspect_signatures(&mut self) {
+        for line in calls::wide_signatures(&self.lines, MAX_POSITIONAL) {
+            if !self.in_test(line) {
+                record(
+                    &mut self.violations,
+                    &self.allowed,
+                    self.relative,
+                    "shorthand-arity",
+                    line,
+                );
             }
         }
-        for (start, text) in elements::view_blocks(&lines) {
+    }
+
+    fn inspect_elements(&mut self) {
+        for (start, text) in elements::view_blocks(&self.lines) {
             for practice in PRACTICES {
                 for offset in element_sites(&practice.matcher, &text) {
                     // The block keeps its newlines, so an offset still names the
                     // line a human has to edit.
                     let line = start + text[..offset].matches('\n').count();
-                    if !in_test(line) {
-                        record(&mut violations, &allowed, practice.id, &relative, line);
-                    }
-                }
-            }
-        }
-        for line in bodies::long_bodies(&lines, bodies::BODY_BUDGET) {
-            if !in_test(line) {
-                record(&mut violations, &allowed, "long-body", &relative, line);
-            }
-        }
-        for (start, text) in calls::statements(&lines) {
-            if in_test(start) {
-                continue;
-            }
-            for (callee, arguments) in calls::call_sites(&text) {
-                let arguments = calls::arguments(&arguments);
-                for practice in PRACTICES {
-                    let found = match &practice.matcher {
-                        Matcher::OpaqueArguments => {
-                            arguments
-                                .iter()
-                                .filter(|argument| is_opaque(argument.as_str()))
-                                .count()
-                                >= 2
-                        }
-                        Matcher::HookArity => {
-                            is_hook(&callee) && arguments.len() > MAX_POSITIONAL
-                        }
-                        Matcher::Call(names) => names.contains(&last_segment(&callee)),
-                        Matcher::Literal(_)
-                        | Matcher::TextChild
-                        | Matcher::RedundantBraces
-                        | Matcher::PropSeparator
-                        | Matcher::DisplayIdentity
-                        | Matcher::LongBody => false,
-                    };
-                    if found {
-                        record(&mut violations, &allowed, practice.id, &relative, start);
+                    if !self.in_test(line) {
+                        record(
+                            &mut self.violations,
+                            &self.allowed,
+                            self.relative,
+                            practice.id,
+                            line,
+                        );
                     }
                 }
             }
         }
     }
-    violations
+
+    fn inspect_bodies(&mut self) {
+        for line in bodies::long_bodies(&self.lines, bodies::BODY_BUDGET) {
+            if !self.in_test(line) {
+                record(
+                    &mut self.violations,
+                    &self.allowed,
+                    self.relative,
+                    "long-body",
+                    line,
+                );
+            }
+        }
+    }
+
+    fn inspect_calls(&mut self) {
+        for (start, text) in calls::statements(&self.lines) {
+            if self.in_test(start) {
+                continue;
+            }
+            for (callee, arguments) in calls::call_sites(&text) {
+                self.inspect_call(&callee, &calls::arguments(&arguments), start);
+            }
+        }
+    }
+
+    fn inspect_call(&mut self, callee: &str, arguments: &[String], line: usize) {
+        for practice in PRACTICES {
+            let found = match &practice.matcher {
+                Matcher::OpaqueArguments => {
+                    arguments
+                        .iter()
+                        .filter(|argument| is_opaque(argument.as_str()))
+                        .count()
+                        >= 2
+                }
+                Matcher::HookArity => is_hook(callee) && arguments.len() > MAX_POSITIONAL,
+                Matcher::Call(names) => names.contains(&last_segment(callee)),
+                Matcher::Literal(_)
+                | Matcher::TextChild
+                | Matcher::RedundantBraces
+                | Matcher::PropSeparator
+                | Matcher::DisplayIdentity
+                | Matcher::LongBody => false,
+            };
+            if found {
+                record(
+                    &mut self.violations,
+                    &self.allowed,
+                    self.relative,
+                    practice.id,
+                    line,
+                );
+            }
+        }
+    }
+}
+
+/// Records one finding unless the source line explicitly allows the rule.
+fn record(violations: &mut Violations, allowed: &Allowed, relative: &str, id: &str, line: usize) {
+    let check = format!("practice:{id}");
+    if !allowed.permits(line, &check) {
+        violations.insert((check, format!("{relative}:{line}")));
+    }
 }
 
 /// The sites one element-level matcher finds in a `view!` block.
@@ -142,19 +223,6 @@ fn element_sites(matcher: &Matcher, text: &str) -> Vec<usize> {
         Matcher::PropSeparator => elements::snake_attribute_sites(text),
         _ => Vec::new(),
     }
-}
-
-/// Records one finding, unless the line it sits on allows the rule.
-///
-/// The escape is read from the file the finding is in, so a rule can be blunt:
-/// the site that is right for a reason says so where a reader of the code will
-/// find it, and deleting the comment is what re-arms the rule.
-fn record(violations: &mut Violations, allowed: &Allowed, id: &str, relative: &str, line: usize) {
-    let check = format!("practice:{id}");
-    if allowed.permits(line, &check) {
-        return;
-    }
-    violations.insert((check, format!("{relative}:{line}")));
 }
 
 /// Whether `line` bounds a type parameter by `Display` or `ToString`.

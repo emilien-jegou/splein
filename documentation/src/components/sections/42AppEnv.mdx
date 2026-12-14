@@ -138,13 +138,4 @@ env var read at build time. The builder is the only place a window's title, size
 extensions are declared, so a window that comes up the wrong size is a bug in `fn main`, not
 in a template. And a flag that had no effect means `.parse_cli()` is missing from the chain.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `App::config()` | `index.html` + a build config |
-| a CLI flag | an env var read at build time |
-| `size(900, 600)` | a window the OS owns |
-| per-app config in one builder | `import.meta.env` |
-
 </SectionShell>

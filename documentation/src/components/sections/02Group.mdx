@@ -83,7 +83,7 @@ declares; choose it where the body is written:
 
 ```rust
 // norun: a shape: `…` stands for the children, and which axis holds them is the point
-if vertical.get() { view! { <col>…</col> } } else { view! { <row>…</row> } }
+if vertical() { view! { <col>…</col> } } else { view! { <row>…</row> } }
 ```
 
 ## Sizing: fit until you say otherwise
@@ -132,7 +132,7 @@ Every length takes a string literal or a Rust value, and the value is the live p
 
 ```rust
 // norun: continues the `h` signal above
-<g w="fill" h=h.get() />            // string literal vs live value
+<g w="fill" h=h() />            // string literal vs live value
 ```
 
 Paint has the same twin: `fill="#101014"` is `fill={Color::hex(0x101014)}` at rest, and a
@@ -141,6 +141,11 @@ that read a signal. Paint props are imported, not built in, which is why the her
 can say `fill="#101014"`.
 
 ## Spacing and distribution
+
+One fact about sizes worth stating here: padding is **inside** the size. A box that
+measures 200 wide with `p=16` lays its content into 168; the padding grows the box
+rather than shrinking past it. A stroke paints inset and adds nothing to the size —
+there is no `border-box` question, because there is only one box model.
 
 These are on `<col>` and `<row>` only:
 
@@ -183,7 +188,7 @@ empty state and a missing state are one element, so a `<col>` needs no `if` per 
 
 A list that *changes* is a flow node rather than a hole, because the hole is a value: `for row in
 rows` over the handle — a `Signal<Vec<T>>` or a `Computed<Vec<T>>` — re-reads it on every flatten,
-so rows arrive and leave. `for row in rows.get()` evaluates the expression once, when the node is
+so rows arrive and leave. `for row in rows()` evaluates the expression once, when the node is
 built, and holds that list for as long as it lives.
 
 ```rust
@@ -249,22 +254,5 @@ has to say `text:` to be unambiguous. Tokens are plain Rust values, never a styl
 inside it, and every `for` row inside it, painting at 14 px — the styled box has no run of
 its own at that depth. Put the size on the element that holds the run, or keep the run
 directly inside the styled box.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `<col>` / `<row>` | `<div style="display:flex; flex-direction:column/row">` |
-| `<g>` | a `<div>` whose children are already laid out for you |
-| `text:fs=13` on a container | setting the font on that element for its own text |
-| `gap=8` | `gap: 8px` |
-| `p=24`, `m=16` | `padding`, `margin` |
-| `justify` / `items` | `justify-content` / `align-items` |
-| `w="fill"` | `flex: 1` (the space is *claimed*, not measured) |
-| `fit` (default) | `width: fit-content` |
-
-The two that bite: **there is no inline or block flow** — every container is a flex
-container, and a run never reflows around a sibling the way an HTML inline element does;
-and **typography never descends**, which is why the `<g>` above stays at 14 px.
 
 </SectionShell>

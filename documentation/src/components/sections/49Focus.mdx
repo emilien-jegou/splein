@@ -94,6 +94,11 @@ or `FocusTheme::plain(color)` for a single colour. When focus changes, the stop 
 revealed through its registered scrollers after layout: one scroll per frame,
 innermost first.
 
+A scope is also where a shortcut stops being global: a binding bound inside a scope's
+keymap fires only while that scope is active — the save-in-the-editor chord and the
+Escape-closes-the-dialog chord are the same mechanism as the global one, held by
+something narrower.
+
 ## Scopes: the dialog, the menu, the roving list
 
 `FocusScope` is a **marker, not a container**. It pushes a policy when it mounts,
@@ -171,7 +176,7 @@ several presses (`"Primary+K Primary+C"`).
 input
     .bind("Primary+S", "save", || save())
     .expect("a literal chord")
-    .when(|| dirty.get());
+    .when(|| dirty());
 ```
 
 `bind` answers a `Result`, so a bad chord is settled before the chain runs. It
@@ -209,15 +214,5 @@ not the only thing that knows which control owns focus.
 is focused, unless its scope policy says otherwise. So "this shortcut only works
 in the editor" is `.in_scope(EDITOR)` on the binding, not a check inside the
 handler.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `use_input()` controller | a global `keydown` listener plus a focus manager |
-| `Focusable` | `tabIndex` on an element |
-| `FocusScope` + `trap` | a focus-trap library, or `<dialog>` |
-| `Keymap` bindings | a hotkey library |
-| scope gating | conditional hotkeys by route or modal state |
 
 </SectionShell>

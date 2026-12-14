@@ -11,9 +11,9 @@ pub fn Pg36_Page() -> impl IntoElement {
     view! {
         <col gap=12 fill="#101014">
             // Rust's chain, between children: the branch's children mount and unmount with it
-            if open.get() {
+            if open() {
                 <g p=12 rounded=8 fill="#1C1C22">"now you see me"</g>
-            } else if pending.get() {
+            } else if pending() {
                 <text fs=13 color="#9CA3AF">"one moment"</text>
             } else {
                 <text fs=13 color="#9CA3AF">"hidden"</text>

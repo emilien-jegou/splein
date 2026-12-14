@@ -10,11 +10,11 @@ fn example() -> impl IntoElement {
         std::future::ready(Ok::<String, String>(label)).await
     });
 
-    // not `let text = match user.get() …`: a value computed in the body is a value
+    // not `let text = match user() …`: a value computed in the body is a value
     // computed once, at mount. The branch has to be a flow node to be live.
     view! {
         <col gap=4>
-            match user.get() {
+            match user() {
                 Resource::Pending => { "loading" }
                 Resource::Ready(name) => { {name.clone()} }
                 Resource::Failed(error) => { {format!("failed: {error}")} }

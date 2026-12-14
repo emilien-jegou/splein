@@ -9,7 +9,7 @@ pub fn Page() -> impl IntoElement {
         // mounted, only the value switches.
         <g p=8 rounded=8 fill="#2563eb"
            if @pressed { p=6 }
-           on:click={move |_| presses.set(presses.get() + 1)}>
+           on:click={move |_| presses.set(presses() + 1)}>
             "press me"
         </g>
     }
@@ -23,10 +23,9 @@ pub fn Page() -> impl IntoElement {
 
 ## Axes, not pseudo-classes
 
-In React you reach for `:hover` and `:active` in CSS, or you keep `useState` and
-swap a `className`. riode does the second thing, with the state supplied by the
-engine: a box names an **axis**, and `if @name` switches props while that axis
-holds.
+A box names an **interaction state** — an **axis** — and `if @name` switches props
+while that axis holds. The state itself is supplied by the engine: you never track
+"am I hovered" by hand, you read the axis the engine keeps.
 
 Those axes are **values, not selectors**. The engine writes one value per box, and
 the box reads it in the same place it declares its other props. There is no
@@ -57,6 +56,10 @@ can change padding without losing the state of anything inside it.
 
 ## A press is three values
 
+One property of `@pressed` to rely on: it stays true from button-down until release,
+even when the pointer slides off the box — a held button still looks held. That is what
+makes it the axis for "down until up" rather than for the click itself.
+
 A press reads well when three values move in the same frame: the fill darkens, the
 box drops a pixel, and the shadow loses its offset, so the surface reads as meeting
 the box rather than the box sliding on its own.
@@ -71,7 +74,7 @@ pub fn PressCounter() -> impl IntoElement {
             <g px=16 py=10 rounded=10 fill="#2563eb" shadow="0pt 2pt 0pt #1e40af"
                if @hovered { fill="#3b82f6" }
                if @pressed { fill="#1d4ed8" y=1 }
-               on:click={move |_| presses.set(presses.get() + 1)}>
+               on:click={move |_| presses.set(presses() + 1)}>
                 {presses.map(|n| format!("pressed {n} times"))}
             </g>
         </col>
@@ -93,15 +96,5 @@ travels. It is the down/up pair, not the click.
 stylesheet, a class, or a selector that restyles the box; there is none. You
 declare which value changes, on the box, and the box only restyles — a `<g>` that
 switches props rebuilds no children.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `if @pressed { … }` | the `:active` pseudo-class |
-| `if @hovered { … }` | `:hover` |
-| `if @focused { … }` | `:focus-visible` |
-| the prop switch | conditional `className`s |
-| the node staying mounted | a CSS rule (no render at all) |
 
 </SectionShell>

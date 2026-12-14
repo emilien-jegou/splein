@@ -75,10 +75,6 @@ Everything else in that table is bare, and `cargo lint`'s `redundant-braces` pra
 reports the braces that carry none, so the convention is a rule rather than a taste to
 argue about in review.
 
-`crates/primitives/tests/attr_value_probe.rs` is the inventory this table
-promises: one prop per shape written bare, the same tree written braced beside it,
-and a recorder asserting both spellings land the same value.
-
 ## An attribute name can be namespaced
 
 An attribute name splits at its first colon into a **namespace** and a **member**:
@@ -113,10 +109,9 @@ Three things follow from that rule, and none of them needs a second spelling:
 - **The return type decides whether the event continues.** A closure that returns nothing bubbles; one
   that returns `Propagation::Stop` stops the walk. That is why an event is one member and not two —
   there is no `_handled` twin to reach for — and it holds on an element and on a component tag alike.
-- **A method path is not a value.** `on:click={count.increment}` names a method with no call, and Rust
-  has no value for that (`E0615`, "attempted to take value of method", with the fix in the message). A
-  handler that ignores the event is `move |_| count.increment()`; one that reads it names the
-  parameter.
+- **A method path is not a value.** `on:click={count.increment}` names a method with no call, and
+  Rust refuses it — a handler that ignores the event is `move |_| count.increment()`; one that
+  reads it names the parameter.
 - **A stored handler is a handler**, not a bridge: `riode::input::Handler<T>` and
   `riode::input::Callback<T>` implement `Fn(&T) -> Propagation`, so a value you hold — an argument, a
   record member — goes into the slot as the closure it is, and its own answer (stop or bubble)
@@ -133,9 +128,6 @@ Three things follow from that rule, and none of them needs a second spelling:
   all: it is `Handler` behind an `Option` (see [Components](/docs/components)), and an empty one
   bubbles, which is what an unfilled slot does anyway.
 
-  That is a nightly-only impl behind `riode-core` (`fn_traits`, `unboxed_closures`) — closure traits
-  cannot be implemented on stable. Nothing downstream gates: using a type that implements `Fn` is
-  stable.
 
 ## Three doors, not two
 
@@ -165,6 +157,15 @@ The three doors divide by *lifetime*: a prop is a value the node is configured w
 something the node contains, and a behavior is a machine the node keeps running — a drag, a gesture, a
 reorder. `attach` is a builder method too — `g::build().attach(drag)` — for a value assembled across
 statements; the attribute is the form to write when the value fits inline.
+
+## Text, comments, and grouping without a box
+
+A bare string between tags is a text run owned by the box; an ordinary Rust comment
+(`// …`) is allowed between children and vanishes at compile time.
+
+There is no fragment tag. Content that needs no box of its own is a tuple or several
+runs where a single child is expected; a group without a visual decision (`<g>`) is the
+box you reach for when children need one parent but no paint.
 
 ## What the shape gives you
 
@@ -273,17 +274,4 @@ Two honest limits. It completes from the vocabulary, not from your crate's types
 the only door, and the compiler is still the only thing that knows your `Props` for sure. And it does
 not format; `cargo fmt` formats Rust, and a `view!` block is Rust once the macro has it.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `view! { … }` | JSX |
-| `<g>` | `<div>` |
-| `#[component] fn Page()` | a function component |
-| `{count}` in a run, `{expr}` as a child | `{expr}` |
-| a prop value written bare | an attribute written bare |
-
-The one that bites: **`view!` is not a template.** It lowers to builder calls at
-compile time, so there is no virtual DOM in the middle and no re-render to
-schedule — the parts that read a signal are what get rewritten.
 </SectionShell>

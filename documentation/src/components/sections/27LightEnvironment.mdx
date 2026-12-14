@@ -102,17 +102,4 @@ light and `Shadow::from("0 8 24 #00000060")` does not, so a card and the toolbar
 above it can disagree about the sun while both look deliberate. Pick one spelling
 for a surface and its neighbours.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| the light environment | a CSS custom property the whole subtree reads |
-| `Shadow::elevation(n)` | `box-shadow` written from a theme token |
-| sampling the desktop behind a window | nothing — a page cannot read the desktop |
-| glass and blur stages | `backdrop-filter: blur(…)` over one stacking context |
-
-The comparison stops at the important point: a web page can blur what the browser
-already composited, while a riode window samples the desktop itself. That is why
-the light is data the app can read rather than a CSS function.
-
 </SectionShell>

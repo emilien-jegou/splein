@@ -31,14 +31,14 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-You already know this list from React: `items.map(…)` with a `key` per item, because without one the
-reconciler matches by position and state follows the slot instead of the item. riode has the same diff
-and the same failure, so the fix is the same fix.
+A list of items needs a **key** per item, because without one the reconciler matches by
+position and state follows the slot instead of the item.
 
-Two things change. The loop is Rust inside `view!` — `for row in rows key={|row| row.id}` — and
-the key is a closure over the item, not a prop on a child. And `for` is the reactive version: its
-items expression is re-read every time the list flattens, so the handle itself is what the loop
-reads; a plain `map()` in a body is Rust building a list once, at mount.
+Two things make the loop different from a plain `map`. It is Rust inside `view!` —
+`for row in rows key={|row| row.id}` — and the key is a closure over the item, not a
+prop on a child. And `for` is the reactive version: its items expression is re-read
+every time the list flattens, so the handle itself is what the loop reads; a plain
+`map()` in a body is Rust building a list once, at mount, and never again.
 
 ## The shape
 
@@ -57,8 +57,8 @@ yields column items. The index is in scope only when the header pattern asks for
 
 **The items expression is the handle, not its value.** A `Signal<Vec<Row>>` or a
 `Computed<Vec<Row>>` is read again on every flatten, which is what makes a row arriving or leaving
-reach the screen; `rows.get()` hands the loop one `Vec` captured at build, and the list is frozen
-where it was. The same rule as a child: `{rows}` is a producer, `{rows.get()}` is a snapshot.
+reach the screen; `rows()` hands the loop one `Vec` captured at build, and the list is frozen
+where it was. The same rule as a child: `{rows}` is a producer, `{rows()}` is a snapshot.
 
 ## What the key buys
 
@@ -82,7 +82,7 @@ pub fn Page() -> impl IntoElement {
 ```
 
 In a component body that is Rust building a list at mount time: it splices children that never update,
-because the body runs once. `for` is the reactive version — and `for row in rows.get()` is the same
+because the body runs once. `for` is the reactive version — and `for row in rows()` is the same
 snapshot written shorter, because the loop holds the `Vec` the call produced, not the signal.
 
 ## The one that bites
@@ -92,17 +92,8 @@ name: reorder the list and every row's state stays in its slot. Keying by positi
 states explicitly, and it resets state to the slot — deliberately, for rows that really are
 interchangeable.
 
-The symptom is the React one: type into the third row, sort the list, and the text is in whichever row
-moved into third place. Focus and in-flight animations follow the same wrong slot.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `for x in xs { … }` | `items.map(...)` |
-| `key={\|row\| row.id}` | the `key` prop — same rule, same reason |
-| the diff | React's reconciler keyed diff |
-| state per row | component state per keyed item |
-| `key=_` | an index key, written on purpose |
+The symptom, when the key is missing: type into the third row, sort the list, and the
+text is in whichever row moved into third place. Focus and in-flight animations follow
+the same wrong slot.
 
 </SectionShell>

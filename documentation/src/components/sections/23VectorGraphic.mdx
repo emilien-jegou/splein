@@ -19,7 +19,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-`<vec>` is an SVG `d` string parsed into a path the engine fills and strokes directly — no bitmap, no bake step. In React you write `<svg viewBox="…"><path d="…" /></svg>` and style it from CSS; here the path *is* the element, and the colour arrives as props like any other painted surface.
+`<vec>` is an SVG `d` string parsed into a path the engine fills and strokes directly — no bitmap, no bake step. The path *is* the element: an SVG `d` string as the geometry, and colour, stroke and dash arrive as props like any other painted surface.
 
 ## The props
 
@@ -168,15 +168,5 @@ need it. An app that only bakes icons at build time links neither.
 **There is one fill rule, and it is non-zero.** The engine triangulates every `<vec>` with `riode::foundation::path::FillRule::NonZero`, so a copied `.svg` keeps its holes only where the inner contour winds the other way.
 
 The symptom: a `d` that renders with a hole in the browser paints as a filled blob here — an icon with a cut-out centre, a letter with a counter. There is no prop that switches the rule, so the fix is in the path data: reverse the winding of the inner contour.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `<vec d=…>` | `<svg viewBox=…><path d=…></path></svg>` |
-| `<svg>` (baked to a bitmap) | an inline `<svg>` imported as an asset |
-| the fill rule | `fill-rule`, which riode does not expose — always non-zero |
-| dashes with an animated offset | `stroke-dasharray` + `stroke-dashoffset` |
-| a path built at runtime | JSX with a template-string `d` |
 
 </SectionShell>

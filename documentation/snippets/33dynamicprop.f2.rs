@@ -9,7 +9,7 @@ pub fn Pg33_F2_Tint() -> impl IntoElement {
 
     view! {
         <col gap=8>
-            <g w=80 h=40 fill={move || Paint::from(accent.get())} />
+            <g w=80 h=40 fill={move || Paint::from(accent())} />
             <g w=80 h=40 fill=wash />
         </col>
     }

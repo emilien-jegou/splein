@@ -30,6 +30,10 @@ decision as much as a typographic one.
 | `wrap="nowrap"` | never break — the whole line is the run's min-content floor |
 | `wrap="balance"` | break at word boundaries, then even the line lengths out |
 
+A text run a box *owns* — a bare string child, not a `<text>` element — takes its wrap
+from the box's `text:` namespace: `text:wrap="nowrap"` on the container is how one
+anonymous line refuses to break.
+
 ## The literal, and the value
 
 ```rust
@@ -72,16 +76,5 @@ For the clamp, see [Text layout](/docs/text-layout).
 `wrap` is the run's own property and no run inherits it. A `<text>` inside a container that
 wraps is still whatever its own `wrap` says — so a label folding where you did not expect is a
 run you forgot to mark `nowrap`, not a parent you styled wrong.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `wrap="wrap"` | `white-space: normal` + `overflow-wrap: break-word` |
-| `wrap="nowrap"` | `white-space: nowrap` |
-| `wrap="balance"` | `text-wrap: balance` |
-| wrapping decided per run | wrapping decided by the inherited style |
-
-The one that bites: **a run does not inherit its wrap.**
 
 </SectionShell>

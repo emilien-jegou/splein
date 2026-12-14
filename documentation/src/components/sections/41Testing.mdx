@@ -26,8 +26,8 @@ assert_eq!(rect.width, 200.0);`
 
 ## Geometry assertions
 
-In React you render into jsdom, which has no layout: every `getBoundingClientRect()` is
-zeros. Here you mount the same tree into a headless engine and read the rects it produces.
+You mount the tree into a headless engine — the full layout runs — and read the rects it
+produces. Assertions are about geometry, not markup.
 
 ```rust
 // norun: a fragment: it continues the code above
@@ -68,12 +68,4 @@ means driving the router's inputs directly.
 mounted but never advanced has no resolved rect, so `flow_rect(key)` returns `None` — a test
 that meant to catch a wrong width fails on a missing rect instead.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| the headless engine | `@testing-library/react` + jsdom |
-| `engine.advance(dt)` | fake timers |
-| a rect assertion | `getBoundingClientRect` in jsdom, with a real layout engine behind it |
-| a pixel test | a screenshot diff |
 </SectionShell>

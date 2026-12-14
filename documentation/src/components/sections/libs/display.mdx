@@ -94,8 +94,7 @@ Nothing blocks the render. With no readable devices the backend emits `Gone`, th
 
 ## What ships
 
-| Crate hook | React |
-| :--- | :--- |
-| `use_display()` | a `useSyncExternalStore` over a polled snapshot |
+One hook, `use_display()`: a polled snapshot behind signals — availability flips
+without the app wiring a listener.
 
 </SectionShell>

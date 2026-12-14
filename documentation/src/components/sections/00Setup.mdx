@@ -105,6 +105,20 @@ the code at the top of this page — is six calls:
 | `hot_reload(true)` | whether saves are applied live | no |
 | `run(|| my_app_ui::Page())` | the root component | the *component* does |
 
+## What the machine needs
+
+Rust (a current stable toolchain) is the only toolchain. Two system pieces decide what
+happens at runtime, and both fail with a message rather than a blank window:
+
+- **A Vulkan driver.** The engine renders through Vulkan; startup stops and names the
+  missing adapter if no capable GPU or driver is found. On most desktop Linux installs
+  this is `mesa-vulkan-drivers` (or your vendor's driver) — the same package a browser
+  needs for WebGPU.
+- **GStreamer, for `<video>`.** The video tag runs playback in a sandboxed GStreamer
+  process. An app that uses no `<video>` never touches it; one that does needs the
+  GStreamer library and the plugins for the formats it plays (the base and good sets
+  cover the common ones) on the system or in the Flatpak runtime.
+
 ## Run it
 
 ```bash
@@ -143,18 +157,11 @@ The second one: if a change to `view.rs` does *nothing at all*, check that the f
 actually in the library the watcher builds — a new module needs a `pub mod` line in
 `lib.rs`.
 
-## In React terms
+## About this site
 
-| riode | web |
-| :--- | :--- |
-| `cargo run` | `npm run dev` |
-| `App::config().size(900, 600).run(Page)` | `createRoot(el).render(<App />)` plus a window size |
-| hot reload swapping the view | HMR, but the process and its state survive |
-| a `.rs` file per view | a `.tsx` file |
-| `parse_cli()` | reading `process.env` and `location.search` yourself |
-
-The one that bites in both worlds: **the app is the thing you run.** There is no dev
-server and no bundle step — the engine owns the window, the frame loop and the view, so
-`cargo run` is the whole toolchain.
+Every page is searchable: press `/` to jump to the sidebar's filter, or use the search
+button to open the command palette, which searches every page's title and text. Code on
+a page is not decoration — each page's opening example is compiled against the framework
+in CI, so a snippet you copy is a snippet that built.
 
 </SectionShell>

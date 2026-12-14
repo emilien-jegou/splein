@@ -61,11 +61,11 @@ view! {
 
 | Prop | What it does | Page |
 | :--- | :--- | :--- |
-| `w` / `h` | the size: a number of points (bare or `"8pt"`; `"8px"` is refused — a size may not follow the display), `"fill"` / `"fill(2)"`, `"fit"`, `"fit(min)"`, `"fit(max)"`, `"fold"`, `"50%"`, a viewport ratio (`"50vw"`, `"60vh"`, `"80vmin"`, `"50vmax"`), `"min(100%, 600)"` / `"max(200, 30%)"` for one bound, or `"clamp(240, fill, 480)"` for both — every one a word inside the string, never a function call at the call site. Default `fit`; takes a signal of `f32` or of `Sizing` | Sizing |
+| `w` / `h` | the size: a number of points (bare or `"8pt"`; `"8px"` is refused — a size may not follow the display), `"fill"` / `"fill(2)"`, `"fit"`, `"fit(min)"`, `"fit(max)"`, `"fold"`, `"50%"`, a viewport ratio (`"50vw"`, `"60vh"`, `"80vmin"`, `"50vmax"`), `"min(100%, 600pt)"` / `"max(200pt, 30%)"` for one bound, or `"clamp(240pt, fill, 480pt)"` for both — every one a word inside the string, never a function call at the call site. Default `fit`; takes a signal of `f32` or of `Sizing` | Sizing |
 | `aspect-ratio` | a number: width over height | Sizing |
-| `p` | padding: a number, or a whole `Padding` (`"10 20"`, `Padding::symmetric(…)`). Default `0` | Spacing |
+| `p` | padding: a number, or a whole `Padding` (`"10pt 20pt"`, `Padding::symmetric(…)`). Default `0` | Spacing |
 | `px`, `py`, `pt`/`pr`/`pb`/`pl` | one part of the same `Padding`, live if you pass a producer | Spacing |
-| `m` | margin: a number, or a whole `Margin` (`"8 16 24 32"`). Default `0` | Spacing |
+| `m` | margin: a number, or a whole `Margin` (`"8pt 16pt 24pt 32pt"`). Default `0` | Spacing |
 | `mx`, `my`, `mt`/`mr`/`mb`/`ml` | one part of the same `Margin`, live if you pass a producer | Spacing |
 
 The bounds are attributes (`min-w=320 max-w=600`, and `min-h`/`max-h`) or, when the box is
@@ -200,15 +200,15 @@ chooses its own.
 | `at` | where a **child** starts, physically zero-based: `at=(0, 2)`, with `_` on an axis leaving that axis to placement — `at=(0, _)` pins the column, not the cell. Stated cells are reserved before the automatic cursor runs. Default both axes to placement | Auto grid |
 | `share-rows` / `share-cols` | a group name: the parent makes every member's corresponding bands one size, so three cards' titles line up (`<col share-rows="product">`) | Alignment |
 | `gap` | points, or a pair `"8 16"` — rows first, then columns, in every container. Default `0`. Takes `pt` and `px`; a share is refused | Spacing |
-| `gap-x`, `gap-y` | points on the physical axis. Default `0` | Spacing |
-| `cols`, `rows` | a count (`cols=3`), a track list (`"200 \| fill"`), a derived count (`"repeat(auto, 180)"`), or a bound between two lengths (`"min(25%, 280) \| fill"`) | Auto grid |
-| `auto-rows`, `auto-cols` | one track (`160`, `"fit"`, `"clamp(100, fill, 240)"`) for every track past the stated list. Default content-sized | Auto grid |
+| `gap-x`, `gap-y` | a length on the physical axis: a bare number of points, or `"8pt"` / `"2px"`. Default `0` | Spacing |
+| `cols`, `rows` | a count (`cols=3`), a track list (`"200pt \| fill"` — a length in a track states its unit), a derived count (`"repeat(auto, 180pt)"`), or a bound between two lengths (`"min(25%, 280pt) \| fill"`) | Auto grid |
+| `auto-rows`, `auto-cols` | one track (`160`, `"fit"`, `"clamp(100pt, fill, 240pt)"`) for every track past the stated list. Default content-sized | Auto grid |
 | `content` | the `justify` vocabulary, for the line bands within the box (`align-content`) | Auto grid |
 | `wrap` | `"auto"` or `"none"`. Default `"none"` | Flow |
 | `pack` | where the next item goes: `"sequential"` (default) fills the cells in order, `"masonry"` drops it into the shortest lane | Auto grid |
 
 A live flow field is **typed**, not a string that happens to be there: `justify` takes a
-`Distribution`, `gap` takes a `Gap`. So `justify={move || space.get()}` follows a signal
+`Distribution`, `gap` takes a `Gap`. So `justify={move || space()}` follows a signal
 while `justify="between"` reads the word's own grammar. There is no `AutoGrid` element:
 auto-grid is the `cols` prop.
 
@@ -251,7 +251,7 @@ namespace exists because `color` and `fill` on a box already mean paint. See
 
 | Prop | What it does | Page |
 | :--- | :--- | :--- |
-| `fill` | the surface: a colour string, `Color`, a gradient, or a producer of a `Paint` (`fill={move \|\| Paint::from(c.get())}`) | Fills & shapes |
+| `fill` | the surface: a colour string, `Color`, a gradient, or a producer of a `Paint` (`fill={move \|\| Paint::from(c())}`) | Fills & shapes |
 | `rounded` | a radius in points — one number; four corners are `shape="rounded a b c d"` | Fills & shapes |
 | `squircle` | a radius in points at exponent `4.0`; any other exponent is `superellipse` or `shape="squircle r e"` | Fills & shapes |
 | `superellipse` | a `(radius, exponent)` pair — `2.0` is a circle, larger is flatter | Fills & shapes |
@@ -441,13 +441,4 @@ attribute is a compile error.
 The second is write order under an arm: a base written *after* the arm replaces it, so
 `<g if @hovered { w=320 } w=100 />` is always 100 and never looks animated.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| the prop tables above | DOM attributes and CSS properties |
-| `w="fill"` | `flex: 1` |
-| a `Transition` value | `transition: …` |
-| `on:click` | `onClick` |
-| a prop value written bare | an attribute written bare |
 </SectionShell>

@@ -20,8 +20,7 @@ pub fn Page() -> impl IntoElement {
 
 ## Declare the gesture on the box
 
-In React you write `onPointerDown`, keep the start offset in a ref, and clamp the
-result in `onPointerMove`. Here you say what the gesture *is*:
+You do not assemble the gesture from pointer events; you say what the gesture *is*:
 
 ```rust
 <g drag="x snap=0,110,220 elastic=0.15 momentum" w=220 h=36 />
@@ -59,7 +58,7 @@ Two cases the attribute cannot reach:
 ```rust
 // norun: a fragment: it continues the code above
 // 1. a spec assembled from live data — a bound the user typed, a snap set from a theme
-let spec = DragSpec::default().axis(DragAxis::Y).bounds(0.0, limit.get()).momentum();
+let spec = DragSpec::default().axis(DragAxis::Y).bounds(0.0, limit()).momentum();
 
 // 2. one spec feeding two boxes: parse once, clone per box (each bind owns a signal)
 let shared = drag!("x snap=0,110,220");
@@ -175,12 +174,4 @@ And **reordering mutates your data through one callback.** The engine computes t
 follow animation; your handler updates the array. A handler that also animates the
 rows fights the reconciler, and the row lands twice.
 
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `drag="x snap=0,110,220"` | a `snap` config object on a drag library |
-| `drag!("…").bind()` | dnd-kit's `useDraggable`, without the library |
-| `ReorderState` and its `on_reorder` | `framer-motion`'s `Reorder` component |
-| the FLIP follow | `layout` animations, built in |
 </SectionShell>

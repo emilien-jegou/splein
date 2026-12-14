@@ -98,7 +98,7 @@ landed on, and it is the only event that does.
 
 ```rust
 // norun: a fragment — an overlay that closes on an outside click and swallows what it covers
-if open.get() {
+if open() {
     <g on:capture-press={move |_| { close(); Propagation::Stop }}>
         <g fill="#00000080" w="fill" h="fill" />   // the scrim
     </g>
@@ -109,6 +109,19 @@ Returning `Propagation::Stop` there **claims** the press: nothing inside sees it
 is delivered when the pointer lifts, and focus does not move. Returning nothing leaves the
 press exactly as it was — an observer, not an interceptor — so a capture handler that only
 wants to know about presses costs the UI nothing.
+
+## A capture phase exists; a prevent-default does not
+
+`on:capture-press` is the capture phase — one member, because the one thing a capture
+handler must decide is *did the press land where they aimed*. There is no bubbling-phase
+`on:capture-*` for the other events: a pointer-move observation is `on:pointer-move`,
+already.
+
+There is also no `preventDefault()`, because there is no default to prevent — the engine
+invents no behaviour for a box. The two web habits that prevent-default served have direct
+spellings: stopping an event from going further is `Propagation::Stop` (a capture handler
+that stops it *before* the target is the closest thing to intercepting), and suppressing a
+browser action does not exist because there is no browser.
 
 ## The three states, and `@`
 
@@ -141,6 +154,10 @@ bubbles up. A box is focusable when it says `tab-index`, or when a focusable pri
 inside it. Dialogs, menus and roving lists group that with a focus *scope*, so Tab cycles
 inside them instead of escaping to the window behind:
 
+A shortcut that must work with no field focused — save, quit, the palette — belongs in
+the runtime's input-controller keymap (`use_input().bind(…)`); a binding is global
+unless the keymap that holds it is scoped to a focus scope.
+
 [Deeper: keyboard and focus](/docs/focus) · [accessibility](/docs/accessibility)
 
 ## The one that bites
@@ -163,24 +180,5 @@ box, or watch the position with `on:scroll`.
 The second bite: **`on:click` is a completed gesture, not a press.** A handler that fires
 on `on:pointer-down` and a handler on `on:click` are not the same event, and a drag that
 started on the box will not produce a click.
-
-## In React terms
-
-| riode | React / DOM |
-| :--- | :--- |
-| `on:click={move \|_\| …}` | `onClick={() => …}` |
-| `on:pointer-down` | `onPointerDown` |
-| returning `Propagation::Stop` | `e.stopPropagation()` |
-| bubbling to the parent | the same bubbling |
-| `on:capture-press` | `onPointerDownCapture`, and `preventDefault()` in one attribute |
-| `if @hovered { fill=… }` | `:hover { … }` |
-| `if @focused { … }` | `:focus-visible { … }` |
-| `cursor="pointer"` | `cursor: pointer` |
-| `tab-index=0` | `tabIndex={0}` |
-| `on:swipe`, `on:pinch`, `on:long-press` | nothing built in — a gesture library |
-
-The one that bites: **`e.stopPropagation()` is not a method call you remember to make.**
-It is the return type of the closure, so the compiler tells you when a handler was
-supposed to stop an event and returned `()` instead.
 
 </SectionShell>

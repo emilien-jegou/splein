@@ -29,9 +29,8 @@ A pointer event goes to the **innermost** box that has a handler for it. From
 there the walk climbs: each ancestor with a handler runs in turn, outermost last.
 If you have used DOM bubbling, this is the same order — closest box first.
 
-The difference is where the handler lives. In React you pass `onClick` and the
-runtime attaches a listener; here the closure is **stored on the box**, so there is
-one handler per box and nothing to add or remove at runtime.
+The closure is **stored on the box** — one handler per box, attached when the box is
+built, nothing to add or remove at runtime.
 
 ```rust
 // norun: continues the `log` helper above
@@ -88,21 +87,18 @@ Use the literal for a fixed mode — `hit-test="passthrough"` on a decorative
 overlay. Use the value when participation is computed, as in
 `hit-test={if enabled { HitTest::Auto } else { HitTest::Passthrough }}`.
 
+## Why a child past the parent's edge is still hit
+
+Hit testing does not clip to the parent's rectangle: a child that paints (or is
+positioned) outside its parent is hittable where it is. `clip=true` on the parent puts
+the child's hit region and its paint under the same cut, which is what an overflowing
+list, a collapsed menu and a canvas viewport all want.
+
 ## The one that bites
 
 **Stopping is a decision the closure makes, so a handler can stop an event by
 accident.** A body that ends in a statement returns `()`, and `()` bubbles — but
 a body that ends in an expression returning `Propagation::Stop` swallows the event
 for every ancestor. When a parent stops hearing clicks, read the child's last line.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `on:click` on any box | `onClick` |
-| bubbling | DOM bubbling, innermost first |
-| `Propagation::Stop` | `stopPropagation()` |
-| hit testing | pointer-events geometry, computed for you |
-| no event delegation needed | the engine routes per box |
 
 </SectionShell>

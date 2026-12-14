@@ -20,7 +20,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-Every painted box is one `LayerPaint`: five slots, each holding an ordered chain of stages. In React one element carries `box-shadow`, `background`, `border` and `filter` as a property list, and their interaction is whatever the spec says. Here the slots decide.
+Every painted box is one `LayerPaint`: five slots, each holding an ordered chain of stages — shadow, fill, border, composite. Which paints when is decided by the slots, not by a property list and a spec document.
 
 ## What the five slots are
 
@@ -82,15 +82,5 @@ The full stage contract — lane count, body, needs — is in [Writing a pass](/
 **CSS orders a box's paint and its filter by the property list; riode orders them by slot.** A `blur=` on a box that also has a `stroke=` blurs the stroke, because the stroke is inside the layer the blur lands.
 
 The symptom: you add `blur=` to soften a background and the border goes soft with it. No spelling reverses the order, so the fix is structural — take the border out of that box, or drop one of the two.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `underlay` / `surface` / `after_children` / `composite` | `box-shadow` / `background` / `border` / `filter` on one element |
-| a slot holding a chain | a shorthand that expands to several properties |
-| `requires_isolation` | `isolation: isolate`, decided for you |
-| `Needs::backdrop` | `backdrop-filter`, with the capture region computed |
-| `mask=` multiplying the finished layer | `mask` on the element, but cutting the border too |
 
 </SectionShell>

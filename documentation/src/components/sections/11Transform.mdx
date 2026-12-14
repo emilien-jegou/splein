@@ -71,7 +71,7 @@ pub fn Pulse() -> impl IntoElement {
 
     view! {
         <g w=80 h=40 rounded=10 fill="#2563EB"
-           transform={move || Transform::from_scale(scale.get(), scale.get())} />
+           transform={move || Transform::from_scale(scale(), scale())} />
     }
 }
 ```
@@ -85,15 +85,5 @@ pub fn Pulse() -> impl IntoElement {
 The symptom is an overlap or a hole you cannot explain from the props, because the props that decide the slot are `w`, `h` and the flow of the container. If you need the layout to move, change those; reach for `transform` when only the picture should move.
 
 The second bite is order. `translate 4pt 8pt rotate 6` is not `rotate 6 translate 4pt 8pt`, and both compile: there is no warning for writing them the wrong way round.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `transform="translate 4pt 8pt rotate 6"` | `transform: translate(4px, 8px) rotate(6deg)` |
-| `Transform::from_scale(1.2, 1.2)` | `scale(1.2)` |
-| ops composing left to right | the matrix multiplication order |
-| animating a transform | a GPU-composited CSS transition |
-| `transform` on the box | `transform` on that element, with no cascade around it |
 
 </SectionShell>

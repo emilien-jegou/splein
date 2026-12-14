@@ -8,8 +8,8 @@ use super::prop_value::lower as lower_prop_value;
 use crate::primitives::attr::{attr_method, attr_method_at, attr_value_tokens, strip_braces};
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
-use riode_vocabulary::tags;
 use riode_rsx::node::{KeyedAttributeValue, Node, NodeAttribute};
+use riode_vocabulary::tags;
 use std::collections::HashMap;
 use syn::spanned::Spanned;
 
@@ -42,9 +42,7 @@ pub(crate) fn is_engine_owned(key: &str) -> bool {
         Ok(method) => method,
         Err(_) => crate::primitives::attr::plain_method(key),
     };
-    is_group_builtin(key)
-        || is_group_builtin(&method)
-        || riode_vocabulary::is_namespaced(key)
+    is_group_builtin(key) || is_group_builtin(&method) || riode_vocabulary::is_namespaced(key)
 }
 
 /// Whether a tag is one of the container tags, per the tag table: `<g>`, its long spelling and the
@@ -210,11 +208,7 @@ fn partition_keys(el: &Element) -> Vec<(&'static str, proc_macro2::Span)> {
 /// damage rule and owns an offset and a rubber band. So it is `<scroll>`, and the words that only
 /// mean something there (`axis`, `overscroll`, `scroll_offset_x`/`_y`) are refused elsewhere —
 /// `<g scrollable>` was a box that looked like it scrolled and did not (T0.9).
-fn reject_viewport(
-    target: &str,
-    name: &str,
-    span: impl quote::ToTokens,
-) -> syn::Result<()> {
+fn reject_viewport(target: &str, name: &str, span: impl quote::ToTokens) -> syn::Result<()> {
     if tags::viewport_tag(target) || !riode_vocabulary::viewport_property(name) {
         return Ok(());
     }
@@ -249,7 +243,14 @@ fn reject_viewport_gesture(
     if namespace != "on" {
         return Ok(());
     }
-    let owned = ["click", "drag-end", "drag-start", "drag-step", "key", "wheel"];
+    let owned = [
+        "click",
+        "drag-end",
+        "drag-start",
+        "drag-step",
+        "key",
+        "wheel",
+    ];
     if !owned.contains(&member) {
         return Ok(());
     }
@@ -330,6 +331,7 @@ fn prop_name_check(prop: &syn::Ident, marker: &TokenStream2) -> TokenStream2 {
     }
 }
 
+#[allow(clippy::too_many_arguments)] // One recursive arm walk: parent condition, exposure and axes travel together.
 fn lower_conditional_attributes(
     attributes: &[NodeAttribute],
     target: &str,
@@ -343,119 +345,17 @@ fn lower_conditional_attributes(
     // One tag, many arms: every closure below owns what it reads, so it captures a clone made when
     // the arm is written. The outer `__axes` is only borrowed, and the element keeps it; the same is
     // true of a splatted group, which a read goes through by value.
-    let condition_closure = |condition: &TokenStream2| {
-        let group = match axes_splat {
-            Some(group) => quote! { let #group = ::core::clone::Clone::clone(&#group); },
-            None => quote! {},
-        };
-        if axes_bound {
-            quote! {{
-                let __axes = ::core::clone::Clone::clone(&__axes);
-                #group
-                move || #condition
-            }}
-        } else {
-            quote! { move || #condition }
-        }
-    };
     for attribute in attributes {
         match attribute {
             NodeAttribute::Attribute(attr) => {
-                let key = node_name_string(&attr.key);
-                reject_longhand(target, &key, &attr.key)?;
-                reject_flow(target, &key, true, &attr.key)?;
-                reject_viewport(target, &key, &attr.key)?;
-                if key.starts_with('@') {
-                    return Err(syn::Error::new_spanned(
-                        &attr.key,
-                        "view!: exposed attributes cannot be declared inside a conditional",
-                    ));
-                }
-                // The setter the attribute resolves to, not the word it was written with: a
-                // conditional write is a named prop on every target that has one, and `text:color`
-                // and `text_color` are the same prop (`text_color`) reached two ways.
-                let method = attr_method_at(attr)?;
-                let is_conditional_layout = is_group_tag(target)
-                    && riode_vocabulary::conditional_group_property(&key).is_some();
-                // A container owns the typography of the runs it holds, so an arm on one is an arm
-                // on that template: `if @hovered { text:fs=30 }` re-shapes those runs when the bit
-                // flips, with no rebuild. It is the only spelling too — a `<text>` declares no axes,
-                // so the run cannot carry a condition of its own.
-                if is_group_tag(target) && is_text_named_prop(&method) {
-                    let prop = format_ident!("{}", method);
-                    let value = lower_prop_value(target, &key, attr)?;
-                    let condition = parent_condition.as_ref().ok_or_else(|| {
-                        syn::Error::new_spanned(attr, "view!: missing conditional predicate")
-                    })?;
-                    let primitives = riode_macro_support::runtime_paths::primitives_path();
-                    let condition_closure = condition_closure(condition);
-                    lowered.push(quote! {
-                        .text_prop_when::<#primitives::text::props::#prop>(#condition_closure, #value)
-                    });
-                    continue;
-                }
-                if is_group_tag(target) && is_engine_owned(&key) && !is_conditional_layout {
-                    return Err(syn::Error::new_spanned(
-                        &attr.key,
-                        format!(
-                            "view!: `{key}` has no arm on `<{target}>`: a conditional write needs a \
-                             setter that composes one (`GroupElement::gated`), and this name has \
-                             none — write it where the natural place is, unconditionally"
-                        ),
-                    ));
-                }
-                if tags::text_tag(target) && !is_text_named_prop(&method) {
-                    return Err(syn::Error::new_spanned(
-                        &attr.key,
-                        format!(
-                            "view!: `{key}` on `<text>` is a leaf setter, and a conditional write \
-                             needs a named property: write `text:{key}=` (the same parser, the same \
-                             slot, and it can be written under `if`)"
-                        ),
-                    ));
-                }
-                if !is_prop_name(&method) {
-                    return Err(syn::Error::new_spanned(
-                        &attr.key,
-                        "view!: conditional prop names must be snake_case Rust identifiers",
-                    ));
-                }
-                let prop = format_ident!("{}", method);
-                let marker = group_marker(&prop, &method);
-                if is_group_tag(target) && !is_conditional_layout {
-                    prop_checks.push(prop_name_check(&prop, &marker));
-                }
-                let value = lower_prop_value(target, &key, attr)?;
-                let condition = parent_condition.as_ref().ok_or_else(|| {
-                    syn::Error::new_spanned(attr, "view!: missing conditional predicate")
-                })?;
-                if tags::text_tag(target) {
-                    // The marker lives in `text::props`, resolved absolutely for the same reason the
-                    // static path resolves it that way: the author writes the name, not the import.
-                    let primitives = riode_macro_support::runtime_paths::primitives_path();
-                    let condition_closure = condition_closure(condition);
-                    lowered.push(quote! {
-                        .prop_when::<#primitives::text::props::#prop>(#condition_closure, #value)
-                    });
-                    continue;
-                }
-                if is_group_tag(target) {
-                    if let Some(property) = riode_vocabulary::conditional_group_property(&key)
-                    {
-                        let condition_closure = condition_closure(condition);
-                        let method = format_ident!("{}", property.setter);
-                        // The setter composes the arm itself, so the arm *is* the plain assignment
-                        // taken under a gate: one door, and no `_when` twin to drift.
-                        if property.takes_value {
-                            lowered.push(quote! { .gated(#condition_closure, |__g| __g.#method(#value)) });
-                        } else {
-                            lowered.push(quote! { .gated(#condition_closure, |__g| __g.#method()) });
-                        }
-                        continue;
-                    }
-                }
-                let condition_closure = condition_closure(condition);
-                lowered.push(quote! { .prop_when::<#marker>(#condition_closure, #value) });
+                lowered.extend(lower_conditional_attribute(
+                    attr,
+                    target,
+                    parent_condition.as_ref(),
+                    prop_checks,
+                    axes_bound,
+                    axes_splat,
+                )?);
             }
             NodeAttribute::Conditional(conditional) => {
                 let own_condition = condition_expression(conditional, exposed)?;
@@ -481,6 +381,129 @@ fn lower_conditional_attributes(
             }
         }
     }
+    Ok(lowered)
+}
+
+#[allow(clippy::too_many_arguments)] // The same walk, one arm deep.
+fn lower_conditional_attribute(
+    attr: &riode_rsx::node::KeyedAttribute,
+    target: &str,
+    parent_condition: Option<&TokenStream2>,
+    prop_checks: &mut Vec<TokenStream2>,
+    axes_bound: bool,
+    axes_splat: Option<&syn::Ident>,
+) -> syn::Result<Vec<TokenStream2>> {
+    let mut lowered = Vec::new();
+    let condition_closure = |condition: &TokenStream2| {
+        let group = match axes_splat {
+            Some(group) => quote! { let #group = ::core::clone::Clone::clone(&#group); },
+            None => quote! {},
+        };
+        if axes_bound {
+            quote! {{
+                let __axes = ::core::clone::Clone::clone(&__axes);
+                #group
+                move || #condition
+            }}
+        } else {
+            quote! { move || #condition }
+        }
+    };
+
+    let key = node_name_string(&attr.key);
+    reject_longhand(target, &key, &attr.key)?;
+    reject_flow(target, &key, true, &attr.key)?;
+    reject_viewport(target, &key, &attr.key)?;
+    if key.starts_with('@') {
+        return Err(syn::Error::new_spanned(
+            &attr.key,
+            "view!: exposed attributes cannot be declared inside a conditional",
+        ));
+    }
+    // The setter the attribute resolves to, not the word it was written with: a
+    // conditional write is a named prop on every target that has one, and `text:color`
+    // and `text_color` are the same prop (`text_color`) reached two ways.
+    let method = attr_method_at(attr)?;
+    let is_conditional_layout =
+        is_group_tag(target) && riode_vocabulary::conditional_group_property(&key).is_some();
+    // A container owns the typography of the runs it holds, so an arm on one is an arm
+    // on that template: `if @hovered { text:fs=30 }` re-shapes those runs when the bit
+    // flips, with no rebuild. It is the only spelling too — a `<text>` declares no axes,
+    // so the run cannot carry a condition of its own.
+    if is_group_tag(target) && is_text_named_prop(&method) {
+        let prop = format_ident!("{}", method);
+        let value = lower_prop_value(target, &key, attr)?;
+        let condition = parent_condition
+            .as_ref()
+            .ok_or_else(|| syn::Error::new_spanned(attr, "view!: missing conditional predicate"))?;
+        let primitives = riode_macro_support::runtime_paths::primitives_path();
+        let condition_closure = condition_closure(condition);
+        lowered.push(quote! {
+            .text_prop_when::<#primitives::text::props::#prop>(#condition_closure, #value)
+        });
+        return Ok(lowered);
+    }
+    if is_group_tag(target) && is_engine_owned(&key) && !is_conditional_layout {
+        return Err(syn::Error::new_spanned(
+            &attr.key,
+            format!(
+                "view!: `{key}` has no arm on `<{target}>`: a conditional write needs a \
+                             setter that composes one (`GroupElement::gated`), and this name has \
+                             none — write it where the natural place is, unconditionally"
+            ),
+        ));
+    }
+    if tags::text_tag(target) && !is_text_named_prop(&method) {
+        return Err(syn::Error::new_spanned(
+                        &attr.key,
+                        format!(
+                            "view!: `{key}` on `<text>` is a leaf setter, and a conditional write \
+                             needs a named property: write `text:{key}=` (the same parser, the same \
+                             slot, and it can be written under `if`)"
+                        ),
+                    ));
+    }
+    if !is_prop_name(&method) {
+        return Err(syn::Error::new_spanned(
+            &attr.key,
+            "view!: conditional prop names must be snake_case Rust identifiers",
+        ));
+    }
+    let prop = format_ident!("{}", method);
+    let marker = group_marker(&prop, &method);
+    if is_group_tag(target) && !is_conditional_layout {
+        prop_checks.push(prop_name_check(&prop, &marker));
+    }
+    let value = lower_prop_value(target, &key, attr)?;
+    let condition = parent_condition
+        .as_ref()
+        .ok_or_else(|| syn::Error::new_spanned(attr, "view!: missing conditional predicate"))?;
+    if tags::text_tag(target) {
+        // The marker lives in `text::props`, resolved absolutely for the same reason the
+        // static path resolves it that way: the author writes the name, not the import.
+        let primitives = riode_macro_support::runtime_paths::primitives_path();
+        let condition_closure = condition_closure(condition);
+        lowered.push(quote! {
+            .prop_when::<#primitives::text::props::#prop>(#condition_closure, #value)
+        });
+        return Ok(lowered);
+    }
+    if is_group_tag(target) {
+        if let Some(property) = riode_vocabulary::conditional_group_property(&key) {
+            let condition_closure = condition_closure(condition);
+            let method = format_ident!("{}", property.setter);
+            // The setter composes the arm itself, so the arm *is* the plain assignment
+            // taken under a gate: one door, and no `_when` twin to drift.
+            if property.takes_value {
+                lowered.push(quote! { .gated(#condition_closure, |__g| __g.#method(#value)) });
+            } else {
+                lowered.push(quote! { .gated(#condition_closure, |__g| __g.#method()) });
+            }
+            return Ok(lowered);
+        }
+    }
+    let condition_closure = condition_closure(condition);
+    lowered.push(quote! { .prop_when::<#marker>(#condition_closure, #value) });
     Ok(lowered)
 }
 
@@ -533,10 +556,9 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
     for a in el.attributes() {
         if let NodeAttribute::Conditional(cond) = a {
             // An arm's own values are values too: `if @hovered { w={@progress * 2.0} }`.
-            scan.axis_values |= cond
-                .attributes
-                .iter()
-                .any(|nested| matches!(nested, NodeAttribute::Attribute(attr) if value_reads_axis(attr)));
+            scan.axis_values |= cond.attributes.iter().any(
+                |nested| matches!(nested, NodeAttribute::Attribute(attr) if value_reads_axis(attr)),
+            );
             continue;
         }
         let NodeAttribute::Attribute(attr) = a else {
@@ -548,100 +570,123 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         reject_longhand(tag, &key, &attr.key)?;
         reject_flow(tag, &key, false, &attr.key)?;
         reject_viewport(tag, &key, &attr.key)?;
-        if key == "when" && is_group_tag(tag) {
-            if scan.when_binding.is_some() {
-                return Err(syn::Error::new_spanned(
-                    &attr.key,
-                    "view!: `when=` is assigned more than once",
-                ));
-            }
-            scan.when_binding = Some(attr_value_tokens(attr));
+        if scan_special_attribute(tag, attr, &key, &mut scan)? {
             continue;
         }
-        if let Some(name) = axes_splat_name(&key) {
-            if !is_group_tag(tag) {
-                return Err(syn::Error::new_spanned(
-                    &attr.key,
-                    format!("view!: `<{tag}>` declares no axes, so `@={name}` publishes nothing"),
-                ));
-            }
-            if let Err(_not_ident) = syn::parse_str::<syn::Ident>(&name) {
-                return Err(syn::Error::new_spanned(
-                    &attr.key,
-                    "view!: `@=` names a binding in scope (`@=axes`)",
-                ));
-            }
-            if scan.axes_splat.is_some() {
-                return Err(syn::Error::new_spanned(
-                    &attr.key,
-                    "view!: one tag carries one axes group; `@=axes` is written once",
-                ));
-            }
-            scan.axes_splat = syn::parse_str::<syn::Ident>(&name).ok();
-            continue;
-        }
-        if let Some(name) = exposed_name(&key) {
-            if !is_group_tag(tag) {
-                return Err(syn::Error::new_spanned(
-                    &attr.key,
-                    format!(
-                        "view!: `<{tag}>` declares no axes, so `@{name}=` has nothing to override"
-                    ),
-                ));
-            }
-            if !is_prop_name(&name) {
-                return Err(syn::Error::new_spanned(
-                    &attr.key,
-                    "view!: exposed attribute names must be a Rust identifier after `@`, kebab or snake",
-                ));
-            }
-            if scan
-                .axis_overrides
-                .insert(name.clone(), attr_value_tokens(attr))
-                .is_some()
-            {
-                return Err(syn::Error::new_spanned(
-                    &attr.key,
-                    format!("view!: exposed attribute `@{name}` is assigned more than once"),
-                ));
-            }
-            continue;
-        }
-        let method = attr_method_at(attr)?;
-        let is_builtin = is_engine_owned(&key);
-        // A run's named properties are its `text_` markers, and the word that reaches one is the
-        // *method*: `text:text_shadow` and `text_text_shadow` are one prop, so the check has to be on
-        // the resolved name or the namespaced spelling becomes a setter call that does not exist.
-        let is_named_prop = (is_group_tag(tag) && !is_builtin)
-            || (tags::text_tag(tag) && is_text_named_prop(&method));
-        // The name the prop is declared under is the resolved method, never the written word:
-        // `my-prop=` declares `my_prop`, and `text:color=` and `text_color=` are one prop.
-        let prop_name = method.clone();
-        if is_named_prop {
-            if !is_prop_name(&prop_name) {
-                return Err(syn::Error::new_spanned(
-                    &attr.key,
-                    format!("view!: `{key}` does not name a prop: a prop is a Rust identifier in kebab"),
-                ));
-            }
-            if !seen_props.insert(prop_name.clone()) {
-                return Err(syn::Error::new_spanned(
-                    &attr.key,
-                    format!("view!: prop `{prop_name}` is assigned more than once in this scope"),
-                ));
-            }
-            if is_group_tag(tag) {
-                scan.prop_types.push(format_ident!("{}", prop_name));
-            }
-        }
-        if key == "src" {
-            if let Some(s) = extract_literal_str(attr) {
-                scan.src_lit = Some(s);
-            }
-        }
+        scan_property(tag, attr, &key, &mut scan, &mut seen_props)?;
     }
     collect_axis_conditions(tag, el, &mut scan.axis_conditions);
     Ok(scan)
+}
+
+fn scan_special_attribute(
+    tag: &str,
+    attr: &riode_rsx::node::KeyedAttribute,
+    key: &str,
+    scan: &mut AttributeScan,
+) -> syn::Result<bool> {
+    if key == "when" && is_group_tag(tag) {
+        if scan.when_binding.is_some() {
+            return Err(syn::Error::new_spanned(
+                &attr.key,
+                "view!: `when=` is assigned more than once",
+            ));
+        }
+        scan.when_binding = Some(attr_value_tokens(attr));
+        return Ok(true);
+    }
+    if let Some(name) = axes_splat_name(key) {
+        if !is_group_tag(tag) {
+            return Err(syn::Error::new_spanned(
+                &attr.key,
+                format!("view!: `<{tag}>` declares no axes, so `@={name}` publishes nothing"),
+            ));
+        }
+        if let Err(_not_ident) = syn::parse_str::<syn::Ident>(&name) {
+            return Err(syn::Error::new_spanned(
+                &attr.key,
+                "view!: `@=` names a binding in scope (`@=axes`)",
+            ));
+        }
+        if scan.axes_splat.is_some() {
+            return Err(syn::Error::new_spanned(
+                &attr.key,
+                "view!: one tag carries one axes group; `@=axes` is written once",
+            ));
+        }
+        scan.axes_splat = syn::parse_str::<syn::Ident>(&name).ok();
+        return Ok(true);
+    }
+    if let Some(name) = exposed_name(key) {
+        if !is_group_tag(tag) {
+            return Err(syn::Error::new_spanned(
+                &attr.key,
+                format!("view!: `<{tag}>` declares no axes, so `@{name}=` has nothing to override"),
+            ));
+        }
+        if !is_prop_name(&name) {
+            return Err(syn::Error::new_spanned(
+                    &attr.key,
+                    "view!: exposed attribute names must be a Rust identifier after `@`, kebab or snake",
+                ));
+        }
+        if scan
+            .axis_overrides
+            .insert(name.clone(), attr_value_tokens(attr))
+            .is_some()
+        {
+            return Err(syn::Error::new_spanned(
+                &attr.key,
+                format!("view!: exposed attribute `@{name}` is assigned more than once"),
+            ));
+        }
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn scan_property(
+    tag: &str,
+    attr: &riode_rsx::node::KeyedAttribute,
+    key: &str,
+    scan: &mut AttributeScan,
+    seen_props: &mut std::collections::HashSet<String>,
+) -> syn::Result<()> {
+    let method = attr_method_at(attr)?;
+    let is_builtin = is_engine_owned(key);
+    // A run's named properties are its `text_` markers, and the word that reaches one is the
+    // *method*: `text:text_shadow` and `text_text_shadow` are one prop, so the check has to be on
+    // the resolved name or the namespaced spelling becomes a setter call that does not exist.
+    let is_named_prop =
+        (is_group_tag(tag) && !is_builtin) || (tags::text_tag(tag) && is_text_named_prop(&method));
+    // The name the prop is declared under is the resolved method, never the written word:
+    // `my-prop=` declares `my_prop`, and `text:color=` and `text_color=` are one prop.
+    let prop_name = method.clone();
+    if is_named_prop {
+        if !is_prop_name(&prop_name) {
+            return Err(syn::Error::new_spanned(
+                &attr.key,
+                format!(
+                    "view!: `{key}` does not name a prop: a prop is a Rust identifier in kebab"
+                ),
+            ));
+        }
+        if !seen_props.insert(prop_name.clone()) {
+            return Err(syn::Error::new_spanned(
+                &attr.key,
+                format!("view!: prop `{prop_name}` is assigned more than once in this scope"),
+            ));
+        }
+        if is_group_tag(tag) {
+            scan.prop_types.push(format_ident!("{}", prop_name));
+        }
+    }
+    if key == "src" {
+        if let Some(s) = extract_literal_str(attr) {
+            scan.src_lit = Some(s);
+        }
+    }
+    Ok(())
 }
 
 /// The `if @name` conditions on this tag that no exposure backs: on a group
@@ -738,109 +783,16 @@ fn apply_attributes(
         quote! { #tag_ident::build() }
     };
     let mut conditional_prop_checks = Vec::new();
-    for a in el.attributes() {
-        if let NodeAttribute::Block(block) = a {
-            // `{..p}`: the bundle applies at its position, so attributes
-            // written after it override it, exactly like later setters.
-            let props = super::spread::spread_expr(block, "element")?;
-            out = quote! { (#props).apply_to(#out) };
-            continue;
-        }
-        if let NodeAttribute::Conditional(conditional) = a {
-            if !(is_group_tag(tag) || tags::text_tag(tag)) {
-                return Err(syn::Error::new_spanned(
-                    conditional,
-                    "view!: conditional declarations are unsupported on this element",
-                ));
-            }
-            let (exposed, axis_checks) = axis_reading(scan);
-            conditional_prop_checks.extend(axis_checks);
-            let lowered = lower_conditional_attributes(
-                &[NodeAttribute::Conditional(conditional.clone())],
-                tag,
-                None,
-                &exposed,
-                &mut conditional_prop_checks,
-                axes_bound,
-                scan.axes_splat.as_ref(),
-            )?;
-            for operation in lowered {
-                out = quote! { #out #operation };
-            }
-            continue;
-        }
-        let NodeAttribute::Attribute(attr) = a else {
-            continue;
-        };
-        let key = node_name_string(&attr.key);
-        if key == "when" && scan.when_binding.is_some() {
-            continue;
-        }
-        reject_viewport_gesture(tag, &key, &attr.key)?;
-        if exposed_name(&key).is_some() {
-            // An override is a write into the tag's own handle, emitted with the mint below —
-            // the order attributes are written in says nothing about the state they seed.
-            continue;
-        }
-        let method_name = attr_method_at(attr)?;
-        let is_builtin = is_engine_owned(&key);
-        if is_group_tag(tag) && !is_builtin {
-            if !is_prop_name(&method_name) {
-                return Err(syn::Error::new_spanned(
-                    &attr.key,
-                    format!("view!: `{key}` does not name a prop: a prop is a Rust identifier in kebab"),
-                ));
-            }
-            let prop = format_ident!("{}", method_name);
-            let marker = group_marker(&prop, &method_name);
-            let value = lower_prop_value(tag, &key, attr)?;
-            out = quote! { #out.prop::<#marker>(#value) };
-            continue;
-        }
-        if tags::text_tag(tag) && is_text_named_prop(&method_name) {
-            // The marker is a type, and it lives in `text::props` — resolved absolutely, because a
-            // bare `prop::<text_shadow>` made the author import the marker struct to write the
-            // attribute at all. `view!` names the type; the author names the value.
-            //
-            // The name is the resolved method, not the attribute: `<text text:color=>` and
-            // `<text text_color=>` are one marker, and the first one lowered to `.text_color(…)`
-            // — a setter no text builder has — because this asked the spelling it was given.
-            let prop = format_ident!("{}", method_name);
-            let primitives = riode_macro_support::runtime_paths::primitives_path();
-            let value = lower_prop_value(tag, &key, attr)?;
-            out = quote! { #out.prop::<#primitives::text::props::#prop>(#value) };
-            continue;
-        }
-        // A leaf carries the same paint bundle a box does, so a paint prop is written on it the way
-        // it is written on a box — `rounded`, `blur`, `mask`, `shadow`, `transform` — and lowered the
-        // same way: through the prop's marker, resolved absolutely so the author never imports one.
-        // The table is the arbiter: a name with a grammar is a paint prop, and a name the engine owns
-        // (`fit`, `src`, `w`, `clip`, …) keeps the leaf builder's own setter.
-        if is_leaf_tag(tag)
-            && !is_builtin
-            && !riode_vocabulary::leaf_owned(tag, &method_name)
-            && riode_vocabulary::group_grammar(&method_name).is_some()
-        {
-            let prop = format_ident!("{}", method_name);
-            let marker = group_marker(&prop, &method_name);
-            // The *container's* grammar parses the value: the paint vocabulary is the box's, so
-            // `rounded=12` on an image and on a box are the same letter. A leaf tag would otherwise
-            // ask its own grammar module (`img::rounded!`), which does not exist.
-            let value = lower_prop_value("g", &key, attr)?;
-            // Through the trait, absolutely: `prop` is a `PrimitiveBuilder` method, so the emission names
-            // the trait rather than relying on the author having imported it.
-            out = quote! { ::riode::dsl::PrimitiveBuilder::prop::<#marker>(#out, #value) };
-            continue;
-        }
-        let method = format_ident!("{}", method_name);
-        let val = attribute_value(tag, tag_ident, attr, scan.src_lit.as_ref())?;
-        if matches!(attr.possible_value, KeyedAttributeValue::None)
-            && riode_vocabulary::mode_property(&method_name)
-        {
-            out = quote! { #out.#method() };
-        } else {
-            out = quote! { #out.#method(#val) };
-        }
+    for attribute in el.attributes() {
+        out = apply_element_attribute(
+            tag,
+            tag_ident,
+            attribute,
+            scan,
+            axes_bound,
+            &mut conditional_prop_checks,
+            out,
+        )?;
     }
     if let Some(bag) = &scan.when_binding {
         out = quote! { #out.when(#bag) };
@@ -870,6 +822,128 @@ fn apply_attributes(
         }};
     }
     Ok((out, conditional_prop_checks))
+}
+
+#[allow(clippy::too_many_arguments)] // One attribute applied: scan, axes and the output chain are its inputs.
+fn apply_element_attribute(
+    tag: &str,
+    tag_ident: &TokenStream2,
+    attribute: &NodeAttribute,
+    scan: &AttributeScan,
+    axes_bound: bool,
+    conditional_prop_checks: &mut Vec<TokenStream2>,
+    out: TokenStream2,
+) -> syn::Result<TokenStream2> {
+    match attribute {
+        NodeAttribute::Block(block) => {
+            let props = super::spread::spread_expr(block, "element")?;
+            Ok(quote! { (#props).apply_to(#out) })
+        }
+        NodeAttribute::Conditional(conditional) => {
+            if !(is_group_tag(tag) || tags::text_tag(tag)) {
+                return Err(syn::Error::new_spanned(
+                    conditional,
+                    "view!: conditional declarations are unsupported on this element",
+                ));
+            }
+            let (exposed, axis_checks) = axis_reading(scan);
+            conditional_prop_checks.extend(axis_checks);
+            let lowered = lower_conditional_attributes(
+                &[NodeAttribute::Conditional(conditional.clone())],
+                tag,
+                None,
+                &exposed,
+                conditional_prop_checks,
+                axes_bound,
+                scan.axes_splat.as_ref(),
+            )?;
+            Ok(lowered
+                .into_iter()
+                .fold(out, |chain, operation| quote! { #chain #operation }))
+        }
+        NodeAttribute::Attribute(attr) => apply_plain_attribute(tag, tag_ident, attr, scan, out),
+    }
+}
+
+fn apply_plain_attribute(
+    tag: &str,
+    tag_ident: &TokenStream2,
+    attr: &riode_rsx::node::KeyedAttribute,
+    scan: &AttributeScan,
+    mut out: TokenStream2,
+) -> syn::Result<TokenStream2> {
+    let key = node_name_string(&attr.key);
+    if key == "when" && scan.when_binding.is_some() {
+        return Ok(out);
+    }
+    reject_viewport_gesture(tag, &key, &attr.key)?;
+    if exposed_name(&key).is_some() {
+        // An override is a write into the tag's own handle, emitted with the mint below —
+        // the order attributes are written in says nothing about the state they seed.
+        return Ok(out);
+    }
+    let method_name = attr_method_at(attr)?;
+    let is_builtin = is_engine_owned(&key);
+    if is_group_tag(tag) && !is_builtin {
+        if !is_prop_name(&method_name) {
+            return Err(syn::Error::new_spanned(
+                &attr.key,
+                format!(
+                    "view!: `{key}` does not name a prop: a prop is a Rust identifier in kebab"
+                ),
+            ));
+        }
+        let prop = format_ident!("{}", method_name);
+        let marker = group_marker(&prop, &method_name);
+        let value = lower_prop_value(tag, &key, attr)?;
+        out = quote! { #out.prop::<#marker>(#value) };
+        return Ok(out);
+    }
+    if tags::text_tag(tag) && is_text_named_prop(&method_name) {
+        // The marker is a type, and it lives in `text::props` — resolved absolutely, because a
+        // bare `prop::<text_shadow>` made the author import the marker struct to write the
+        // attribute at all. `view!` names the type; the author names the value.
+        //
+        // The name is the resolved method, not the attribute: `<text text:color=>` and
+        // `<text text_color=>` are one marker, and the first one lowered to `.text_color(…)`
+        // — a setter no text builder has — because this asked the spelling it was given.
+        let prop = format_ident!("{}", method_name);
+        let primitives = riode_macro_support::runtime_paths::primitives_path();
+        let value = lower_prop_value(tag, &key, attr)?;
+        out = quote! { #out.prop::<#primitives::text::props::#prop>(#value) };
+        return Ok(out);
+    }
+    // A leaf carries the same paint bundle a box does, so a paint prop is written on it the way
+    // it is written on a box — `rounded`, `blur`, `mask`, `shadow`, `transform` — and lowered the
+    // same way: through the prop's marker, resolved absolutely so the author never imports one.
+    // The table is the arbiter: a name with a grammar is a paint prop, and a name the engine owns
+    // (`fit`, `src`, `w`, `clip`, …) keeps the leaf builder's own setter.
+    if is_leaf_tag(tag)
+        && !is_builtin
+        && !riode_vocabulary::leaf_owned(tag, &method_name)
+        && riode_vocabulary::group_grammar(&method_name).is_some()
+    {
+        let prop = format_ident!("{}", method_name);
+        let marker = group_marker(&prop, &method_name);
+        // The *container's* grammar parses the value: the paint vocabulary is the box's, so
+        // `rounded=12` on an image and on a box are the same letter. A leaf tag would otherwise
+        // ask its own grammar module (`img::rounded!`), which does not exist.
+        let value = lower_prop_value("g", &key, attr)?;
+        // Through the trait, absolutely: `prop` is a `PrimitiveBuilder` method, so the emission names
+        // the trait rather than relying on the author having imported it.
+        out = quote! { ::riode::dsl::PrimitiveBuilder::prop::<#marker>(#out, #value) };
+        return Ok(out);
+    }
+    let method = format_ident!("{}", method_name);
+    let val = attribute_value(tag, tag_ident, attr, scan.src_lit.as_ref())?;
+    if matches!(attr.possible_value, KeyedAttributeValue::None)
+        && riode_vocabulary::mode_property(&method_name)
+    {
+        out = quote! { #out.#method() };
+    } else {
+        out = quote! { #out.#method(#val) };
+    }
+    Ok(out)
 }
 
 fn attribute_value(
@@ -939,9 +1013,10 @@ fn append_children(
     // concatenate in source order and a <span ...> child contributes its
     // text with a style scoped to exactly the bytes it adds.
     if tags::text_tag(tag)
-        && el.children.iter().any(|c| {
-            matches!(c, Node::Element(e) if node_name_string(e.name()) == "span")
-        })
+        && el
+            .children
+            .iter()
+            .any(|c| matches!(c, Node::Element(e) if node_name_string(e.name()) == "span"))
     {
         return append_paragraph(out, el);
     }
@@ -1097,7 +1172,10 @@ mod builtin_tests {
     #[test]
     fn builtin_and_custom_properties_remain_distinct() {
         assert!(is_group_builtin(Size::W.name()));
-        assert!(!is_group_builtin("on_click"), "the namespace owns the event names now");
+        assert!(
+            !is_group_builtin("on_click"),
+            "the namespace owns the event names now"
+        );
         assert!(!is_group_builtin("fill"));
         assert!(!is_group_builtin("custom_property"));
     }
@@ -1123,7 +1201,11 @@ fn axis_reading(scan: &AttributeScan) -> (HashMap<String, TokenStream2>, Vec<Tok
     let mut exposed = HashMap::new();
     let mut checks = Vec::new();
     let mut declared: Vec<&String> = Vec::new();
-    for name in scan.axis_conditions.iter().chain(scan.axis_overrides.keys()) {
+    for name in scan
+        .axis_conditions
+        .iter()
+        .chain(scan.axis_overrides.keys())
+    {
         if declared.contains(&name) {
             continue;
         }
@@ -1254,7 +1336,9 @@ fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2
                             let size = span_scalar(&value, "fs", quote! { as f32 });
                             quote! { #style.size(#size) }
                         }
-                        "color" => quote! { #style.color(::riode::foundation::Color::from(#value)) },
+                        "color" => {
+                            quote! { #style.color(::riode::foundation::Color::from(#value)) }
+                        }
                         "italic" => quote! {
                             #style.style(#primitives::text::fonts::FontStyle::Italic)
                         },

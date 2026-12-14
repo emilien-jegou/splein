@@ -23,7 +23,7 @@ pub fn Card(row: Row) -> impl IntoElement {
   code={code}
 >
 
-In React an error boundary is a class component wrapping a subtree, and anything thrown outside render goes to `window.onerror`. riode puts the boundary in the engine: every entry point that calls your code — a component body, a handler, a frame, a task — catches a panic, files it and keeps going. There is no class to write and no subtree to wrap. The analogy stops at recovery: React asks for a fallback UI, riode gives a hole where the subtree was and a record of why.
+riode puts the boundary in the engine: every entry point that calls your code — a component body, a handler, a frame, a task — catches a panic, files it and keeps going. There is no class to write and no subtree to wrap. Recovery is a hole where the subtree was, and a record of why — a fallback UI is yours to draw, from the record, if you want one.
 
 ## What a panic costs
 
@@ -328,16 +328,5 @@ The classes that may panic, and the reasons, are in `roadmap/never-crash.md` —
 ## The one that bites
 
 **A caught panic is invisible.** The app keeps painting, the component renders nothing, and every assertion you thought to write still passes. The symptom is a blank box and a green suite. Check `last_frame_error()` on the engine, and end any test that touches a degrading path with `assert_no_incidents()`.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| a panic boundary | an error boundary |
-| the caught panic's recorded detail | `componentDidCatch`'s error |
-| the boundary that keeps the app painting | the fallback UI |
-| the hook chain | `window.onerror` |
-
-An error boundary is a class component in React; here it is one line at startup — `install_error_box()` — and the frame after a panic draws the surface's content, with no recovery code written.
 
 </SectionShell>

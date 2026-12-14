@@ -10,7 +10,7 @@ pub fn Pg66_F2_Remote() -> impl IntoElement {
 
     view! {
         <col gap=8>
-            match picture.get() {
+            match picture() {
                 AsyncValue::Ready(Ok(source)) => {
                     <img src=source w=320 h=200 fit="cover" />
                 },

@@ -56,9 +56,9 @@ pub fn App() -> impl IntoElement {
   code={code}
 >
 
-In React, routes are a config of path strings and `useParams` hands you strings back. riode makes the
-route a value: one enum with one variant per screen, carrying its parameters as typed fields. The
-router holds the current one and drives history; your view matches on it.
+The route is a value: one enum with one variant per screen, carrying its parameters as
+typed fields. The router holds the current one and drives history; your view matches on
+it. Nothing parses a path string at runtime unless you ask it to.
 
 The analogy stops at the URL: nothing parses a path for you. A route type implements `Route`
 (`to_uri` / `from_uri`) to turn a link into a route and back, so deep-linking is serialization your app
@@ -102,7 +102,7 @@ A guard runs before a route lands and chooses between cancel and redirect:
 // for a route type decides them, and a second call site joins that router.
 let router = use_router(Route::Home)
     .guard(|_from, to| match to {
-        Route::Settings { .. } if !signed_in.get() => Guard::Redirect(Route::Home),
+        Route::Settings { .. } if !signed_in() => Guard::Redirect(Route::Home),
         _ => Guard::Allow,
     })
     .call();
@@ -116,17 +116,5 @@ The closure sees the route being left and the route being entered, and answers `
 **Routes are values, not URLs.** No string path is parsed, so a typo is a compile error — and nothing
 resolves a URL you did not teach your type to read. A link round-trips only if `to_uri` and `from_uri`
 agree, so write the pair together in one `impl Route`.
-
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| routes as a Rust enum | a route config object |
-| `use_router(Route::Home)` | `useRouter` / the router context |
-| `router.push(...)` | `navigate()` |
-| `match router.location_value() { … }` | `useRoutes`, or the route switch at the app root |
-| a variant carrying its parameters | `useParams`, as strings |
-| the guard | a loader or an interceptor |
-| `to_uri` / `from_uri` | a path template, read in both directions |
 
 </SectionShell>
