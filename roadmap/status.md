@@ -16,10 +16,11 @@ corrected in place. Re-counted 2026-12-20 when `toolkit.md` left, and again 2026
 `own-elements.md` and `table.md` joined — which is also when the totals were brought back into
 agreement with the rows they sum. Re-counted 2026-12-21 when `video.md` joined, when `inline-flow.md` became
 `rich-text.md`, and when five rows had drifted from their files. Re-counted 2026-12-22 when `units.md` left, and again the same day when eight reactive
-feature files joined: the ledger is 40 files: **107 open, 7 unverified, 92 deferred**, and every row
+feature files joined: the ledger is 39 files: **104 open, 7 unverified, 92 deferred**, and every row
 is the count of its own file rather than of what the session remembered. Three of the reactive files left the folder
 the day they joined — `memo.md`, `reactive-call-reads.md`, `custom-hooks.md`,
-`hook-diagnostics.md` and `callback-hook.md` landed with their gates, so those files owed nothing.
+`hook-diagnostics.md`, `callback-hook.md` and `reactive-read-capability.md` landed with their
+gates, so those files owed nothing.
 The long per-row history this table used to carry is `git log -p roadmap/status.md` — a ledger that
 argues with the code is the thing this pass existed to remove.
 
@@ -154,7 +155,6 @@ The four tiers, in the order they are decided:
 | P1 | `glass-renderer.md` | the effect execution model — capture, the ordered pass chain, damage | 28 | 4 | 5 | the plan and the executor still disagree in a dozen places, and the picture is the only witness; plus the atlas and ring paths |
 | P1 | `layout-dsl.md` | the flexbox/grid/masonry vocabulary on `row`/`col` | 0 | 0 | 1 | the vocabulary is complete (`fit(min)`/`fit(max)` landed 2026-12-20 on both axes). The stated-size question was answered 2026-12-21: a stated pixel size is a **basis**, not a guarantee — CSS's own rule for a `width` on a flex item — so nothing shrinks *past* its floor and `min-w` is how a box refuses. `02Group.mdx` teaches it; `distribute_shrink` already said so in code. One `[PENDING]` left: named regions |
 | P1 | `documentation.md` | the end-user site, and the queue features feed page work into | 1 | 0 | 2 | queued: teach reactive hooks, shared prop reads, resources and callbacks as their features land |
-| P2 | `reactive-read-capability.md` | shared read capability for signal, memo and Prop | 3 | 0 | 0 | make props usable in generic hooks while keeping context resolution and animation attachment honest |
 | P2 | `reactive-resource.md` | reactive async resources and task lifetime | 3 | 0 | 0 | track future dependencies, define result and refresh state, and prevent stale task delivery |
 | P2 | `application-state.md` | research application and cross-window state ownership | 2 | 0 | 0 | compare app/window scopes and existing services before choosing a global-state API |
 | P1 | `frame-integrity.md` | what a repaint must cover, and the two shapes it fails in (hole, ghost) | 0 | 0 | 0 | nothing open: the `fixed` box inside a scrolled clip is damaged by right on every shifted frame (2026-12-20, `damage_tests.rs`) |

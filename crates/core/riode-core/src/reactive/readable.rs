@@ -3,19 +3,41 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use super::prop::Prop;
 use crate::reactive::computed::Computed;
 use crate::reactive::runtime::ReactiveRuntime;
 use crate::reactive::signal::Signal;
 use crate::reactive::ticker::Ticker;
 
-/// Read-only view of a reactive value.
+/// Read-only view of a reactive value — **the** capability a helper takes when it only reads.
 ///
-/// Implemented by both [`Signal`] and [`Computed`], so a component that only needs to read
-/// a value can accept `impl SignalRead<T>` and the compiler guarantees the child cannot
-/// mutate parent state. This is the least-privilege prop type for child components.
+/// Implemented by [`Signal`], [`Computed`] and [`Prop`], so one application hook compiles over a
+/// component prop, a signal and a derived value without three implementations. The capability is
+/// deliberately one method: a reader cannot mutate what it was handed, which is what makes
+/// `impl SignalRead<T>` the least-privilege way to write a child or a generic helper.
+///
+/// A `Prop` participates through [`Prop::evaluate`], so a prop and a signal read alike *including*
+/// how they track: a dynamic prop re-reads its source, a context-backed prop resolves against the
+/// ambient evaluation node, and a static prop answers without subscribing to anything. A reader
+/// that must not subscribe uses [`Prop::peek`] or `untracked`.
+///
+/// ```compile_fail,E0599
+/// fn misuse(price: impl riode_core::reactive::SignalRead<f32>) {
+///     // The capability has no writable method: a reader cannot write what it was lent.
+///     price.set(1.0);
+/// }
+/// ```
 pub trait SignalRead<T: Clone + 'static> {
     /// Reads the current value, subscribing the active observer.
     fn get(&self) -> T;
+}
+
+/// A property is a read capability: `prop.get()` is [`Prop::evaluate`], tracked exactly as a
+/// signal read is.
+impl<T: Clone + 'static> SignalRead<T> for Prop<T> {
+    fn get(&self) -> T {
+        self.evaluate()
+    }
 }
 
 impl<T: Clone + 'static> SignalRead<T> for Signal<T> {
@@ -30,13 +52,24 @@ impl<T: Clone + 'static> SignalRead<T> for Computed<T> {
     }
 }
 
-/// A value source an adapter can read and attach frame-driven work to.
+/// A value source an adapter can read **and drive** — reading is [`SignalRead`]'s job, and this
+/// trait adds the two things only an animation needs: the owning runtime and a ticker.
 ///
-/// Both [`Signal`] and [`Computed`] implement this, so a caller can animate a value whether
-/// it was declared directly or derived from other signals, with no adapter difference.
-pub trait Readable<T: Clone + 'static> {
+/// The split is deliberate. A price formatter, a label builder, a validation helper — the ordinary
+/// readers — take [`SignalRead`] and cannot reach the frame loop by accident. A spring, a scrub,
+/// a flip needs to register itself with the runtime that will tick it, and that is this trait.
+///
+/// Both [`Signal`] and [`Computed`] implement it, so a caller can animate a value whether it was
+/// declared directly or derived from other signals, with no adapter difference.
+pub trait Readable<T: Clone + 'static>: SignalRead<T> {
     /// Reads the current value.
-    fn read(&self) -> T;
+    ///
+    /// Defaulted to the read capability: a source that can be read and driven has one read
+    /// spelling, and an adapter written against `Readable` keeps working while a helper written
+    /// against `SignalRead` gains the same source.
+    fn read(&self) -> T {
+        self.get()
+    }
 
     /// The runtime owning this value.
     fn owner(&self) -> Rc<RefCell<ReactiveRuntime>>;
@@ -54,10 +87,6 @@ pub trait Readable<T: Clone + 'static> {
 }
 
 impl<T: Clone + 'static> Readable<T> for Signal<T> {
-    fn read(&self) -> T {
-        self.get()
-    }
-
     fn owner(&self) -> Rc<RefCell<ReactiveRuntime>> {
         self.runtime()
     }
@@ -72,10 +101,6 @@ impl<T: Clone + 'static> Readable<T> for Signal<T> {
 }
 
 impl<T: Clone + 'static> Readable<T> for Computed<T> {
-    fn read(&self) -> T {
-        self.get()
-    }
-
     fn owner(&self) -> Rc<RefCell<ReactiveRuntime>> {
         self.runtime_handle()
     }

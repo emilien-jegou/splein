@@ -24,6 +24,12 @@ use super::{Readable, ReactiveRuntime, Signal, Ticker};
 /// same boxed reader, so the source moves once, at construction.
 struct SharedSource(Rc<Box<dyn Readable<f32>>>);
 
+impl super::readable::SignalRead<f32> for SharedSource {
+    fn get(&self) -> f32 {
+        self.0.get()
+    }
+}
+
 impl Readable<f32> for SharedSource {
     fn read(&self) -> f32 {
         self.0.read()

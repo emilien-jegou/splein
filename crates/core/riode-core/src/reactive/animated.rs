@@ -52,6 +52,15 @@ impl Animated {
     }
 }
 
+/// The animated value is a read capability like any other: a helper that formats or compares it
+/// takes `impl SignalRead<f32>`, which is how a follower written for an animation serves an
+/// ordinary reader without exposing the frame loop.
+impl super::readable::SignalRead<f32> for Animated {
+    fn get(&self) -> f32 {
+        self.out.get()
+    }
+}
+
 impl Readable<f32> for Animated {
     fn read(&self) -> f32 {
         self.out.get()

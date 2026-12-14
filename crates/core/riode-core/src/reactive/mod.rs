@@ -105,6 +105,12 @@ pub mod watch;
 mod imports {
     pub(super) use crate::input::handler::Handler;
     #[cfg(test)]
+    pub(super) use crate::reactive::prop::IntoProp;
+    #[cfg(test)]
+    pub(super) use crate::reactive::readable::SignalRead;
+    #[cfg(test)]
+    pub(super) use crate::reactive::prop::Prop as TestProp;
+    #[cfg(test)]
     pub(super) use crate::input::handler::Callback;
     pub(super) use crate::input::handlers::Propagation;
     pub(super) use crate::runtime::panic::boundary;
@@ -153,6 +159,9 @@ mod hook_diagnostic_tests;
 #[cfg(test)]
 #[path = "callback_tests.rs"]
 mod callback_tests;
+#[cfg(test)]
+#[path = "read_capability_tests.rs"]
+mod read_capability_tests;
 
 pub use ambient::{guard as ambient_guard, AmbientGuard};
 pub use animated::{Animated, AnimatedExt};
