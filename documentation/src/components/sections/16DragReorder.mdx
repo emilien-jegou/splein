@@ -8,7 +8,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         <g drag="x snap=0,110,220 elastic=0.15 momentum" w=220 h=36
            rounded=8 fill="#1C1C22">
-            {format!("{:.1}", value.get())}
+            {value.map(|v| format!("{v:.1}"))}
         </g>
     }
 }
@@ -92,7 +92,7 @@ or bind the behaviour — the one case where the hook is still the answer:
 ```rust
 let drag = drag!("x snap=0,110,220").bind();
 let shown = drag.value;                 // a Signal is a value: take it before the DragValue moves
-<g attach=drag w=80 h=36>{format!("{:.1}", shown.get())}</g>
+<g attach=drag w=80 h=36>{shown.map(|v| format!("{v:.1}"))}</g>
 ```
 
 ## Reordering a list

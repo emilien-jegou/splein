@@ -41,7 +41,7 @@ Where the analogy stops: being a viewport is a mode, not a style. The box keeps 
 | `"both"` | x and y | column | a page that also pans sideways — one gesture may steer both |
 | `"none"` | nothing | row | `overflow: hidden`: it clips, it is not a viewport |
 
-`axis="both"` flows **vertically**: it is a page that also pans sideways, and a page flows down. `axis="none"` keeps `<g>`'s default flow and moves nothing, so nothing can drive an offset the box does not own.
+`axis="both"` flows **vertically**: it is a page that also pans sideways, and a page flows down. `axis="none"` flows its content as a row, like `axis="x"`, and moves nothing — the box clips, and nothing can drive an offset the box does not own.
 
 The rest is the container vocabulary `<col>` and `<row>` already gave you: `gap`, `justify`, `items`, `p`, `fill`, `bind-ref`, the handlers.
 
@@ -378,7 +378,8 @@ When the pose only exists at run time — a threshold from a theme, a state that
 ```rust
 let r = use_ref();
 let shown = r.viewport_progress().map(|v| v >= 0.3).once();   // latches: never un-reveals
-<g bind-ref=r opacity={if shown.get() { 1.0 } else { 0.0 }} />
+// the producer, not `shown.get()`: a plain read is one value, taken at build
+<g bind-ref=r opacity={move || if shown.get() { 1.0 } else { 0.0 }} />
 ```
 
 `once()` separates "revealed" from "currently on screen". Without it the box hides again on the way out, which is the wrong answer for a card that has already been read.

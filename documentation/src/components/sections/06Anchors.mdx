@@ -46,8 +46,8 @@ parent, and there is no z-index number deciding what paints on top.
 ## Near enough: `anchor` and a margin
 
 `anchor` names a slot by two edges — `top-left`, `top`, `center`,
-`bottom-right` and the rest. Writing `anchor` also implies `absolute`, so you
-never declare both.
+`bottom-right` and the rest. Writing `anchor` also implies `absolute`, so
+`absolute` beside it is redundant rather than required.
 
 A **margin** pushes the box in from that slot. Centring is the case worth
 understanding: with `anchor="center"` the engine computes

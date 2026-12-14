@@ -22,10 +22,15 @@ pub fn Page() -> impl IntoElement {
         }
     }
 
+    // A handle goes in bare when it already has the child's type; a value derived
+    // from one is a closure, read where the run is measured.
+    let message = pam.message().map(|m| m.map(|m| m.message.clone()).unwrap_or_default());
+    let result = pam.result().map(|r| r.map(|r| format!("{r:?}")).unwrap_or_default());
+
     view! {
         <col gap=8>
-            <text fs=14>{pam.message().get().map(|m| m.message.clone()).unwrap_or_default()}</text>
-            <text fs=12>{pam.result().get().map(|r| format!("{r:?}")).unwrap_or_default()}</text>
+            <text fs=14>{message}</text>
+            <text fs=12>{result}</text>
         </col>
     }
 }`

@@ -11,7 +11,7 @@ pub fn Pgdisplay_Page() -> impl IntoElement {
 
     view! {
         <col gap=4>
-            for b in backlights.get() key={|b: &Backlight| b.name.clone()} {
+            for b in backlights key={|b: &Backlight| b.name.clone()} {
                 <text fs=13>{format!("{}: {:.0}%", b.name, b.level() * 100.0)}</text>
             }
             <text fs=13 on:click={move |_| set_brightness("intel_backlight", 0.5)}>

@@ -192,7 +192,7 @@ let drag = use_drag_out();
 let files: Vec<PathBuf> = selection.iter().cloned().collect();
 
 // in the handler of the press that begins the gesture — not in an effect, not a frame later
-<g on:press={move |_| { drag.files(files.clone()); }}>"Drag me onto the desktop"</g>
+<g on:pointer-down={move |_| { drag.files(files.clone()); }}>"Drag me onto the desktop"</g>
 ```
 
 ```rust
@@ -217,8 +217,10 @@ Two honest limits:
 
 ## What is not supported
 
-- **HTML, and any other format.** The platform library behind the bridge exposes text, images and
-  file lists, not arbitrary MIME types. Pasting styled text therefore arrives as its plain text.
+- **Arbitrary MIME.** The platform library behind the bridge exposes text, markup, images and file
+  lists, not arbitrary MIME types — an app's own `application/x-something` has no place in the
+  payload, and the data-offer protocol that would carry it is the same subsystem as a
+  cross-application drag, still unwired here.
 - **Dragging *out* of a window.** It needs the platform's drag-source protocol, which `winit` does
   not expose: the Wayland layer-shell host serves it (above), an ordinary window cannot. Dragging
   *inside* the app is [Drag and reorder](/drag-reorder).

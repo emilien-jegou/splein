@@ -1,25 +1,21 @@
 import SectionShell from "../layout/SectionShell"
 
 export const code = `use riode::prelude::*;
-use riode_platform_wayland::runner::{
-    overlay_run, ExclusiveZone, HotConfig, OutputPolicy, OverlayConfig, SurfacePolicy,
-};
+use riode_platform_wayland::{ExclusiveZone, LayerShell, OutputPolicy, SurfacePolicy, WaylandHost};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    overlay_run(&OverlayConfig {
-        namespace: "my-dock",
-        hot: HotConfig {
-            package: "my-dock",
-            example: None,
-            watch_dir: Some("apps/my-dock/src"),
-        },
-        // a bar along the bottom edge that maximised windows stop at
-        surface: SurfacePolicy::BottomFixed { reserve: ExclusiveZone::SelfSize },
-        outputs: OutputPolicy::EveryOutput,
-        interactive: true,
-        font_bytes: include_bytes!("../../../crates/core/riode/assets/inter-var.ttf"),
-        backdrop: None,
-    })
+    // a bar along the bottom edge that maximised windows stop at
+    let host = WaylandHost::new(
+        LayerShell::new("my-dock")
+            .surface(SurfacePolicy::BottomFixed { reserve: ExclusiveZone::SelfSize })
+            .outputs(OutputPolicy::EveryOutput)
+            .interactive(true),
+    )?;
+
+    App::config()
+        .backend_factory(riode_engine_wgpu::create_backend)
+        .run_on(|| my_dock_ui::Page(), Box::new(host));
+    Ok(())
 }`
 
 <SectionShell
@@ -31,18 +27,19 @@ stacks and closes — and some programs should not be one. A taskbar, a dock, a 
 an on-screen display: they live *outside* the window stack, on a surface the compositor draws over
 ordinary windows.
 
-That is what `overlay_run` builds, and it is the second half of `riode`'s Wayland backend. It needs a
-compositor that speaks `wlr-layer-shell` — a wlroots-based one, or a shell that implements the same
-protocol. On anything else this entry point is not available; use the ordinary window and get on with
-it.
+That is what a layer-shell host builds, and it is the second half of `riode`'s Wayland backend. It
+needs a compositor that speaks `wlr-layer-shell` — a wlroots-based one, or a shell that implements the
+same protocol. On anything else this entry point is not available; use the ordinary window and get on
+with it.
 
 ## A surface, not a window
 
 The difference is who decides the geometry. A window is placed by the user. A layer surface states
 its own edge, its own size and its own layer, and the compositor honours it.
 
-`overlay_run` takes an `OverlayConfig` and never returns until the connection drops. The one field
-that shapes the program is `surface`:
+`WaylandHost::new` takes a `LayerShell` declaration and answers a host; `App::run_on` then drives it
+and does not return until the connection drops. The one declaration that shapes the program is
+`surface`:
 
 | `SurfacePolicy` | What it makes | Anchored | Takes pointer |
 |---|---|---|---|
@@ -103,16 +100,17 @@ or the first one.
 Almost nothing, and that is the point:
 
 - **The UI is an ordinary riode view.** No layer-shell-specific tags exist. `view!` renders into the
-  surface the same way it renders into a window, and it is hot-reloaded the same way: `hot` names the
-  crate whose `cdylib` holds the UI.
+  surface the same way it renders into a window, and it is hot-reloaded the same way: the host brings
+  the surface loop, and `.hot_reload(true)` is the one switch.
 - **Sizing is the UI's job in `BottomFixed`.** The boot size comes from the chrome the UI image
   reports, and the compositor's configure can change it afterwards.
 - **`backdrop` is the compositor's blur.** Leave it `None` and the compositor draws its own fallback
   behind the surface — which is what a plain overlay wants. Set it to a `LayerPaint` and the engine
   composites that paint's chain into the backdrop instead.
-- **The glass is not yours to fake.** `overlay_run` tells the view that the compositor is doing the
+- **The glass is not yours to fake.** The host tells the view that the compositor is doing the
   background, so a demo view should not paint its own window-like rectangle over it.
 
 For a full walkthrough of a dock, the dock example in `keep_dont_delete/apps/dock` is the smallest
-complete program: one `OverlayConfig`, one UI crate, forty lines.
+complete widget: one declaration, one UI crate, forty lines. It is parked there and still spells the
+retired `overlay_run` entry point, so read it for the shape rather than copying it.
 </SectionShell>

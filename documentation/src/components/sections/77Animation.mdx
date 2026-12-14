@@ -62,8 +62,9 @@ either move its position or bind a spring to a signal and read it in a producer.
 ```
 
 `enter` runs when the box mounts, `exit` when it unmounts — including when the branch
-holding it disappears from an `if`. `presence="wait" | "pop"` on the same box decides
-whether the arrival waits for the departure or overlaps it.
+holding it disappears from an `if`. The replacing branch mounts immediately and the departing
+box keeps painting over it; a component whose swap has to *wait* says so in its own body
+with `use_exit_block(…)` ([hooks](/docs/hooks)).
 
 Inside a component that wants to own its own goodbye:
 

@@ -74,7 +74,7 @@ pub fn EditableLine() -> impl IntoElement {
             editable
             caret-fill={caret_ink()}
             on:input=on_input
-        >{value.get()}</text>
+        >{value}</text>
     }
 }
 
@@ -84,7 +84,8 @@ pub fn CappedField() -> impl IntoElement {
     let value = use_signal(String::from("single-line · max-chars=24"));
     let sink = value;
     let on_input = move |info: &InputInfo| sink.set(info.text.clone());
-    let used = value.get().chars().count();
+    // A derivation, not a count read once: the counter has to follow the field.
+    let used = value.map(|text| text.chars().count());
     view! {
         <row h=44 place="center" gap=10>
             <row w="fill" h=30 fill=SURFACE place="center" p=6>
@@ -98,9 +99,9 @@ pub fn CappedField() -> impl IntoElement {
                     max-chars=24
                     caret-fill={caret_ink()}
                     on:input=on_input
-                >{value.get()}</text>
+                >{value}</text>
             </row>
-            <text fs=12 color=INK>{format!("{used}/24")}</text>
+            <text fs=12 color=INK>{used.map(|n| format!("{n}/24"))}</text>
         </row>
     }
 }

@@ -154,7 +154,7 @@ An `Incident` holds the kind, the site, the message, the captured stack and a re
 
 | Field | Meaning |
 | :--- | :--- |
-| `kind` | `Panic`, `Gpu`, `Io`, `Parse`, `Task`, `Unstable` — one registry serves all of them |
+| `kind` | `Panic`, `Gpu`, `Io`, `Parse`, `Task`, `Placement`, `Hook`, `Unstable` — one registry serves all of them |
 | `site.boundary` | the innermost boundary: `component`, a component's name, `frame`, `present`, `task`… |
 | `site.chain` | every boundary running, outermost first |
 | `site.origin` | the boundary's own entry site — your `on:click`, your `mount` |
@@ -172,7 +172,7 @@ Three surfaces exist because the block is printed when the failure happens — o
 | You want | Call |
 | :--- | :--- |
 | the whole failure as text for a bug report | `incident.report()` — every coordinate, plus `detail` |
-| the counts, without the list | `riode::runtime::incident::totals()` → `(distinct, total)`, and `summary()` → `riode: 3 distinct failure(s), 412 total` |
+| the counts, without the list | `riode::runtime::incident::totals()` → `(distinct, total)`, and `summary()` → `Some("riode: 3 distinct failure(s), 412 total — see the incident blocks above")`, or `None` when nothing was swallowed |
 | a test that fails when something was swallowed | `riode::runtime::incident::assert_no_incidents()` |
 
 The last one is the point of the registry. A swallowed panic is invisible by design: the frame keeps its last good scene and the component renders nothing, so a suite that asserts only on what it expected to see passes. Call `assert_no_incidents()` at the end of any test that exercises a path allowed to degrade:
@@ -193,7 +193,7 @@ A run that ends with failures in the registry says so once on the way out (`riod
 
 ## The frame that never settles
 
-One kind is not a failure at all: `Unstable`. A reactive binding that keeps re-dirtying itself — an axis driving a prop whose evaluation writes the axis back, through layout or the pointer — would spin the frame forever. Both drains stop at their budget of 16 passes and file one incident naming the stuck nodes:
+One kind is not a failure at all: `Unstable`. A reactive binding that keeps re-dirtying itself — an axis driving a prop whose evaluation writes the axis back, through layout or the pointer — would spin the frame forever. Both drains are bounded — 16 passes before layout, 8 after — and the one that gives up files one incident naming the stuck nodes:
 
 ```text
 unstable@frame ×3 — the frame did not settle before layout: reactive bindings were still dirty after
@@ -272,7 +272,7 @@ let parsed = boundary_or("config", Config::default, || Config::parse(&text));
 
 The label is what appears in `chain`. A boundary pushes it, pops it on unwind even when the body panics, and records its own `#[track_caller]` entry site as `origin` — which is why an incident points at *your* call site, not at the framework's dispatch loop.
 
-The engine's own boundaries: `component` (and named components under their own name), `reconcile`, `frame`, `input`, `present`, `set_root`, `set_root_at`, `hot_reload`, `task` (both pools), `teardown` — plus `hooks` and segment rebuilds, which catch only to restore state and re-raise, so the outer boundary files them.
+The engine's own boundaries: `component` (and named components under their own name), `reconcile`, `frame`, `compile`, `input`, `present`, `set_root`, `set_root_at`, `hot_reload`, `task` (both pools), `teardown` — plus `hooks` and segment rebuilds, which catch only to restore state and re-raise, so the outer boundary files them.
 
 ## If you need your own hook
 

@@ -75,13 +75,21 @@ fn DialogSlot(
     open: Signal<bool>,
     hits: Signal<u32>,
 ) -> impl IntoElement {
-    let body: Element = if open.get() {
-        let close = { Rc::new(move || open.set(false)) as Rc<dyn Fn()> };
-        view! { <DialogBody input=input hits=hits close=close /> }.into_element()
-    } else {
-        view! { <DialogClosed open=open /> }.into_element()
-    };
-    body
+    view! {
+        <col>
+            // A branch between children is a flow node: it re-evaluates when `open` changes. An
+            // `if` in the body would choose its arm once, at mount, and never swap.
+            if open.get() {
+                <DialogBody
+                    input={input.clone()}
+                    hits={hits.clone()}
+                    close={Rc::new(move || open.set(false)) as Rc<dyn Fn()>}
+                />
+            } else {
+                <DialogClosed open={open} />
+            }
+        </col>
+    }
 }
 
 /// Opens a modal-ish scope: Tab is trapped inside it, Escape dismisses it, and focus comes back to
@@ -108,7 +116,7 @@ pub fn DialogRow(input: Rc<InputController>) -> impl IntoElement {
                             <text fs=13 color=INK>{"Open scope"}</text>
                         </row>
                     </Focusable>
-                    <text fs=12 color=INK>{format!("activations: {}", hits.get())}</text>
+                    <text fs=12 color=INK>{hits.map(|n| format!("activations: {n}"))}</text>
                 </row>
                 <DialogSlot input=input open=open hits=hits />
             </col>

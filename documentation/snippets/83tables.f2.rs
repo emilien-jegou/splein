@@ -18,7 +18,7 @@ pub fn Pg83_F2_Quadrants() -> impl IntoElement {
                 <scroll axis="y" w=220.0 h=260.0 handle={s.clone()}>
                     <g w=220.0 h=300.0 />
                 </scroll>
-                <scroll w=780.0 h=260.0 handle={s.clone()}>
+                <scroll axis="both" w=780.0 h=260.0 handle={s.clone()}>
                     <g w=1000.0 h=300.0 />
                 </scroll>
             </row>

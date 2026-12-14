@@ -13,10 +13,14 @@ use riode::prelude::*;
 pub fn LiveAppendLine() -> impl IntoElement {
     let dots = use_signal(0u8);
     use_interval(0.6, move || dots.set((dots.get() + 1) % 8));
-    let content = format!(
-        "live append \u{00B7} select this line{}",
-        "\u{00B7}".repeat(dots.get() as usize)
-    );
+    // The read sits in the closure, so each tick rebuilds the line: a value would be formatted
+    // once, when the body ran, and the run would never grow.
+    let content = move || {
+        format!(
+            "live append \u{00B7} select this line{}",
+            "\u{00B7}".repeat(dots.get() as usize)
+        )
+    };
     view! {
         <text
             fs=14
@@ -40,11 +44,15 @@ pub fn LiveAppendLine() -> impl IntoElement {
 pub fn RemountLine() -> impl IntoElement {
     let shown = use_signal(true);
     use_interval(2.0, move || shown.set(!shown.get()));
-    let rows: Vec<&'static str> = if shown.get() {
-        vec!["remount \u{00B7} select this line, then let it blink out and back"]
-    } else {
-        Vec::new()
-    };
+    // A derived list, not a `Vec` read once: the keyed row has to see the list change to leave
+    // the tree.
+    let rows = shown.map(|shown| {
+        if shown {
+            vec!["remount \u{00B7} select this line, then let it blink out and back"]
+        } else {
+            Vec::new()
+        }
+    });
     view! {
         <col w="fill" h=20.0>
             for row in rows key=_ {

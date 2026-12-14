@@ -133,7 +133,7 @@ names an index:
 
 ```rust
 // norun: continues the `rows` signal above
-for row in rows.get() key={|r| r.id} {
+for row in rows key={|r| r.id} {
     <g enter="opacity 0 y 12 stagger 0.04" />
 }
 ```

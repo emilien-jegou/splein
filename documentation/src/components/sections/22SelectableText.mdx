@@ -65,7 +65,7 @@ unknown word is a build error rather than an unpainted selection. The stage list
 
 `editable` implies `selectable` — a caret needs a span to own — and adds typing, IME and
 paste. If the run should take input, skip `selectable` and write `editable`; the input
-element itself lives in the `riode-input` crate.
+element itself is `Input`, behind the `field` feature.
 
 The edit arrives through `on:input`, a member of the `on` namespace like every other event,
 carrying the whole content after the edit, owned, so a `'static` handler can hold it:

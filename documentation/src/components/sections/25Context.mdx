@@ -70,7 +70,7 @@ fn Page() -> impl IntoElement {
 | `THEME.clone().map(\|t\| t.surface)` | a marker of a *different* type — statically checked (`Ctx<Theme>` → `Ctx<Paint>`) |
 | `fill={marker}` | where resolution happens: during node evaluation, with the ancestor chain live |
 
-Reading a marker in a component body, an effect or a `derived!` is meaningless, so `get()` offers no
+Reading a marker in a component body, an effect or a `use_memo` closure is meaningless, so `get()` offers no
 value there at all and the panic message says so. `get_or` is the same marker with an eager fallback,
 so a component can be used outside any provider:
 

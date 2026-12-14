@@ -93,7 +93,7 @@ pub fn VirtualList(
 }
 
 /// The two-axis virtual sheet: rows and columns windowed independently, so the columns are never
-/// mounted wholesale inside a row — the thing a `<for>` per row cannot express at sheet scale.
+/// mounted wholesale inside a row — the thing a `for` per row cannot express at sheet scale.
 #[component]
 pub fn VirtualTable(
     cell: CellFn,

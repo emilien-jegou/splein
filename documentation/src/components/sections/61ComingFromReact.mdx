@@ -45,7 +45,7 @@ pub fn Page() -> impl IntoElement {
             if open.get() {
                 <text fs=13>"open"</text>
             }
-            for item in items.get() key={|i| i.id} {
+            for item in items key={|i| i.id} {
                 <Row item=item />
             }
         </col>
@@ -53,8 +53,10 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-An `if` condition is one Rust expression. A `for` loop keys by a stable identity, so a
-reorder keeps each row's state.
+An `if` condition is one Rust expression, re-read whenever the branch re-evaluates. A `for`
+loop takes the **signal**, not a list copied out of it — `for item in items` re-reads on every
+pass, while `items.get()` would hand it the list as it stood at mount — and keys by a stable
+identity, so a reorder keeps each row's state.
 
 ## State
 
@@ -68,9 +70,10 @@ let label = count.map(|n| format!("{n}"));   // derived, memoised
 ```
 
 There is no stale-closure problem, because the handle is copied by value and there is no
-setter identity to capture. `useMemo` and `useCallback` do not exist: `.map()` gives you the
-memoised derivation, and the engine re-runs exactly the subscribers that read a changed
-signal.
+setter identity to capture. `.map()` gives you the memoised derivation, and the engine re-runs
+exactly the subscribers that read a changed signal. `use_memo` and `use_callback` do exist, and
+they answer the other two questions: a derivation several readers share, and one closure handed
+to several children.
 
 ## Effects, timers and refs
 

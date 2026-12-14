@@ -68,8 +68,9 @@ it holds children.
 
 Three things to notice, because they are where a CSS habit misleads you:
 
-- **There is no `display`.** A `<g>` lays its children out in a row, adjacent, with no
-  spacing of its own. Want spacing? Use `<col>` or `<row>`.
+- **There is no `display` mode.** A `<g>` lays its children out in a row, adjacent, with no
+  spacing of its own. Want spacing? Use `<col>` or `<row>`. The one word the prop takes is
+  `display="none"`, which says only whether the box is in the flow — never how it lays out.
 - **There is no inheritance.** Nothing passes down: a colour written on a parent does not
   reach a child, and a font size written on a parent does not reach a child either —
   except for the text the parent itself owns (see below).
@@ -79,9 +80,10 @@ Three things to notice, because they are where a CSS habit misleads you:
 
 ## `<col>` and `<row>` — the same box, with an axis
 
-`<col>` and `<row>` *are* `<g>`, with the main axis stated in the tag. They are the only
-tags that accept the flow vocabulary — `gap`, `justify`, `items`, `place`. Writing `gap`
-on a `<g>` is a compile error that tells you to use `<col>` or `<row>`.
+`<col>` and `<row>` *are* `<g>`, with the main axis stated in the tag. Only a tag that states
+an axis accepts the flow vocabulary — `gap`, `justify`, `items`, `place` — and those are
+`<col>`, `<row>` and `<scroll axis=…>`. Writing `gap` on a `<g>` is a compile error that
+tells you to use `<col>` or `<row>`.
 
 ```rust
 // norun: fragments taken from the page above
@@ -118,7 +120,7 @@ or editable, or its type differs from everything around it.
 ```rust
 // norun: fragments
 <text fs=15 fw=600 color="#FFFFFF">"Ada Lovelace"</text>
-<text fs=12 color="#9CA3AF" max_lines=2>"a description that clamps"</text>
+<text fs=12 color="#9CA3AF" max-lines=2>"a description that clamps"</text>
 ```
 
 Both spellings write the same run underneath. Choose `<text>` when you need identity,
@@ -174,8 +176,9 @@ long enough that you cannot build every row.
 
 ## Your own leaf
 
-The five above are leaves the vocabulary ships. A leaf is also a door: an app can define its own —
-measure it, paint anything the scene can stamp, and place it in a layout like any other element.
+`<text>`, `<img>`, `<svg>`, `<video>` and `<vec>` are the five leaves the vocabulary ships. A leaf
+is also a door: an app can define its own — measure it, paint anything the scene can stamp, and
+place it in a layout like any other element.
 
 ```rust
 // norun: a fragment; the full program is `crates/riode/tests/custom_leaf_probe.rs`

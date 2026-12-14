@@ -44,7 +44,7 @@ That is the whole of it. Everything below is a vocabulary.
 | `w="fill"` | take the space that is left in the parent |
 | `w="50%"` | half the parent |
 | `w="auto"` | ask the content — the default |
-| `min_w=120`, `max_w=400` | a floor and a ceiling, which win over `w` when they disagree |
+| `min-w=120`, `max-w=400` | a floor and a ceiling, which win over `w` when they disagree |
 
 `h` is the same list for the other axis. One trap that costs everyone an hour:
 `h="fill"` inside a parent whose height is `auto` resolves to nothing, because there is
@@ -71,7 +71,8 @@ Any part may be live: `px={gutter}` follows a signal and re-pads without rebuild
 
 ## Arranging children
 
-Only `<col>` and `<row>` take these; on a `<g>` they are a compile error.
+Only a tag that states an axis takes these — `<col>`, `<row>`, `<scroll axis=…>`; on a `<g>` they
+are a compile error.
 
 | Attribute | Does | Values |
 | :--- | :--- | :--- |

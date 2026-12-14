@@ -10,7 +10,7 @@ pub fn Pg16_Page() -> impl IntoElement {
     view! {
         <g drag="x snap=0,110,220 elastic=0.15 momentum" w=220 h=36
            rounded=8 fill="#1C1C22">
-            {format!("{:.1}", value.get())}
+            {value.map(|v| format!("{v:.1}"))}
         </g>
     }
 }

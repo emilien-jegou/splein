@@ -70,7 +70,7 @@ let feed = use_infinite_query("feed.all")
     })
     .call();
 
-feed.all_items.get();     // every row of every page — the `<for>` input
+feed.all_items.get();     // every row of every page — the keyed list's input
 feed.has_more.get();      // from the last page's own cursor
 feed.next_page();         // false when there is nothing left to ask for
 # }

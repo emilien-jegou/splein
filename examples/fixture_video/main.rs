@@ -7,7 +7,7 @@ mod fps;
 
 fn main() {
     App::config()
-        .title("Fixture — third-party <video>")
+        .title("Fixture — third-party <videoframe>")
         .size(560, 340)
         .background(0x101014)
         .backend_factory(riode_engine_wgpu::create_backend)

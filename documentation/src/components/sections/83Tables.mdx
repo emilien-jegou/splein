@@ -44,7 +44,7 @@ The body is usually a `for` over your rows, one cell per child — the loop is d
     <g p=12><text fs=12>"Client"</text></g>
     <g p=12><text fs=12 w="fill" align="end">"Total"</text></g>
 
-    for row in invoices.get() key={.id} {
+    for row in invoices key={.id} {
         <g p=12><text fs=13>{row.number}</text></g>
         <g p=12><text fs=13>{row.client}</text></g>
         <g p=12><text fs=13 w="fill" align="end">{row.total}</text></g>
@@ -88,7 +88,7 @@ pub fn Quadrants() -> impl IntoElement {
                 <scroll axis="y" w=220.0 h=260.0 handle={s.clone()}>
                     <g w=220.0 h=300.0 />
                 </scroll>
-                <scroll w=780.0 h=260.0 handle={s.clone()}>
+                <scroll axis="both" w=780.0 h=260.0 handle={s.clone()}>
                     <g w=1000.0 h=300.0 />
                 </scroll>
             </row>

@@ -8,6 +8,6 @@ pub fn Pg34_Page() -> impl IntoElement {
 
     view! {
         // visible: not painted, but the slot stays — siblings do not move
-        <g visible=open.get()>"only painted while open"</g>
+        <g visible=open>"only painted while open"</g>
     }
 }

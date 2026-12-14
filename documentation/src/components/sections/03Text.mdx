@@ -30,9 +30,9 @@ as a flex item of its parent — never as inline flow.
 
 | Prop | CSS | Notes |
 | :--- | :--- | :--- |
-| `fs`, `fw` | `font-size`, `font-weight` | `fs` is px; `fw` is a weight word or a `wght` number |
+| `fs`, `fw` | `font-size`, `font-weight` | `fs` is a laid-out length — `15` and `"15pt"` are the same size, `"15px"` is refused; `fw` is a weight word or a `wght` number |
 | `color` | `color` | `#rrggbb` or `#rrggbbaa` |
-| `lh` | `line-height` | `"1.4"` multiple or `"24px"` absolute |
+| `lh` | `line-height` | `"1.4"` multiple or `"24pt"` absolute |
 | `align` | `text-align` | `start` `center` `end` `justify` |
 | `decoration` | `text-decoration` | `underline`, `line-through`, `overline`, joined with a pipe |
 | `italic`, `ls` | `font-style`, `letter-spacing` | a bare `0` for `ls` means normal |
@@ -243,7 +243,7 @@ The style of a span is a `TextSpan`, imported from `riode::text::config`:
 | `weight(u16)`, `size(f32)`, `style(FontStyle)` | shape those bytes differently — a real re-shape, because the glyphs change |
 | `color(Color)` | ink those bytes differently, with **no** re-shape |
 | `background(chain)` | paint behind those bytes — a highlight, one box per line the span crosses |
-| `selection_fill(chain)` | recolour the selection band over those bytes |
+| `selection_fill` | recolour the selection band over those bytes |
 | `on_click(f)` | make those bytes a target: the handler receives the click, everywhere else does not |
 
 Two things follow from *how* they are built, and both are worth knowing before you reach for one:
@@ -260,13 +260,13 @@ A highlight is a band over the **line box**, not the ink: it is as tall as the l
 highlights side by side line up even when one of them holds a descender and the other does not. That is
 also why a span crossing a line break paints one band per line rather than one tall rectangle.
 
-A link, then, is a span with three things at once — a colour, a decoration and a handler:
+A link, then, is a span with two things at once — a colour and a handler — beside the run's own
+`decoration` for the line under it:
 
 ```rust
 // norun: the same shape as the paragraph above; only the span's style differs
 .append_span("read the docs", TextSpan::default()
     .color(Color::from(0x6366F1))
-    .decoration(riode::text::TextDecoration::underline())
     .on_click(|_| { /* open it */ }))
 ```
 

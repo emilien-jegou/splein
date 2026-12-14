@@ -39,7 +39,7 @@ let rect = query.flow_rect(key).expect("laid out");
 assert_eq!(rect.width, 200.0, "the box took half the row");
 ```
 
-This is the tool for layout questions: does `shrink=0` hold, does `fill` split the space,
+This is the tool for layout questions: does the `min_w` floor hold, does `fill` split the space,
 does the clamp bind. Each assertion is one `rect` compare.
 
 ## Pixel assertions

@@ -83,7 +83,7 @@ pub fn Page() -> impl IntoElement {
     let settled = use_debounced(&query, Duration::from_millis(200));
 
     view! {
-        <text>{settled.get()}</text>
+        <text>{settled}</text>
     }
 }
 ```

@@ -110,7 +110,7 @@ pub fn Settings() -> impl IntoElement {
     let settings = use_storage(Scope::Persistent).namespace("settings");
     let accent = settings.stored("theme.accent", "blue".to_string());
     let prefs = settings.record::<Prefs>("prefs").default(Prefs::default).call();
-    view! { <text fs=13>{accent.get()}</text> }
+    view! { <text fs=13>{accent}</text> }
 }
 ```
 

@@ -19,7 +19,7 @@ pub fn Pg31_Page() -> impl IntoElement {
     view! {
         <g>
             // key is a stable identity: a reorder keeps each row's state
-            for row in rows.get() key={|row: &Pg31_Item| row.id} {
+            for row in rows key={|row: &Pg31_Item| row.id} {
                 {row.title}
             }
         </g>

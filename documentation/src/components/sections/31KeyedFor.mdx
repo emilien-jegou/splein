@@ -18,7 +18,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         <g>
             // key is a stable identity: a reorder keeps each row's state
-            for row in rows.get() key={|row: &Item| row.id} {
+            for row in rows key={|row: &Item| row.id} {
                 {row.title}
             }
         </g>
@@ -35,15 +35,16 @@ You already know this list from React: `items.map(…)` with a `key` per item, b
 reconciler matches by position and state follows the slot instead of the item. riode has the same diff
 and the same failure, so the fix is the same fix.
 
-Two things change. The loop is Rust inside `view!` — `for row in rows.get() key={|row| row.id}` — and
-the key is a closure over the item, not a prop on a child. And `for` is the reactive version: a plain
-`map()` in a body is Rust building a list once, at mount.
+Two things change. The loop is Rust inside `view!` — `for row in rows key={|row| row.id}` — and
+the key is a closure over the item, not a prop on a child. And `for` is the reactive version: its
+items expression is re-read every time the list flattens, so the handle itself is what the loop
+reads; a plain `map()` in a body is Rust building a list once, at mount.
 
 ## The shape
 
 ```rust
 // norun: continues the `<row>` it is written in
-for row in rows.get() key={|row| row.id} {
+for row in rows key={|row| row.id} {
     <Row row=row />
 }
 ```
@@ -53,6 +54,11 @@ for row in rows.get() key={|row| row.id} {
 splice into the parent's flex line, so a loop inside a `<row>` yields row items and one inside a `<col>`
 yields column items. The index is in scope only when the header pattern asks for it,
 `for (index, row) in rows`.
+
+**The items expression is the handle, not its value.** A `Signal<Vec<Row>>` or a
+`Computed<Vec<Row>>` is read again on every flatten, which is what makes a row arriving or leaving
+reach the screen; `rows.get()` hands the loop one `Vec` captured at build, and the list is frozen
+where it was. The same rule as a child: `{rows}` is a producer, `{rows.get()}` is a snapshot.
 
 ## What the key buys
 
@@ -76,7 +82,8 @@ pub fn Page() -> impl IntoElement {
 ```
 
 In a component body that is Rust building a list at mount time: it splices children that never update,
-because the body runs once. `for` is the reactive version.
+because the body runs once. `for` is the reactive version — and `for row in rows.get()` is the same
+snapshot written shorter, because the loop holds the `Vec` the call produced, not the signal.
 
 ## The one that bites
 

@@ -148,7 +148,7 @@ handle *is* the address, and a read of it registers the consumer:
 pub fn Form() -> impl IntoElement {
     let user = use_ref();
     let pass = use_ref();
-    // the handle is not `Copy`: the producer takes copies, `bind_ref` keeps the original
+    // the handle is not `Copy`: the producer takes copies, `bind-ref` keeps the original
     let (u, p) = (user.clone(), pass.clone());
     let okay = move || {
         u.axis::<bool>("valid").get_or(false) && p.axis::<bool>("valid").get_or(false)

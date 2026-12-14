@@ -39,7 +39,7 @@ widget needs should not be read by a whole subtree — the instinct that keeps a
 out of a top-level provider.
 
 ```rust
-// norun: continues the `grow` signal above
+// norun: a fragment: `grow`, `slide` and `fade` are the page's own signals
 // layout every frame: the size re-solves, and everything that couples to it
 <g w=grow.map(|p| 200.0 + p * 60.0) />
 
@@ -89,9 +89,9 @@ cost model — **style them the same, or accept one draw each.**
 And the important half: **you never declare any of it.** The predicate is inferred from the pass's own
 answers — `body` (a `&'static str`, so identical text *is* identical program), `param_lanes()`, and
 `needs()`. There is no `instanceable()` attribute to forget and no way to get it wrong; a pass that
-starts sampling its content simply stops grouping, and the count in
-`PlanStats::instance_blocked` says how many boxes a frame did group, if you want to measure your own
-scene.
+starts sampling its content simply stops grouping, and `instance_blocked` on the frame's
+`EncodeCensus` (`WgpuRenderer::last_encode_census()`) says how far a frame's surfaces did fold, if
+you want to measure your own scene.
 
 ## The worst case you can compare against
 

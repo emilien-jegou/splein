@@ -31,7 +31,15 @@ pub fn Battery(runtime: Rc<RefCell<ReactiveRuntime>>) -> impl IntoElement {
         "/org/freedesktop/UPower/devices/battery_BAT0",
         "org.freedesktop.UPower.Device",
     );
-    let percent: Option<f64> = upower.get("Percentage");
+    // `get` is a snapshot; `properties()` is the signal behind it, so a `Percentage` that arrives
+    // with the next `PropertiesChanged` moves the run instead of leaving the value it found.
+    let percent = upower.properties().map(|properties| {
+        properties
+            .as_ref()
+            .and_then(|properties| properties.get("Percentage").cloned())
+            .and_then(|value| f64::try_from(value).ok())
+            .unwrap_or(0.0)
+    });
 
     // A whole BlueZ-style tree: objects appear and vanish as devices do.
     let bluez = ObjectManager::subscribe(runtime, BusKind::System, "org.bluez", "/");
@@ -39,8 +47,8 @@ pub fn Battery(runtime: Rc<RefCell<ReactiveRuntime>>) -> impl IntoElement {
     // One view, one root: the two readings share the box's type.
     view! {
         <col gap=4 text:fs=13>
-            {format!("{:.0}%", percent.unwrap_or(0.0))}
-            {bluez.objects().get().len().to_string()}
+            {percent.map(|percent| format!("{percent:.0}%"))}
+            {bluez.objects().map(|objects| objects.len().to_string())}
         </col>
     }
 }

@@ -116,7 +116,7 @@ row, and `key` is how the framework recognises a row again after the list change
 
 ```rust
 // norun: a fragment: it continues the code above
-for (index, row) in rows.get() key={|row: &Row| row.id} {
+for (index, row) in rows key={|row: &Row| row.id} {
     <text fs=13>{format!("{index}: {}", row.title)}</text>
 }
 ```
@@ -125,6 +125,11 @@ for (index, row) in rows.get() key={|row: &Row| row.id} {
 `key={|row: &Row| row.id}`, or `key=_` for position. The closure form needs its
 parameter type written, because rustc checks the closure before it knows the item type —
 that is rustc's rule, not riode's.
+
+The items expression is read again on every flatten, so the loop takes the **handle**:
+`for row in rows` over a `Signal<Vec<Row>>` re-reads it when a row arrives or leaves, while
+`rows.get()` hands the loop one `Vec` captured at build — the same snapshot-versus-producer rule a
+child follows.
 
 What the key buys: a row that moves keeps its component state, its scroll offset and its
 animations, because the framework moves it instead of rebuilding it. Without a key the
@@ -154,6 +159,11 @@ is the spelling — and it is shorter.
 The second bite is the missing `key`: the list renders correctly, and then reorders
 under the user's hands in a way that feels like a bug in the framework.
 
+The third is the braces. A braced child `{ … }` is a **value**, built once when the body runs, so
+a braced `if`, `match` or `for` between children is a compile error rather than a branch that never
+updates. The message names the two live spellings: the same `if` without braces, which is a flow
+node and re-evaluates, or a closure inside a `<text>`, which the run reads on every frame.
+
 ## There is no tag
 
 `<if>`, `<match>`, `<for>` and `<case>` are not tags, and the compiler refuses them by
@@ -173,7 +183,7 @@ One spelling for one idea, and no second door to keep in your head.
 | :--- | :--- |
 | `if cond { … } else { … }` | `cond ? <A /> : <B />` |
 | `match value { … }` | a `switch` in a render, or a map of components |
-| `for item in items.get() key={.id} { … }` | `items.map(item => <Row key={item.id} />)` |
+| `for item in items key={.id} { … }` | `items.map(item => <Row key={item.id} />)` |
 | `key={…}` | the `key` prop |
 | `if @hovered { fill=… }` in a tag | a CSS `:hover` rule |
 | the branch's own `use_signal` | state that resets when the element remounts |

@@ -61,8 +61,8 @@ pub fn Page() -> impl IntoElement {
     // One view, one root: a wall clock reads as one row of runs.
     view! {
         <row gap=4>
-            {clock.get().minute.to_string()}
-            {clock.get().second.to_string()}
+            {clock.map(|t| t.minute.to_string())}
+            {clock.map(|t| t.second.to_string())}
         </row>
     }
 }

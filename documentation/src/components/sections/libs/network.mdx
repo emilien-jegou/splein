@@ -28,9 +28,14 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         <col gap=4>
-            {net.wifi_devices().get().iter().flat_map(|d| d.networks().get()).map(|n| {
-                view! { <text>{format!("{} — {}", n.name().get(), n.strength().get())}</text> }
-            }).collect::<Vec<_>>()}
+            // `for` takes the handle itself: it is the keyed list, so a device or an access point
+            // that appears later joins the view. A `Vec` read into a value here would be mounted
+            // once and never see one arrive.
+            for device in net.wifi_devices() {
+                for network in device.networks() {
+                    <text>{format!("{} — {}", network.name().get(), network.strength().get())}</text>
+                }
+            }
         </col>
     }
 }

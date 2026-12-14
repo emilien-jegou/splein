@@ -43,12 +43,12 @@ use riode_toolkit_xdg::{use_portal_settings, Trash};
 #[component]
 pub fn Page() -> impl IntoElement {
     let portal = use_portal_settings();
-    let scheme = portal.color_scheme().get();
+    let scheme = portal.color_scheme();
     let trash = Trash::home().ok();
     let trashed = trash.as_ref().map(|trash| trash.list()).unwrap_or_default();
 
     view! {
-        <text fs=15>{format!("{scheme:?}, {} items trashed", trashed.len())}</text>
+        <text fs=15>{move || format!("{:?}, {} items trashed", scheme.get(), trashed.len())}</text>
     }
 }
 ```
@@ -63,13 +63,13 @@ pub fn OpenButton() -> impl IntoElement {
     let picker = use_file_picker();
     let choosing = picker.state();
 
-    let label = match choosing.get() {
+    let label = choosing.map(|state| match state {
         PickState::Choosing => "Choosing…".to_string(),
         PickState::Answered(Picked::Files(paths)) => format!("{} chosen", paths.len()),
         PickState::Answered(Picked::Cancelled) => "Nothing chosen".to_string(),
         PickState::Answered(Picked::Failed(reason)) => format!("No dialog: {reason}"),
         PickState::Idle => "Open…".to_string(),
-    };
+    });
 
     view! {
         <g on:click={move |_| {

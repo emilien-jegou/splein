@@ -153,3 +153,20 @@ table.
   where a plausible wrong answer costs more than no answer.
 - **The scanner is not a parser.** It reads positions in a `view!` body and never builds a tree; a real
   parse would drift from the macro's own, and the macro is the thing that must agree with itself.
+
+## p4 — still open
+
+- [ ] 🧱 **The container's own size bounds are declared, not tabulated** — `min-w`, `max-w`, `min-h` and
+  `max-h` are real setters that `02Group`, `21AutoGrid`, `74Styling` and `layout/min_size.rs` all rely
+  on, and the props record declares them (`group/props.rs`), so the macro accepts them — but no row in
+  `riode-vocabulary`'s `GROUP_PROPERTIES` names them, so completion never offers them and `accepts`
+  calls them unknown. A page can therefore teach a spelling the editor marks as a mistake.
+  - Why: the server's whole promise is that "a spelling the macro refuses cannot be offered". The
+    inverse has to hold too, or the two disagree in the other direction and the editor is the one that
+    looks wrong.
+  - Where: `crates/primitives/vocabulary/src/props/table.rs` (`GROUP_PROPERTIES`), against
+    `crates/primitives/src/group/props.rs`; the size row's WRITE path is `Size::clamp`
+    (`foundation/sizing.rs`), which is what `w=clamp(240, "fill", 480)` already lowers to.
+  - Gate: a probe that walks every setter the group's props record declares and asserts each has a
+    vocabulary row, so the next one added cannot be forgotten; plus completion offering `min-w` inside
+    a `<g>`.

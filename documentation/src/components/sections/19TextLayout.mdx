@@ -7,7 +7,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         // line height, letter spacing, alignment on the run
         <text fs=15 lh=24 ls=0.5 align="center" w=220>
-            "Text wraps at the box's width, line height in px, alignment on the run."
+            "Text wraps at the box's width, line height in pt, alignment on the run."
         </text>
     }
 }`
@@ -27,8 +27,8 @@ The run is laid out at its box's width: it wraps there, breaks lines there, alig
 
 | Prop | CSS | Notes |
 | :--- | :--- | :--- |
-| `lh` | `line-height` | `"1.4"` / `"140%"` multiple, `"24px"` absolute |
-| `ls` | `letter-spacing` | px — a bare `0` states no tracking |
+| `lh` | `line-height` | `"1.4"` / `"140%"` multiple, `"24pt"` absolute |
+| `ls` | `letter-spacing` | points, or `em` for a multiple of the size — a bare `0` states no tracking |
 | `align` | `text-align` | `start` `center` `end` `justify` (`left`/`right` are aliases) |
 | `max-lines` | `-webkit-line-clamp` | clamps the run; pair with `overflow` |
 | `overflow` | `text-overflow` | `clip` (default) or `ellipsis` |

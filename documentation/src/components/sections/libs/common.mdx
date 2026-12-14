@@ -42,7 +42,7 @@ hooks stay one shape across the family:
 
 ## Swapping a value that is already being read
 
-`Shared::set` replaces the slot. A `Shared` handle taken **before** the swap
+`set(runtime, value)` replaces the slot. A `Shared` handle taken **before** the swap
 keeps the old value and goes on reading it — it is a snapshot of an allocation,
 not a lookup. Two rules follow, and they are the whole story:
 

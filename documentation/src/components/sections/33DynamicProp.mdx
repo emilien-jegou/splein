@@ -39,10 +39,10 @@ down. Here the body runs once, on mount, so a prop cannot be re-passed. A prop i
 <g opacity=Prop::dynamic(move || if dark.get() { 1.0 } else { 0.5 }) />
 ```
 
-A prop bound to a signal or to a `computed` closure is a live binding: when a value it
-reads changes, exactly that prop is re-applied. No component re-render, no sibling
-touched. `Signal::combine` merges several handles into one read when a prop depends on
-more than one signal.
+A prop bound to a signal, to a `use_memo` derivation or to a bare closure is a live binding: when a
+value it reads changes, exactly that prop is re-applied. No component re-render, no sibling
+touched. `Signal::combine` merges several handles into one read when a prop depends on more than one
+signal.
 
 ## What stays live, and what freezes
 

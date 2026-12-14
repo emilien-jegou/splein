@@ -94,7 +94,7 @@ pub mod videoframe {
         }
     }
 
-    /// The declarative builder for `<video>`: the same [`PrimitiveProps`] block every
+    /// The declarative builder for `<videoframe>`: the same [`PrimitiveProps`] block every
     /// leaf carries, plus the frame source.
     #[derive(Clone)]
     pub struct VideoElement {
@@ -121,7 +121,7 @@ pub mod videoframe {
     }
 
     impl VideoElement {
-        /// Sets the pixels to play. The source of `<video src=…>`.
+        /// Sets the pixels to play. The source of `<videoframe src=…>`.
         pub fn src(mut self, frame: ImageSource) -> Self {
             self.frame = Some(frame);
             self
@@ -144,7 +144,7 @@ pub mod videoframe {
         }
     }
 
-    /// The tag namespace: `<video>` lowers to `video::build()` and fills itself
+    /// The tag namespace: `<videoframe>` lowers to `videoframe::build()` and fills itself
     /// through setters (`.src(...)`, plus every [`PrimitiveBuilder`] property).
     pub fn build() -> VideoElement {
         VideoElement {

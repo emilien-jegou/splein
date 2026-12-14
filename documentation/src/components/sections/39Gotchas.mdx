@@ -71,7 +71,7 @@ The two that account for most of the "why is it in a row" reports:
 | `{sig.get()}` in a view froze | `.get()` reads once | use `{sig.map(...)}`, or pass the handle so it stays live |
 | a component's local variable is stale | the body runs once, at mount | keep the changing value in a signal |
 | `{sig.get()}` froze as a child | `.get()` hands over a plain value | pass `{sig}` with no `.get()`; a binding stays live |
-| `use_computed` is not in `riode::prelude` | core has `.map()` and `Prop::dynamic(move \|\| ...)` only | the remembered variant lives in `riode-toolkit-util` |
+| `use_computed` is not in `riode::prelude` | core's remembered derivation is `use_memo`, beside `.map()` and `Prop::dynamic(move \|\| ...)`; `use_computed` is the toolkit's two-input form | use `use_memo`, or import `use_computed` from `riode-toolkit-util` |
 | hover styling did nothing | there are no pseudo-classes | drive it from the `@hovered` axis or a signal |
 
 ## Paint
@@ -81,7 +81,7 @@ The two that account for most of the "why is it in a row" reports:
 | text is white on white | text colour is not inherited | state the colour on every run |
 | `fill=0x18181BCC` came out opaque | a bare integer hex drops the alpha channel | use the string form, `fill="#18181BCC"` |
 | two shape props failed to compile | `rounded`, `squircle` and `superellipse` are exclusive | keep one of the three |
-| a border did not grow the box | `Stroke` paints **inside** the outline | size the box for the content plus the stroke |
+| a border grew the box | `Stroke` straddles the outline: half the width lies outside it | size the box for the content *minus* the stroke, or use `stroke-b` and its siblings, which are cut inside |
 | `blend` looked wrong on a list | a child blends with its parent's layer, not the window | blend at the level that owns the layer |
 | a long list janked with shadows or blur | composite effects force a layer per row | hoist the effect off the rows |
 | rounded image corners were ignored | the leaf paints on a layer, and a `rounded=` needs `has_layer` — any paint prop asks for it | add a paint prop to the leaf |

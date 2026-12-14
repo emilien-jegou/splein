@@ -13,9 +13,14 @@ use riode_toolkit_color::use_color_quantizer;
 pub fn Page() -> impl IntoElement {
     let (quantizer, _bridge) = use_color_quantizer();
     quantizer.set_source(PathBuf::from("wallpaper.png"));
+    // A derivation, not a value: the palette is read where the run is measured, so a palette that
+    // lands later repaints the run instead of sitting in a `String` formatted at mount.
+    let swatch = quantizer.colors().map(|colors| {
+        colors.first().map(|c| c.hex()).unwrap_or_default()
+    });
 
     view! {
-        <text fs=15>{quantizer.colors().get().first().map(|c| c.hex()).unwrap_or_default()}</text>
+        <text fs=15>{swatch}</text>
     }
 }
 ```

@@ -11,10 +11,13 @@ or expire them.
 #[component]
 pub fn Page() -> impl IntoElement {
     let server = use_notification_server();
+    // a `Feed` is a window, not a `Vec`, so the derivation is what a list can read:
+    // `tracked()` is a `Signal<Feed<_>>` and this is its items as they stand now.
+    let items = server.tracked().map(|feed| feed.items().to_vec());
 
     view! {
         <col gap=4>
-            for notification in server.tracked().get() {
+            for notification in items {
                 <text fs=13>{notification.summary().to_string()}</text>
             }
         </col>

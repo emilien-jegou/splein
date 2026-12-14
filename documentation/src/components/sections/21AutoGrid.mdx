@@ -5,7 +5,7 @@ export const code = `use riode::paint::props::{fill, rounded};
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        // as many 180px columns as fit; the count follows the box
+        // as many 180pt columns as fit; the count follows the box
         <row cols="repeat(auto, 180)" gap=12 w="fill">
             for i in 0..12 {
                 <g h=80 rounded=8 fill={if i % 2 == 0 { 0x1C1C22 } else { 0x24242C }} />
@@ -59,8 +59,8 @@ markup:
 use riode::foundation::{Place, TrackList};
 use std::str::FromStr;
 
-let cols = TrackList::from_str("repeat(auto, 180)").unwrap();  // one 180px track, repeated as often as it fits
-let cols = TrackList::from_str("200 | fill").unwrap();         // a 200px track beside a weighted one
+let cols = TrackList::from_str("repeat(auto, 180)").unwrap();  // one 180pt track, repeated as often as it fits
+let cols = TrackList::from_str("200 | fill").unwrap();         // a 200pt track beside a weighted one
 let where_ = Place::from_str("center").unwrap();               // `place=` reads the same way
 ```
 
@@ -77,9 +77,9 @@ view! {
             <Tile /> <Tile /> <Tile />
         </row>
 
-        // as many 180px columns as the width allows, the rest wrapping
+        // as many 180pt columns as the width allows, the rest wrapping
         <row cols="repeat(auto, 180)" gap=12>
-            for item in items.get() key={|item: &Item| item.id} {
+            for item in items key={|item: &Item| item.id} {
                 <Tile item=item />
             }
         </row>
@@ -117,10 +117,10 @@ Each entry of the list is one of these:
 | `fit(min)` | as big as its content at its **narrowest** — for text, its longest unbreakable word |
 | `fit(max)` | as big as its content at its **widest** — nothing wrapping it |
 | `clamp(180, fill, 320)` | a share, but never under 180 and never over 320 |
-| `min(25%, 280)` | the smaller of two lengths: a sidebar that is a quarter of the space or 280 px |
+| `min(25%, 280)` | the smaller of two lengths: a sidebar that is a quarter of the space or 280 pt |
 | `max(200, 30%)` | the larger of two lengths |
 | `repeat(3, fill \| 200)` | that sequence, three times |
-| `repeat(auto, 180)` | as many 180 px tracks as fit |
+| `repeat(auto, 180)` | as many 180pt tracks as fit |
 
 Two of those deserve a sentence each, because they are where a CSS habit misleads.
 
@@ -156,7 +156,7 @@ The three words work on a box as well as in a track list — `w="fit(max)"` on a
 `min(…)` and `max(…)` do the same double duty, and the difference is only what they bound. In a track
 list they are the track's own length (`cols="min(25%, 280) | fill"`); on a box they bound its size
 (`w="min(100%, 600)"` — never wider than 600), and they are the string spelling of the `min-w`/`max-w`
-props. Both sides of either call are **lengths**: px, a percentage, a viewport unit, or another bound.
+props. Both sides of either call are **lengths**: points, a percentage, a viewport unit, or another bound.
 A weighted size that needs a floor and a ceiling is `clamp(<floor>, fill, <ceiling>)` in a track list,
 and `w="fill" min-w=180 max-w=320` on a box — where each bound can even be conditional on its own.
 
@@ -170,17 +170,17 @@ row may be taller. That default is right most of the time, and it is not right f
 
 ```rust
 // norun: a fragment: only the attribute being shown
-// every implicit row is 160 px tall, whatever its cards measure
+// every implicit row is 160pt tall, whatever its cards measure
 <row cols=3 auto-rows=160 gap=12>
     {products}
 </row>
 
-// every implicit column is 240 px wide: a horizontally scrolling shelf
+// every implicit column is 240pt wide: a horizontally scrolling shelf
 <col rows=2 auto-cols=240 gap=12>
     {products}
 </col>
 
-// bounded instead of stated: 100 px at least, 240 at most
+// bounded instead of stated: 100pt at least, 240 at most
 <row cols=3 auto-rows="clamp(100, fill, 240)" gap=12>
     {products}
 </row>

@@ -13,7 +13,8 @@ const STOPS: [&str; 6] = [
 ];
 
 /// One content row: every fourth row is a tab stop, the rest is filler. Built in Rust rather than
-/// with `<if>` because the two branches must erase to a single `Element`.
+/// as a flow node because `index` is a row fact fixed for this slot's whole life, so there is
+/// nothing for a branch to re-evaluate.
 #[component]
 fn RevealSlot(index: usize, handle: ScrollHandle, input: Rc<InputController>) -> impl IntoElement {
     let bg = if index.is_multiple_of(2) { 0xEDEFF3 } else { 0xE2E5EC };

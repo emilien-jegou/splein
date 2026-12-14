@@ -9,13 +9,14 @@ use riode_toolkit_power::use_power;
 #[component]
 pub fn Pglibs_index_Battery() -> impl IntoElement {
     let power = use_power();
+    // A derivation over the handle, not a read of it: the branch runs where the run is measured,
+    // so a battery that appears later replaces "no battery" without a rebuild.
+    let battery = power.display_device().map(|device| match device {
+        Some(device) => format!("{:.0}%", device.percentage().get() * 100.0),
+        None => "no battery".to_string(),
+    });
 
     view! {
-        <text fs=13>
-            {move || match power.display_device() {
-                Some(device) => format!("{:.0}%", device.percentage() * 100.0),
-                None => "no battery".to_string(),
-            }}
-        </text>
+        <text fs=13>{battery}</text>
     }
 }

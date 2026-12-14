@@ -46,7 +46,7 @@ fn a_retired_longhand_names_its_replacement() {
     // minimum, and the refusal names it rather than leaving the author with "not a prop".
     assert_eq!(
         super::super::removed_longhand("row", "shrink"),
-        Some("`min_w=`/`min_h=` (the box's own floor), or `w=\"clamp(fit, fill, N)\"`")
+        Some("`min-w=`/`min-h=` (the box's own floor), or `w=clamp(240, \"fill\", 480)`")
     );
 }
 

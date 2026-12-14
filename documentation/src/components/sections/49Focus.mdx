@@ -148,7 +148,7 @@ two stops instead of two things fighting over one slot. `focus_next()` and
 
 ## The controller and its keymap
 
-`riode-input` gives you one controller and one keymap, both ambient per runtime.
+`riode_primitives::input` — the `input` feature — gives you one controller and one keymap, both ambient per runtime.
 
 - **`use_input()`** returns the app's `InputController`: focus queries
   (`focused()`, `is_focused()`), movement (`focus_next()`), the `focus` and `blur`
@@ -170,6 +170,7 @@ several presses (`"Primary+K Primary+C"`).
 // Bind Primary+S to a save action, gated on a condition.
 input
     .bind("Primary+S", "save", || save())
+    .expect("a literal chord")
     .when(|| dirty.get());
 ```
 
@@ -193,10 +194,14 @@ text directly, `<g>"Save"</g>`, rather than wrapping a simple text child in anot
 `<text>` element, and declare the accessibility facts on the group itself where a
 client should see them.
 
-Two limits are worth knowing. Whatever a box declares is recorded, but **nothing
-publishes that record at runtime yet**, so a screen reader on this tree hears
-nothing today. And **focus is not projected**: the controller is the only thing
-that knows which control owns focus, and no client is told.
+Two limits are worth knowing. Publishing is **opt-in**: the declared record is served
+over AT-SPI only when the app installs the host — `.extension(riode::a11y::atspi_host())`,
+which exists behind the `riode` crate's `a11y` feature and is off by default because it
+opens a session bus — so a build that never asks publishes nothing. And the served
+surface is `GetItems` alone: no `GetRelations`, no `Parent` property, so there is no
+labelled-by and no member-of. Focus is not one of the limits: the router publishes it,
+and the bridge reports it as the node's own AT-SPI `focused` state, so the controller is
+not the only thing that knows which control owns focus.
 
 ## The one that bites
 

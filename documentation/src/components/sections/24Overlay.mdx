@@ -17,7 +17,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-In React you reach for a portal and fixed positioning when a box has to escape the flow and paint on top. riode has no portal: the box says so itself, with one prop.
+In React you reach for a portal and fixed positioning when a box has to escape the flow and paint on top. Here the box says so itself, with one prop; when the *content* has to live somewhere else in the tree altogether, that is `<portal>` ([Portals](/docs/portal)) — or `<popup>` when it needs a surface of its own.
 
 ## What `layer="overlay"` does
 
@@ -48,7 +48,7 @@ Both jobs on the same `<Card />`:
 
 ## The ordering rule
 
-A box is above another because its **layer is later**, not because a z-index comparison won. There are two layers, base and overlay, and within a layer `z` orders siblings. No stacking-context arithmetic, no portals.
+A box is above another because its **layer is later**, not because a z-index comparison won. There are two layers, base and overlay, and within a layer `z` orders siblings. No stacking-context arithmetic.
 
 ## The one that bites
 
@@ -60,7 +60,7 @@ The symptom: a `z=9999` that changes nothing, and a tooltip stuck under an overl
 
 | riode | web |
 | :--- | :--- |
-| `layer="overlay"` | a portal + fixed positioning, minus the ceremony |
+| `layer="overlay"` | a later painting layer + fixed positioning, minus the ceremony |
 | `z` | `z-index`, but scoped to the layer, not global |
 | `position="fixed"` | `position: fixed` |
 | the escape from reflow | the same reason portals exist |

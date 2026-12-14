@@ -30,7 +30,9 @@ A toolkit crate is the riode answer to an npm package: fetching, persisted state
 translation, time. Each one is a small crate whose hooks you call from a component body, the
 same way you call `useQuery` or `useLocalStorage`. Where the analogy stops is what runs the
 work. There is no async runtime here, and no engine dependency: every IO call blocks on a
-backend thread and arrives as state.
+backend thread and arrives as state. The one door to a *future* is core's
+`use_resource(move || async move { … })`, which the frame loop polls rather than handing to an
+executor — the toolkit heads stay a function and a cancellation token.
 
 | Crate | What it owns | The hook |
 | :--- | :--- | :--- |
@@ -50,7 +52,7 @@ used to have to find by opening the crate.
 | :--- | :--- | :--- |
 | `use_counter` | util | an integer with increment, decrement and reset |
 | `use_toggle` | util | a boolean whose name says what it is for |
-| `use_list`, `use_set` | util | a `Vec` / a `HashSet` as reactive state |
+| `use_list`, `use_set`, `use_map` | util | a `Vec` / a `HashSet` / a `HashMap` as reactive state |
 | `use_throttled` | util | a value that updates at most once per window, leading edge first |
 | `use_stopwatch` | util | an elapsed-time counter with start, stop and reset |
 | `use_countdown` | util | counts down to a deadline, checking the injected clock on a coarse tick |
@@ -58,9 +60,15 @@ used to have to find by opening the crate.
 | `use_idle` | util | time since the last event somebody else fed it: idle is an *absence*, so it is not a timer this crate can start |
 | `use_previous` | util | the value from the build before, as a build-time fact (`None` on the first) — "what was it before" is not a signal |
 | `use_mounted` | util | whether this instance has survived its first frame: what an entrance animation and a don't-fetch-twice guard read |
+| `use_computed`, `use_derived` | util | a derivation over two inputs, and the general form over any number, from a closure that reads them (core's `use_memo` is the component-scoped one) |
+| `use_queries` | query | several queries as one tuple, with `all_ready` / `any_error` over the set |
+| `use_infinite_query` | query | a cursor-paged read: the accumulated page list *is* the cached value, so a second call site reads what the first paid for |
+| `use_query_client` | query | the current body's cache — what an invalidation or a `set_data` is called on |
+| `use_online` | net | whether the machine is online, as a signal, re-probed on a slow tick |
 | `use_scoped`, `use_cached` | store | a typed value in a named scope; a cache entry with a lifetime (`ttl`) that is never authoritative |
 | `use_persist` | store | write-behind durability: the signal stays the source of truth, the disk catches up |
 | `use_record` | store | a typed record opened at a key, in the app's own key space |
+| `use_watched` | store | `use_stored`'s value, plus a second of watching the file, so an edit made on disk while the app runs lands in the view |
 
 Some hooks have a second door for tests and sandboxes, which is not the spelling an app
 writes: `use_desktop_entries_at`, `use_display_at`, `use_icon_theme_at` and `use_monitor_at`

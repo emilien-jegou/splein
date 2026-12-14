@@ -62,7 +62,7 @@ frame:
 ```rust
 // norun: a fragment: `include_bytes!` reads a file the app keeps, not the site
 let font = include_bytes!("assets/commit-mono.ttf");
-App::config().font("Commit Mono", font).run(App);
+App::config().font("Commit Mono", font).run(|| Page());
 
 <text fs=15 font-family="Commit Mono">"Loaded face."</text>
 ```
@@ -92,7 +92,7 @@ that italic.
 | Prop | Takes |
 | :--- | :--- |
 | `fw` | integer on the CSS weight scale (400 regular, 700 bold) |
-| `ls` | letter spacing: px, or `em` to scale with the type size |
+| `ls` | letter spacing: points, or `em` to scale with the type size |
 | `variations` | the variable-font axis list, e.g. `"opsz 32, wght 320"` |
 | `features` | OpenType feature tags, e.g. `"ss01"` |
 

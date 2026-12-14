@@ -25,9 +25,11 @@ pub fn Page() -> impl IntoElement {
 
 1. **Mount.** The body runs, top to bottom, once. Everything it creates — signals,
    refs, timers, subscriptions — belongs to this mount.
-2. **Changes.** The body does not run again. Signals update the spots that read them.
-   This is why there is no dependency array anywhere in riode: nothing to re-run means
-   nothing to declare.
+2. **Changes.** A signal write does not run the body again; it updates the spots that read
+   it. The body runs a second time only when something above re-evaluates this call site —
+   a rebuild, which recalls this mount's hook state rather than starting over
+   ([hooks](/docs/hooks)). Either way there is no dependency array in riode: nothing to
+   declare.
 3. **Unmount.** The mount is destroyed, and with it every signal it allocated, every
    timer it started, every effect it registered.
 
@@ -76,8 +78,9 @@ pub fn Connection(url: String) -> impl IntoElement {
 
 Two things differ from `useEffect`:
 
-- **No dependency array.** The body runs once per mount, so there is nothing to
-  re-subscribe. If a value inside the closure must be fresh, read it from a signal.
+- **No dependency array.** The effect re-runs on every rebuild of a stable scope, which is
+  how a body that started reading a different signal re-subscribes; a signal write alone
+  never re-runs it. If a value inside the closure must be fresh, read it from a signal.
 - **The teardown is the return value**, not a branch inside the body.
 
 `use_effect_post_layout` is the second effect: it runs every frame, after layout, with the

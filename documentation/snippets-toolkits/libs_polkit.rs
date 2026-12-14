@@ -12,9 +12,9 @@ pub fn Pgpolkit_Page() -> impl IntoElement {
     view! {
         <col gap=8>
             // the prompt is a String, not an Option: nothing outstanding reads as ""
-            <text fs=14>{flow.prompt().get()}</text>
+            <text fs=14>{flow.prompt()}</text>
             <text fs=12>
-                {move || if flow.response_required() { "needs an answer" } else { "no answer yet" }}
+                {move || if flow.response_required().get() { "needs an answer" } else { "no answer yet" }}
             </text>
         </col>
     }

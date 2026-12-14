@@ -118,6 +118,9 @@ The floor is the content minimum by default — a text run wraps to its longest 
 being crushed — so a *stated* size never becomes a reason text cannot be read. A track is the one
 place that answers differently: a column list that does not fit overflows rather than shrinking,
 because a track has no content of its own to protect.
+
+| Prop | Meaning |
+| :--- | :--- |
 | `p`, `px`, `py`, `pt`… | padding, inside the box |
 | `m`, `mx`, `my`, `mt`… | margin, outside it |
 | `fill`, `rounded`, `stroke`, `shadow` | paint and shape |
@@ -170,6 +173,11 @@ A child is an element or a hole. What a `{…}` hole becomes is decided by the v
 `{message}` with an owned `String`, a signal or a holed literal means one thing: this box's
 own run, in the typography the box declared. `None` splicing nothing is the point — an
 empty state and a missing state are one element, so a `<col>` needs no `if` per row.
+
+A list that *changes* is a flow node rather than a hole, because the hole is a value: `for row in
+rows` over the handle — a `Signal<Vec<T>>` or a `Computed<Vec<T>>` — re-reads it on every flatten,
+so rows arrive and leave. `for row in rows.get()` evaluates the expression once, when the node is
+built, and holds that list for as long as it lives.
 
 ```rust
 // norun: continues the `message` signal above

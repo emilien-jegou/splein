@@ -87,13 +87,20 @@ riode stays the boss in both cases. The host answers four questions and nothing 
 
 | question | what it means |
 | :--- | :--- |
-| `open(options)` | make a surface for a declared window, or refuse one |
+| `open(window, options)` | make a surface for a declared window, or refuse one |
 | `waker()` | a handle that wakes your loop from a worker thread |
 | `exit()` | end the loop after this event |
 | `wake_after(at)` | sleep until that moment, or until woken when there is none |
 
 and your loop calls back with one event at a time: `Ready` (surfaces may be made now), `Resumed`,
 `Wake`, `AboutToWait`, `Input { surface, event }`, `Gone { surface }` and `Exiting`.
+
+Four more members answer a default, so a host that writes none of them still runs: `open_popup(request)`
+gives a `<popup>` a surface of its own (the default refuses, and the popup is painted as an overlay
+inside its parent's rect instead), `popup_surfaces()` says in advance which of those two shapes a popup
+will get, `surfaces()` is how many surfaces one declaration becomes — one for a window, more for a bar
+that covers every output — and `drag_out(surface, payload)` takes a `use_drag_out` payload to the
+platform, where the default drops it, which is what a winit window does.
 
 The `event` in `Input` is riode's own `InputEvent`, not a windowing system's: a pointer move, a
 button, a scroll in lines or physical pixels, modifiers, a key, composing text, focus, a file drag, a

@@ -8,7 +8,7 @@ pub fn Pg19_Page() -> impl IntoElement {
     view! {
         // line height, letter spacing, alignment on the run
         <text fs=15 lh=24 ls=0.5 align="center" w=220>
-            "Text wraps at the box's width, line height in px, alignment on the run."
+            "Text wraps at the box's width, line height in pt, alignment on the run."
         </text>
     }
 }

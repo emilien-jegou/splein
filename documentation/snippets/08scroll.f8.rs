@@ -5,7 +5,8 @@ use riode::paint::props::*;
 fn example() -> impl IntoElement {
     let r = use_ref();
     let shown = r.viewport_progress().map(|v| v >= 0.3).once();   // latches: never un-reveals
+    // the producer, not `shown.get()`: a plain read is one value, taken at build
     view! {
-        <g bind-ref=r opacity={if shown.get() { 1.0 } else { 0.0 }} />
+        <g bind-ref=r opacity={move || if shown.get() { 1.0 } else { 0.0 }} />
     }
 }

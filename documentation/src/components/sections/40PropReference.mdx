@@ -68,10 +68,11 @@ view! {
 | `m` | margin: a number, or a whole `Margin` (`"8 16 24 32"`). Default `0` | Spacing |
 | `mx`, `my`, `mt`/`mr`/`mb`/`ml` | one part of the same `Margin`, live if you pass a producer | Spacing |
 
-The four bounds and `shrink` are **builder methods, not props**: `.shrink(0.0)`, `.min_w(320.0)`,
+The four bounds are **builder methods, not props**: `.min_w(320.0)`,
 `.max_w(600.0)`, `.min_h(…)`, `.max_h(…)` on `CoreElement`. In `view!` the same effect has a prop
 spelling — `w=clamp(280, "fill", 600)` — and that is the one to reach for, because it keeps a
-single size story per axis. A weight is a size, not a prop beside it: `w="fill(2)"`.
+single size story per axis. A weight is a size, not a prop beside it: `w="fill(2)"`, and how much
+overflow a box takes is decided by its own floor rather than by a `shrink` factor.
 
 ## Where a box sits
 
@@ -112,6 +113,7 @@ chooses its own.
 | `self-justify` | the `justify` vocabulary on one **child**, main axis | Alignment |
 | `self-place` | either vocabulary on one child, both axes | Alignment |
 | `span` | how many tracks a **child** covers: `span=(2, 1)` is two columns and one row | Auto grid |
+| `at` | where a **child** starts, physically zero-based: `at=(0, 2)`, with `_` on an axis leaving that axis to placement — `at=(0, _)` pins the column, not the cell. Stated cells are reserved before the automatic cursor runs. Default both axes to placement | Auto grid |
 | `share-rows` / `share-cols` | a group name: the parent makes every member's corresponding bands one size, so three cards' titles line up (`<col share-rows="product">`) | Alignment |
 | `gap` | points, or a pair `"8 16"` — rows first, then columns, in every container. Default `0` | Spacing |
 | `gap-x`, `gap-y` | points on the physical axis. Default `0` | Spacing |
@@ -130,13 +132,13 @@ auto-grid is the `cols` prop.
 
 | Prop | What it does |
 | :--- | :--- |
-| `fs` | px size. Default `14` |
+| `fs` | a length in points, bare or `"12pt"`; `"12px"` is refused, because the type size is laid out. Default `14` |
 | `fw` | a weight word (`thin`, `extralight`, `light`, `regular`, `medium`, `semibold`, `bold`, `extrabold`, `black`) or a `wght` number `1`–`1000`. Default `400` |
 | `color` | hex string, integer or `Color::`. Default white |
 | `font-family` | a loaded family name; the embedded face by default |
 | `italic` | a flag, off by default |
-| `ls` | letter spacing in px, or `"em"`. Default `0` |
-| `lh` | a multiplier (`1.5`), `%`, or px. Default `1.2` |
+| `ls` | letter spacing in points, or `"em"` for a gap that scales with the type size. Default `0` |
+| `lh` | a multiplier (`1.5`), `%`, or a length in points (`"24pt"`). Default `1.2` |
 | `wrap` | `"wrap"`, `"nowrap"` or `"balance"`. Default `wrap` |
 | `align` | `"start"`, `"center"`, `"end"`. Default `start` |
 | `selectable`, `editable` | flags, off by default |
@@ -152,7 +154,7 @@ auto-grid is the `cols` prop.
 | `max-chars` | a character budget, spent before the line budget |
 | `overflow` | `"clip"` (draw all, the parent clips) or `"ellipsis"`. Default `clip` |
 | `selection-fill` | the selection colour: `"#RRGGBBAA"`, a `Fill` chain (`={[Fill::solid(…)]}`), or a producer. The theme's by default |
-| `caret-fill` | the same three spellings, for the caret; the theme's by default |
+| `caret-fill` | the same three spellings, for the caret. No default: a run with no `caret-fill` paints no caret, the way a browser shows none in non-editable text |
 | `caret-theme` | a `CaretTheme` value — `{ on, off, width }` in seconds and px, with no string form. Default `0.53`/`0.53`, 1 px |
 | `inline` | the run joins the line around it instead of opening a block |
 
@@ -167,10 +169,10 @@ namespace exists because `color` and `fill` on a box already mean paint. See
 | :--- | :--- | :--- |
 | `fill` | the surface: a colour string, `Color`, a gradient, or a producer of a `Paint` (`fill={move \|\| Paint::from(c.get())}`) | Fills & shapes |
 | `rounded` | a radius in points — one number; four corners are `shape="rounded a b c d"` | Fills & shapes |
-| `squircle` | a px radius at exponent `4.0`; any other exponent is `superellipse` or `shape="squircle r e"` | Fills & shapes |
+| `squircle` | a radius in points at exponent `4.0`; any other exponent is `superellipse` or `shape="squircle r e"` | Fills & shapes |
 | `superellipse` | a `(radius, exponent)` pair — `2.0` is a circle, larger is flatter | Fills & shapes |
 | `shape` | the fourth spelling of the same field: `"rounded a b c d"`, `"squircle r e"` or `"rect"`, or a `Shape` built in Rust (`shape=Shape::corners(4.0, 8.0, 16.0, 8.0)`, `Shape::squircle(12.0)`). `Shape` lives at `riode::paint`, and the prop takes a `ShapeContainer` | Fills & shapes |
-| `stroke` | a `(width, colour)` pair, painted **inside** the outline, so the border eats into the box — or `stroke!`'s grammar. The width is a `Measure`: `"1"` and `"1px"` are one device pixel at every scale, `"1pt"` is a point | Fills & shapes |
+| `stroke` | a `(width, colour)` pair, straddling the outline — half the width lies outside the box, so a border **grows** it — or `stroke!`'s grammar. The width is a `Measure`: `"1"` and `"1px"` are one device pixel at every scale, `"1pt"` is a point | Fills & shapes |
 | `outline` | a `(width, colour, gap)` triple; the gap is the space between the edge and the ring. Both lengths are `Measure`s, with a stroke's units | Fills & shapes |
 | `stroke-t`, `stroke-r`, `stroke-b`, `stroke-l` | one rule on one edge, painted **inside** the box, so it never grows it — a row's separator. Same grammar as `stroke` | Fills & shapes |
 | `stroke-x`, `stroke-y` | the same rule on both vertical or both horizontal edges — a table's column or row separator | Fills & shapes |
@@ -221,6 +223,7 @@ nothing and it bubbles, return `Propagation::Stop` and the walk ends there. Ther
 | `on:pointer-down`, `on:pointer-up`, `on:pointer-move` | `impl Fn(&PointerEvent)` |
 | `on:pointer-enter`, `on:pointer-leave` | `impl Fn(&HoverInfo)` — `kind` (`Mouse`/`Pen`/`Touch`), `force` |
 | `on:pointer-cancel` | `impl Fn(&CancelInfo)` — the gesture was taken away |
+| `on:capture-press` | `impl Fn(&PointerEvent)` — the press on its way **in**, root-first, before the box it landed on: what an overlay closes on an outside click with. Returning `Propagation::Stop` claims it, so no descendant handler runs and no focus or selection is taken |
 | `on:drag-start`, `on:drag-step`, `on:drag-end` | `impl Fn(&DragInfo)` |
 | `on:wheel` | `impl Fn(&WheelInfo)` — `phase` is a `GesturePhase` |
 | `on:pinch`, `on:swipe`, `on:long-press` | `impl Fn(&PinchInfo)` / `(&SwipeInfo)` / `(&LongPressInfo)` — see [Gestures](/docs/gestures) |
@@ -332,7 +335,7 @@ to name. All of these are in `riode::prelude` unless noted.
 | `MotionConfig` / `MOTION_CONFIG` | the app-wide motion policy and its `Context` |
 | `AsyncValue` / `TaskHandle` | `Loading`/`Ready`/`Failed`, and a task's `cancel()` |
 | `KeyEvent` / `KeyCode` / `PointerButton` / `PointerPhase` / `WheelInfo` / `DragInfo` | what the handlers receive — the `on:*` family's argument types |
-| `TabIndex` / `Roving` / `Chord` / `SelectionTheme` | focus-order position; the one-stop list grouping; a parsed key sequence (`riode-input`) |
+| `TabIndex` / `Roving` / `Chord` / `SelectionTheme` | focus-order position; the one-stop list grouping; a parsed key sequence. `TabIndex` rides the prelude; `Roving`, `Chord` and `SelectionTheme` are at `riode_primitives::input`, behind that crate's `input` feature |
 | `AppConfig` / `Primitive` / `PropsWhen` | the app builder; the trait every leaf implements; the conditional-prop table |
 
 ## Two spellings for one value

@@ -23,7 +23,12 @@ pub fn Page() -> impl IntoElement {
 
 `view!` is the whole UI vocabulary. Tags are lowercase (`g`, `text`), children sit
 between them, and a prop value is a Rust expression written in place — so a `{…}`
-block can hold anything: a signal handle, a derived value, a block of statements.
+child can hold any value: a signal handle, a derived value, a block of statements.
+
+Control flow is the exception, and it is written **unbraced**: `if`, `match` and
+`for` between children are flow nodes that re-evaluate, not tags and not values.
+`<if>` is not a spelling, and a braced `{ if … }` is a compile error, because the
+braces would build the chosen arm once at mount and freeze it.
 
 Text children are strings, and `{name}` inside one is a hole filled from the
 identifier in scope. That is the same string you would write in JSX, minus the
@@ -55,7 +60,7 @@ that carries meaning. Write the value; add braces only when the value *is* a blo
 | `point={Point { x: 1.0, y: 2.0 }}` | a struct literal — **braces required** |
 | `ratio={ let half = 0.375; half }` | a block — **braces required** |
 | `glass={{ frost: 20.0 }}` | the field shorthand — **braces required** |
-| `for row in rows.get() key={.id} { … }` | the key projection — **braces required** |
+| `for row in rows key={.id} { … }` | the key projection — **braces required** |
 
 The last four keep their braces for different reasons. A **block** *is* the braces:
 several statements are not a value, they produce one. A **struct literal is refused

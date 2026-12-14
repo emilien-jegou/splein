@@ -6,7 +6,7 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         // visible: not painted, but the slot stays — siblings do not move
-        <g visible=open.get()>"only painted while open"</g>
+        <g visible=open>"only painted while open"</g>
     }
 }
 `
@@ -32,11 +32,13 @@ Whether a box takes room and whether it is drawn are separate questions, and eac
 
 ```rust
 // norun: a shape of the markup, not a program
-<g visible=open.get()>…</g>                       // keeps the slot, skips paint
+<g visible=open>…</g>                             // keeps the slot, skips paint — and follows the signal
 <g layout-presence="absent">…</g>                 // leaves the flow, keeps state
 ```
 
-The pair composes: `absent` keeps state without taking a slot, `visible=false` keeps the slot without drawing into it. An `if` branch destroys both — its `use_signal`s are gone when it comes back.
+`visible` takes a value or a handle: `visible=open` re-applies when the signal writes, while
+`visible=open.get()` is a `bool` sampled at build. The pair composes: `absent` keeps state without
+taking a slot, `visible=false` keeps the slot without drawing into it. An `if` branch destroys both — its `use_signal`s are gone when it comes back.
 
 ## What a hidden box still costs
 

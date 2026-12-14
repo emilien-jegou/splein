@@ -99,7 +99,7 @@ An editable run is not a form control, and it is not a finished field. The run i
 truth for what is in it, `on:input` tells you about a change, and the placeholder, the label and
 the validation are yours to build.
 
-So a controlled field is a component that owns the run and writes it back — `riode-widgets`'
+So a controlled field is a component that owns the run and writes it back — `riode-primitives`'
 `Input`. Expecting `value=` / `onChange=` semantics from `editable=true` is the mistake here:
 setting the signal does not replace the run's buffer.
 
@@ -112,7 +112,7 @@ setting the signal does not replace the run's buffer.
 | `max-chars` / `single-line` | `maxlength`, and an input type that has no newline |
 | `caret-fill` / `caret-theme` | `caret-color`, and a blink rate CSS cannot set |
 | no `placeholder` | `placeholder` |
-| `riode-widgets`' `Input` | a controlled component wrapping the above |
+| `riode-primitives`' `Input` | a controlled component wrapping the above |
 
 The one that bites: **an editable run is not a form control.**
 

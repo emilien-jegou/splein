@@ -79,7 +79,7 @@ pub fn Page() -> impl IntoElement {
         .call();
 
     view! {
-        <text>{intl.t("greeting.hello").arg("name", "Ada").get()}</text>
+        <text>{move || intl.t("greeting.hello").arg("name", "Ada").get()}</text>
     }
 }
 ```

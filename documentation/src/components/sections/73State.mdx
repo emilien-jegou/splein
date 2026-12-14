@@ -108,8 +108,9 @@ let area = width.combine(height, |w, h| w * h);
 ```
 
 Each link is one derivation, recomputed only when a value it actually read changed. There
-is no dependency array to maintain, and no `useMemo` to forget — the dependency is the
-read.
+is no dependency array to maintain — the dependency is the read. `use_memo` is the same idea
+owned by a component instance, for one derivation that several readers share
+([hooks](/docs/hooks)).
 
 ## Sharing
 
