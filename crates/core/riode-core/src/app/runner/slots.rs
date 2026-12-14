@@ -1,20 +1,25 @@
-// Responsibility: The windows on screen, keyed by declaration and by the surface each one routes by — and the popups they own.
+// Responsibility: The surfaces on screen, keyed by the declaration that opened them and by the surface each routes by — and the popups they own.
 
 use super::imports::SurfaceId;
 use super::slot::WindowSlot;
 use crate::app::window::WindowId;
 
-/// The windows on screen, and the surface handle each one routes by.
+/// The surfaces on screen, and the handle each one routes by.
 ///
-/// Two maps, not one: a host event names the *surface* ([`SurfaceId`]), a view names the
+/// Two tables, not one: a host event names the *surface* ([`SurfaceId`]), a view names the
 /// *declaration* ([`WindowId`]), and the only place that knows both is the loop.
+///
+/// A declaration is a *set* of slots rather than one, because a host may repeat it: a bar covering
+/// every output is one declaration shown on every screen, and each screen is a layout of its own. A
+/// window on an ordinary host is a set of one, which is why nothing above this calls the difference
+/// out — the set is the general case and one is its usual size.
 ///
 /// Popups live here too, in a list of their own. They are surfaces the loop draws, routes input to and
 /// tears down, which is the whole of what this table is; what they are not is windows: they have no
 /// declaration, they are not published in the open set, and the last one to close cannot end the app.
 pub(crate) struct Slots {
-    by_decl: rustc_hash::FxHashMap<WindowId, WindowSlot>,
-    by_route: rustc_hash::FxHashMap<SurfaceId, WindowId>,
+    by_decl: rustc_hash::FxHashMap<WindowId, Vec<WindowSlot>>,
+    by_route: rustc_hash::FxHashMap<SurfaceId, Route>,
     /// The popups on screen, oldest first — a menu opened from a menu paints over its opener.
     ///
     /// A list rather than a map by surface, because there are a handful at most and every dismissal
@@ -32,10 +37,18 @@ impl Slots {
         }
     }
 
-    /// Inserts a freshly opened window.
+    /// Adds a freshly opened surface to its declaration's set.
+    ///
+    /// The slot's position in that set is its route: surfaces of one declaration are appended at
+    /// open and removed together at close, so an index stays true for as long as the slot lives.
     pub(crate) fn insert(&mut self, slot: WindowSlot) {
-        self.by_route.insert(slot.surface.id(), slot.window());
-        self.by_decl.insert(slot.window(), slot);
+        let window = slot.window();
+        let surface = slot.surface.id();
+        let slots = self.by_decl.entry(window).or_default();
+        let nth = slots.len();
+        slots.push(slot);
+        self.by_route
+            .insert(surface, Route::Window { window, nth });
     }
 
     /// Inserts a freshly opened popup, over the window it belongs to.
@@ -56,13 +69,13 @@ impl Slots {
         self.popups.push(slot);
     }
 
-    /// The window a host event names, or the popup it names.
+    /// Which slot a host event names, or the popup it names.
     ///
     /// One lookup for both, because a host event does not say which kind of surface it is about: it
     /// names a surface, and the loop is the only thing that knows what it made.
     pub(crate) fn route(&self, surface: SurfaceId) -> Option<Route> {
-        if let Some(parent) = self.by_route.get(&surface).copied() {
-            return Some(Route::Window(parent));
+        if let Some(route) = self.by_route.get(&surface) {
+            return Some(*route);
         }
         self.popups
             .iter()
@@ -73,14 +86,17 @@ impl Slots {
     /// The slot a route names.
     pub(crate) fn slot_mut(&mut self, route: Route) -> Option<&mut WindowSlot> {
         match route {
-            Route::Window(id) => self.by_decl.get_mut(&id),
+            Route::Window { window, nth } => self.by_decl.get_mut(&window)?.get_mut(nth),
             Route::Popup(index) => self.popups.get_mut(index),
         }
     }
 
-    /// The slot a declaration names.
+    /// The declaration's first surface — the one a caller that names only a declaration wants.
+    ///
+    /// A popup asked on a repeated declaration hangs off the first surface's runtime, which is what
+    /// the framework can promise: a view does not know which screen it is painted on.
     pub(crate) fn get_mut(&mut self, id: WindowId) -> Option<&mut WindowSlot> {
-        self.by_decl.get_mut(&id)
+        self.by_decl.get_mut(&id)?.first_mut()
     }
 
     /// Whether a declaration is currently on screen.
@@ -90,15 +106,18 @@ impl Slots {
 
     /// Closes a window, answering whether there was one to close.
     ///
-    /// The slot is dropped whole, which is what makes a reopened window start fresh: its engine owns
-    /// its runtime, so the hook state, the tickers and the signals go with it. Its popups go first:
-    /// they share that runtime, and a menu left over a closed window would be a surface drawing from
-    /// a tree nobody can reach.
+    /// Every surface of the declaration goes together — a bar closed on one screen and left on
+    /// another would be a window that half exists. The slots are dropped whole, which is what makes a
+    /// reopened window start fresh: its engine owns its runtime, so the hook state, the tickers and
+    /// the signals go with it. Its popups go first: they share that runtime, and a menu left over a
+    /// closed window would be a surface drawing from a tree nobody can reach.
     pub(crate) fn close(&mut self, id: WindowId) -> bool {
-        let Some(slot) = self.by_decl.remove(&id) else {
+        let Some(slots) = self.by_decl.remove(&id) else {
             return false;
         };
-        self.by_route.remove(&slot.surface.id());
+        for slot in &slots {
+            self.by_route.remove(&slot.surface.id());
+        }
         self.popups.retain(|popup| popup.window() != id);
         true
     }
@@ -120,7 +139,7 @@ impl Slots {
         self.by_decl.is_empty()
     }
 
-    /// Every open window's handle, in declaration order.
+    /// Every open declaration's handle, in declaration order.
     ///
     /// Sorted because an `FxHashMap` is not: pacing and the idle pull have to be reproducible, and a
     /// frame budget that changed hand every run would be a bug nobody could reproduce.
@@ -128,6 +147,25 @@ impl Slots {
         let mut ids: Vec<WindowId> = self.by_decl.keys().copied().collect();
         ids.sort_unstable();
         ids
+    }
+
+    /// Every surface of every open window, in no particular order.
+    ///
+    /// Order is deliberately not promised: the two callers publish a signal and ask for a frame, and
+    /// neither depends on which screen hears first. Anything that paces does, and pacing walks
+    /// [`all_routes`](Self::all_routes), which is sorted.
+    pub(crate) fn window_slots_mut(&mut self) -> impl Iterator<Item = &mut WindowSlot> {
+        self.by_decl.values_mut().flatten()
+    }
+
+    /// Every surface the loop is drawing: every window, then every popup.
+    pub(crate) fn every_slot_mut(&mut self) -> impl Iterator<Item = &mut WindowSlot> {
+        // The two tables are named one field at a time rather than through `self`: two disjoint
+        // borrows, which a method call taking `&mut self` would not give back.
+        self.by_decl
+            .values_mut()
+            .flatten()
+            .chain(self.popups.iter_mut())
     }
 
     /// Every popup that is tied to a node: its position, its window, and the marker to ask about.
@@ -141,9 +179,16 @@ impl Slots {
             .collect()
     }
 
-    /// Every surface the loop is drawing: every window in declaration order, then every popup.
+    /// Every surface the loop is drawing, as the route that names it.
+    ///
+    /// A list rather than an iterator because a caller holds it while acting on the loop's other
+    /// tables: the routes are `Copy`, and a borrow that lasted for the whole quiet moment would be.
     pub(crate) fn all_routes(&self) -> Vec<Route> {
-        let mut routes: Vec<Route> = self.ordered().into_iter().map(Route::Window).collect();
+        let mut routes: Vec<Route> = Vec::new();
+        for id in self.ordered() {
+            let count = self.by_decl.get(&id).map_or(0, Vec::len);
+            routes.extend((0..count).map(|nth| Route::Window { window: id, nth }));
+        }
         routes.extend(self.popup_routes());
         routes
     }
@@ -157,8 +202,13 @@ impl Slots {
 /// Which surface a host event is about, as the loop sees it.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Route {
-    /// A declared window.
-    Window(WindowId),
+    /// A declared window: which declaration, and which of its surfaces.
+    Window {
+        /// The declaration it belongs to.
+        window: WindowId,
+        /// The position of this surface in the declaration's set.
+        nth: usize,
+    },
     /// The popup at this position in the popup list.
     Popup(usize),
 }

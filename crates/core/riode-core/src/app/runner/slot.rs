@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::clipboard::OsClipboardSync;
-use super::imports::InputEvent;
+use super::imports::{DragPayload, InputEvent};
 use super::cursor::sync_cursor_icon;
 use super::frame_flow::{drive_frame, FrameOutcome};
 use super::pacing::{compute_jit_wake, compute_target_interval};
@@ -183,7 +183,6 @@ impl WindowSlot {
         if handle_window_input(&mut inputs, &mut self.drag, input) {
             self.redraw_pending = true;
         }
-        self.refuse_drag_out();
         self.cursor = sync_cursor_icon(self.surface.as_ref(), &self.engine, self.cursor);
         match input {
             InputEvent::Close => SlotEvent::Close,
@@ -262,21 +261,13 @@ impl WindowSlot {
         now + IDLE_POLL
     }
 
-    /// Reports a drag this view asked for and drops it, because a winit window cannot start one.
+    /// Takes the drag this view queued, if it queued one, for the loop to hand to the platform.
     ///
-    /// `winit` has no drag source at all — no `start_drag`, no data source, no serial to pass — so
-    /// there is nothing honest to do with the request. Reporting it beats a silent no-op: an app that
-    /// wired a draggable row needs to know the gesture is not leaving the window on this backend, and
-    /// the wayland layer-shell host is where it does.
-    fn refuse_drag_out(&mut self) {
-        let Some(payload) = self.engine.runtime().borrow_mut().take_drag_out() else {
-            return;
-        };
-        tracing::warn!(
-            "riode: a drag of {:?} cannot leave a winit window — winit exposes no drag source; \
-             the Wayland layer-shell host serves it (see `roadmap/drag-out.md`)",
-            payload.mime_types()
-        );
+    /// Read after the event rather than during it: the payload is written by a handler *inside* the
+    /// frame's dispatch, and what leaves the window is the loop's business — a winit window has no
+    /// drag source at all, and the host that does is the one that saw the press.
+    pub(crate) fn take_drag_out(&mut self) -> Option<DragPayload> {
+        self.engine.runtime().borrow_mut().take_drag_out()
     }
 
     /// The declaration this slot belongs to: the window, or the window a popup hangs off.

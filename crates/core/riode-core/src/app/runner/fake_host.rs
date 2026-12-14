@@ -42,6 +42,17 @@ pub(super) struct FakeHost {
     pub(super) script: Vec<Step>,
     pub(super) windows: Rc<Windows>,
     pub(super) records: Rc<Records>,
+    /// How many surfaces one declaration becomes here — the layer-shell case, where a bar covers
+    /// every screen. One unless a test asks otherwise.
+    pub(super) screens: u32,
+}
+
+impl FakeHost {
+    /// The same host, covering `screens` surfaces with every declaration it opens.
+    pub(super) fn repeating(mut self, screens: u32) -> Self {
+        self.screens = screens;
+        self
+    }
 }
 
 impl FakeHost {
@@ -71,6 +82,10 @@ impl FakeHost {
 impl Host for FakeHost {
     fn open(&mut self, _options: &WindowOptions) -> Option<Arc<dyn Surface>> {
         Some(self.made(FakeSurface::new(Some(60_000))))
+    }
+
+    fn surfaces(&self) -> u32 {
+        self.screens
     }
 
     fn open_popup(&mut self, request: &PopupRequest) -> Option<Arc<dyn Surface>> {
@@ -247,6 +262,7 @@ impl Fixture {
             script,
             windows: Rc::clone(&windows),
             records: Rc::clone(&records),
+            screens: 1,
         };
         let fixture = Self {
             session: Rc::new(RefCell::new(Session::new(runner, waker))),

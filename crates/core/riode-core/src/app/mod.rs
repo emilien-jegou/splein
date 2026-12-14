@@ -66,7 +66,7 @@ mod imports {
     #[cfg(feature = "desktop")]
     pub(super) use crate::foundation::Point;
     #[cfg(feature = "desktop")]
-    pub(super) use crate::input::{Composition, GesturePhase, KeyCode, Mods, PointerButton};
+    pub(super) use crate::input::{Composition, DragPayload, GesturePhase, KeyCode, Mods, PointerButton};
     #[cfg(feature = "desktop")]
     pub(super) use std::path::PathBuf;
     #[cfg(feature = "desktop")]

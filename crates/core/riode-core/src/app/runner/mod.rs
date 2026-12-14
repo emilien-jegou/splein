@@ -5,7 +5,7 @@ mod imports {
     pub(super) use crate::app::extension::AppExtension;
     pub(super) use crate::input::{ClipboardPayload, CursorIcon, FileDrop};
     #[cfg(feature = "desktop")]
-    pub(super) use crate::input::{Composition, GesturePhase, KeyCode, Mods};
+    pub(super) use crate::input::{Composition, DragPayload, GesturePhase, KeyCode, Mods};
     pub(super) use crate::runtime::Engine;
     #[cfg(feature = "desktop")]
     pub(super) use crate::tree::NodeId;

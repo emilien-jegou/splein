@@ -78,6 +78,21 @@ pub trait Host {
         None
     }
 
+    /// How many surfaces one declaration becomes on this host.
+    ///
+    /// One, for a window: a window is a thing a person moves, and a second surface would not be the
+    /// same window. A layer shell covering every output is the case that answers more — the app is
+    /// one bar, every screen shows it, and a screen has its own size, so each surface is laid out
+    /// separately. Core builds that many slots for the one declaration, each with its own runtime,
+    /// its own engine and its own backend, all of them showing the declaration's root.
+    ///
+    /// A host that answers `n` is asked to [`open`](Self::open) `n` times per declaration, in order,
+    /// and each answer is one surface. Nothing else in the seam changes: an event names a surface, so
+    /// the third screen's pointer needs no new event and no new shape.
+    fn surfaces(&self) -> u32 {
+        1
+    }
+
     /// Whether [`Self::open_popup`] has an answer to give.
     ///
     /// Not the same question twice: `open_popup` is asked when a popup is wanted and names one
@@ -100,6 +115,19 @@ pub trait Host {
 
     /// Sleeps until `at`, or until something wakes the loop when `at` is `None`.
     fn wake_after(&mut self, at: Option<Instant>);
+
+    /// Hands a drag this app queued out to the platform, from the surface it started on.
+    ///
+    /// A view asks to drag a row out (`use_drag_out`), and the payload lands in the window's runtime
+    /// because a view owns no platform object. The loop is where it leaves: the serial a drag begins
+    /// at exists only in the press that started it, and the host is the only thing that saw that
+    /// press — which is why this member takes the payload rather than a serial.
+    ///
+    /// `false` is the honest default and winit's answer: a winit window has no drag source, so
+    /// nothing leaves it. A host that answers `true` has taken the payload and serves it.
+    fn drag_out(&mut self, _surface: SurfaceId, _payload: DragPayload) -> bool {
+        false
+    }
 }
 
 /// What a host calls for each event: the borrowed view, and the event.

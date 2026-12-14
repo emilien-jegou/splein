@@ -73,9 +73,10 @@ pub(crate) fn route(
     else {
         return;
     };
+    carry_drag(slots, route, host);
     match verdict {
         SlotEvent::Close => match route {
-            Route::Window(id) => close(around, slots, host, id),
+            Route::Window { window, .. } => close(around, slots, host, window),
             Route::Popup(index) => {
                 slots.close_popup(index);
             }
@@ -90,14 +91,39 @@ pub(crate) fn route(
     }
 }
 
+/// Hands a drag the view just queued to the platform, or says that the platform has no drag source.
+///
+/// Between the event and the frame, and inside the same event: a payload is written by a handler
+/// during the dispatch above, and the serial a Wayland drag begins at belongs to the press in this
+/// very event. A host that answers `false` — a winit window — is told about once, because an app that
+/// wired a draggable row needs to know the gesture is not leaving the window here.
+fn carry_drag(slots: &mut Slots, route: Route, host: &mut dyn Host) {
+    let Some(slot) = slots.slot_mut(route) else {
+        return;
+    };
+    let surface = slot.surface.id();
+    let Some(payload) = slot.take_drag_out() else {
+        return;
+    };
+    if !host.drag_out(surface, payload.clone()) {
+        tracing::warn!(
+            "riode: a drag of {:?} cannot leave this surface — the host has no drag source \
+             (see `roadmap/drag-out.md`)",
+            payload.mime_types()
+        );
+    }
+}
+
 /// Runs one frame for a surface that asked for one.
 ///
 /// A popup's frame takes no extensions: they are process-wide and describe the window — the frame
 /// budget, the hot-reload watcher, the overlay a devtool paints — and a menu is not a second app.
 fn present(around: &mut Surroundings, slots: &mut Slots, host: &mut dyn Host, route: Route) {
     match route {
-        Route::Window(id) => {
-            if let Some(slot) = slots.get_mut(id) {
+        // The surface that asked, not its declaration's first: a bar repeated over three screens is
+        // three layouts, and the one that wants a frame is the one the platform named.
+        Route::Window { .. } => {
+            if let Some(slot) = slots.slot_mut(route) {
                 slot.redraw(&mut around.extensions);
             }
             if around.extensions.iter().any(|ext| ext.should_exit()) {
@@ -137,10 +163,7 @@ pub(crate) fn close(
 /// whichever each window carries. A window that never asked for the set has no signal and is skipped.
 pub(crate) fn publish_open(around: &Surroundings, slots: &mut Slots) {
     let open = OpenWindows::new(around.boot.windows.open_keys());
-    for id in slots.ordered() {
-        let Some(slot) = slots.get_mut(id) else {
-            continue;
-        };
+    for slot in slots.window_slots_mut() {
         let signal = slot.engine.runtime().borrow().windows_slot();
         if let Some(signal) = signal {
             signal.set(open.clone());
@@ -153,15 +176,8 @@ pub(crate) fn publish_open(around: &Surroundings, slots: &mut Slots) {
 /// A popup is woken with its window because the two share a runtime: a signal written anywhere wakes
 /// one callback, and the loop answers it by drawing everything that could have read it.
 pub(crate) fn request_all(slots: &mut Slots) {
-    for id in slots.ordered() {
-        if let Some(slot) = slots.get_mut(id) {
-            slot.request_redraw();
-        }
-    }
-    for route in slots.popup_routes() {
-        if let Some(slot) = slots.slot_mut(route) {
-            slot.request_redraw();
-        }
+    for slot in slots.every_slot_mut() {
+        slot.request_redraw();
     }
 }
 

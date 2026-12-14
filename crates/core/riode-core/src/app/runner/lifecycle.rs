@@ -23,13 +23,18 @@ pub(crate) fn open_primary(
     if !slots.is_empty() {
         return;
     }
-    let Some((opened, timing)) = around.boot.open(host, WindowId::MAIN) else {
+    let mut opened = around.boot.open_all(host, WindowId::MAIN).into_iter();
+    let Some((first, timing)) = opened.next() else {
         // No window, no app. The same graceful exit a missing display gets, and for the same reason:
         // a one-line cause beats a panic nobody can read.
         eprintln!("riode: the main window could not be created; nothing to show");
         std::process::exit(1);
     };
-    slots.insert(WindowSlot::new(opened, around.fps_limit));
+    slots.insert(WindowSlot::new(first, around.fps_limit));
+    // The rest of the declaration's surfaces — one per screen on a host that repeats it.
+    for (surface, _) in opened {
+        slots.insert(WindowSlot::new(surface, around.fps_limit));
+    }
     announce(around, slots, timing);
 }
 
@@ -81,15 +86,17 @@ fn drain(around: &mut Surroundings, slots: &mut Slots, host: &mut dyn Host) {
                 if slots.contains(id) {
                     continue;
                 }
-                match around.boot.open(host, id) {
-                    Some((opened, _)) => {
-                        slots.insert(WindowSlot::new(opened, around.fps_limit));
-                        changed = true;
-                    }
-                    None => tracing::warn!(
+                let opened = around.boot.open_all(host, id);
+                if opened.is_empty() {
+                    tracing::warn!(
                         "riode: window {id:?} could not be opened; the request is dropped"
-                    ),
+                    );
+                    continue;
                 }
+                for (surface, _) in opened {
+                    slots.insert(WindowSlot::new(surface, around.fps_limit));
+                }
+                changed = true;
             }
             WindowRequest::Hide(id) => {
                 changed |= slots.close(id);

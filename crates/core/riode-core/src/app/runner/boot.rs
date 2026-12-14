@@ -120,6 +120,33 @@ impl WindowBoot {
         ))
     }
 
+    /// Opens a declared window as every surface the host gives it.
+    ///
+    /// One answer for an ordinary window, and one per screen for a host that repeats the declaration
+    /// ([`Host::surfaces`]) — a bar on three monitors is three layouts of one root, so each surface
+    /// gets its own runtime, engine and backend. The runtimes are *not* shared between them for the
+    /// reason two windows' are not: the viewport, the focus tree and the pointer are per surface, and
+    /// one runtime driving three engines would answer `use_window_size()` with whichever screen
+    /// resized last.
+    ///
+    /// A surface the platform refuses stops the set: half a bar on a two-screen desktop is a state
+    /// nobody asked for, and the caller reports the refusal once.
+    pub(crate) fn open_all(
+        &self,
+        host: &mut dyn Host,
+        id: WindowId,
+    ) -> Vec<(OpenedWindow, BootTiming)> {
+        let surfaces = host.surfaces().max(1);
+        let mut opened = Vec::with_capacity(usize::try_from(surfaces).unwrap_or(1));
+        for _ in 0..surfaces {
+            let Some(one) = self.open(host, id) else {
+                break;
+            };
+            opened.push(one);
+        }
+        opened
+    }
+
     /// Opens a popup surface and lays its content out in the parent window's runtime.
     ///
     /// The runtime is the point. A menu is not a second app: it reads the page's signals and its items

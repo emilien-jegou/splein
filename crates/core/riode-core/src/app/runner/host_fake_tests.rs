@@ -69,3 +69,40 @@ fn a_second_host_drives_the_loop_without_a_window() {
         "every window it opened is recorded as closed"
     );
 }
+
+/// A host that repeats a declaration draws it once per screen: one declaration, two surfaces, two
+/// layouts, and closing either closes the window rather than half of it.
+///
+/// This is the layer-shell shape — one bar over every monitor — and it is the reason a declaration owns
+/// a *set* of slots rather than one. What the probe pins is that the second surface is not a bystander:
+/// it presents its own frames, it routes its own input, and it dies with the declaration it belongs to.
+#[test]
+fn a_repeated_declaration_is_one_window_on_every_screen() {
+    let (fixture, host) = Fixture::new(
+        &[("bar", WindowOptions::new("Bar", 800, 60))],
+        vec![
+            Step::Ready,
+            Step::Draw(1),
+            Step::Type(1),
+            Step::AboutToWait,
+            Step::Gone(0),
+        ],
+    );
+    fixture.run(host.repeating(2));
+
+    let opened = fixture.records.opened.borrow().clone();
+    assert_eq!(opened.len(), 2, "one declaration, one surface per screen");
+    assert_ne!(opened[0], opened[1], "each screen routes by its own surface");
+    assert!(
+        frames_on(opened[1]) > 0,
+        "the second screen presented the root it was given"
+    );
+    assert!(
+        fixture.records.exited.load(Ordering::Relaxed),
+        "a window closes whole: the first screen going away ended the declaration"
+    );
+    assert!(
+        fixture.windows.open_keys().is_empty(),
+        "no declaration is left open on the screen nobody closed"
+    );
+}
