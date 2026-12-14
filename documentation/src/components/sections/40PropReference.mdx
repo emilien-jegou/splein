@@ -141,8 +141,8 @@ One table for the whole vocabulary, because the rule has no exceptions to rememb
 | `text-glyph-shadow` | points | `pt` inside the shadow grammar | distance |
 | `glyph-shadow` | points | `pt` inside the shadow grammar | distance |
 | `transform` | points | `pt` inside a translate | distance |
-| `text-fs` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
-| `text-ls` | points | `pt`, or `em` — a fraction of the type size | distance |
+| `text-fs` | points | `pt` or `px` — a device pixel is resolved where the run is shaped | distance |
+| `text-ls` | points | `pt`, `px`, or `em` — a fraction of the type size | distance |
 | `text-lh` | points | `pt`, or a share of the type size (`150%`) | distance |
 | `stroke` | one device pixel | `pt` or `px` — both are real units, and a device pixel is a spelling | paint |
 | `stroke-t` | one device pixel | `pt` or `px` — both are real units, and a device pixel is a spelling | paint |
@@ -216,12 +216,12 @@ auto-grid is the `cols` prop.
 
 | Prop | What it does |
 | :--- | :--- |
-| `fs` | a length in points, bare or `"12pt"`; `"12px"` is refused, because the type size is laid out. Default `14` |
+| `fs` | a length, bare or written: `12`, `"12pt"`, `"13px"` (a device pixel, resolved where the run is shaped). Default `14` |
 | `fw` | a weight word (`thin`, `extralight`, `light`, `regular`, `medium`, `semibold`, `bold`, `extrabold`, `black`) or a `wght` number `1`–`1000`. Default `400` |
 | `color` | hex string, integer or `Color::`. Default white |
 | `font-family` | a loaded family name; the embedded face by default |
 | `italic` | a flag, off by default |
-| `ls` | letter spacing in points, or `"em"` for a gap that scales with the type size. Default `0` |
+| `ls` | letter spacing as `"1.5pt"` or `"1px"`, or `"em"` for a gap that scales with the type size. Default `0` |
 | `lh` | a multiplier (`1.5`), `%`, or a length in points (`"24pt"`). Default `1.2` |
 | `wrap` | `"wrap"`, `"nowrap"` or `"balance"`. Default `wrap` |
 | `align` | `"start"`, `"center"`, `"end"`. Default `start` |

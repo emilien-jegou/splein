@@ -1,7 +1,7 @@
 // Responsibility: Inherent fluent typography and layout modifier methods on TextElement.
 
 use super::{CaretTheme, SplitGranularity, TextElement};
-use riode_core::foundation::{Color, Chain};
+use riode_core::foundation::{Chain, Color, Length};
 use riode_core::reactive::prop::IntoProp;
 use riode_core::scene::glyph_shadow::GlyphShadow;
 
@@ -12,8 +12,8 @@ impl TextElement {
         self
     }
 
-    /// The type size, in logical pixels: `fs=14`. A length, never a multiplier.
-    pub fn fs(self, size: impl IntoProp<f32>) -> Self {
+    /// The type size: `fs=14` (points), `fs="13px"` (device pixels). A length, never a multiplier.
+    pub fn fs(self, size: impl IntoProp<Length>) -> Self {
         self.prop::<super::props::text_fs>(size)
     }
 

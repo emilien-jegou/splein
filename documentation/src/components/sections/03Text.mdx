@@ -30,7 +30,7 @@ as a flex item of its parent — never as inline flow.
 
 | Prop | CSS | Notes |
 | :--- | :--- | :--- |
-| `fs`, `fw` | `font-size`, `font-weight` | `fs` is a laid-out length — `15` and `"15pt"` are the same size, `"15px"` is refused; `fw` is a weight word or a `wght` number |
+| `fs`, `fw` | `font-size`, `font-weight` | `fs` is a length — `15` and `"15pt"` are the same size, and `"15px"` is fifteen pixels of the surface (7.5 points at `@2x`); `fw` is a weight word or a `wght` number |
 | `color` | `color` | `#rrggbb` or `#rrggbbaa` |
 | `lh` | `line-height` | `"1.4"` multiple or `"24pt"` absolute |
 | `align` | `text-align` | `start` `center` `end` `justify` |
@@ -67,17 +67,19 @@ pub fn Heading() -> impl IntoElement {
              if @hovered { text:fs=30 }>
             // the signal goes in bare when it already has the prop's type
             <text fs=size color=ink>"Display"</text>
-            // a derived value is a closure, read where the run is measured
-            <text fs={move || size.get() * 0.6}>"deck"</text>
+            // a derived value is the signal mapped, read where the run is measured
+            <text fs={size.map(|s| s * 0.6)}>"deck"</text>
         </col>
     }
 }
 ```
 
-- **A signal of the right type goes in bare.** `fs` is an `f32` prop, so `fs={size}` needs a
-  `Signal<f32>`; a `Signal<i32>` is a type error, not a cast hidden in the macro.
-- **A derived value is a closure**, read where the run is measured, so it tracks whatever the
-  closure reads.
+- **A signal of the right type goes in bare.** `fs` is a *length*, and a `Signal<f32>` is a length in
+  points, so `fs={size}` works; a `Signal<i32>` is a type error, not a cast hidden in the macro.
+- **A derived value is the signal mapped** — `size.map(|s| s * 0.6)` — read where the run is
+  measured, so it tracks whatever the signal holds. A closure returning a bare `f32` is the one
+  spelling that does not reach a length slot: the number would have to state whether it is points,
+  and `map` is where that is decided.
 - **An arm is a subclass of base.** `if @hovered { text:fs=30 }` means 30 while hovered and the
   base otherwise; going off **restores** it rather than freezing the last value. The arm sits on
   the container because a run holds no axes.

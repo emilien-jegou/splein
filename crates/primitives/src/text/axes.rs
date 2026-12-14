@@ -4,6 +4,7 @@
 // their two spellings need.
 
 use super::fonts::FontVariation;
+use riode_core::foundation::Length;
 
 /// Tracking between characters: a length, or a fraction of the font size.
 ///
@@ -14,15 +15,15 @@ use super::fonts::FontVariation;
 /// only known once the run reaches the shaper.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum LetterSpacing {
-    /// Logical points, independent of the type size.
-    Absolute(f32),
+    /// A distance, in points or device pixels, independent of the type size.
+    Absolute(Length),
     /// A multiple of the font size, resolved against it when the run is shaped.
     Em(f32),
 }
 
 impl Default for LetterSpacing {
     fn default() -> Self {
-        Self::Absolute(0.0)
+        Self::Absolute(Length::ZERO)
     }
 }
 
@@ -38,39 +39,51 @@ impl LetterSpacing {
             14.0
         };
         match self {
-            Self::Absolute(value) if value.is_finite() => value,
+            // A device pixel is resolved here, where the run is shaped: a tracking of `1px` is one
+            // pixel of the surface, so it is less than a point on a HiDPI display and exactly one on
+            // a ordinary one. This is the same boundary every other painted length resolves at.
+            Self::Absolute(value) => value.resolve().get(),
             Self::Em(value) if value.is_finite() => value * safe_size,
             _ => 0.0,
         }
+    }
+
+    /// Tracking in logical points.
+    pub fn points(points: f32) -> Self {
+        Self::Absolute(Length::from(points))
+    }
+
+    /// Tracking in device pixels.
+    pub fn device(pixels: f32) -> Self {
+        Self::Absolute(Length::pixels(pixels))
     }
 }
 
 impl From<f32> for LetterSpacing {
     fn from(value: f32) -> Self {
-        Self::Absolute(value)
+        Self::points(value)
     }
 }
 
 impl From<i32> for LetterSpacing {
     fn from(value: i32) -> Self {
-        Self::Absolute(value as f32)
+        Self::points(value as f32)
     }
 }
 
 impl From<u32> for LetterSpacing {
     fn from(value: u32) -> Self {
-        Self::Absolute(value as f32)
+        Self::points(value as f32)
     }
 }
 
 impl From<&str> for LetterSpacing {
-    /// Parses `"0.05em"` (relative) or `"1.5pt"` (absolute).
+    /// Parses `"0.05em"` (relative), `"1.5pt"` or `"1px"` (absolute).
     ///
-    /// Tracking is laid out with the run, so the absolute form is a length in points and neither `px`
-    /// nor a bare number is one — exactly as it is for every other laid-out length in the DSL. `em` is
-    /// the one suffix that is not a unit of the layout's: it is a fraction of the type size, which is
-    /// why it survives without one. An unparseable token lands on zero, which is the only value that
-    /// can never be wrong.
+    /// `em` is the one suffix that is not a unit of the length model: it is a fraction of the type
+    /// size, which is why it survives without one. `pt` and `px` are the two units every other length
+    /// takes, and the device one keeps its meaning here too — it is resolved when the run is shaped.
+    /// An unparseable token lands on zero, which is the only value that can never be wrong.
     fn from(src: &str) -> Self {
         let token = src.trim();
         if let Some(em) = token.strip_suffix("em") {
@@ -79,10 +92,8 @@ impl From<&str> for LetterSpacing {
             }
         }
         match riode_core::foundation::Measure::parse(token, riode_core::foundation::Bare::Stated) {
-            Ok(measure) => measure
-                .laid_out()
-                .map_or_else(|| Self::Absolute(0.0), |points| Self::Absolute(points.get())),
-            Err(_) => Self::Absolute(0.0),
+            Ok(measure) => Self::Absolute(measure.into()),
+            Err(_) => Self::Absolute(Length::ZERO),
         }
     }
 }
@@ -157,9 +168,10 @@ mod tests {
         // than one and a half points.
         assert_eq!(LetterSpacing::from("1.5").resolve(20.0), 0.0);
         assert_eq!(LetterSpacing::from(2).resolve(20.0), 2.0);
-        // Tracking is laid out, so a device unit is not a length here: it reads as no tracking
-        // rather than as a number.
-        assert_eq!(LetterSpacing::from("1.5px").resolve(40.0), 0.0);
+        // A device unit is one of the two lengths tracking takes, and it keeps what it was: `1.5px`
+        // is not `1.5pt`, and which of them applies is decided where the run is shaped.
+        assert_eq!(LetterSpacing::from("1.5px"), LetterSpacing::device(1.5));
+        assert_eq!(LetterSpacing::from("1.5pt"), LetterSpacing::points(1.5));
     }
 
     #[test]

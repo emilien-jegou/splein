@@ -4,28 +4,23 @@ Investigate responsiveness under load before changing the architecture. Prioriti
 feature; AppKit parity is not assumed. Preserve meaningful state transitions while allowing obsolete
 visual representations to be skipped.
 
+Shared publication, generation, resource-budget and differential-correctness contracts live in
+`render-architecture.md`; spatial workload and representation work lives in `canvas.md`.
+
 Complexity estimates include correctness work: **S** bounded subsystem, **M** existing seams across
 modules, **L** cross-crate/ownership changes, **XL** new cross-platform architecture.
 
 ## p1
 
-- [ ] 🐛 **Report and reschedule an unavailable surface [S]** — `WgpuBackend::present` returns
-  `Presented` with zero timings when `ensure_swapchain()` finds no surface formats, although no frame
-  reached the surface. The backend sets `needs_present`, but the runner only schedules a retry from
-  `Engine::present_deferred()`; make the result truthful and prove a redraw is requested when the
-  surface becomes usable.
-  - **Landed 2026-12-23:** the reporting half. That branch returns `PresentOutcome::Deferred`, which
-    `frame_flow` turns into `Engine::defer_present()` and line 233 turns into `wants_redraw`, so the
-    retry no longer waits for an unrelated event. What is left is the gate: the probe that simulates
-    unavailable formats followed by a mapped surface.
-  - Why: diagnostics must not count an unpresented frame as presented, and a pending frame must not
-    depend on an unrelated future redraw event.
-  - Where: `crates/engines/riode-engine-wgpu/src/backend.rs` (`present`),
-    `renderer/presenting.rs` (`ensure_swapchain`), `crates/core/riode-core/src/app/runner/frame_flow.rs`
-    and `slot.rs`.
-  - Gate: a backend/host test simulates unavailable formats followed by a mapped surface; the first
-    attempt reports not-presented/deferred and the host schedules another attempt, which then records
-    exactly one successful presentation.
+- [ ] 🐛 **Prove unavailable-surface retry [S]** — The no-formats branch in `WgpuBackend::present`
+  now returns `Deferred` instead of reporting a false presentation. Pin that outcome and the runner's
+  redraw scheduling through the unavailable→available surface lifecycle.
+  - Why: an unpresented frame must not count as displayed or depend on an unrelated future redraw.
+  - Where: `crates/engines/riode-engine-wgpu/src/backend.rs`, `renderer/presenting.rs`,
+    `crates/core/riode-core/src/app/runner/{frame_flow,slot}.rs`.
+  - Likely files: `crates/engines/riode-engine-wgpu/src/backend.rs`; `crates/core/riode-core/src/app/runner/{frame_flow,host_fake_tests}.rs`.
+  - Gate: a backend/host regression test simulates unavailable formats followed by a mapped surface;
+    the first attempt defers and schedules a retry, then exactly one successful presentation is recorded.
 
 - [ ] 📊 **Instrument CPU frame operations [M]** — Measure swapchain acquisition wait, pipeline compile
   duration and synchronous fallback count/reason, command encoding and CPU queue submission time.
@@ -33,6 +28,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `renderer/presenting.rs` (`acquire`), `renderer/scene.rs` (`encode_submit_cpu_ns`),
     `material_pipeline/{lookup,prewarm}.rs` and bench metric registration/reporting. Scene timing
     already combines encode and submit; split only if the question needs it.
+  - Likely files: `crates/engines/riode-engine-wgpu/src/{renderer/presenting.rs,renderer/scene.rs,material_pipeline/lookup.rs,material_pipeline/prewarm.rs}`; `crates/bench/riode-bench/src/{config,recorder,report}.rs`.
   - Gate: controlled probes exercise each operation, with frame/surface attribution and missing samples
     distinguished from zero.
 
@@ -41,6 +37,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Why: CPU submit time does not measure GPU execution or GPU waiting.
   - Where: `renderer/gpu_time.rs`, `renderer/scene/encode.rs`, pass encoders and
     `runtime/diagnostics.rs`; `GpuPassTimes` already reports delayed per-phase timestamps.
+  - Likely files: `crates/engines/riode-engine-wgpu/src/renderer/{gpu_time.rs,scene/encode.rs,scene_pass/mod.rs,scene_pass/chain_pass.rs}`; `crates/core/riode-core/src/runtime/diagnostics.rs`; `crates/bench/riode-bench/src/recorder.rs`.
   - Gate: known GPU workloads yield asynchronous samples without same-frame blocking readback, with
     capability and instrumentation overhead reported.
 
@@ -50,6 +47,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `app/runner/{slot,pacing}.rs`, `runtime/frame_trace.rs`, `renderer/presenting.rs`,
     platform surface/event adapters and bench recorder. Platform presentation feedback is the main
     uncertainty, not timestamp arithmetic.
+  - Likely files: `crates/core/riode-core/src/{app/runner/{slot,pacing,frame_flow}.rs,runtime/frame_trace.rs}`; `crates/engines/riode-engine-wgpu/src/{backend.rs,renderer/presenting.rs}`; `crates/platforms/riode-platform-wayland/src/{handlers.rs,redraw.rs}`; `crates/bench/riode-bench/src/recorder.rs`.
   - Gate: submission-to-display and input-to-display report clock domains and correlation; unsupported
     platforms say unavailable rather than infer display time.
 
@@ -60,8 +58,11 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `crates/bench/riode-bench/src/{cli,config,runner,recorder,report,stats}.rs`,
     `bench/` manifests. CLI already has scenario/tag/run commands, percentile configuration and
     scenario validation; prioritize missing workloads and discoverability over replacing the system.
+  - Likely files: `crates/bench/riode-bench/src/{cli.rs,config.rs,runner.rs,recorder.rs,report.rs,stats.rs}`; `bench/{glass,startup,scroll_demo}/Cargo.toml`.
   - Gate: reproducible configurations report p50/p95/p99, missed deadlines, backlog, environment,
     sample counts and overhead; compare equivalent AppKit workloads where feasible.
+  - Needs: share scenario/report infrastructure with `canvas.md`'s large-scene matrix; avoid a second
+    benchmark harness.
 
 - [ ] 🔬 **Evaluate build-time pipeline preparation [M]** — Inventory fixed and dynamically composed WGSL,
   signatures, target formats, devices and cache keys; compare build-time validation and pre-generated
@@ -72,6 +73,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `material_pipeline/{lookup,prewarm,create,compiled,lru}.rs`, `compose/` and `pipeline/`.
     Background compilation and deferral already exist; include `prewarm.rs`'s join-on-drop behavior
     and inline fallback on dispatch failure in the cold-path inventory.
+  - Likely files: `crates/engines/riode-engine-wgpu/src/material_pipeline/{lookup.rs,prewarm.rs,compiled.rs,lru.rs,create/material.rs,create/effect.rs}`; composition definitions under `compose/`.
   - Gate: measured cold/warm variant census and feasibility decision cover dynamic paints, binary size,
     cache invalidation, device loss and target platforms; identify removable fallbacks and safe worker
     failure/compilation-error behavior.
@@ -86,6 +88,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `app/runner/pacing.rs` (`compute_target_interval`, `compute_jit_wake`),
     `app/runner/slot.rs`, Wayland `handlers.rs` and surface refresh-rate adapters. The JIT policy
     already uses average compute plus 1 ms, capped at 85% of interval.
+  - Likely files: `crates/core/riode-core/src/app/runner/{pacing.rs,slot.rs,frame_flow.rs}`; `crates/platforms/riode-platform-wayland/src/{handlers.rs,redraw.rs}`; pacing tests beside `pacing.rs`.
   - Gate: traces compare wake, work, submission and display where available at 60/120 Hz, deferred
     pipeline frames and surface errors; report tail latency/deadline misses and recommend a policy and
     fallback for missing presentation feedback.
@@ -97,8 +100,11 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `app/runner/`, `runtime/engine/{input,frame,presentation}.rs`,
     `runtime/scheduler.rs`, `scene/`, wgpu `backend.rs` and `renderer/`. `FrameScheduler` owns
     `Rc<RefCell<ReactiveRuntime>>`; this is a concrete constraint on moving application work.
+  - Likely files: `crates/core/riode-core/src/{app/runner/{slot.rs,frame_flow.rs,backend.rs},runtime/engine/{frame.rs,input.rs,presentation.rs},runtime/scheduler.rs,scene/{scene.rs,chunk.rs}}`; `crates/engines/riode-engine-wgpu/src/{backend.rs,renderer/scene.rs}`.
   - Gate: an ownership/thread-affinity diagram identifies feasible boundaries, costs and platform
     constraints; qualify any AppKit comparison by configuration and measurements.
+  - Needs: `render-architecture.md`'s renderer publication contract; keep the reactive runtime
+    single-owner unless measurements demonstrate a separate need.
 
 - [ ] 📊 **Audit work proportionality [M]** — Measure which stages and how many nodes run for opacity,
   color, translation, text, dimensions and handler changes, including fixed-size containment.
@@ -108,6 +114,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     layout and compile pipeline. `DirtyFlags` has MEASURE/LAYOUT/PAINT/INTERACTION/SCROLL plus
     SUBTREE_DIRTY; `mark_node_dirty` propagates measurement to ancestors until a boundary or
     non-content-fitting parent. COMPOSITE and STYLE are not currently flags.
+  - Likely files: `crates/core/riode-core/src/{tree/{flags,invalidation,router,cache}.rs,runtime/{scheduler,boundary,diagnostics}.rs,layout/{engine,measure,report}.rs,pipeline/{damage.rs,compile/hierarchy.rs}}`; bench workload manifests.
   - Gate: reproducible small-change/large-tree workloads compare visited nodes, layout, shaping, paint,
     damage and hit testing; flag avoidable work without weakening correctness.
 
@@ -120,6 +127,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     `renderer/{scene,gpu_time,encode_census}.rs`, bench recorder/report, runtime devtools.
     Existing payload includes CPU phases, cache/upload/draw counters, delayed GPU phases and
     present interval; physical display latency is explicitly not measured.
+  - Likely files: `crates/core/riode-core/src/runtime/{diagnostics.rs,frame_trace.rs,report.rs,frame_profile.rs,engine/devtools.rs}`; `crates/engines/riode-engine-wgpu/src/renderer/{scene.rs,gpu_time.rs,encode_census.rs}`; `crates/bench/riode-bench/src/{recorder.rs,report.rs}`.
   - Gate: a metric inventory specifies availability and overhead; correlate input, snapshot, frame and
     presentation IDs where supported, with skipped snapshots, queue depth, retained hit rate, dirty area
     and pipeline-cache/fallback counts where measurable. Do not add overlapping CPU/GPU times together.
@@ -133,6 +141,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `app/runner/`, `runtime/engine/presentation.rs`, `scene/{scene,chunk}.rs`,
     wgpu `backend.rs` and `renderer/scene/encode.rs`; `Rc` runtime ownership currently limits direct
     transfer of complete engine snapshots.
+  - Likely files: `crates/core/riode-core/src/{app/runner/{frame_flow.rs,slot.rs,backend.rs},runtime/engine/{presentation.rs,frame.rs},scene/{scene.rs,chunk.rs}}`; `crates/engines/riode-engine-wgpu/src/{backend.rs,renderer/scene/encode.rs}`; publication tests adjacent to the selected seam.
   - Gate: overload simulation and prototype show bounded pending work, reliable wake/shutdown, no lost
     final update, and measured latency versus current behavior.
   - Needs: ownership audit and baseline.
@@ -144,20 +153,9 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: wgpu `context.rs`, `renderer/scene/encode.rs`, `renderer/upload.rs`,
     `renderer/presenting.rs` and layer pools. The surface requests latency 2; separately measure
     submissions, uploads, acquired textures and resource-pool retention.
+  - Likely files: `crates/engines/riode-engine-wgpu/src/{context.rs,renderer/scene/encode.rs,renderer/upload.rs,renderer/presenting.rs,renderer/layers/ensure.rs,renderer/layers/retained.rs}`; `crates/core/riode-core/src/runtime/diagnostics.rs`.
   - Gate: report actual supported limits and latency/utilization tradeoffs across backends; propose
     separate bounds and latest-pending behavior without blocking input or starving GPU work.
-
-- [ ] 🔬 **Preserve damage across skipped snapshots [L]** — Accumulate or recompute damage relative to
-  the actual retained-content baseline, including ordered scroll shifts, overlays, resize, resources,
-  deferred or failed presents; fall back to full repaint when correctness is uncertain.
-  - Why: skipped damage or pixel shifts leave stale retained pixels.
-  - Where: `runtime/` frame commit/diagnostics, `scene/{scene,chunk}.rs`,
-    wgpu `renderer/scene_build/{damage,cache_chunk}.rs`, `renderer/scroll.rs` and
-    `renderer/presenting.rs`. Existing damage is chunk-based and failed acquisition avoids advancing
-    retained scroll pixels; skipped-generation baselines still need explicit proof.
-  - Gate: skipped-generation output equals a full redraw for overlapping damage, multiple shifts,
-    failed presents and resize; define when the baseline advances.
-  - Needs: latest-state design.
 
 - [ ] 🔬 **Specify semantic input coalescing [M]** — Audit which pointer moves, scroll deltas, resizes and
   reactive updates may be combined; preserve ordered keys, buttons, gesture boundaries and intermediate
@@ -166,6 +164,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `runtime/engine/{input,selection}.rs`, `runtime/pointer_input.rs`,
     `tree/router.rs` and platform `input.rs`/event handlers. Separate event delivery semantics from
     frame invalidation coalescing.
+  - Likely files: `crates/core/riode-core/src/{runtime/engine/{input.rs,selection.rs},runtime/pointer_input.rs,input/{event.rs,router.rs,hit.rs}}`; platform input adapters and replay tests.
   - Gate: replay tests prove ordering, accumulated scroll and gesture boundaries, and document semantics
     of deliberately coalesced events.
 
@@ -176,9 +175,10 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: runner/host lifecycle, `FrameScheduler`, tree/reactive runtime, scene publication and
     backend ownership. This crosses core and platform threading models; choose a prototype seam only
     after the ownership map.
+  - Likely files: `crates/core/riode-core/src/{app/runner/{winit_host.rs,mod.rs,slot.rs,frame_flow.rs,backend.rs},runtime/{scheduler.rs,engine/frame.rs,engine/presentation.rs},reactive/task.rs,scene/{scene.rs,chunk.rs}}`; `crates/engines/riode-engine-wgpu/src/backend.rs` and platform host adapters.
   - Gate: deterministic slow-render tests retain required events, bound work, present the latest final
     state and preserve damage; compare latency, CPU, memory and throughput against baseline.
-  - Needs: ownership, mailbox, damage and input semantics decisions.
+  - Needs: ownership, mailbox, `render-architecture.md` generation/damage contracts and input semantics.
 
 - [ ] 🔬 **Evaluate snapshot structural sharing and hot-path storage [L]** — Compare existing generational
   `TreeArena`, scene chunks and renderer batches with immutable shared subtrees, arena-backed
@@ -188,6 +188,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `tree/{arena,node}.rs`, `scene/{scene,chunk,command}.rs`, compile partition and wgpu
     `renderer/scene_build/`. Existing storage already uses a generational arena and pooled flat
     `Vec<SceneChunk>`; commands and selected resources are shared with `Arc`.
+  - Likely files: `crates/core/riode-core/src/{tree/{arena.rs,node.rs},scene/{scene.rs,chunk.rs,command.rs},pipeline/compile/partition.rs}`; `crates/engines/riode-engine-wgpu/src/renderer/{scene_build.rs,scene_build/cache_chunk.rs}`.
   - Gate: benchmark allocations, copying, cache behavior, traversal and memory on sparse and broad
     updates; establish generation lifetime and resource safety before choosing a representation.
   - Needs: ownership audit and work-proportionality baseline.
@@ -200,6 +201,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `runtime/scheduler.rs`, `runtime/callback_budget.rs`, `app/runner/pacing.rs`,
     material `prewarm.rs` and resource loaders. Existing scheduler bounds reactive drain passes and
     damps unstable subscribers; task-priority queues and per-stage deadlines are not implied by that.
+  - Likely files: `crates/core/riode-core/src/{runtime/{scheduler.rs,callback_budget.rs},app/runner/{pacing.rs,slot.rs},reactive/task.rs}`; `crates/engines/riode-engine-wgpu/src/material_pipeline/prewarm.rs` and resource-loader modules selected by the inventory.
   - Gate: overload scenarios demonstrate bounded input latency, eventual low-priority progress and
     atomic required-frame completion; report deadline misses and cost-estimation errors.
 
@@ -210,6 +212,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `primitives/src/scroll/window/{mod,range,reach,tracks}/`, scroll area and
     `examples/scroll_demo/`. Existing API windows rows, columns or cells with overscan/reach; audit
     variable-size tracks and focus/accessibility before broadening public surface.
+  - Likely files: `crates/primitives/src/scroll/window/{mod.rs,range.rs,reach.rs,tracks.rs,segment.rs}`; `crates/core/riode-core/src/{input/{focus_request.rs,hit.rs},a11y/tree.rs}`; `examples/scroll_demo/windowed.rs`.
   - Gate: measure mounted/layout/paint work as logical counts grow; identify gaps in variable sizes,
     accessibility, keyboard focus, anchoring and scroll-position stability, with tests for each.
 
@@ -221,6 +224,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     cannot be cheaply cancelled.
   - Where: compile/scene-build loops and `renderer/scene/encode.rs`. Cancellation is only practical
     before GPU submission; don't conflate it with cancelling queued GPU work.
+  - Likely files: `crates/core/riode-core/src/{pipeline/compile/{hierarchy.rs,mod.rs},scene/scene.rs}`; `crates/engines/riode-engine-wgpu/src/renderer/{scene_build.rs,scene/encode.rs}`.
   - Gate: sustained input still presents frames, preserves resources and damage, and improves latency
     after accounting for wasted work.
 
@@ -229,6 +233,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Why: safe late updates may reduce apparent latency without rebuilding content.
   - Where: `scene/chunk.rs`, wgpu `renderer/scroll.rs`, retained layers and final composite passes;
     verify hit-test/layout transforms stay consistent with any visual-only late transform.
+  - Likely files: `crates/core/riode-core/src/{scene/chunk.rs,tree/pose.rs,input/hit.rs}`; `crates/engines/riode-engine-wgpu/src/{renderer/scroll.rs,renderer/layers/retained.rs,renderer/scene_pass/layer_ops/end.rs}`.
   - Gate: consistency contract and measurements cover clips, hit testing, effects, damage, accessibility,
     exposed edges and stale content; reject arbitrary layout-affecting updates.
 
@@ -238,6 +243,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     covers the visible area.
   - Where: `scene/`, wgpu `renderer/layers/`, retained targets, scroll and host presentation. Existing
     retained layers/chunks are not evidence of an independently scheduled compositor.
+  - Likely files: `crates/core/riode-core/src/{scene/{scene.rs,chunk.rs},app/runner/{backend.rs,frame_flow.rs}}`; `crates/engines/riode-engine-wgpu/src/{renderer/layers/{retained.rs,cache.rs},renderer/scroll.rs,renderer/presenting.rs}`.
   - Gate: measured feasibility report states achievable rates and failure modes under load and compares
     the approach against simpler decoupling.
 
@@ -249,6 +255,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: wgpu `renderer/scene_build/{damage,selection,cache_chunk}.rs`, `renderer/scroll.rs`,
     `renderer/layers/`. Existing screen-tile index selects scene chunks for damage; it is not a
     per-tile texture cache.
+  - Likely files: `crates/core/riode-core/src/scene/{tiles.rs,chunk_index.rs,scene_image.rs}`; `crates/engines/riode-engine-wgpu/src/renderer/{scene_build/{damage.rs,selection.rs,cache_chunk.rs},scroll.rs,layers/{cache.rs,ensure.rs}}`.
   - Gate: compare memory, raster time and latency on large documents; verify seams, effects, damage,
     eviction and optional parallel rasterization against full redraw.
 
@@ -260,6 +267,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `primitives/src/scroll/window/{reach,range}.rs`, image loaders, glyph atlas/cache and
     material `prewarm.rs`; current reach notifications are edge-crossing signals, not velocity
     prediction.
+  - Likely files: `crates/primitives/src/scroll/window/{reach.rs,range.rs,mod.rs}`; image resource/cache modules; `crates/engines/riode-engine-wgpu/src/{material_pipeline/prewarm.rs,command/text/residency.rs,renderer/glyph_stats.rs}`.
   - Gate: compare hit rate, wasted work, memory and input latency for direction changes and incorrect
     predictions; enforce cancellation and CPU/GPU budgets.
 
@@ -269,5 +277,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     accessibility and application requirements must take precedence.
   - Where: material/effect composition, layer/backdrop passes, scheduling and engine options.
     Keep policy opt-in and avoid changing application-authored content or text/control quality.
+  - Likely files: `crates/engines/riode-engine-wgpu/src/{options.rs,compose/,renderer/scene_pass/layer_ops/,renderer/layers/}`; `crates/core/riode-core/src/{app/runner/pacing.rs,runtime/scheduler.rs}`.
   - Gate: measured overload/recovery behavior, hysteresis and opt-in controls; identify effects that
     cannot safely degrade and ensure required work and final state are not silently dropped.

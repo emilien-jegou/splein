@@ -35,7 +35,7 @@ fn width(configure: impl FnOnce(&mut TextConfig)) -> f32 {
 #[test]
 fn tracking_widens_the_run() {
     let plain = width(|_| {});
-    let tracked = width(|config| config.letter_spacing = LetterSpacing::Absolute(2.0));
+    let tracked = width(|config| config.letter_spacing = LetterSpacing::points(2.0));
     assert!(
         tracked > plain,
         "2pt of tracking between 20 glyphs has to widen the run: {tracked} vs {plain}"
@@ -60,10 +60,10 @@ fn em_scales_with_the_size_and_a_stated_length_does_not() {
         em_at_40 > em_at_20 * 1.5,
         "a relative gap grows with the type size: {em_at_40} vs {em_at_20}"
     );
-    let stated_at_20 = width(|config| config.letter_spacing = LetterSpacing::Absolute(2.0));
+    let stated_at_20 = width(|config| config.letter_spacing = LetterSpacing::points(2.0));
     let stated_at_40 = width(|config| {
         config.size = 40.0;
-        config.letter_spacing = LetterSpacing::Absolute(2.0);
+        config.letter_spacing = LetterSpacing::points(2.0);
     });
     // Absolute tracking adds the same 20 gaps at both sizes, so the growth is the font's own.
     let growth = stated_at_40 - stated_at_20;

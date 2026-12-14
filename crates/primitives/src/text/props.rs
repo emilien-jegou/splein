@@ -13,7 +13,7 @@ use super::config::TextConfig;
 use super::{CaretTheme, LetterSpacing, LineHeight, SplitGranularity, TextAlign, TextDecoration};
 use super::{TextOverflow, TextWrap, Variations};
 use super::fonts::FontStyle;
-use riode_core::foundation::{Chain, Color};
+use riode_core::foundation::{Chain, Color, Length};
 use riode_core::reactive::prop::{IntoProp, Prop};
 use riode_core::scene::glyph_shadow::GlyphShadow;
 
@@ -123,7 +123,9 @@ text_prop_markers! {
     glyph_shadow: GlyphShadow => |shadow, config| config.text_shadow = Some(shadow),
 
     /// The type size, in logical pixels: a length, never a multiplier.
-    text_fs: f32 => |size, config| config.size = size,
+    /// The type size, as a length: `fs=14` and `fs="12px"` are both answers, and the device one is
+    /// resolved here, where the run is shaped and the surface's scale is known.
+    text_fs: Length => |size, config| config.size = size.resolve().get(),
 
     /// The type weight, in the OpenType `wght` range.
     text_fw: u16 => |weight, config| config.weight = weight,

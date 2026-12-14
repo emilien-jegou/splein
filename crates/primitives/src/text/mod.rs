@@ -643,7 +643,7 @@ mod run_tests {
         let cfg = TextConfig {
             content: "plain BIG plain".to_string(),
             size: 12.0,
-            spans: vec![TextSpan::new(6, 9).size(24.0)],
+            spans: vec![TextSpan::new(6, 9).size(24.0.into())],
             ..TextConfig::default()
         };
         let layout = ctx.shape_config(&cfg, Constraints::loose(400.0, f32::INFINITY), false);

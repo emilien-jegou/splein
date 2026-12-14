@@ -173,7 +173,7 @@ impl StyleKey {
                     start: span.start,
                     end: span.end,
                     weight: span.weight,
-                    size_bits: span.size.map(quantize_bits),
+                    size_bits: span.size.map(|size| quantize_bits(size.resolve().get())),
                     style: span.style,
                     color_bits: span.color.map(|c| {
                         (c.r.to_bits(), c.g.to_bits(), c.b.to_bits(), c.a.to_bits())

@@ -5,6 +5,7 @@ use super::GroupElement;
 use riode_core::dsl::element::{Element, IntoElement};
 use riode_core::dsl::ChildSegment;
 use riode_core::dsl::prop::{IntoProp, Prop};
+use riode_core::foundation::Length;
 use riode_core::foundation::{BlendMode, Chain, Color};
 use riode_core::scene::glyph_shadow::GlyphShadow;
 
@@ -120,7 +121,7 @@ macro_rules! text_props {
 }
 
 text_props! {
-    text_fs: impl IntoProp<f32> => fs,
+    text_fs: impl IntoProp<Length> => fs,
     text_fw: impl IntoProp<u16> => fw,
     text_italic: impl IntoProp<bool> => italic,
     text_font_family: impl IntoProp<String> => font_family,

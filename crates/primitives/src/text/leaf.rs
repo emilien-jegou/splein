@@ -542,7 +542,7 @@ mod named_prop_tests {
     #[test]
     fn a_size_binding_reshapes_where_a_colour_binding_only_repaints() {
         let size = text("sized")
-            .prop::<text_fs>(|| 30.0f32)
+            .prop::<text_fs>(|| riode_core::foundation::Length::from(30.0))
             .into_leaf();
         let bindings = NodeBindings::from_store(size.bindings.clone());
         assert_eq!(

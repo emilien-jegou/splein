@@ -27,8 +27,8 @@ everywhere in the table, and are held by the probes already.
 | bounds | `min-w`, `max-w`, `min-h`, `max-h` | no | **no** |
 | gap | `gap`, `gap-x`, `gap-y` | **.** | **no** (asked) |
 | tracks | `cols`, `rows`, `auto-cols`, `auto-rows` | no | . |
-| text | `fs` | no | no |
-| text | `ls` | no | no |
+| text | `fs` | **.** | no (nothing to share of) |
+| text | `ls` | **.** (and `em`) | no (nothing to share of) |
 | text | `lh` | no | . |
 | paint | `stroke`, `stroke-t`…, `outline` | **.** | — |
 | paint | `shadow`, `shape` | . | — |
@@ -121,7 +121,19 @@ arm — each one is the same door swap the twelve sides just had.
   has `a_gap_axis_takes_a_device_pixel_and_follows_the_surface` (8px is 18 below a ten-point sibling at
   1x, 14 at 2x) and `the_physical_axis_agrees_with_the_pair`.
 
-- [ ] 🧱 **The same door for the families still holding a bare `f32`.** (Gap has since left this list.) `x`, `y`, `scroll-offset-x/-y`,
+- [x] **A type size and a tracking take the two units.** Landed 2026-12-23: `fs` is a `Length` in the
+  prop and in the leaf, and `LetterSpacing::Absolute` holds one too, so `"1px"` of tracking and
+  `"13px"` of type are resolved where the run is *shaped* — the one place that knows the surface.
+  Gate met: `crates/primitives/tests/device_length_probe.rs` shapes the same run twice and proves
+  `13px` measures as `13pt` at @1x and as `6.5pt` at @2x.
+  - The one spelling this costs: a closure returning a bare `f32` no longer reaches `fs`, because the
+    blanket `Fn() -> T` impl cannot be specialised for `T = Length`. `Signal<f32>`, `Computed<f32>`
+    and `Prop<f32>` all still arrive as points, so `fs={size}` and `fs={size.map(|s| s * 0.6)}` both
+    read as they did; only `fs={move || …}` has to name `Length::from(…)`. `03Text.mdx` teaches the
+    `map` form, which is the better spelling anyway.
+
+- [ ] 🧱 **The same door for the families still holding a bare `f32`.** (Gap and the text family have
+  since left this list: what remains is `x`, `y`, `scroll-offset-*`, `rounded`, `squircle`.) `x`, `y`, `scroll-offset-x/-y`,
   `rounded`, `squircle`, `fs`, `ls`, `gap`/`gap-x`/`gap-y` and the four bounds still take a number and
   refuse `"12px"` — measured, not assumed (`40PropReference` has the rows). Each is the swap the
   twelve sides just had: a grammar that builds a length instead of a float, and a type that can carry

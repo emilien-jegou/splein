@@ -119,7 +119,9 @@ fn push_span_styles(
             builder.push(StyleProperty::FontWeight(FontWeight::new(weight as f32)), range.clone());
         }
         if let Some(size) = span.size {
-            builder.push(StyleProperty::FontSize(size), range.clone());
+            // A device pixel is resolved here, where the run is shaped — the same boundary the run's
+            // own size resolves at.
+            builder.push(StyleProperty::FontSize(size.resolve().get()), range.clone());
         }
         if let Some(style) = span.style {
             let parley_style = match style {

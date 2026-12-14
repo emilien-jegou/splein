@@ -288,6 +288,27 @@ impl IntoProp<crate::foundation::Length> for crate::reactive::signal::Signal<f32
     }
 }
 
+/// A live `f32` prop is a distance in points, so a hole that already produced one (`text:fs={size}`,
+/// where `size` is a `Prop<f32>` the view lowered) still reaches a `Length` slot without the author
+/// unwrapping it.
+impl IntoProp<crate::foundation::Length> for Prop<f32> {
+    fn into_prop(self) -> Prop<crate::foundation::Length> {
+        self.map(crate::foundation::Length::from)
+    }
+}
+
+/// A derived number is points too: `fs={size.map(|s| s * 0.6)}` is a `Computed<f32>`, and it reaches
+/// a length slot the same way a signal does.
+///
+/// A bare closure returning `f32` is the one spelling this cannot cover — the blanket
+/// `Fn() -> T` impl already claims it for `T = f32`, and two blanket impls would overlap. `map` is
+/// the spelling that says what the derivation is, so that is the one the docs teach.
+impl IntoProp<crate::foundation::Length> for crate::reactive::computed::Computed<f32> {
+    fn into_prop(self) -> Prop<crate::foundation::Length> {
+        Prop::dynamic(move || crate::foundation::Length::from(self.get()))
+    }
+}
+
 impl_length_prop_value!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
 
 /// A live side stays live: `pl={gutter}` with a `Signal<f32>` keeps following the signal.

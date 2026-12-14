@@ -1,6 +1,7 @@
 // Single responsibility: Configuration and layout parameters for styled typography.
 
 use crate::text::align::TextAlign;
+use riode_core::foundation::Length;
 use super::axes::LetterSpacing;
 use crate::text::caret::CaretTheme;
 use crate::text::decoration::TextDecoration;
@@ -187,8 +188,8 @@ pub struct TextSpan {
     pub end: usize,
     /// Font weight override for the range.
     pub weight: Option<u16>,
-    /// Font size override for the range, in logical pixels.
-    pub size: Option<f32>,
+    /// Font size override for the range — points or device pixels, resolved when the run is shaped.
+    pub size: Option<Length>,
     /// Font style (italic/oblique) override for the range.
     pub style: Option<FontStyle>,
     /// Foreground colour override for the range; `None` keeps the config's.
@@ -254,8 +255,8 @@ impl TextSpan {
         self
     }
 
-    /// Sets the span's size, in logical pixels.
-    pub fn size(mut self, size: f32) -> Self {
+    /// Sets the span's size, as a length.
+    pub fn size(mut self, size: Length) -> Self {
         self.size = Some(size);
         self
     }
@@ -464,7 +465,7 @@ impl Default for TextConfig {
             variations: Vec::new(),
             features: None,
             line_height: LineHeight::Multiple(1.2),
-            letter_spacing: LetterSpacing::Absolute(0.0),
+            letter_spacing: LetterSpacing::points(0.0),
             align: TextAlign::Start,
             wrap: TextWrap::Wrap,
             decoration: TextDecoration::NONE,

@@ -1,0 +1,149 @@
+# Large-scene canvas
+
+Investigate a general canvas capability for large, zoomable scenes. Keep the logical UI tree,
+layout ownership and accessibility semantics distinct from any renderer-specific spatial index or
+visual representation. Do not equate an element with a draw call, resource, or cached texture.
+Shared publication, generation consistency, resource budgets and differential-render probes are
+specified in `render-architecture.md`; temporal scheduling and broad benchmark tooling are in
+`perf-work.md`.
+
+Existing foundations to build on rather than duplicate: app-defined `Arranger` for child placement;
+`ScrollWindow::cells` for two-axis track windowing and overscan; custom `Primitive` for leaf drawing;
+`SceneChunk` retained command streams; a 64-logical-pixel tile mask/index for damage selection;
+viewport subtree culling; and wgpu draw planning with compatible instancing/merging and persistent
+buffers. The scene tile index is not a world-space object index, and none of these alone provides a
+general canvas component.
+
+Complexity estimates include correctness and compatibility work: **S** bounded subsystem, **M**
+existing seams across modules, **L** cross-crate/index or API work, **XL** new rendering architecture.
+
+## p1
+
+- [ ] 📊 **Establish large-scene scaling baselines [M]** — Benchmark 1k/10k/100k/1M logical items
+  with constant viewport and vary sparse visibility, overlap, primitive mix, zoom/pan, edits and
+  interaction. Separate layout visits, compile traversal, visibility tests, hit-test candidates,
+  draw planning, draw calls, GPU time, upload bytes, allocations and memory.
+  - Why: the pixel budget limits output resolution, not tree traversal, overdraw, layout or memory;
+    no optimization should be justified by item count or average FPS alone.
+  - Where: `crates/bench/riode-bench/`, workload manifests under `bench/`, `crates/core/riode-core/src/runtime/diagnostics.rs`,
+    wgpu `renderer/encode_census.rs`.
+  - Likely files: `crates/bench/riode-bench/src/{config.rs,runner.rs,recorder.rs,report.rs}`; `crates/core/riode-core/src/runtime/diagnostics.rs`; `crates/engines/riode-engine-wgpu/src/renderer/encode_census.rs`; new workload manifests under `bench/`.
+  - Gate: reproducible one-factor sweeps vary total/visible/modified items, overlap, mutation rate,
+    cache working set, input frequency and zoom independently; report warmup, samples and host/GPU.
+  - Needs: extend `perf-work.md`'s scenario and report infrastructure; do not build a parallel harness.
+
+## p2
+
+- [ ] 🔬 **Specify the canvas capability boundary [M]** — Compare a shipped canvas container against
+  composition from `Arranger`, `ScrollWindow`, and custom primitives. Decide what the framework owns
+  (world bounds, camera, queries, pointer/accessibility integration) versus what apps provide
+  (items, semantic detail, data loading). Distinguish data virtualization (load), tree virtualization
+  (mount) and render virtualization (represent); experimentally compare an app-owned spatial item
+  provider with framework-owned collections, without settling public API before ownership, focus and
+  accessibility contracts. Do not duplicate existing two-axis track windowing.
+  - Why: the demo's `TileCanvas` is app-composed from scroll/window primitives, while a custom leaf
+    cannot lay out accessible interactive children; a general-purpose capability needs to close that
+    gap without becoming a second widget toolkit.
+  - Where: `crates/core/riode-core/src/foundation/arranger.rs`, `tree/`, `input/`,
+    `crates/primitives/src/scroll/window/`, `examples/scroll_demo/windowed.rs`,
+    `crates/riode/tests/custom_leaf_probe.rs`.
+  - Likely files: `crates/core/riode-core/src/{foundation/arranger.rs,tree/kind.rs,input/hit.rs,a11y/tree.rs}`; `crates/primitives/src/scroll/window/{mod.rs,segment.rs}`; `examples/scroll_demo/{windowed.rs,tiles.rs}`; `crates/riode/tests/custom_leaf_probe.rs`.
+  - Gate: a written contract covers item identity/lifetime, world coordinates, child layout, hit
+    order, clipping, accessibility, virtualization and app ownership; prototype against the baseline.
+
+- [ ] 🔬 **Measure scene traversal and spatial-query limits [L]** — Trace the current tree walk,
+  viewport culling, chunk selection and pointer hit testing on large canvas-shaped trees. Evaluate a
+  world-space broad-phase index for render visibility and hit tests, preserving painter order and
+  updating only changed bounds. Compare logical-item, layout/subtree and renderer-scene index levels;
+  benchmark linear scan, incremental maintenance and bulk rebuild across mutation rates and
+  distributions. Prefer stable local/world bounds and inverse-transform viewport queries over
+  rewriting every indexed bound when an ancestor camera moves.
+  - Why: `TileChunkIndex` is a screen-tile index for damage candidates, built after scene chunks
+    exist; it cannot avoid visiting all children inside a visible canvas parent. `input::hit` walks
+    child layers in reverse paint order and has no spatial index.
+  - Where: `pipeline/compile/{partition,hierarchy,stacking}.rs`, `scene/{chunk_index,tiles}.rs`,
+    wgpu `renderer/scene_build/{selection,rasterize}.rs`, `input/hit.rs`, `tree/arena.rs`.
+  - Likely files: `crates/core/riode-core/src/{pipeline/compile/{partition.rs,hierarchy.rs,stacking.rs},scene/{chunk_index.rs,tiles.rs},input/{hit.rs,hit_tests.rs},tree/arena.rs}`; `crates/engines/riode-engine-wgpu/src/renderer/scene_build/{selection.rs,rasterize.rs}`; new spatial-index probes beside these tests.
+  - Gate: compare query and maintenance cost against linear traversal for sparse, clustered,
+    overlapping and moving items; prove conservative bounds, nested transforms/clips, removal and
+    z-order. Select an index only where a measured crossover exists.
+  - Needs: large-scene baseline and canvas contract.
+
+- [ ] 🔬 **Evaluate camera transforms and screen-space detail [M]** — Determine whether pan/zoom can
+  remain a transform/uniform update with bounded visibility work, and where device-pixel ratio,
+  text hinting, snapping, stroke width and curve tessellation require regeneration. Compare projected
+  screen-space error against distance-based thresholds.
+  - Why: rebuilding layout or tessellating every path on each zoom can dominate interaction, while
+    a stale low-resolution representation can visibly blur or shift.
+  - Where: `tree/pose.rs`, `scene/chunk.rs`, `scene/snap.rs`, compile hierarchy and wgpu geometry,
+    text and uniform paths.
+  - Likely files: `crates/core/riode-core/src/{tree/pose.rs,foundation/transform.rs,scene/{chunk.rs,snap.rs},pipeline/compile/hierarchy.rs}`; `crates/engines/riode-engine-wgpu/src/{renderer/buffers/uniforms.rs,renderer/scene_pass/mod.rs,command/text.rs}`.
+  - Gate: zoom/pan benchmark separates layout, tessellation, uploads and composition; define exact
+    invalidation rules and error bounds before adopting LOD.
+  - Needs: canvas contract and baseline.
+
+- [ ] 🔬 **Bound world-coordinate precision [M]** — Set coordinate magnitude, zoom and subpixel
+  accuracy requirements before choosing `f32`/`f64` world bounds or index keys. Compare camera-relative
+  coordinates, origin rebasing and hierarchical local spaces, including conversion to GPU `f32`.
+  - Why: `f32` spacing grows with coordinate magnitude; large world coordinates can no longer express
+    adjacent positions at the desired screen-space precision.
+  - Where: `foundation/geometry.rs`, `tree/pose.rs`, canvas bounds/index, `scene/chunk.rs`,
+    `scene/snap.rs` and wgpu transform uniforms.
+  - Likely files: `crates/core/riode-core/src/{foundation/{geometry.rs,transform.rs},tree/{pose.rs,bounds.rs},scene/{chunk.rs,snap.rs}}`; `crates/engines/riode-engine-wgpu/src/renderer/buffers/uniforms.rs`; numeric tests beside `geometry.rs`/`transform.rs`.
+  - Gate: numeric tests span specified world extents, zoom and DPR and bound world-to-screen error,
+    stable indexing and camera movement without mass reindexing.
+  - Needs: canvas coordinate contract and camera study.
+
+- [ ] 🔬 **Audit batching and GPU-resident scene data [M]** — Measure existing compatible draw
+  merging, instanced material lanes, persistent buffer rings, upload volume and painter-order barriers
+  on canvas workloads; measure whether hot traversal needs a compact bounds/transform/flags layout
+  separate from rich logical nodes. Identify the remaining CPU submission or upload bottleneck before
+  proposing broader instance storage or GPU-driven culling.
+  - Why: wgpu already merges compatible draws and stages instance geometry, but arbitrary overlap,
+    transparency, texture/material changes and layers constrain reordering.
+  - Where: `crates/engines/riode-engine-wgpu/src/command/batch/plan/`,
+    `renderer/{buffers,upload,scene,encode_census}.rs`, `renderer/material_runner/surface.rs`.
+  - Likely files: `crates/engines/riode-engine-wgpu/src/{command/batch/plan.rs,command/batch/plan/run_index.rs,renderer/buffers/{grow.rs,staging.rs},renderer/upload.rs,renderer/scene.rs,renderer/encode_census.rs,renderer/material_runner/surface.rs}`; compact hot-scene representation only if measured.
+  - Gate: before/after candidate counts, actual draw/pass counts, upload bytes and CPU/GPU timings on
+    disjoint, overlapping and mixed-material scenes; retain image-equivalent painter order.
+
+## p3
+
+- [ ] 🔬 **Evaluate hierarchical and semantic LOD [L]** — Compare per-item geometric simplification,
+  subtree aggregation and app-supplied semantic proxies. Keep semantic omission opt-in; never silently
+  remove text, controls or accessibility content. Include opacity, overdraw and transparent content
+  in the visibility/error model.
+  - Why: screen-space size can justify simpler representations, but overlap and transparency make
+    element count or area alone an unsafe proxy for visual contribution.
+  - Where: canvas representation contract, `scene/`, compile hierarchy, effect/layer passes and app
+    configuration.
+  - Likely files: `crates/core/riode-core/src/{scene/{chunk.rs,command.rs,scene.rs},pipeline/compile/hierarchy.rs}`; `crates/engines/riode-engine-wgpu/src/{renderer/scene_pass/,renderer/layers/}`; app-side proxy examples/tests.
+  - Gate: workload establishes projected-error and overdraw thresholds, transition stability,
+    accessibility behavior and memory/cost crossover versus full detail.
+  - Needs: canvas contract, camera study and baseline.
+
+- [ ] 🔬 **Evaluate tiled multiresolution caches and asynchronous refinement [L]** — Compare bounded
+  world-space tiles, resolution pyramids, low-resolution fallback and background refinement with
+  existing retained chunks/layers. Specify eviction and recovery when predictions miss or resources
+  change.
+  - Why: a single huge raster target is not viable for unbounded scenes, while tile pyramids can
+    multiply memory and introduce seams, stale content and synchronization work.
+  - Where: `scene/{scene_image,chunk}.rs`, wgpu `renderer/{layers,scene_build,scroll}.rs`,
+    resource upload and frame backpressure.
+  - Likely files: `crates/core/riode-core/src/scene/{scene_image.rs,chunk.rs,tiles.rs}`; `crates/engines/riode-engine-wgpu/src/{renderer/layers/{cache.rs,ensure.rs,retained.rs},renderer/scene_build/{cache_chunk.rs,damage.rs},renderer/scroll.rs,renderer/upload.rs}`; resource-budget tests.
+  - Gate: large-document pan/zoom measurements report resident bytes, cache hit rate, refinement
+    latency and visible fallback quality; verify damage, seams, invalidation and memory-pressure
+    eviction against full redraw.
+  - Needs: canvas contract, `render-architecture.md` resource budgets, cache/backpressure measurements
+    and camera study.
+
+- [ ] 🔬 **Gate occlusion and GPU-driven rendering on measured need [XL]** — Determine whether
+  front-to-back coverage, compute visibility/LOD, persistent GPU scene buffers or indirect draws
+  address a measured bottleneck that CPU spatial queries and existing batching cannot.
+  - Why: blending, painter order, clip/effect dependencies and GPU synchronization can make these
+    approaches more expensive or less correct than the current renderer.
+  - Where: wgpu renderer, scene representation and backend capability negotiation.
+  - Likely files: `crates/engines/riode-engine-wgpu/src/{context.rs,options.rs,renderer/scene.rs,renderer/scene/encode.rs,renderer/scene_build.rs}`; `crates/core/riode-core/src/scene/{command.rs,chunk.rs}`; adapter-specific probe/tests.
+  - Gate: a device-capability spike compares CPU/GPU cost, synchronization, memory, ordering and
+    fallback behavior on target adapters; do not adopt without a repeatable win over simpler paths.
+  - Needs: baselines and spatial/batching evaluations.

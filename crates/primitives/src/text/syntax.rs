@@ -108,7 +108,7 @@ crate::__riode_define_prop_macro!(
     }
 );
 
-crate::__riode_define_prop_macro!(__riode_text_fs_prop, length { "fs", });
+crate::__riode_define_prop_macro!(__riode_text_fs_prop, length_value { "fs", });
 crate::__riode_define_prop_macro!(
     __riode_text_margin_prop,
     box_spacing { "margin", ::riode::foundation::Margin, }
@@ -181,9 +181,10 @@ crate::__riode_define_prop_macro!(
     numeric_unit {
         "ls",
         // No bare number: tracking is `0.05em` (a fraction of the type size) or `1.5pt`.
-        "Use a length in points (`1.5pt`), or `em` for a gap that scales with the type size.",
+        "Use a length (`1.5pt`, `1px`), or `em` for a gap that scales with the type size.",
         "em" => ::riode_primitives::text::LetterSpacing::Em, 1.0,
-        "pt" => ::riode_primitives::text::LetterSpacing::Absolute, 1.0,
+        "pt" => ::riode_primitives::text::LetterSpacing::points, 1.0,
+        "px" => ::riode_primitives::text::LetterSpacing::device, 1.0,
     }
 );
 
@@ -235,12 +236,12 @@ mod tests {
             LetterSpacing::Em(0.05),
             "`em` is a fraction of the type size"
         );
-        assert_eq!(__riode_text_ls_prop!("1.5pt"), LetterSpacing::Absolute(1.5));
+        assert_eq!(__riode_text_ls_prop!("1.5pt"), LetterSpacing::points(1.5));
         // A written length names its unit here as everywhere else. The unquoted `ls=1.6` is the
         // short form, and the `&str` twin reads a bare number as a number that states no unit.
         assert_eq!(
             LetterSpacing::from("1.5"),
-            LetterSpacing::Absolute(0.0),
+            LetterSpacing::points(0.0),
             "an unstated unit is refused, and the twin falls back to no tracking"
         );
         assert!(__riode_text_italic_prop!("true"));

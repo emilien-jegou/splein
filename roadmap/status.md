@@ -160,7 +160,9 @@ The four tiers, in the order they are decided:
 
 | P | File | What it is | Open | `[?]` | `[!]` | Now |
 | :-: | :--- | :--- | --: | --: | --: | :--- |
-| P2 | `perf-work.md` | frame responsiveness under load | 24 | 0 | 0 | fix truthful surface presentation/retry reporting, then instrument and audit existing paths before renderer optimization |
+| P1 | `render-architecture.md` | shared scene publication, generations, correctness and resource budgets | 7 | 0 | 0 | define publication/damage contracts and differential probes before temporal or spatial decoupling; likely files are mapped per item |
+| P2 | `perf-work.md` | frame responsiveness under load | 23 | 0 | 0 | prove the unavailable-surface retry, then instrument and audit existing paths before renderer optimization; likely files are mapped per item |
+| P2 | `canvas.md` | large-scene canvas representation and rendering | 9 | 0 | 0 | establish shared scaling baselines, canvas ownership and coordinate/index constraints before representation work; likely files are mapped per item |
 | P1 | `glass-renderer.md` | the effect execution model — capture, the ordered pass chain, damage | 28 | 4 | 5 | the plan and the executor still disagree in a dozen places, and the picture is the only witness; plus the atlas and ring paths |
 | P1 | `layout-dsl.md` | the flexbox/grid/masonry vocabulary on `row`/`col` | 0 | 0 | 1 | the vocabulary is complete (`fit(min)`/`fit(max)` landed 2026-12-20 on both axes). The stated-size question was answered 2026-12-21: a stated pixel size is a **basis**, not a guarantee — CSS's own rule for a `width` on a flex item — so nothing shrinks *past* its floor and `min-w` is how a box refuses. `02Group.mdx` teaches it; `distribute_shrink` already said so in code. One `[PENDING]` left: named regions |
 | P1 | `unit-uniformity.md` | one length, four units, and what a share is a share of | 3 | 0 | 1 | raised 2026-12-23 on the owner's word, after `p="10%"` landed and the question was "can I write `pl="12px"`?". **Most of it closed the same day:** `foundation::Length` is the one carrier (points or device pixels, resolved once against the ambient scale), `Inset` and `Gap` both hold it, the twelve spacing sides and the gap axes take it, and `px` is legal everywhere it was refused on those — `8px` is 8pt at 1x and 4pt at 2x, proven by `spacing_share_probe` (9 probes). A share a gap cannot have is now refused *by name* with the reason. Open: the four bounds still refuse `%` while the size they bound takes it (`clamp` disagrees with `min` inside one grammar), a placement (`left`/`top`/`center-x`) has no written length form at all, a refusal on `rounded`/`fs` still says "not a unit" where it should say "nothing to take a share of", and six families still hold a bare `f32` (`x`, `y`, `scroll-offset-*`, `rounded`, `squircle`, `fs`, `ls`) — the same door swap, no design left. One `[PENDING]`: what a gap's share would be of
@@ -200,7 +202,7 @@ The four tiers, in the order they are decided:
 | — | `dsl.md` | the view macro, prop grammar and inventory | 0 | 0 | 2 | nothing open |
 | — | `axes.md` | a component's reactive output — the axes DSL | 0 | 0 | 1 | nothing open |
 | — | `gestures.md` | the named gesture — pinch, swipe, cancel, press-and-hold | 0 | 0 | 1 | nothing open |
-| | **48 files** | | **156** | **7** | **89** | |
+| | **50 files** | | **171** | **7** | **89** | |
 
 ## The lint debt, recorded 2026-12-21
 
