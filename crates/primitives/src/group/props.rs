@@ -5,7 +5,8 @@ use riode_core::dsl::prop::{IntoProp, Prop};
 use riode_core::dsl::Element;
 use riode_core::dsl::ElementRef;
 use riode_core::dsl::place::Coord;
-use riode_core::foundation::{Alignment, Anchor, Key, Length, Sizing, Transform};
+use riode_core::foundation::{Alignment, Anchor, Key, Sizing, Transform};
+use riode_core::reactive::prop::IntoLength;
 use super::imports::ScrollAxis;
 use riode_core::input::CursorIcon;
 use std::rc::Rc;
@@ -87,11 +88,13 @@ impl GroupProps {
 /// setter call — declared once, so the props surface cannot drift from the
 /// element's.
 ///
-/// Two kinds: `prop` converts through `IntoProp` (signals stay live), and
+/// Three kinds: `prop` converts through `IntoProp` (signals stay live), `length` takes
+/// [`IntoLength`] — the same, plus a closure returning a number, which `IntoProp` cannot reach — and
 /// `value` captures a plain value (copied per application).
 macro_rules! group_props_methods {
     (
         prop { $( $name:ident : $bound:ty => $set:ident; )* }
+        length { $( $lname:ident => $lset:ident; )* }
         value { $( $vname:ident : $vty:ty => $vset:expr; )* }
         flag { $( $fname:ident => $fset:ident; )* }
     ) => {
@@ -100,6 +103,13 @@ macro_rules! group_props_methods {
                 pub fn $name(self, value: $bound) -> Self {
                     let mut out = self;
                     out.prop_op(value, |b, v| b.$set(v));
+                    out
+                }
+            )*
+            $(
+                pub fn $lname(self, value: impl IntoLength) -> Self {
+                    let mut out = self;
+                    out.prop_op(value.into_length(), |b, v| b.$lset(v));
                     out
                 }
             )*
@@ -126,15 +136,17 @@ macro_rules! group_props_methods {
 
 group_props_methods! {
     prop {
-        x : impl IntoProp<Length> => x;
-        y : impl IntoProp<Length> => y;
         w : impl IntoProp<Sizing> => w;
         h : impl IntoProp<Sizing> => h;
         z : impl IntoProp<i32> => z;
         transform : impl IntoProp<Transform> => transform;
         visible : impl IntoProp<bool> => visible;
-        scroll_offset_x : impl IntoProp<Length> => scroll_offset_x;
-        scroll_offset_y : impl IntoProp<Length> => scroll_offset_y;
+    }
+    length {
+        x => x;
+        y => y;
+        scroll_offset_x => scroll_offset_x;
+        scroll_offset_y => scroll_offset_y;
     }
     value {
         clip : bool => |b: GroupElement, v| b.clip(v);

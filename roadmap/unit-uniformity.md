@@ -126,11 +126,13 @@ arm — each one is the same door swap the twelve sides just had.
   `"13px"` of type are resolved where the run is *shaped* — the one place that knows the surface.
   Gate met: `crates/primitives/tests/device_length_probe.rs` shapes the same run twice and proves
   `13px` measures as `13pt` at @1x and as `6.5pt` at @2x.
-  - The one spelling this costs: a closure returning a bare `f32` no longer reaches `fs`, because the
-    blanket `Fn() -> T` impl cannot be specialised for `T = Length`. `Signal<f32>`, `Computed<f32>`
-    and `Prop<f32>` all still arrive as points, so `fs={size}` and `fs={size.map(|s| s * 0.6)}` both
-    read as they did; only `fs={move || …}` has to name `Length::from(…)`. `03Text.mdx` teaches the
-    `map` form, which is the better spelling anyway.
+  - It costs no spelling, and the first attempt wrongly said it did. `IntoProp<Length>` cannot take a
+    closure — the blanket `impl<T, F: Fn() -> T> IntoProp<T> for F` keys the prop type to the
+    closure's *output*, so `move || x * 0.6` becomes a `Prop<f32>`, and a second blanket over the same
+    `F` would overlap it. `IntoLength` asks a different question — *what distance is this?* — so one
+    blanket answers for every callable whose output converts, `f32` and `Length` alike, and
+    `Signal<f32>`/`Computed<f32>` ride it because both are callable. `length_closure_probe` is the
+    gate.
 
 - [x] **A corner radius takes the two units.** Landed 2026-12-23: `RoundedRect` holds `[Length; 4]`
   and `Squircle` a `Length` plus its exponent, so `rounded="1px"` is a hairline corner that stays one

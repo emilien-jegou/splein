@@ -3,7 +3,7 @@
     (include_str!("../src/components/sections/00Setup.mdx"), "00Setup.mdx", 15650613645921291387, 2033259093483240741),
     (include_str!("../src/components/sections/01ViewMacro.mdx"), "01ViewMacro.mdx", 5904997902317344352, 12102318041956553267),
     (include_str!("../src/components/sections/02Group.mdx"), "02Group.mdx", 13114610246807205909, 4765174586130078891),
-    (include_str!("../src/components/sections/03Text.mdx"), "03Text.mdx", 6816415919999154974, 18002338660186468619),
+    (include_str!("../src/components/sections/03Text.mdx"), "03Text.mdx", 6816415919999154974, 3017403574203473672),
     (include_str!("../src/components/sections/04MarginPadding.mdx"), "04MarginPadding.mdx", 14102239450808228770, 1389325387425559442),
     (include_str!("../src/components/sections/05FillStrokeRadius.mdx"), "05FillStrokeRadius.mdx", 7882900277636785837, 4830236734054772199),
     (include_str!("../src/components/sections/06Anchors.mdx"), "06Anchors.mdx", 13243306272301455979, 12969450864509537037),

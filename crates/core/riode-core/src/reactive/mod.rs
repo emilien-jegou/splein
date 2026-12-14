@@ -187,7 +187,7 @@ pub use resource::{use_resource, Resource, ResourceHandle};
 pub use use_hook::use_hook;
 pub use id::{SignalId, SubscriberId};
 pub use observer::Observer;
-pub use prop::{IntoProp, Prop, PropDefault, PropIdentity};
+pub use prop::{IntoLength, IntoProp, Prop, PropDefault, PropIdentity};
 pub use readable::{Readable, SignalRead};
 pub mod census;
 

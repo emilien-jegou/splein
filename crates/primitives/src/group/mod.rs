@@ -28,7 +28,7 @@ use riode_core::dsl::container_def::ContainerDef;
 use riode_core::dsl::{apply_arms, PaintSlot, PaintArm};
 use riode_core::foundation::*;
 use riode_core::input::{HandlerSet, HitTest};
-use riode_core::reactive::prop::{IntoProp, Prop};
+use riode_core::reactive::prop::{IntoLength, IntoProp, Prop};
 use riode_core::tree::binding::{DynamicBindings, DynamicGroupLayout};
 use riode_core::tree::pose::PoseBindings;
 use std::rc::Rc;
@@ -970,14 +970,14 @@ impl GroupElement {
         self.z_index = Some(self.arm_or(base, 0, z));
         self
     }
-    pub fn scroll_offset_x<P: IntoProp<Length>>(mut self, p: P) -> Self {
+    pub fn scroll_offset_x<P: IntoLength>(mut self, p: P) -> Self {
         let base = std::mem::take(&mut self.scroll_offset_x);
-        self.scroll_offset_x = Some(self.arm_or(base, Length::ZERO, p));
+        self.scroll_offset_x = Some(self.arm_or(base, Length::ZERO, p.into_length()));
         self
     }
-    pub fn scroll_offset_y<P: IntoProp<Length>>(mut self, p: P) -> Self {
+    pub fn scroll_offset_y<P: IntoLength>(mut self, p: P) -> Self {
         let base = std::mem::take(&mut self.scroll_offset_y);
-        self.scroll_offset_y = Some(self.arm_or(base, Length::ZERO, p));
+        self.scroll_offset_y = Some(self.arm_or(base, Length::ZERO, p.into_length()));
         self
     }
     pub fn scroll(mut self, axis: crate::scroll::ScrollAxis) -> Self {
@@ -1022,18 +1022,18 @@ impl GroupElement {
     /// tree where the list is the storage: a `transition=` animates each gate separately on its way in
     /// and out, so the arms have to stay distinguishable. Later active assignments win; when none are
     /// active, the ordinary pose (or zero) is retained.
-    pub fn x<P: IntoProp<Length>>(mut self, v: P) -> Self {
+    pub fn x<P: IntoLength>(mut self, v: P) -> Self {
         match self.condition() {
-            None => self.x = Some(v.into_prop()),
-            Some(condition) => self.conditional_x.push((condition, v.into_prop())),
+            None => self.x = Some(v.into_length()),
+            Some(condition) => self.conditional_x.push((condition, v.into_length())),
         }
         self
     }
     /// The `y` twin of [`GroupElement::x`].
-    pub fn y<P: IntoProp<Length>>(mut self, v: P) -> Self {
+    pub fn y<P: IntoLength>(mut self, v: P) -> Self {
         match self.condition() {
-            None => self.y = Some(v.into_prop()),
-            Some(condition) => self.conditional_y.push((condition, v.into_prop())),
+            None => self.y = Some(v.into_length()),
+            Some(condition) => self.conditional_y.push((condition, v.into_length())),
         }
         self
     }

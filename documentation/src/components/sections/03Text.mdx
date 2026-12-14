@@ -67,8 +67,8 @@ pub fn Heading() -> impl IntoElement {
              if @hovered { text:fs=30 }>
             // the signal goes in bare when it already has the prop's type
             <text fs=size color=ink>"Display"</text>
-            // a derived value is the signal mapped, read where the run is measured
-            <text fs={size.map(|s| s * 0.6)}>"deck"</text>
+            // a derived value is a closure, read where the run is measured
+            <text fs={move || size.get() * 0.6}>"deck"</text>
         </col>
     }
 }
@@ -76,10 +76,10 @@ pub fn Heading() -> impl IntoElement {
 
 - **A signal of the right type goes in bare.** `fs` is a *length*, and a `Signal<f32>` is a length in
   points, so `fs={size}` works; a `Signal<i32>` is a type error, not a cast hidden in the macro.
-- **A derived value is the signal mapped** — `size.map(|s| s * 0.6)` — read where the run is
-  measured, so it tracks whatever the signal holds. A closure returning a bare `f32` is the one
-  spelling that does not reach a length slot: the number would have to state whether it is points,
-  and `map` is where that is decided.
+- **A derived value is a closure**, read where the run is measured, so it tracks whatever the closure
+  reads. `fs={move || size.get() * 0.6}` and `fs={size.map(|s| s * 0.6)}` are both lengths in points —
+  a computed number is points, because a device pixel is a spelling an author writes and a program
+  cannot compute one. To derive a *device* size, say so: `fs={Length::pixels(1.0)}`.
 - **An arm is a subclass of base.** `if @hovered { text:fs=30 }` means 30 while hovered and the
   base otherwise; going off **restores** it rather than freezing the last value. The arm sits on
   the container because a run holds no axes.

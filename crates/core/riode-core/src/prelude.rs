@@ -43,7 +43,8 @@ pub use crate::reactive::{
     AmbientGuard,
     AsyncValue,
     Computed, Ctx, Data, DragOut,
-    Cx, Effect, IntoProp, Memo, PostLayoutId, Prop, PropDefault, Resource, ResourceHandle,
+    Cx, Effect, IntoLength, IntoProp, Memo, PostLayoutId, Prop, PropDefault, Resource,
+    ResourceHandle,
     Signal, SignalRead,
     TaskHandle,
 };

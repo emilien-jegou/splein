@@ -252,6 +252,61 @@ impl IntoProp<crate::foundation::Inset> for crate::foundation::Inset {
 
 impl_inset_prop_value!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
 
+/// A distance reaching a `Length` slot.
+///
+/// [`IntoProp<Length>`](IntoProp) cannot cover a **closure**, and that gap is worth a trait of its
+/// own: the blanket `impl<T, F: Fn() -> T> IntoProp<T> for F` keys the prop type to the closure's
+/// *output*, so `move || x * 0.6` becomes a `Prop<f32>` and nothing can turn that into a
+/// `Prop<Length>` — a second blanket over the same `F` would overlap the first.
+///
+/// This trait asks the other question — *what distance is this?* — so one blanket answers for every
+/// callable whose output converts, `f32` and `Length` alike. It is why `fs={move || size.get() *
+/// 0.6}`, `x={move || cursor.x}`, `gap_y={move || row_height()}` and `fs={size}` all reach the same
+/// slot, which is the ergonomics the number-typed props had before they learned their unit.
+///
+/// A `Signal<f32>` and a `Computed<f32>` are covered by the closure door, because both are callable
+/// — that is the same fact `IntoProp` rests on, used the other way round.
+pub trait IntoLength {
+    /// This value as the length slot it fills.
+    fn into_length(self) -> Prop<crate::foundation::Length>;
+}
+
+impl IntoLength for crate::foundation::Length {
+    fn into_length(self) -> Prop<crate::foundation::Length> {
+        Prop::Static(self)
+    }
+}
+
+impl IntoLength for Prop<crate::foundation::Length> {
+    fn into_length(self) -> Prop<crate::foundation::Length> {
+        self
+    }
+}
+
+/// A prop that already produced a number is a distance in points.
+impl IntoLength for Prop<f32> {
+    fn into_length(self) -> Prop<crate::foundation::Length> {
+        self.map(crate::foundation::Length::from)
+    }
+}
+
+impl IntoLength for f32 {
+    fn into_length(self) -> Prop<crate::foundation::Length> {
+        Prop::Static(crate::foundation::Length::from(self))
+    }
+}
+
+/// Every callable whose output is a distance: a closure, a `Signal`, a `Computed`.
+impl<F, V> IntoLength for F
+where
+    F: Fn() -> V + 'static,
+    V: Into<crate::foundation::Length> + 'static,
+{
+    fn into_length(self) -> Prop<crate::foundation::Length> {
+        Prop::dynamic(move || self().into())
+    }
+}
+
 /// A distance with its unit kept — `gap_x="2px"` today, and the spelling a bound or a radius takes
 /// once the same door reaches them.
 ///
@@ -310,6 +365,21 @@ impl IntoProp<crate::foundation::Length> for crate::reactive::computed::Computed
 }
 
 impl_length_prop_value!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
+
+/// A written integer is a distance in points, the same way a number is.
+macro_rules! impl_into_length_integer {
+    ($($ty:ty),* $(,)?) => {
+        $(
+            impl IntoLength for $ty {
+                fn into_length(self) -> Prop<crate::foundation::Length> {
+                    Prop::Static(crate::foundation::Length::from(self as f32))
+                }
+            }
+        )*
+    };
+}
+
+impl_into_length_integer!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
 
 /// A live side stays live: `pl={gutter}` with a `Signal<f32>` keeps following the signal.
 impl IntoProp<crate::foundation::Inset> for crate::reactive::signal::Signal<f32> {

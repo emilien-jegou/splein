@@ -27,10 +27,7 @@ const INK: u32 = 0x1A1D29;
 ///
 /// The `<g>` places and the `<col>` centres: only a `<g>` takes `absolute x/y`, and only a flow tag
 /// centres its child.
-fn cursor_label(
-    x: impl IntoProp<Length> + 'static,
-    y: impl IntoProp<Length> + 'static,
-) -> impl IntoElement {
+fn cursor_label(x: impl IntoLength + 'static, y: impl IntoLength + 'static) -> impl IntoElement {
     view! {
         <g absolute x=x y=y w=CURSOR_BOX h=CURSOR_BOX>
             <col w="fill" h="fill" place="center">
