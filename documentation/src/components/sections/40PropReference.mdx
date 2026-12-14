@@ -120,9 +120,9 @@ One table for the whole vocabulary, because the rule has no exceptions to rememb
 | `mb` | points | `pt`, `px`, or a share of the containing box (`10%`) — one side, this side | distance |
 | `ml` | points | `pt`, `px`, or a share of the containing box (`10%`) — one side | distance |
 | `mr` | points | `pt`, `px`, or a share of the containing box (`10%`) — one side | distance |
-| `gap` | points | `pt`, one or two (`8pt 16pt`) — never a share | distance |
-| `gap-x` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
-| `gap-y` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `gap` | points | `pt` or `px`, one or two (`8pt 16pt`, `1px 2px`) — never a share | distance |
+| `gap-x` | points | `pt` or `px` — one axis, the same units `gap` takes | distance |
+| `gap-y` | points | `pt` or `px` — one axis, the same units `gap` takes | distance |
 | `left` | points | `pt`, or another box's edge by handle | distance |
 | `right` | points | `pt`, or another box's edge by handle | distance |
 | `top` | points | `pt`, or another box's edge by handle | distance |
@@ -199,7 +199,7 @@ chooses its own.
 | `span` | how many tracks a **child** covers: `span=(2, 1)` is two columns and one row | Auto grid |
 | `at` | where a **child** starts, physically zero-based: `at=(0, 2)`, with `_` on an axis leaving that axis to placement — `at=(0, _)` pins the column, not the cell. Stated cells are reserved before the automatic cursor runs. Default both axes to placement | Auto grid |
 | `share-rows` / `share-cols` | a group name: the parent makes every member's corresponding bands one size, so three cards' titles line up (`<col share-rows="product">`) | Alignment |
-| `gap` | points, or a pair `"8 16"` — rows first, then columns, in every container. Default `0` | Spacing |
+| `gap` | points, or a pair `"8 16"` — rows first, then columns, in every container. Default `0`. Takes `pt` and `px`; a share is refused | Spacing |
 | `gap-x`, `gap-y` | points on the physical axis. Default `0` | Spacing |
 | `cols`, `rows` | a count (`cols=3`), a track list (`"200 \| fill"`), a derived count (`"repeat(auto, 180)"`), or a bound between two lengths (`"min(25%, 280) \| fill"`) | Auto grid |
 | `auto-rows`, `auto-cols` | one track (`160`, `"fit"`, `"clamp(100, fill, 240)"`) for every track past the stated list. Default content-sized | Auto grid |

@@ -25,7 +25,7 @@ everywhere in the table, and are held by the probes already.
 | padding / margin box | `p`, `m` | **.** | . |
 | size | `w`, `h` | no | . |
 | bounds | `min-w`, `max-w`, `min-h`, `max-h` | no | **no** |
-| gap | `gap`, `gap-x`, `gap-y` | no | no |
+| gap | `gap`, `gap-x`, `gap-y` | **.** | **no** (asked) |
 | tracks | `cols`, `rows`, `auto-cols`, `auto-rows` | no | . |
 | text | `fs` | no | no |
 | text | `ls` | no | no |
@@ -56,6 +56,11 @@ this file asks for rather than assumes.
 
 One length type, four answers, and a property says which of them it honours — the vocabulary already
 has the column (`props::Extent`), so what is missing is the second column: **what a share is of**.
+
+The type now exists: `foundation::Length` (points or device pixels, resolved once against the ambient
+scale), and `Inset` and `Gap` both hold it. A property joins the rule by taking `Length` at its setter
+and the `length_value` literal door at its grammar, which is what `gap_x`/`gap_y` now do. What is
+missing is not a design, it is the same swap on nine more families.
 
 ```text
 pt   a layout unit — arranged, and identical on every display
@@ -108,7 +113,15 @@ arm — each one is the same door swap the twelve sides just had.
   `foundation::scale_factor()` turns it into points. The engine publishes that scale, republishes it
   when the surface moves to another monitor, and invalidates the caches that read it.
 
-- [ ] 🧱 **The same door for the families still holding a bare `f32`.** `x`, `y`, `scroll-offset-x/-y`,
+- [x] **A gap takes the two units, and the parts take them too.** Landed 2026-12-23: `Gap` holds a
+  `Length` per axis instead of a `Px`, so a device pixel reaches layout unresolved and the physical
+  axes (`gap_x`/`gap_y`) stopped being the bare-`f32` twins of `gap`. A share is refused **by name**
+  (`"a gap takes `pt` or `px`, not a share: … the box a share would be of is the container's own"`),
+  which is the sentence this file asked for in place of "not a length". Gate met: `spacing_share_probe`
+  has `a_gap_axis_takes_a_device_pixel_and_follows_the_surface` (8px is 18 below a ten-point sibling at
+  1x, 14 at 2x) and `the_physical_axis_agrees_with_the_pair`.
+
+- [ ] 🧱 **The same door for the families still holding a bare `f32`.** (Gap has since left this list.) `x`, `y`, `scroll-offset-x/-y`,
   `rounded`, `squircle`, `fs`, `ls`, `gap`/`gap-x`/`gap-y` and the four bounds still take a number and
   refuse `"12px"` — measured, not assumed (`40PropReference` has the rows). Each is the swap the
   twelve sides just had: a grammar that builds a length instead of a float, and a type that can carry

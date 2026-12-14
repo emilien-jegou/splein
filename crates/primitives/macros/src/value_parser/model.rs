@@ -45,6 +45,12 @@ pub(super) enum Grammar {
         prop: LitStr,
         value: LitStr,
     },
+    /// `Length` — points or device pixels, unit kept — for a property that resolves at style→geometry
+    /// and takes no share: a gap axis today, a radius and a bound once the same door reaches them.
+    LengthValue {
+        prop: LitStr,
+        value: LitStr,
+    },
     Number {
         prop: LitStr,
         value: LitStr,

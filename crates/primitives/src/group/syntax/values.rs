@@ -64,14 +64,20 @@ crate::__riode_define_literal_prop!(
 // spec assembled from live data (`drag={spec}`) still reaches the setter.
 crate::__riode_define_literal_prop!(drag, __riode_group_drag_prop, drag { "drag", });
 
+// A gap axis is the same kind of answer `gap` is — a distance, in points or in device pixels — so it
+// takes the one watched after it rather than the older `length_props!` that turned the value into a
+// float at the door and lost the unit.
+length_value_props!(
+    gap_x => __riode_group_gap_x_prop: "gap_x",
+    gap_y => __riode_group_gap_y_prop: "gap_y",
+);
+
 length_props!(
     x => __riode_group_x_prop: "x",
     y => __riode_group_y_prop: "y",
     scroll_offset_x => __riode_group_scroll_offset_x_prop: "scroll_offset_x",
     scroll_offset_y => __riode_group_scroll_offset_y_prop: "scroll_offset_y",
     overscroll => __riode_group_overscroll_prop: "overscroll",
-    gap_x => __riode_group_gap_x_prop: "gap_x",
-    gap_y => __riode_group_gap_y_prop: "gap_y",
     rounded => __riode_group_rounded_prop: "rounded",
     squircle => __riode_group_squircle_prop: "squircle",
     // A bound on a size, through the same door as every other written length: `min-w="120pt"` and

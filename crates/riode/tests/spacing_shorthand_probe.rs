@@ -16,7 +16,7 @@
 //! ambiguity.
 
 use riode::dsl::{ContainerDef, GroupElement};
-use riode::foundation::{Direction, Gap, Margin, Padding, Px};
+use riode::foundation::{Direction, Gap, Length, Margin, Padding, Px};
 use riode::prelude::*;
 
 fn setter(with: impl FnOnce(GroupElement) -> GroupElement) -> ContainerDef {
@@ -109,8 +109,8 @@ fn a_one_axis_name_cannot_take_a_four_sided_value() {
     assert_eq!(
         view! { <col gap="8pt 16pt" /> }.into_def().layout.gap,
         Gap::Split {
-            vertical: Px::from(8.0),
-            horizontal: Px::from(16.0),
+            vertical: Length::from(8.0),
+            horizontal: Length::from(16.0),
         }
     );
 }

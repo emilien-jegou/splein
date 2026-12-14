@@ -171,6 +171,32 @@ pub(super) fn parse_box_side(prop: &LitStr, input: &LitStr) -> syn::Result<Token
     })
 }
 
+/// `Length` — a distance with its unit kept: `gap_x="2px"` is a device pixel and `gap_x="8pt"` is
+/// not, and the two are different answers, not one number.
+///
+/// A share is refused by name rather than by the generic "not a length" sentence, because the reason
+/// is different: the property has no box to take a share of.
+pub(super) fn parse_length_value(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
+    let raw = input.value();
+    let measure = riode_grammar::length::parse(&raw, riode_grammar::length::Bare::Stated, "a distance")
+        .map_err(|error| {
+            syn::Error::new(
+                input.span(),
+                format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
+            )
+        })?;
+    Ok(match measure {
+        riode_grammar::length::Measure::Points(points) => {
+            let points = finite_number(points.get(), input.span(), prop, input)?;
+            quote! { ::riode::foundation::Length::points_value(#points) }
+        }
+        riode_grammar::length::Measure::Pixels(pixels) => {
+            let pixels = finite_number(pixels.get(), input.span(), prop, input)?;
+            quote! { ::riode::foundation::Length::pixels(#pixels) }
+        }
+    })
+}
+
 pub(super) fn parse_box_spacing(
     prop: &LitStr,
     ty: &Path,

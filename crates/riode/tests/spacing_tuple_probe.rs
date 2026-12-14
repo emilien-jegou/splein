@@ -10,7 +10,7 @@
 //!   and `p="8pt 16pt" px=4` cannot disagree.
 
 use riode::dsl::{ContainerDef, GroupElement};
-use riode::foundation::{Gap, Margin, Padding, Px};
+use riode::foundation::{Gap, Length, Margin, Padding};
 use riode::prelude::*;
 
 fn setter(with: impl FnOnce(GroupElement) -> GroupElement) -> ContainerDef {
@@ -98,8 +98,8 @@ fn a_gap_pair_is_the_string_pair() {
     assert_eq!(
         tuple.layout.gap,
         Gap::Split {
-            vertical: Px::from(8.0),
-            horizontal: Px::from(16.0),
+            vertical: Length::from(8.0),
+            horizontal: Length::from(16.0),
         }
     );
     // One value is both axes, as the string form is.

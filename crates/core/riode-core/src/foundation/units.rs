@@ -150,6 +150,116 @@ impl Div<f32> for Px {
     }
 }
 
+/// A distance as an author wrote it: in layout points, or in device pixels.
+///
+/// The two are not two spellings of a float. `8pt` is eight points on every display; `8px` is eight
+/// pixels of whatever surface the value lands on, so it is `8 / scale` points and it changes when the
+/// window moves to another monitor. Keeping the unit is what lets both be legal without any property
+/// having to decide which one it is at the door: the value travels unresolved to the one boundary that
+/// knows the display, and [`Self::resolve`] is that boundary.
+///
+/// This is the shared carrier — [`Inset`](super::spacing::Inset) is a `Length` or a share, and a
+/// [`Gap`](super::spacing::Gap) is one or two of them — so the `px` rule is written once, and a
+/// property cannot honour it differently from its neighbour.
+///
+/// A bare number, and a computed one, is points: a device pixel is a spelling an author writes and
+/// never a value a program produces.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Length {
+    /// A distance in logical points: identical on every display.
+    Points(Px),
+    /// A distance in device pixels, resolved against the ambient scale when it is needed.
+    Pixel(super::Finite),
+}
+
+impl Default for Length {
+    fn default() -> Self {
+        Self::ZERO
+    }
+}
+
+impl Length {
+    /// No distance.
+    pub const ZERO: Self = Self::Points(Px::ZERO);
+
+    /// A distance in logical points, saturated so a non-length never becomes one.
+    ///
+    /// `const` because the spacing types keep their `const` builders (`Padding::all(16.0)`), and a
+    /// device pixel has no `const` door by design: it is a spelling, not a compile-time number.
+    pub const fn points_value(points: f32) -> Self {
+        Self::Points(Px::saturating(points))
+    }
+
+    /// A distance in device pixels, saturated the same way.
+    pub fn pixels(device_pixels: f32) -> Self {
+        Self::Pixel(super::Finite::new(device_pixels).unwrap_or(super::Finite::constant(0.0)))
+    }
+
+    /// The distance in points, against the surface the value lands on.
+    ///
+    /// A device pixel reads the ambient scale factor — the number the engine publishes before any
+    /// layout runs and republishes on a scale change — so `1px` is one pixel of the surface, `1 /
+    /// scale` points. Read rather than passed for the reason [`Inset::resolve`] gives: a gap or a
+    /// padding has no engine handle, and threading one down would be the worse inversion.
+    ///
+    /// [`Inset::resolve`]: super::spacing::Inset::resolve
+    pub fn resolve(self) -> Px {
+        match self {
+            Self::Points(points) => points,
+            Self::Pixel(pixels) => {
+                let scale = super::scale_factor();
+                let scale = if scale.is_finite() && scale > 0.0 {
+                    scale
+                } else {
+                    1.0
+                };
+                Px::from(pixels.get() / scale)
+            }
+        }
+    }
+
+    /// Whether this states no distance at all.
+    pub fn is_zero(self) -> bool {
+        match self {
+            Self::Points(points) => points.is_zero(),
+            Self::Pixel(pixels) => pixels.get() == 0.0,
+        }
+    }
+}
+
+/// A computed number is points: a device pixel is a spelling, not a value.
+impl From<f32> for Length {
+    fn from(points: f32) -> Self {
+        Self::Points(Px::from(points))
+    }
+}
+
+impl From<Px> for Length {
+    fn from(points: Px) -> Self {
+        Self::Points(points)
+    }
+}
+
+/// The grammar's spelling of a length, saturated into the type layout runs on — the same door
+/// [`Inset`](super::spacing::Inset) takes, so an attribute and its runtime twin cannot disagree.
+impl From<riode_grammar::length::Measure> for Length {
+    fn from(measure: riode_grammar::length::Measure) -> Self {
+        match measure {
+            riode_grammar::length::Measure::Points(points) => Self::Points(Px::from(points.get())),
+            riode_grammar::length::Measure::Pixels(pixels) => Self::Pixel(pixels),
+        }
+    }
+}
+
+impl fmt::Display for Length {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Points(points) => write!(f, "{points}"),
+            Self::Pixel(pixels) => write!(f, "{}px", pixels.get()),
+        }
+    }
+}
+
 /// An upper bound on a length: a finite [`Px`], or no bound at all.
 ///
 /// `Px` cannot spell infinity — that is the whole of it — while a measurement constraint genuinely
@@ -240,6 +350,17 @@ mod units_tests {
         assert_eq!((two + two).get(), 4.0);
         assert_eq!((two * 3.0).get(), 6.0);
         assert_eq!((Px::from(f32::MAX) + Px::from(f32::MAX)).get(), 0.0, "an overflow is not a length either");
+    }
+
+    /// A device pixel is the one spelling that changes with the surface, and it changes in exactly
+    /// one place: the read of the ambient scale.
+    #[test]
+    fn a_device_pixel_resolves_against_the_ambient_scale() {
+        crate::foundation::set_scale_factor(2.0);
+        assert_eq!(Length::pixels(8.0).resolve().get(), 4.0, "8px is 4pt at @2x");
+        assert_eq!(Length::from(8.0).resolve().get(), 8.0, "a number is points, always");
+        crate::foundation::set_scale_factor(1.0);
+        assert_eq!(Length::pixels(8.0).resolve().get(), 8.0);
     }
 
     /// `Bound` is the sentinel's replacement: "no ceiling" is a variant, not a float a reader has to

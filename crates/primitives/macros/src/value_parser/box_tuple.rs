@@ -75,18 +75,18 @@ pub(super) fn parse_gap_tuple(prop: &LitStr, input: &TokenStream2) -> syn::Resul
         }
     }
     // A gap's two axes are lengths, so a written integer is read as one — the same rule the box
-    // tuple follows.
+    // tuple follows, and the tuple has no unit to write, so both are points.
     let vertical = values[0].clone();
     let horizontal = values.get(1).cloned().flatten();
-    let vertical = quote! { (#vertical) as f32 };
+    let vertical = quote! { ::riode::foundation::Length::points_value((#vertical) as f32) };
     Ok(match horizontal {
         None => quote! { ::riode::foundation::Gap::both(#vertical) },
         Some(horizontal) => {
-            let horizontal = quote! { (#horizontal) as f32 };
+            let horizontal = quote! { ::riode::foundation::Length::points_value((#horizontal) as f32) };
             quote! {
                 ::riode::foundation::Gap::Split {
-                    vertical: ::riode::foundation::Px::from(#vertical),
-                    horizontal: ::riode::foundation::Px::from(#horizontal),
+                    vertical: #vertical,
+                    horizontal: #horizontal,
                 }
             }
         }
@@ -235,8 +235,8 @@ mod box_tuple_tests {
     fn a_gap_is_two_values_and_refuses_the_word() {
         assert_eq!(
             gap(quote! { (8, 16) }).expect("a pair"),
-            "::riode::foundation::Gap::Split{vertical:::riode::foundation::Px::from((8)asf32),\
-             horizontal:::riode::foundation::Px::from((16)asf32),}"
+            "::riode::foundation::Gap::Split{vertical:::riode::foundation::Length::points_value((8)asf32),\
+             horizontal:::riode::foundation::Length::points_value((16)asf32),}"
         );
         assert!(gap(quote! { (8,) }).expect("one value").contains("Gap::both"));
         let error = gap(quote! { (8, _) }).expect_err("a gap is written");

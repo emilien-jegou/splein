@@ -38,6 +38,7 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
         },
         Grammar::Length { prop, value } => super::scalar::parse_length(&prop, &value),
         Grammar::BoxSide { prop, value } => super::layout::parse_box_side(&prop, &value),
+        Grammar::LengthValue { prop, value } => super::layout::parse_length_value(&prop, &value),
         Grammar::Number { prop, value } => super::scalar::parse_number(&prop, &value),
         Grammar::Boolean { prop, value } => super::scalar::parse_bool(&prop, &value),
         Grammar::Integer { syntax, value } => super::scalar::parse_integer(syntax, &value),

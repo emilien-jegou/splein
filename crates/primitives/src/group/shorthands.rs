@@ -4,7 +4,7 @@ use crate::group::flow_overrides::flow_field;
 use crate::group::GroupElement;
 use riode_core::reactive::prop::IntoProp;
 use riode_core::foundation::{
-    Alignment, Direction, Distribution, Gap, Inset, Margin, Padding, Place,
+    Alignment, Direction, Distribution, Gap, Inset, Length, Margin, Padding, Place,
 };
 
 pub trait GroupShorthands: Sized {
@@ -14,8 +14,8 @@ pub trait GroupShorthands: Sized {
     fn items(self, a: impl IntoProp<Alignment>) -> Self;
     fn place(self, p: impl IntoProp<Place>) -> Self;
     fn gap(self, g: impl IntoProp<Gap>) -> Self;
-    fn gap_x(self, px: impl riode_core::dsl::prop::Px) -> Self;
-    fn gap_y(self, px: impl riode_core::dsl::prop::Px) -> Self;
+    fn gap_x(self, distance: impl IntoProp<Length>) -> Self;
+    fn gap_y(self, distance: impl IntoProp<Length>) -> Self;
     fn p(self, v: impl IntoProp<Padding>) -> Self;
     fn px(self, v: impl IntoProp<Inset>) -> Self;
     fn py(self, v: impl IntoProp<Inset>) -> Self;
@@ -79,16 +79,16 @@ impl GroupElement {
     // T5.5: the physical names point at the physical axes — `gap_x` is the
     // horizontal spacing in every direction, `gap_y` the vertical one. The
     // solver folds them into the flow-relative gap by direction.
-    pub fn gap_x(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
+    pub fn gap_x(mut self, distance: impl IntoProp<Length>) -> Self {
         let base = self.layout.gap_x;
         let current = self.flow.gap_x.take();
-        self.flow.gap_x = flow_field(&self.condition(), current, base, Some(px.px()));
+        self.flow.gap_x = flow_field(&self.condition(), current, base, distance.into_prop().map(Some));
         self
     }
-    pub fn gap_y(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
+    pub fn gap_y(mut self, distance: impl IntoProp<Length>) -> Self {
         let base = self.layout.gap_y;
         let current = self.flow.gap_y.take();
-        self.flow.gap_y = flow_field(&self.condition(), current, base, Some(px.px()));
+        self.flow.gap_y = flow_field(&self.condition(), current, base, distance.into_prop().map(Some));
         self
     }
     /// Padding on all four sides — `p=12`, or a live amount: `p={space}`.
@@ -191,11 +191,11 @@ impl GroupShorthands for GroupElement {
     fn gap(self, g: impl IntoProp<Gap>) -> Self {
         GroupElement::gap(self, g)
     }
-    fn gap_x(self, px: impl riode_core::dsl::prop::Px) -> Self {
-        self.gap_x(px)
+    fn gap_x(self, distance: impl IntoProp<Length>) -> Self {
+        self.gap_x(distance)
     }
-    fn gap_y(self, px: impl riode_core::dsl::prop::Px) -> Self {
-        self.gap_y(px)
+    fn gap_y(self, distance: impl IntoProp<Length>) -> Self {
+        self.gap_y(distance)
     }
     fn p(self, v: impl IntoProp<Padding>) -> Self {
         GroupElement::p(self, v)
@@ -253,8 +253,8 @@ mod tests {
         // The read every consumer uses: the live fields folded over the static base.
         let layout = |el: &GroupElement| el.flow.fold(el.layout.clone());
         let col = GroupElement::default().col().gap(8.0).gap_x(16.0).gap_y(4.0);
-        assert_eq!(layout(&col).gap_x, Some(16.0));
-        assert_eq!(layout(&col).gap_y, Some(4.0));
+        assert_eq!(layout(&col).gap_x, Some(Length::from(16.0)));
+        assert_eq!(layout(&col).gap_y, Some(Length::from(4.0)));
         // Folded against the direction: a col's main axis is vertical, so main is `gap_y`.
         assert_eq!(layout(&col).effective_gap().along(Direction::Vertical), (4.0, 16.0));
 

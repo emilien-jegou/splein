@@ -155,6 +155,13 @@ These are on `<col>` and `<row>` only:
 `gap` is physical, so `gap-y` is the space between rows whichever axis you are on. Padding
 and margin keep the same shorthand family everywhere.
 
+A gap takes the two length units, and they mean what they mean on every other length: `gap="12pt"` is
+twelve points and `gap="12px"` is twelve pixels of the surface, so it is twelve points at 1x and six at
+2x. `gap=12` is the short form and is points. A *share* is the one spelling a gap refuses, and the
+message says why rather than calling it a bad number: a gap is the space between children, so the only
+box a percentage could be measured against is the container's own — the same question CSS declines to
+answer.
+
 `isolate-children` (in the table above) is the one prop here about paint rather than layout: a
 child that blends, masks or carries a filter already isolates itself, so reach for it only when
 one child's paint must not composite with a sibling's — a blurred card beside a sharp one.

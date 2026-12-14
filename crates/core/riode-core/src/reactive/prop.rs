@@ -252,6 +252,44 @@ impl IntoProp<crate::foundation::Inset> for crate::foundation::Inset {
 
 impl_inset_prop_value!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
 
+/// A distance with its unit kept — `gap_x="2px"` today, and the spelling a bound or a radius takes
+/// once the same door reaches them.
+///
+/// A number is points; a `px` is the grammar's, because it is a spelling an author writes and a
+/// program cannot compute a device pixel.
+macro_rules! impl_length_prop_value {
+    ($($ty:ty),* $(,)?) => {
+        $(
+            impl IntoProp<crate::foundation::Length> for $ty {
+                fn into_prop(self) -> Prop<crate::foundation::Length> {
+                    Prop::Static(crate::foundation::Length::from(self as f32))
+                }
+            }
+        )*
+    };
+}
+
+impl IntoProp<crate::foundation::Length> for f32 {
+    fn into_prop(self) -> Prop<crate::foundation::Length> {
+        Prop::Static(crate::foundation::Length::from(self))
+    }
+}
+
+impl IntoProp<crate::foundation::Length> for crate::foundation::Length {
+    fn into_prop(self) -> Prop<crate::foundation::Length> {
+        Prop::Static(self)
+    }
+}
+
+/// A live distance stays live: `gap_x={gutter}` with a `Signal<f32>` keeps following it.
+impl IntoProp<crate::foundation::Length> for crate::reactive::signal::Signal<f32> {
+    fn into_prop(self) -> Prop<crate::foundation::Length> {
+        Prop::dynamic(move || crate::foundation::Length::from(self.get()))
+    }
+}
+
+impl_length_prop_value!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
+
 /// A live side stays live: `pl={gutter}` with a `Signal<f32>` keeps following the signal.
 impl IntoProp<crate::foundation::Inset> for crate::reactive::signal::Signal<f32> {
     fn into_prop(self) -> Prop<crate::foundation::Inset> {

@@ -2,7 +2,9 @@
 // in authored order against a spread, and it leaves the tag's own axis alone.
 
 use super::{flow_props, row};
-use riode_core::foundation::{Alignment, Direction, Distribution, Gap, Px, Track, TrackList, Wrap};
+use riode_core::foundation::{
+    Alignment, Direction, Distribution, Gap, Length, Px, Track, TrackList, Wrap,
+};
 use riode_primitives_macros::view;
 
 /// The bundle's whole job: the words a `<g>` refuses are here, applied in write order.
@@ -80,8 +82,8 @@ fn every_flow_prop_accepts_its_string_spelling() {
     .into_def()
     .layout;
     assert_eq!(layout.gap, Gap::Split {
-            vertical: Px::from(8.0),
-            horizontal: Px::from(16.0),
+            vertical: Length::from(8.0),
+            horizontal: Length::from(16.0),
         }, "the documented pair");
     // One 180px track repeated to the width: the count is what a `cols` states today.
     assert_eq!(

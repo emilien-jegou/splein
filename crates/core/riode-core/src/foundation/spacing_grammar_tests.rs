@@ -50,7 +50,7 @@ fn a_device_unit_is_a_spacing_unit() {
     // grammar and not three grammars.
     let margin = Margin::from("4px 8pt");
     assert_eq!(margin.top, Inset::pixel(4.0));
-    assert_eq!(margin.right, Inset::Points(crate::foundation::Px::from(8.0)));
+    assert_eq!(margin.right, Inset::distance(8.0));
 }
 
 /// A length written in a string states its unit, so the run-time twin refuses a bare number exactly

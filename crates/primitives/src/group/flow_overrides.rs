@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use riode_core::foundation::{
-    Alignment, Direction, Distribution, Gap, LayoutConfig, Pack, Track, TrackList, Wrap,
+    Alignment, Direction, Distribution, Gap, LayoutConfig, Length, Pack, Track, TrackList, Wrap,
 };
 use riode_core::reactive::prop::{IntoProp, Prop};
 
@@ -24,8 +24,8 @@ pub(crate) struct FlowOverrides {
     pub distribution: Option<Prop<Distribution>>,
     pub alignment: Option<Prop<Alignment>>,
     pub gap: Option<Prop<Gap>>,
-    pub gap_x: Option<Prop<Option<f32>>>,
-    pub gap_y: Option<Prop<Option<f32>>>,
+    pub gap_x: Option<Prop<Option<Length>>>,
+    pub gap_y: Option<Prop<Option<Length>>>,
     pub wrap: Option<Prop<Wrap>>,
     pub cols: Option<Prop<Option<TrackList>>>,
     pub rows: Option<Prop<Option<TrackList>>>,

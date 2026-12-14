@@ -1,6 +1,6 @@
 // Single responsibility: External margin, internal padding, and inter-element gap spatial models.
 
-use super::units::Px;
+use super::units::{Length, Px};
 use super::Finite;
 use riode_grammar::box_spacing::Side;
 
@@ -32,20 +32,19 @@ pub enum BoxForm {
     Sides,
 }
 
-/// One side of a box spacing: a distance in the layout's space, a device distance, or a share of the
-/// box that contains it.
+/// One side of a box spacing: a distance, or a share of the box that contains it.
 ///
-/// The three are not three spellings of a float — each is a different *kind* of answer, and every one
-/// becomes a number in exactly one place, [`Self::resolve`]. That is why the type carries the
-/// distinction instead of storing a flag beside a value: a padding of `10%` is not a padding of some
-/// number of points nobody has found yet, and a padding of `1px` is not a point that happens to be
-/// small — it is one pixel of whatever surface the box lands on.
+/// The two are different *kinds* of answer, and each becomes a number in exactly one place,
+/// [`Self::resolve`]. That is why the type carries the distinction instead of storing a flag beside a
+/// value: a padding of `10%` is not a padding of some number of points nobody has found yet.
+///
+/// The distance half is [`Length`], so a side honours `pt` and `px` exactly as a stroke does — the
+/// device-pixel rule is written once, in [`Length::resolve`], and a padding cannot disagree with the
+/// gap beside it about what `1px` means.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Inset {
-    /// A distance, in logical points. The same number on every display.
-    Points(Px),
-    /// A distance in device pixels: `2px` is two pixels of the surface, so it is `2 / scale` points.
-    Pixel(Finite),
+    /// A distance — points, or device pixels.
+    Distance(Length),
     /// A fraction of the containing block's inline size: `10%` is `0.1`.
     Ratio(Finite),
 }
@@ -58,7 +57,7 @@ impl Default for Inset {
 
 impl Inset {
     /// No inset.
-    pub const ZERO: Self = Self::Points(Px::ZERO);
+    pub const ZERO: Self = Self::Distance(Length::ZERO);
 
     /// The inset in points, against the inline size it is a share of.
     ///
@@ -73,16 +72,7 @@ impl Inset {
     /// inversion (`foundation::platform`'s own note).
     pub fn resolve(self, against: Option<f32>) -> Px {
         match self {
-            Self::Points(points) => points,
-            Self::Pixel(pixels) => {
-                let scale = crate::foundation::scale_factor();
-                let scale = if scale.is_finite() && scale > 0.0 {
-                    scale
-                } else {
-                    1.0
-                };
-                Px::from(pixels.get() / scale)
-            }
+            Self::Distance(distance) => distance.resolve(),
             // An indefinite size is `None` *or* an infinite one, which is how an unconstrained axis
             // arrives: both mean there is no width to take a share of, so the share is zero.
             Self::Ratio(ratio) => match against {
@@ -97,8 +87,8 @@ impl Inset {
     /// The doors the generated attribute code takes: a literal from `p="12pt"` is a distance, and one
     /// from `p="10%"` is a share — the two spellings are different *kinds*, so they get different
     /// constructors rather than one float and a flag.
-    pub fn distance(points: f32) -> Self {
-        Self::Points(Px::saturating(points))
+    pub const fn distance(points: f32) -> Self {
+        Self::Distance(Length::points_value(points))
     }
 
     /// A share of the containing block's inline size, `10%` stated as `0.1`.
@@ -108,7 +98,7 @@ impl Inset {
 
     /// A distance in device pixels, resolved against the surface's scale when it is needed.
     pub fn pixel(pixels: f32) -> Self {
-        Self::Pixel(Finite::new(pixels).unwrap_or(Finite::constant(0.0)))
+        Self::Distance(Length::pixels(pixels))
     }
 
     /// The distance this side states, for a side that is already resolved.
@@ -117,16 +107,15 @@ impl Inset {
     /// too — this is the same statement without a containing block to pass.
     pub const fn points(self) -> Px {
         match self {
-            Self::Points(points) => points,
-            Self::Pixel(_) | Self::Ratio(_) => Px::ZERO,
+            Self::Distance(Length::Points(points)) => points,
+            Self::Distance(Length::Pixel(_)) | Self::Ratio(_) => Px::ZERO,
         }
     }
 
     /// Whether this inset states anything at all.
     pub fn is_zero(self) -> bool {
         match self {
-            Self::Points(points) => points.is_zero(),
-            Self::Pixel(pixels) => pixels.get() == 0.0,
+            Self::Distance(distance) => distance.is_zero(),
             Self::Ratio(ratio) => ratio.get() == 0.0,
         }
     }
@@ -137,9 +126,9 @@ impl Inset {
 impl From<Side> for Inset {
     fn from(side: Side) -> Self {
         match side {
-            Side::Points(points) => Self::Points(Px::saturating(points)),
+            Side::Points(points) => Self::Distance(Length::points_value(points)),
             Side::Percent(ratio) => Self::Ratio(Finite::new(ratio).unwrap_or(Finite::constant(0.0))),
-            Side::Pixels(pixels) => Self::Pixel(Finite::new(pixels).unwrap_or(Finite::constant(0.0))),
+            Side::Pixels(pixels) => Self::Distance(Length::pixels(pixels)),
         }
     }
 }
@@ -148,7 +137,7 @@ impl From<Side> for Inset {
 /// program produces.
 impl From<f32> for Inset {
     fn from(value: f32) -> Self {
-        Self::Points(Px::saturating(value))
+        Self::Distance(Length::points_value(value))
     }
 }
 
@@ -235,7 +224,7 @@ macro_rules! four_sided {
             /// Every `f32` constructor saturates through [`Px`], so a number that is not a length
             /// never becomes one: these are the doors a view, a theme or a stored preference reaches.
             pub const fn all(val: f32) -> Self {
-                let val = Inset::Points(Px::saturating(val));
+                let val = Inset::distance(val);
                 Self {
                     top: val,
                     right: val,
@@ -247,8 +236,8 @@ macro_rules! four_sided {
 
             pub const fn symmetric(y: f32, x: f32) -> Self {
                 let (y, x) = (
-                    Inset::Points(Px::saturating(y)),
-                    Inset::Points(Px::saturating(x)),
+                    Inset::distance(y),
+                    Inset::distance(x),
                 );
                 Self {
                     top: y,
@@ -264,7 +253,7 @@ macro_rules! four_sided {
             }
 
             pub const fn x(val: f32) -> Self {
-                let val = Inset::Points(Px::saturating(val));
+                let val = Inset::distance(val);
                 Self {
                     top: Inset::ZERO,
                     right: val,
@@ -275,7 +264,7 @@ macro_rules! four_sided {
             }
 
             pub const fn y(val: f32) -> Self {
-                let val = Inset::Points(Px::saturating(val));
+                let val = Inset::distance(val);
                 Self {
                     top: val,
                     right: Inset::ZERO,
@@ -287,7 +276,7 @@ macro_rules! four_sided {
 
             pub const fn top(val: f32) -> Self {
                 Self {
-                    top: Inset::Points(Px::saturating(val)),
+                    top: Inset::distance(val),
                     ..Self::ZERO
                 }
                 .with_rank(0)
@@ -295,7 +284,7 @@ macro_rules! four_sided {
 
             pub const fn right(val: f32) -> Self {
                 Self {
-                    right: Inset::Points(Px::saturating(val)),
+                    right: Inset::distance(val),
                     ..Self::ZERO
                 }
                 .with_rank(1)
@@ -303,7 +292,7 @@ macro_rules! four_sided {
 
             pub const fn bottom(val: f32) -> Self {
                 Self {
-                    bottom: Inset::Points(Px::saturating(val)),
+                    bottom: Inset::distance(val),
                     ..Self::ZERO
                 }
                 .with_rank(2)
@@ -311,7 +300,7 @@ macro_rules! four_sided {
 
             pub const fn left(val: f32) -> Self {
                 Self {
-                    left: Inset::Points(Px::saturating(val)),
+                    left: Inset::distance(val),
                     ..Self::ZERO
                 }
                 .with_rank(3)
@@ -324,10 +313,10 @@ macro_rules! four_sided {
 
             pub const fn sides(top: f32, right: f32, bottom: f32, left: f32) -> Self {
                 Self {
-                    top: Inset::Points(Px::saturating(top)),
-                    right: Inset::Points(Px::saturating(right)),
-                    bottom: Inset::Points(Px::saturating(bottom)),
-                    left: Inset::Points(Px::saturating(left)),
+                    top: Inset::distance(top),
+                    right: Inset::distance(right),
+                    bottom: Inset::distance(bottom),
+                    left: Inset::distance(left),
                     rank: [SIDE; 4],
                 }
             }
@@ -409,7 +398,7 @@ macro_rules! four_sided {
             /// The same four sides with every share resolved, against the inline size they are a
             /// share of — for the passes that read a whole box more than once.
             pub fn resolved(&self, against: Option<f32>) -> Self {
-                let side = |value: Inset| Inset::Points(value.resolve(against));
+                let side = |value: Inset| Inset::Distance(super::units::Length::from(value.resolve(against)));
                 Self {
                     top: side(self.top),
                     right: side(self.right),
@@ -524,31 +513,41 @@ crate::impl_value_from_number!(Padding, Padding::all);
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Gap {
     /// The same space in both directions.
-    Fixed(Px),
+    Fixed(Length),
     /// Rows then columns — CSS's `<row-gap> <column-gap>`.
-    Split { vertical: Px, horizontal: Px },
+    Split { vertical: Length, horizontal: Length },
 }
 
 impl Gap {
     /// The same gap along both axes.
-    pub fn both(px: impl Into<Px>) -> Self {
-        Gap::Fixed(px.into())
+    pub fn both(distance: impl Into<Length>) -> Self {
+        Gap::Fixed(distance.into())
+    }
+
+    /// The rows' gap as written — a `pt` or a `px`, still unresolved.
+    pub const fn vertical(self) -> Length {
+        match self {
+            Gap::Fixed(distance) => distance,
+            Gap::Split { vertical, .. } => vertical,
+        }
+    }
+
+    /// The columns' gap as written, same rule.
+    pub const fn horizontal(self) -> Length {
+        match self {
+            Gap::Fixed(distance) => distance,
+            Gap::Split { horizontal, .. } => horizontal,
+        }
     }
 
     /// The gap between rows, in logical px.
     pub fn vertical_px(self) -> f32 {
-        match self {
-            Gap::Fixed(px) => px.get(),
-            Gap::Split { vertical, .. } => vertical.get(),
-        }
+        self.vertical().resolve().get()
     }
 
     /// The gap between columns, in logical px.
     pub fn horizontal_px(self) -> f32 {
-        match self {
-            Gap::Fixed(px) => px.get(),
-            Gap::Split { horizontal, .. } => horizontal.get(),
-        }
+        self.horizontal().resolve().get()
     }
 
     /// The gap as the layout passes want it — `(main, cross)` for a flow in `direction`.
@@ -565,7 +564,7 @@ impl Gap {
 
 impl Default for Gap {
     fn default() -> Self {
-        Self::Fixed(Px::ZERO)
+        Self::Fixed(Length::ZERO)
     }
 }
 crate::impl_value_from_number!(Gap, Gap::both);
@@ -585,8 +584,8 @@ impl From<&str> for Gap {
             Ok(spec) => match spec.horizontal {
                 None => Gap::both(spec.vertical),
                 Some(horizontal) => Gap::Split {
-                    vertical: Px::from(spec.vertical),
-                    horizontal: Px::from(horizontal),
+                    vertical: spec.vertical.into(),
+                    horizontal: horizontal.into(),
                 },
             },
             Err(error) => {
@@ -653,12 +652,12 @@ mod gap_grammar_tests {
     #[test]
     fn the_run_time_twin_reads_what_the_attribute_reads() {
         assert_eq!(Gap::from("8pt"), Gap::both(8.0));
-        // A gap is laid out, so a device unit is refused rather than converted, and this path
-        // degrades to the closed gap instead of panicking.
-        assert_eq!(Gap::from("8px"), Gap::default());
+        // A device unit is one of the two a gap takes, and it arrives still a pixel: half of a gap
+        // that is resolved here and half there would be two rules.
+        assert_eq!(Gap::from("8px"), Gap::both(Length::pixels(8.0)));
         let pair = Gap::Split {
-            vertical: Px::from(8.0),
-            horizontal: Px::from(16.0),
+            vertical: Length::from(8.0),
+            horizontal: Length::from(16.0),
         };
         assert_eq!(Gap::from("8pt 16pt"), pair);
     }
@@ -670,6 +669,8 @@ mod gap_grammar_tests {
     #[test]
     fn an_unreadable_value_degrades_instead_of_panicking() {
         assert_eq!(Gap::from("wide"), Gap::default());
+        // A share is the one spelling this path refuses on purpose — see the grammar's sentence.
+        assert_eq!(Gap::from("5%"), Gap::default());
         assert_eq!(Gap::from("8"), Gap::default());
         assert_eq!(Gap::from("8 16"), Gap::default());
         assert_eq!(Gap::from("8pt 16pt 24pt"), Gap::default());

@@ -18,15 +18,37 @@ pub(super) fn parse_gap(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStrea
             format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
         )
     })?;
-    let vertical = spec.vertical;
+    let vertical = distance(spec.vertical, prop, input)?;
     Ok(match spec.horizontal {
         None => quote! { ::riode::foundation::Gap::both(#vertical) },
-        Some(horizontal) => quote! {
-            ::riode::foundation::Gap::Split {
-                vertical: ::riode::foundation::Px::from(#vertical),
-                horizontal: ::riode::foundation::Px::from(#horizontal),
+        Some(horizontal) => {
+            let horizontal = distance(horizontal, prop, input)?;
+            quote! {
+                ::riode::foundation::Gap::Split {
+                    vertical: #vertical,
+                    horizontal: #horizontal,
+                }
             }
-        },
+        }
+    })
+}
+
+/// One axis as the tokens for a `Length`: points or device pixels, and the difference survives to
+/// layout instead of being resolved at the door.
+fn distance(
+    measure: riode_grammar::length::Measure,
+    prop: &LitStr,
+    input: &LitStr,
+) -> syn::Result<TokenStream2> {
+    Ok(match measure {
+        riode_grammar::length::Measure::Points(points) => {
+            let points = super::scalar::finite_number(points.get(), input.span(), prop, input)?;
+            quote! { ::riode::foundation::Length::points_value(#points) }
+        }
+        riode_grammar::length::Measure::Pixels(pixels) => {
+            let pixels = super::scalar::finite_number(pixels.get(), input.span(), prop, input)?;
+            quote! { ::riode::foundation::Length::pixels(#pixels) }
+        }
     })
 }
 
@@ -51,7 +73,7 @@ mod gap_tests {
     fn the_lowering_is_the_value_type_the_grammar_means() {
         assert_eq!(
             gap("8pt 16pt").expect("a stated pair parses"),
-            "::riode::foundation::Gap::Split{vertical:::riode::foundation::Px::from(8f32),horizontal:::riode::foundation::Px::from(16f32)}"
+            "::riode::foundation::Gap::Split{vertical:::riode::foundation::Length::points_value(8.0),horizontal:::riode::foundation::Length::points_value(16.0)}"
         );
         // A gap is a distance, so a written length names its unit: the bare pair is the *unquoted*
         // spelling's, not the string's.
@@ -61,13 +83,23 @@ mod gap_tests {
         );
     }
 
-    /// A gap is laid out, so a device unit is refused here rather than converted — the failure
-    /// names the reason, and the prop the author wrote.
+    /// A device pixel is one of the two units a gap takes, and it reaches layout still a pixel: the
+    /// token is the device constructor, not a number resolved at the door.
     #[test]
-    fn a_device_unit_is_refused_by_name() {
-        let error = gap("8px").expect_err("a gap is laid out");
+    fn a_device_unit_survives_to_layout() {
+        assert_eq!(
+            gap("8px").expect("a gap takes a device pixel"),
+            "::riode::foundation::Gap::both(::riode::foundation::Length::pixels(8.0))"
+        );
+    }
+
+    /// A share is refused by name, and the sentence says why: a gap's share would be of the
+    /// container's own box, which is a decision nobody has made.
+    #[test]
+    fn a_share_is_refused_by_name() {
+        let error = gap("5%").expect_err("a gap takes no share");
         assert!(error.to_string().contains("`gap`"), "{error}");
-        assert!(error.to_string().contains("device unit"), "{error}");
+        assert!(error.to_string().contains("not a share"), "{error}");
     }
 
     /// The vocabulary lives in `riode-grammar`, which tests it exhaustively; what

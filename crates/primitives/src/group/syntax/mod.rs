@@ -15,6 +15,16 @@ macro_rules! box_side_props {
     };
 }
 
+/// A distance whose unit survives to layout — `Length`, not a number.
+///
+/// The door for a property that resolves late and takes no share: `gap_x`, and the radius, text size
+/// and bound properties once their settle lands.
+macro_rules! length_value_props {
+    ($($property:ident => $macro:ident : $name:literal),+ $(,)?) => {
+        $(crate::__riode_define_literal_prop!($property, $macro, length_value { $name, });)+
+    };
+}
+
 mod imports {
     /// The shared enum-valued literal-prop macro, gathered here per the module
     /// boundary rule so the syntax files never reach past their folder.

@@ -1,7 +1,6 @@
 // Main-axis direction, distribution, and cross-axis alignment models.
 
 use super::track_list::{Track, TrackList};
-use super::units::Px;
 use crate::foundation::spacing::Gap;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
@@ -141,9 +140,12 @@ pub struct LayoutConfig {
     pub wrap: Wrap,
     /// Physical horizontal spacing (`gap_x`), overriding the main/cross split
     /// on the x axis in every direction (T5.5). `None` — nothing declared it.
-    pub gap_x: Option<f32>,
+    ///
+    /// A [`Length`], not a number: the unit an author wrote survives to the fold below, so a
+    /// physical axis can state a device pixel and be resolved with everything else.
+    pub gap_x: Option<super::units::Length>,
     /// Physical vertical spacing (`gap_y`), same rule on the y axis.
-    pub gap_y: Option<f32>,
+    pub gap_y: Option<super::units::Length>,
     /// The horizontal tracks (`cols=`) (T4.3). `None` — the flow partitions by content instead.
     pub cols: Option<TrackList>,
     /// The vertical tracks (`rows=`), on the same vocabulary. On a `<col>` they partition the
@@ -236,8 +238,8 @@ impl LayoutConfig {
             // rule `px=` has over `p=`. Direction is not consulted: `gap_x` is horizontal in every
             // container, which is the whole reason it exists.
             (x, y) => Gap::Split {
-                horizontal: Px::from(x.unwrap_or_else(|| base.horizontal_px())),
-                vertical: Px::from(y.unwrap_or_else(|| base.vertical_px())),
+                horizontal: x.unwrap_or_else(|| base.horizontal()),
+                vertical: y.unwrap_or_else(|| base.vertical()),
             },
         }
     }
