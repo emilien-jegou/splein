@@ -89,11 +89,6 @@ One table for the whole vocabulary, because the rule has no exceptions to rememb
   column is that fact: `paint` keeps `px` as a real unit, `distance` and `allocation` do not, and
   `allocation` also understands the size words (`fill`, `fit`, `fold`, a share, a viewport unit).
 
-<!-- The census this page owns: one row per property whose value is a number. The fourth column
-     is the vocabulary's own word for what the number measures, and `length_census_tests.rs`
-     keeps this table equal to the rows in `riode-vocabulary` — a property that measures a length
-     and is missing here is a rule nobody documented. -->
-<!-- BEGIN CENSUS -->
 | Property | A bare number means | A written one may state | What it measures |
 | :--- | :--- | :--- | :--- |
 | `w` | points | `pt`, `fill`, `fit`, `fold`, a share (`50%`), a viewport unit (`50vw`), or `min`/`max`/`clamp` | allocation |
@@ -152,7 +147,6 @@ One table for the whole vocabulary, because the rule has no exceptions to rememb
 | `stroke-x` | one device pixel | `pt` or `px` — both are real units, and a device pixel is a spelling | paint |
 | `stroke-y` | one device pixel | `pt` or `px` — both are real units, and a device pixel is a spelling | paint |
 | `outline` | one device pixel | `pt` or `px` — both are real units, and a device pixel is a spelling | paint |
-<!-- END CENSUS -->
 
 The three pages that used to teach a slice of this each teach their own subject and point here for the
 rule: [Margin and padding](/docs/margin-padding), [Fill, shape and outline](/docs/fill-stroke-radius)

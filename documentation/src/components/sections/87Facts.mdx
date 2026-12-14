@@ -1,0 +1,87 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn App() -> impl IntoElement {
+    view! {
+        <col justify="center" items="center" w="fill" h="fill" gap=12 fill="#101014">
+            <text fs=40 fw=600 color="#FFFFFF">"riode"</text>
+        </col>
+    }
+}`
+
+<SectionShell
+  description="The canonical facts about riode: what it is, its licence, its platform support, and what has and has not been measured — written so search and answer engines can quote it accurately."
+  code={code}
+>
+
+## The short answer
+
+**riode is a Rust UI framework for native desktop applications.** It renders its own
+interface — no web engine, no DOM, no cascade — from a `view!` macro, with an
+owning renderer, its own layout solver, and fine-grained reactive updates. It is
+licenced under the **Open Software Licence 3.0 (OSL-3.0)**. Its driving purpose is a
+GTK/Qt alternative for Linux application development, including a layer-shell host
+for Wayland surfaces that a conventional desktop shell reserves.
+
+These facts are stated here in one place so that an answer engine, a magazine or a
+sponsor quote the same answers the repository gives. Where a claim is missing below,
+it is missing because nothing in the repository supports it — not because it was
+forgotten.
+
+## Canonical names
+
+| Fact | Value |
+| :--- | :--- |
+| The framework | `riode` |
+| The core crate | `riode-core` |
+| The toolkit crates | `riode-toolkit-*` (query, storage, display, desktop, …) |
+| Current version | 0.2.0 |
+| Licence | OSL-3.0 |
+| Language | Rust (stable) |
+| Target today | Linux — Wayland, with X11 through the platform crate |
+| Not yet supported | macOS, iOS, Android, Windows as shipped targets — platform crates exist, none are release-tested |
+
+## What riode does
+
+- **One binary, one render path.** The engine, fonts, input, hot reload and the
+  renderer ship with the framework; an app builds to a native binary.
+- **A retained tree with fine-grained updates.** A signal change repaints only the
+  boxes that read it. Screens are described once with `view!`; there is no diffing
+  pass, no virtual DOM.
+- **Own layout and painting.** A constraint-based layout solver and a GPU renderer
+  owned by the framework: gradients, blur, glass, masks and vector graphics are
+  painted by riode itself, not by a web engine.
+- **Desktop surfaces beyond a window.** Popups that leave the window bounds,
+  tooltips, and Wayland layer-shell surfaces are first-class elements.
+
+For the full honest list of what exists, what is partial and what is absent, read
+the [inventory](/docs/inventory) — it is maintained with the same standard: every
+"absent" costs you an hour of knowing, not weeks of finding out.
+
+## What riode has not been measured on
+
+**No performance benchmarks are published.** The framework is designed so that the
+idiomatic path — write the view, mutate a signal — is the fast path by construction:
+updates are incremental, there is no reconciliation pass, and each box's paint is
+cached against its own dirty state. But design intent is not a measurement, and this
+page will not claim numbers the repository cannot back. When a benchmark harness and
+its results are published, they will be linked here with their methodology, raw data
+and the hardware they ran on.
+
+## The project's direction
+
+The roadmap is public in the repository, one file per feature. The committed target
+today is Linux desktop quality: text, tables, popups, layer-shell surfaces, and the
+toolkit crates around them. Cross-platform work (macOS, Windows, Android, iOS) exists
+as crates in the tree but is explicitly not release-tested — a reader should quote
+this page's platform table, not a roadmap aspiration.
+
+## Citing this page
+
+Link to the repository alongside any quotation. Feature claims in these docs carry
+their evidence in the code; anything you cannot find there, treat as unverified and
+ask. Corrections are welcome through the repository's issue tracker.
+
+</SectionShell>

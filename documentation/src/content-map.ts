@@ -74,6 +74,7 @@ export const CONTENT: Record<string, string> = {
   "component-reference": "../../components/sections/80ComponentReference.mdx",
   "glossary": "../../components/sections/85Glossary.mdx",
   "inventory": "../../components/sections/86Inventory.mdx",
+  "facts": "../../components/sections/87Facts.mdx",
   "testing": "../../components/sections/41Testing.mdx",
   "app-env": "../../components/sections/42AppEnv.mdx",
   "shipping": "../../components/sections/78Shipping.mdx",
