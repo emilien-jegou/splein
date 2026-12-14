@@ -150,11 +150,7 @@ impl Backend for WgpuBackend {
         if !self.renderer.ensure_swapchain() {
             // Window not mapped yet: no surface formats. Try again next frame.
             self.needs_present = true;
-            return Ok(PresentReport {
-                raster: Duration::ZERO,
-                present: Duration::ZERO,
-            }
-            .into());
+            return Ok(PresentOutcome::Deferred);
         }
         let scale = effective_scale(self.surface.as_ref(), self.renderer.renderer().options());
         if (scale - self.renderer.renderer().scale).abs() > f32::EPSILON {

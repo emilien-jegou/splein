@@ -9,6 +9,24 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
 
 ## p1
 
+- [ ] 🐛 **Report and reschedule an unavailable surface [S]** — `WgpuBackend::present` returns
+  `Presented` with zero timings when `ensure_swapchain()` finds no surface formats, although no frame
+  reached the surface. The backend sets `needs_present`, but the runner only schedules a retry from
+  `Engine::present_deferred()`; make the result truthful and prove a redraw is requested when the
+  surface becomes usable.
+  - **Landed 2026-12-23:** the reporting half. That branch returns `PresentOutcome::Deferred`, which
+    `frame_flow` turns into `Engine::defer_present()` and line 233 turns into `wants_redraw`, so the
+    retry no longer waits for an unrelated event. What is left is the gate: the probe that simulates
+    unavailable formats followed by a mapped surface.
+  - Why: diagnostics must not count an unpresented frame as presented, and a pending frame must not
+    depend on an unrelated future redraw event.
+  - Where: `crates/engines/riode-engine-wgpu/src/backend.rs` (`present`),
+    `renderer/presenting.rs` (`ensure_swapchain`), `crates/core/riode-core/src/app/runner/frame_flow.rs`
+    and `slot.rs`.
+  - Gate: a backend/host test simulates unavailable formats followed by a mapped surface; the first
+    attempt reports not-presented/deferred and the host schedules another attempt, which then records
+    exactly one successful presentation.
+
 - [ ] 📊 **Instrument CPU frame operations [M]** — Measure swapchain acquisition wait, pipeline compile
   duration and synchronous fallback count/reason, command encoding and CPU queue submission time.
   - Why: total frame time cannot distinguish computation from driver waiting.
@@ -60,14 +78,17 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
 
 - [ ] 🔬 **Audit frame pacing [M]** — Compare `wake = target - estimated cost - margin`, which riode
   already approximates with an average and 1 ms margin, against display feedback, timer jitter,
-  missed deadlines, variable refresh and multiple windows. Examine the Wayland host's choice not to
-  request frame callbacks.
+  missed deadlines, variable refresh and multiple windows. Determine whether the wake anchor should
+  be last attempt or last successful present: `WindowSlot::redraw` currently updates `last_present`
+  unconditionally, while `RendererCounters.present_interval` is measured only between successful
+  backend calls. Examine the Wayland host's choice not to request frame callbacks.
   - Why: an average and a CPU-side last-present timestamp can mispredict the display deadline.
   - Where: `app/runner/pacing.rs` (`compute_target_interval`, `compute_jit_wake`),
     `app/runner/slot.rs`, Wayland `handlers.rs` and surface refresh-rate adapters. The JIT policy
     already uses average compute plus 1 ms, capped at 85% of interval.
-  - Gate: traces compare wake, work, submission and display where available at 60/120 Hz and under
-    spikes; recommend a policy and a fallback for missing presentation feedback.
+  - Gate: traces compare wake, work, submission and display where available at 60/120 Hz, deferred
+    pipeline frames and surface errors; report tail latency/deadline misses and recommend a policy and
+    fallback for missing presentation feedback.
 
 - [ ] 🔬 **Map input-to-render ownership [L]** — Trace input dispatch, reactive updates, layout, scene
   creation, encoding, acquisition, submission and platform thread restrictions; inventory `Rc`,
