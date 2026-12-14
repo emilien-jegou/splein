@@ -3,18 +3,9 @@ use riode::prelude::*;
 use riode::paint::props::*;
 
 #[component]
-pub fn Pg09_F10_Effected() -> impl IntoElement {
-    let count = use_signal(0);
-    let doubled = use_signal(0);
-    use_effect(move || {
-        doubled.set(count.get() * 2);
-        || ()
-    });
+pub fn Pg09_F10_Ticking() -> impl IntoElement {
+    let seconds = use_signal(0);
+    use_interval(1.0, move || seconds.increment());
 
-    view! {
-        <col gap=8>
-            "{count} doubled is {doubled}"
-            <g on:click={move |_| count.increment()}>"+1"</g>
-        </col>
-    }
+    view! { "{seconds} seconds" }
 }

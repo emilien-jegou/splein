@@ -180,8 +180,8 @@ mod snippet_09signals_f5 {
 mod snippet_09signals_f6 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f6.rs"));
 }
-mod snippet_09signals_f8 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f8.rs"));
+mod snippet_09signals_f7 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f7.rs"));
 }
 mod snippet_09signals_f9 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f9.rs"));
@@ -198,8 +198,11 @@ mod snippet_09signals_f12 {
 mod snippet_09signals_f13 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f13.rs"));
 }
-mod snippet_09signals_f15 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f15.rs"));
+mod snippet_09signals_f14 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f14.rs"));
+}
+mod snippet_09signals_f16 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/09signals.f16.rs"));
 }
 mod snippet_10transitions {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/10transitions.rs"));
@@ -429,6 +432,9 @@ mod snippet_33dynamicprop {
 mod snippet_33dynamicprop_f1 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/33dynamicprop.f1.rs"));
 }
+mod snippet_33dynamicprop_f2 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/33dynamicprop.f2.rs"));
+}
 mod snippet_34visible {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/34visible.rs"));
 }
@@ -575,6 +581,9 @@ mod snippet_63hooks_f1 {
 }
 mod snippet_63hooks_f3 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/63hooks.f3.rs"));
+}
+mod snippet_63hooks_f4 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/63hooks.f4.rs"));
 }
 mod snippet_64paintvalues {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/64paintvalues.rs"));

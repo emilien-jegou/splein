@@ -2,16 +2,20 @@
 use riode::prelude::*;
 use riode::paint::props::*;
 
+fn Pg09_F6_bump(by: i32, count: Signal<i32>) {
+    count.update(|n| *n += by);
+}
+
 #[component]
-pub fn Pg09_F6_InProps() -> impl IntoElement {
-    let size = use_signal(48.0);
+pub fn Pg09_F6_Copied() -> impl IntoElement {
+    let count = use_signal(0);
 
     view! {
         <col gap=8>
-            <g w=size h=size />
+            "{count}"
             <row gap=8>
-                <g on:click={move |_| size.increment()}>"bigger"</g>
-                <g on:click={move |_| size.decrement()}>"smaller"</g>
+                <g on:click={move |_| Pg09_F6_bump(1, count)}>"+1"</g>
+                <g on:click={move |_| Pg09_F6_bump(10, count)}>"+10"</g>
             </row>
         </col>
     }

@@ -58,6 +58,32 @@ a constant run — it renders what it was handed at build. Drop the `.get()` and
 child is a binding: `{count}`, `{label}` and `"{count} of {limit}"` all re-fill. Keep
 the value on a prop, or branch with an `if` chain or a `for` loop.
 
+## A prop reads like a signal, so one helper serves both
+
+A prop is a value source, and it says so with a trait: `SignalRead<T>`. So does a signal, so does a
+derived value. A helper that only reads — a formatter, a validator, a label builder — takes the
+capability and works with all three, and it cannot write back:
+
+```rust
+fn price_label(price: impl SignalRead<f32>) -> String {
+    format!("{:.2} EUR", price.get())
+}
+
+fn labels(price: Signal<f32>, doubled: Computed<f32>, price_prop: Prop<f32>) -> [String; 3] {
+    // a signal, a memo and a prop all fit the same bound
+    [
+        price_label(price),
+        price_label(doubled),
+        price_label(price_prop),
+    ]
+}
+```
+
+Reading through the capability tracks like any other read: a dynamic prop re-reads its source, a
+context-backed prop resolves through the nearest provider, and a static one answers without
+subscribing to anything. `Readable<T>` is the larger trait an animation needs — the same read plus
+the runtime and a ticker — and it is deliberately not what a plain helper asks for.
+
 ## A paint is a value too
 
 `fill` takes a `Paint` — a solid `Color`, a `Fill`, a `Gradient` — so a live fill has to

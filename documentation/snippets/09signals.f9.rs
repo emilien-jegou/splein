@@ -3,9 +3,11 @@ use riode::prelude::*;
 use riode::paint::props::*;
 
 #[component]
-pub fn Pg09_F9_Ticking() -> impl IntoElement {
-    let seconds = use_signal(0);
-    use_interval(1.0, move || seconds.increment());
+pub fn Pg09_F9_Sheet() -> impl IntoElement {
+    let open = use_signal(false);
 
-    view! { "{seconds} seconds" }
+    view! {
+        <g w=320 h=200
+           x=Prop::Static(0.0f32).when(move || open.get(), 240.0f32) />
+    }
 }

@@ -67,11 +67,13 @@ That is why `bind` and `track` both exist: `t.bind(x)` claims the slot (right fo
 | `use_mutation().run(work)` | a `Mutation<I, O>` you trigger with its handle | `use_mutation().run(save)` | `useMutation` |
 | context | a value read against the nearest `<Provider data={…}>` | `Ctx::new()` as a prop marker, or a `#[context]` argument | `createContext` + `useContext` |
 | a viewport question | how far through the viewport a box is, and whether it crossed a threshold | `r.viewport_progress()` / `r.in_view(0.3)` | an `IntersectionObserver` |
+| `use_memo(move \| \| …)` | one derived value owned by this component: created once, re-armed with this build's captures, and shared by every reader — see [Signals](/signals) | `use_memo(move \| \| count() * 2)` | `useMemo` |
 | the FLIP follower alone | a `Signal<Transform>` plus a `FlipHandle` | `use_layout(r.clone(), Spring::snappy())` — the ref by value, it is `Clone` | the escape hatch: layout motion is declared on the container (`layout-motion="animate"`, inherited) |
 
-There is no `use_computed` in `riode::prelude`: derive with `.map()` when a value is reused, or build
-a one-off prop with `Prop::dynamic(move || …)`. The remembered variant does exist — `use_computed`,
-`use_derived` — in `riode-toolkit-util`, for a derivation you want to keep across rebuilds by key.
+`use_memo` is the derivation hook: one value per component instance, re-armed with this build's
+captures, so text, conditions and child props can share it. For a one-off value inside one
+expression, `.map()` or `Prop::dynamic(move || …)` is enough — and `riode-toolkit-util` keeps the
+keyed `use_computed` / `use_derived` for a derivation you want to remember by name.
 
 ## The rest of the family
 
@@ -82,6 +84,8 @@ the hook scope, recalled by call order:
 | :--- | :--- |
 | `use_signal_keyed("k", initial)` / `use_signal!("file#k", initial)` | a signal recalled **by key** — the form to use behind a conditional, after an early return, or in a reordering list |
 | `use_effect(move \| \| …)` | a subscription that re-arms on rebuild; the body returns an `impl FnOnce()` teardown |
+| `use_hook(\|\| Connection::new())` | a value this instance builds once and keeps — the supported way for a custom hook to own a controller, a cache or a connection |
+| `use_callback(move \| info \| …)` | one `Handler<T>` for the whole instance: pass it to as many children as you like, and a rebuild replaces the closure under them |
 | `use_effect_post_layout(move \| dt \| …)` | a per-frame callback, after layout, with the frame delta in seconds |
 | `use_interval(seconds, action)` / `use_timeout(seconds, action)` / `use_interval_toggle(seconds)` | a repeating timer, a one-shot, and a `Signal<bool>` that alternates on that period |
 | `Transition::gates(0.0).gate(cond, value).bind()` | a follower that chases the first gate that is active — `hovered` → `4.0`, `pressed` → `6.0`, else `0.0`, in one chain instead of a signal kept in step |
@@ -100,7 +104,7 @@ the hook scope, recalled by call order:
 | `use_gesture()` | a `Signal<Option<Point>>` for the pointer, when you need the position rather than a drag |
 | `use_async(move \| \| fetch())` | a `Signal<AsyncValue<T>>` fed from a worker thread: `Loading`, `Ready`, `Failed` |
 | `spawn_task(work, apply)` / `pump_tasks(&runtime)` | the two halves `use_async` is built from, for a task whose result you apply yourself |
-| `use_memo(move \| \| …)` / `use_format!("{a} {b:.2}")` | one derived value owned by this component — created once, re-armed by each rebuild — and a tracked format string whose holes are signals. A memo follows signal reads only: a `rect()` read inside it is a sample, not a subscription |
+| `use_format!("{a} {b:.2}")` | a tracked format string whose holes are signals, rebuilt when any hole moves |
 | `use_exit(Transition::ease(0.24))` | declare how long *this* component's departure lasts, and get the clock to paint it with — see below |
 | `use_exit_block(Duration::from_millis(240))` | the same clock, asking instead that the branch replacing this component wait for it |
 | `use_enter(Transition::ease(0.24))` | how long *this* component's arrival takes, and the clock to paint it with — the mirror of `use_exit` |
@@ -189,6 +193,36 @@ Work never runs on the UI thread, however busy the pool is. A submission the que
 parked in the session and offered again next frame, so overload costs a frame of latency rather than
 a frozen handler. A pool that never has room gives up after a bound and says so once, at warn; the
 task's `AsyncValue` stays `Loading`, which is what "this never ran" looks like.
+
+## A resource is a future, driven by the frame
+
+`use_resource(run)` is the other half of async work, and it is deliberately a different machine:
+the future is polled on the UI thread at frame seams, so a read inside it is an ordinary tracked
+read. Change what it read and the work restarts; change something else and it does not.
+
+```rust
+let user_id = use_signal(1_u32);
+// the read of `user_id` is what restarts this work when it changes
+let user = use_resource(move || async move {
+    let label = format!("user {}", user_id());
+    std::future::ready(Ok::<String, String>(label)).await
+});
+
+let text = match user.get() {
+    Resource::Pending => String::from("loading"),
+    Resource::Ready(name) => name,
+    Resource::Failed(error) => format!("failed: {error}"),
+    Resource::Broken(why) => format!("broken: {why}"),
+};
+```
+
+`restart()` abandons the run in flight and starts a new one (`Pending` while it works — the previous
+answer is not shown), and `cancel()` abandons it without a successor. Both work by *dropping* the
+future, which is why a superseded run can never deliver a stale result. The work must not block:
+there is no async runtime behind it, so "waiting" means "ask again next frame".
+
+Use `use_async` instead when the work belongs on a worker thread — a decode, a parse, a blocking
+read — and `use_resource` when it is a chain of awaits that should be restarted when an input moves.
 
 ## A signal is `Copy`, so a handler never goes stale
 

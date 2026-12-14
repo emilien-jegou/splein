@@ -853,17 +853,6 @@ facts were already in the tree.
 
 ## Queued from features
 
-- [ ] 🧭 **Teach reactive hooks and inputs** — update signals, hooks and reactive-prop pages for
-  `memo.md`, `reactive-call-reads.md`, `custom-hooks.md`, `reactive-read-capability.md`,
-  `reactive-resource.md`, `callback-hook.md` and `hook-diagnostics.md` as their surfaces land.
-  - Why: authors need to distinguish `count()` as an immediate tracked snapshot from `count` as a
-    live input, and understand memo initialization, shared prop reads, callback/resource lifetimes
-    and custom hook diagnostics.
-  - Where: `documentation/src/components/sections/09Signals.mdx`,
-    `documentation/src/components/sections/33DynamicProp.mdx`, `documentation/src/components/sections/63Hooks.mdx`.
-  - Gate: the pages use the shipped signatures, document geometry timing and conversion limits, and
-    their snippets compile through the documentation gate.
-
 ## The last three feature pages, 2026-12-20
 
 The queue is empty for the first time: every item `Queued from features` ever held has been written.

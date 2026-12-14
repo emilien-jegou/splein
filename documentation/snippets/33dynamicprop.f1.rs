@@ -2,15 +2,15 @@
 use riode::prelude::*;
 use riode::paint::props::*;
 
-#[component]
-pub fn Pg33_F1_Tint() -> impl IntoElement {
-    let accent = use_signal(Color::hex(0x2563EB));
-    let wash = accent.map(|c| Paint::from(c.with_alpha(0.2)));   // Computed<Paint>
+fn Pg33_F1_price_label(price: impl SignalRead<f32>) -> String {
+    format!("{:.2} EUR", price.get())
+}
 
-    view! {
-        <col gap=8>
-            <g w=80 h=40 fill={move || Paint::from(accent.get())} />
-            <g w=80 h=40 fill=wash />
-        </col>
-    }
+fn Pg33_F1_labels(price: Signal<f32>, doubled: Computed<f32>, price_prop: Prop<f32>) -> [String; 3] {
+    // a signal, a memo and a prop all fit the same bound
+    [
+        Pg33_F1_price_label(price),
+        Pg33_F1_price_label(doubled),
+        Pg33_F1_price_label(price_prop),
+    ]
 }

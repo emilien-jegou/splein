@@ -1,9 +1,9 @@
-// 09Signals.mdx, fence 15 — compiled by `scripts/doc-snippets.py`.
+// 09Signals.mdx, fence 16 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
 use riode::paint::props::*;
 
 #[component]
-pub fn Pg09_F15_Trap() -> impl IntoElement {
+pub fn Pg09_F16_Trap() -> impl IntoElement {
     let count = use_signal(0);
     // Read once, at build time: a plain value, not a live one.
     let snapshot = format!("{} items", count.get());

@@ -3,15 +3,18 @@ use riode::prelude::*;
 use riode::paint::props::*;
 
 #[component]
-pub fn Pg09_F4_Combined() -> impl IntoElement {
-    let width = use_signal(3);
-    let height = use_signal(4);
-    let area = width.combine(height, |w, h| w * h);
+pub fn Pg09_F4_Derived() -> impl IntoElement {
+    let count = use_signal(0);
+    let label = count.map(|n| match n {
+        0 => String::from("empty"),
+        1 => String::from("one item"),
+        n => format!("{n} items"),
+    });
 
     view! {
         <col gap=8>
-            "{width} by {height} is {area}"
-            <g on:click={move |_| width.increment()}>"wider"</g>
+            "{label}"
+            <g on:click={move |_| count.increment()}>"add"</g>
         </col>
     }
 }

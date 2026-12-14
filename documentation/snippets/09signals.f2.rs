@@ -3,19 +3,14 @@ use riode::prelude::*;
 use riode::paint::props::*;
 
 #[component]
-pub fn Pg09_F2_Writing() -> impl IntoElement {
-    let count = use_signal(0);
-    let name = use_signal(String::from("riode"));
-    let open = use_signal(false);
+pub fn Pg09_F2_Calling() -> impl IntoElement {
+    let count = use_signal(2);
+    let doubled = use_memo(move || count() * 2);
 
     view! {
-        <col gap=8>
-            <g on:click={move |_| count.set(0)}>"reset"</g>
-            <g on:click={move |_| count.update(|n| *n += 10)}>"+10"</g>
-            <g on:click={move |_| name.set(name.get().to_uppercase())}>
-                {name.map(|n| n.to_uppercase())}
-            </g>
-            <g on:click={move |_| open.toggle()}>"{open}"</g>
+        <col gap=4>
+            <g on:click={move |_| count.set(count() + 1)}>"+1"</g>
+            "{count} / {doubled}"
         </col>
     }
 }

@@ -62,6 +62,33 @@ pub fn Reading() -> impl IntoElement {
 Two holes, two independent signals, one string. Change `count` and only that number changes — the
 template around it is not rebuilt.
 
+## `count()` is a read, too
+
+A handle is callable: `count()` is `count.get()`, in the same tracked sense — inside a memo, an
+effect or a grown expression it subscribes exactly as the explicit spelling does. Neither is
+faster, and `.get()` is not deprecated; the call is there so a derived expression reads like the
+arithmetic it is.
+
+```rust
+#[component]
+pub fn Calling() -> impl IntoElement {
+    let count = use_signal(2);
+    let doubled = use_memo(move || count() * 2);
+
+    view! {
+        <col gap=4>
+            <g on:click={move |_| count.set(count() + 1)}>"+1"</g>
+            "{count} / {doubled}"
+        </col>
+    }
+}
+```
+
+Calling reads; it never writes and never takes a guard, so `count` is never declared `mut` — the
+*value* is mutable, the binding is not. The one distinction that survives: `count` in a prop
+position is a live binding (the leaf re-reads it), while `count()` is a value as of now. Pass the
+handle when you want the leaf to follow it, call it when you want the number.
+
 ## Writing goes through the handle
 
 `set` replaces the value, `update` edits it in place, and numeric and boolean signals have the
@@ -395,7 +422,7 @@ resolved, which is every frame.
 | riode | web |
 | :--- | :--- |
 | `use_signal(0)` | `useState(0)` |
-| `count.get()` | reading the value in a render |
+| `count.get()` / `count()` | reading the value in a render |
 | `count.set(3)` / `.update(\|n\| …)` | the setter |
 | `count.map(\|n\| …)` | `useMemo` over a dependency |
 | passing a `Signal<T>` down | prop-drilling a state and its setter |

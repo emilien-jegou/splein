@@ -2,8 +2,17 @@
 use riode::prelude::*;
 use riode::paint::props::*;
 
-fn example() {
-    let _ = {
-    let selected = use_signal!("selected", 0);
-    };
+#[component]
+pub fn Pg09_F12_Gliding() -> impl IntoElement {
+    let x = use_signal(0.0);
+    let glide = Transition::snappy().bind(x);
+
+    view! {
+        <col gap=8>
+            // the producer, so the follower is read every frame; `glide.get()` here
+            // would be one read at build and the box would never move
+            <g transform={move || Transform::from_translation(glide.get(), 0.0)} />
+            <g on:click={move |_| x.increment()}>"nudge"</g>
+        </col>
+    }
 }

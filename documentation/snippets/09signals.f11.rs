@@ -3,16 +3,18 @@ use riode::prelude::*;
 use riode::paint::props::*;
 
 #[component]
-pub fn Pg09_F11_Gliding() -> impl IntoElement {
-    let x = use_signal(0.0);
-    let glide = Transition::snappy().bind(x);
+pub fn Pg09_F11_Effected() -> impl IntoElement {
+    let count = use_signal(0);
+    let doubled = use_signal(0);
+    use_effect(move || {
+        doubled.set(count.get() * 2);
+        || ()
+    });
 
     view! {
         <col gap=8>
-            // the producer, so the follower is read every frame; `glide.get()` here
-            // would be one read at build and the box would never move
-            <g transform={move || Transform::from_translation(glide.get(), 0.0)} />
-            <g on:click={move |_| x.increment()}>"nudge"</g>
+            "{count} doubled is {doubled}"
+            <g on:click={move |_| count.increment()}>"+1"</g>
         </col>
     }
 }

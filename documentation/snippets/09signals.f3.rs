@@ -3,18 +3,19 @@ use riode::prelude::*;
 use riode::paint::props::*;
 
 #[component]
-pub fn Pg09_F3_Derived() -> impl IntoElement {
+pub fn Pg09_F3_Writing() -> impl IntoElement {
     let count = use_signal(0);
-    let label = count.map(|n| match n {
-        0 => String::from("empty"),
-        1 => String::from("one item"),
-        n => format!("{n} items"),
-    });
+    let name = use_signal(String::from("riode"));
+    let open = use_signal(false);
 
     view! {
         <col gap=8>
-            "{label}"
-            <g on:click={move |_| count.increment()}>"add"</g>
+            <g on:click={move |_| count.set(0)}>"reset"</g>
+            <g on:click={move |_| count.update(|n| *n += 10)}>"+10"</g>
+            <g on:click={move |_| name.set(name.get().to_uppercase())}>
+                {name.map(|n| n.to_uppercase())}
+            </g>
+            <g on:click={move |_| open.toggle()}>"{open}"</g>
         </col>
     }
 }
