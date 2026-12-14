@@ -60,18 +60,18 @@ fn a_tuple_is_the_string_it_lowers_to() {
 fn an_underscore_leaves_the_side_to_the_next_declaration() {
     // Read as a box: top and left stated, right and bottom untouched.
     let skipped = view! { <g p=(8, _, _, 36) /> }.into_def();
-    assert_eq!(skipped.padding.top.get(), 8.0);
-    assert_eq!(skipped.padding.left.get(), 36.0);
-    assert_eq!(skipped.padding.right.get(), 0.0, "nothing wrote the right");
-    assert_eq!(skipped.padding.bottom.get(), 0.0);
+    assert_eq!(skipped.padding.top.points().get(), 8.0);
+    assert_eq!(skipped.padding.left.points().get(), 36.0);
+    assert_eq!(skipped.padding.right.points().get(), 0.0, "nothing wrote the right");
+    assert_eq!(skipped.padding.bottom.points().get(), 0.0);
 
     // Now with a later, wider declaration: it fills exactly the two sides the tuple left open, and
     // cannot reach the two it stated (a named side outranks a pair).
     let filled = view! { <g p=(8, _, _, 36) py=2 px=4 /> }.into_def();
-    assert_eq!(filled.padding.top.get(), 8.0, "stated, and a pair cannot reach it");
-    assert_eq!(filled.padding.left.get(), 36.0);
-    assert_eq!(filled.padding.right.get(), 4.0, "the pair filled the right");
-    assert_eq!(filled.padding.bottom.get(), 2.0, "…and the bottom");
+    assert_eq!(filled.padding.top.points().get(), 8.0, "stated, and a pair cannot reach it");
+    assert_eq!(filled.padding.left.points().get(), 36.0);
+    assert_eq!(filled.padding.right.points().get(), 4.0, "the pair filled the right");
+    assert_eq!(filled.padding.bottom.points().get(), 2.0, "…and the bottom");
 
     // The string spelling of the same four positions is the same box.
     assert_eq!(
@@ -86,8 +86,8 @@ fn the_form_decides_the_rank_whichever_way_it_was_written() {
     let tuple = view! { <g p=(8, 16) px=4 /> }.into_def();
     let text = view! { <g p="8pt 16pt" px=4 /> }.into_def();
     assert_eq!(tuple.padding, text.padding, "the two spellings disagree");
-    assert_eq!(tuple.padding.left.get(), 4.0, "a named axis beats a pair");
-    assert_eq!(tuple.padding.top.get(), 8.0, "…and cannot reach a stated vertical");
+    assert_eq!(tuple.padding.left.points().get(), 4.0, "a named axis beats a pair");
+    assert_eq!(tuple.padding.top.points().get(), 8.0, "…and cannot reach a stated vertical");
 }
 
 #[test]

@@ -218,6 +218,32 @@ pub fn refusal(error: MeasureError, token: &str, what: &str) -> Error {
     }
 }
 
+/// A laid-out length that may also be a **share** of the containment: `12pt`, or `10%`.
+///
+/// The door for a property whose resolved size depends on the box that contains it — a padding, a
+/// margin. It is not the door for a distance (`gap`, `x`) or for a size (`w`), because those have no
+/// containing extent to be a share *of*: a size is the extent.
+///
+/// `%` is a unit, and it is why this is a separate door rather than a variant of [`arranged`]: a
+/// percentage is not an unresolved distance, it is a different kind of answer, and the type it
+/// produces says so.
+pub fn share(token: &str, what: &str) -> Result<super::box_spacing::Side> {
+    let text = token.trim();
+    if let Some(ratio) = text.strip_suffix('%') {
+        let ratio: f32 = ratio
+            .trim()
+            .parse()
+            .map_err(|_| refusal(MeasureError::NotALength, text, what))?;
+        if !ratio.is_finite() {
+            return Err(refusal(MeasureError::NotALength, text, what));
+        }
+        return Ok(super::box_spacing::Side::Percent(ratio / 100.0));
+    }
+    arranged(text)
+        .map(super::box_spacing::Side::Points)
+        .map_err(|error| refusal(error, text, what))
+}
+
 /// One token as a length, as a value grammar reads it, with a sentence when it is not one.
 ///
 /// `what` names the thing in the author's words (`a width`, `a padding`) so the message can say which

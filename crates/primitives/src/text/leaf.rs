@@ -901,18 +901,19 @@ impl Primitive for TextLeaf {
         let config = self.config.borrow();
         let slot = Self::state_slot(state);
         // Layout to paint with: the cached run, or a fallback shaped at the used width.
+        // The padding layout actually used: a share in it was resolved against the containing block,
+        // which paint has no way to name.
+        let pad = state.used_padding();
         let layout = config.resolve_paint_layout(
             crate::text::shared_text().as_ref(),
             slot.borrow().cached_layout.clone(),
             PaintShape {
                 fit_width: style.width.measures_content(),
-                resolved_width: (bounds.width - style.padding.horizontal()).max(0.0),
+                resolved_width: (bounds.width - pad.horizontal(None)).max(0.0),
                 resize_window: ctx.resize_window(),
             },
         );
-
-        let pad = style.padding;
-        let run_y = ctx.abs_origin_y() + pad.top.get();
+        let run_y = ctx.abs_origin_y() + pad.top.points().get();
         let adj = slot
             .borrow_mut()
             .placement
@@ -926,8 +927,11 @@ impl Primitive for TextLeaf {
         ctx.mark_has_glyph_runs();
         ctx.and_settled(slot.borrow().placement.is_settled());
         ctx.and_settled(slot.borrow().props.is_settled(config.color));
-        if pad.left.get() != 0.0 || pad.top.get() != 0.0 {
-            ctx.command(SceneCommand::PushOffset(Point::new(pad.left.get(), pad.top.get())));
+        if !pad.is_zero() {
+            ctx.command(SceneCommand::PushOffset(Point::new(
+                pad.left.points().get(),
+                pad.top.points().get(),
+            )));
         }
         if adj != 0.0 {
             ctx.command(SceneCommand::PushOffset(Point::new(0.0, adj)));
@@ -959,7 +963,7 @@ impl Primitive for TextLeaf {
         if adj != 0.0 {
             ctx.command(SceneCommand::PopOffset);
         }
-        if pad.left.get() != 0.0 || pad.top.get() != 0.0 {
+        if !pad.is_zero() {
             ctx.command(SceneCommand::PopOffset);
         }
     }

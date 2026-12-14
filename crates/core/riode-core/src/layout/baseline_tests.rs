@@ -42,7 +42,7 @@ fn blank(border: f32) -> Contender {
 fn two_sizes_land_on_one_baseline() {
     let big = run(24.0);
     let small = run(14.0);
-    let line = Line::of(&[small, big]).expect("both runs publish a baseline");
+    let line = Line::of(&[small, big], None).expect("both runs publish a baseline");
     // The taller run sets the shared baseline; the deeper one sets how far the line hangs below it.
     assert_eq!(line.ascent, 24.0 * 0.8);
     assert_eq!(line.descent, 24.0 - 24.0 * 0.8);
@@ -66,7 +66,7 @@ fn a_margin_pushes_the_type_down_with_its_box() {
         before: 10.0,
         ..run(14.0)
     };
-    let line = Line::of(&[run(24.0), shifted]).expect("both publish a baseline");
+    let line = Line::of(&[run(24.0), shifted], None).expect("both publish a baseline");
     assert_eq!(
         line.ascent,
         10.0 + 14.0 * 0.8,
@@ -83,7 +83,7 @@ fn a_margin_pushes_the_type_down_with_its_box() {
 fn a_box_without_type_hangs_from_its_trailing_edge() {
     let text = run(24.0);
     let plain = blank(10.0);
-    let line = Line::of(&[text, plain]).expect("one publisher is a group");
+    let line = Line::of(&[text, plain], None).expect("one publisher is a group");
     assert_eq!(
         line.offset(plain),
         24.0 * 0.8 - 10.0,
@@ -98,7 +98,7 @@ fn a_box_without_type_hangs_from_its_trailing_edge() {
 #[test]
 fn a_tall_box_without_type_reaches_above_the_line() {
     let plain = blank(40.0);
-    let line = Line::of(&[run(14.0), plain]).expect("one publisher is a group");
+    let line = Line::of(&[run(14.0), plain], None).expect("one publisher is a group");
     assert!(near(line.offset(plain), 14.0 * 0.8 - 40.0));
     assert!(
         near(line.offset(plain) + 40.0, line.ascent),
@@ -108,8 +108,8 @@ fn a_tall_box_without_type_reaches_above_the_line() {
 
 #[test]
 fn a_line_where_nothing_publishes_has_no_group() {
-    assert_eq!(Line::of(&[blank(10.0), blank(20.0)]), None);
-    assert_eq!(Line::of(&[]), None, "an empty line asked for nothing");
+    assert_eq!(Line::of(&[blank(10.0), blank(20.0)], None), None);
+    assert_eq!(Line::of(&[], None), None, "an empty line asked for nothing");
 }
 
 /// `baseline(last)` is the caller's choice of *which* number each box offers; the arithmetic is the
@@ -124,7 +124,7 @@ fn the_deeper_baseline_is_the_one_the_line_uses() {
         baseline: Some(60.0),
     };
     let caption = run(14.0);
-    let line = Line::of(&[paragraph, caption]).expect("both publish a baseline");
+    let line = Line::of(&[paragraph, caption], None).expect("both publish a baseline");
     assert_eq!(line.ascent, 60.0, "the paragraph's last line leads");
     assert_eq!(
         line.offset(caption),

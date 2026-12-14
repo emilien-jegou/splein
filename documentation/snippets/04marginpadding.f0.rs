@@ -5,11 +5,10 @@ use riode::paint::props::*;
 fn example() -> impl IntoElement {
     view! {
         <g>
-            <g p=(8, 16) />                  // vertical, horizontal — the pair form
-            <g p=(8, _) />                   // the bottom and top, and nothing horizontal
-            <g p=(8, 16, 24, 36) />          // top right bottom left
-            <g p=(8, 16, _, 36) />           // top right bottom left, with the bottom left alone
-            <col gap=(8, 16) />              // rows, then columns
+            <g p="10%" />                    // 40 on every side inside a 400-point block
+            <g p="10% 8pt" />                // a share horizontally, points vertically
+            <g m="5%" />                     // outside the box, same rule
+            <g p="10%" w=100 />              // still 40: the share is of the block, not of the box
         </g>
     }
 }

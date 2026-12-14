@@ -52,7 +52,13 @@ pub(crate) fn child_boxes(
             Probe::Height => compute_child_desired_for_height(arena, child, constraints, None, None),
             Probe::Width => compute_child_desired(arena, child, constraints, None, None),
         };
-        let margin = arena.get(child).style.margin;
+        // The offer the child was given is its containing block, so a share in its margin resolves
+        // here — once, before the rule sees it.
+        let margin = arena
+            .get(child)
+            .style
+            .margin
+            .resolved(Some(constraints.max_width));
         boxes.push(ChildBox {
             size: Room::new(desired.width.get(), desired.height.get()),
             margin,
@@ -89,18 +95,13 @@ pub(crate) fn measure(arena: &mut TreeArena, input: CustomMeasure<'_>) -> Intrin
         outer,
         probe,
     } = input;
-    let content = Constraints {
-        min_width: (constraints.min_width - pad.horizontal()).max(0.0),
-        max_width: (constraints.max_width - pad.horizontal()).max(0.0),
-        min_height: (constraints.min_height - pad.vertical()).max(0.0),
-        max_height: (constraints.max_height - pad.vertical()).max(0.0),
-    };
+    let content = constraints.inset_by(pad);
     let boxes = child_boxes(arena, children, content, probe);
     let room = Room::new(content.max_width, content.max_height);
     let measured = arranger.measure(room, &boxes);
     IntrinsicSize::of(
-        Px::from(measured.width + pad.horizontal()).at_most(outer.0),
-        Px::from(measured.height + pad.vertical()).at_most(outer.1),
+        Px::from(measured.width + pad.horizontal(None)).at_most(outer.0),
+        Px::from(measured.height + pad.vertical(None)).at_most(outer.1),
     )
 }
 
@@ -144,8 +145,8 @@ pub(crate) fn arrange(
     for (index, &child) in normal.iter().enumerate() {
         let slot = rects.get(index).copied().unwrap_or(ResolvedRect::ZERO);
         let placed = ResolvedRect::new(
-            pad.left.get() + slot.x,
-            pad.top.get() + slot.y,
+            pad.left.points().get() + slot.x,
+            pad.top.points().get() + slot.y,
             slot.width.max(0.0),
             slot.height.max(0.0),
         );
@@ -162,8 +163,9 @@ pub(crate) fn arrange(
             node_abs,
         );
     }
-    extent - match dir {
-        Direction::Horizontal => pad.left.get(),
-        Direction::Vertical => pad.top.get(),
-    }
+    extent
+        - match dir {
+            Direction::Horizontal => pad.left.points().get(),
+            Direction::Vertical => pad.top.points().get(),
+        }
 }

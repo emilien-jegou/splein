@@ -164,9 +164,14 @@ fn form(count: usize) -> TokenStream2 {
 ///
 /// The cast is the one thing a tuple needs that a string does not: `p=(8, 16)` writes integers, and a
 /// spacing is a length in points, so the element is read as one. `p=(8.0, 16.0)` casts to itself.
+/// One side of a tuple: a number in the layout's space, which is a **distance** — a tuple has no
+/// unit spelling, so a share is written in the string form (`p="10% 8pt"`), where a `%` can say what
+/// it is a share of.
 fn stated(side: Option<Expr>) -> TokenStream2 {
     match side {
-        Some(expr) => quote! { ::core::option::Option::Some((#expr) as f32) },
+        Some(expr) => {
+            quote! { ::core::option::Option::Some(::riode::foundation::Inset::distance((#expr) as f32)) }
+        }
         None => quote! { ::core::option::Option::None },
     }
 }
@@ -198,7 +203,9 @@ mod box_tuple_tests {
     fn every_arity_expands_and_carries_its_own_rank() {
         let one = padding(quote! { (8,) }).expect("one value");
         assert!(one.contains("BoxForm::One"), "{one}");
-        assert_eq!(one.matches("Some((").count(), 4, "{one}");
+        // Every side of a tuple is a *distance*: a tuple has no unit spelling, so a share is written
+        // in the string form, where a `%` can say what it is a share of.
+        assert_eq!(one.matches("Inset::distance").count(), 4, "{one}");
 
         let pair = padding(quote! { (8, 16) }).expect("a pair");
         assert!(pair.contains("BoxForm::Axis"), "{pair}");

@@ -67,34 +67,38 @@ impl Sense {
     }
 
     /// The cross-axis margins of one box, in axis order.
-    pub(crate) fn cross_margins(self, margins: &Margin) -> CrossMargins {
+    ///
+    /// `against` is the container's content width: a share in a margin is a fraction of the
+    /// containing block's *inline* size, on both axes, which is CSS's rule and the reason one
+    /// reference is enough.
+    pub(crate) fn cross_margins(self, margins: &Margin, against: Option<f32>) -> CrossMargins {
         match self {
             Self::Horizontal => CrossMargins {
-                start: margins.top.get(),
-                end: margins.bottom.get(),
+                start: margins.top.resolve(against).get(),
+                end: margins.bottom.resolve(against).get(),
             },
             Self::Vertical => CrossMargins {
-                start: margins.left.get(),
-                end: margins.right.get(),
+                start: margins.left.resolve(against).get(),
+                end: margins.right.resolve(against).get(),
             },
         }
     }
 
     /// The margin one box spends before its main-axis content starts.
-    pub(crate) fn main_margin(self, margins: &Margin) -> f32 {
-        self.main_margins(margins).start
+    pub(crate) fn main_margin(self, margins: &Margin, against: Option<f32>) -> f32 {
+        self.main_margins(margins, against).start
     }
 
     /// Both of a box's main-axis margins, leading then trailing, in the order the flow spends them.
-    pub(crate) fn main_margins(self, margins: &Margin) -> CrossMargins {
+    pub(crate) fn main_margins(self, margins: &Margin, against: Option<f32>) -> CrossMargins {
         match self {
             Self::Horizontal => CrossMargins {
-                start: margins.left.get(),
-                end: margins.right.get(),
+                start: margins.left.resolve(against).get(),
+                end: margins.right.resolve(against).get(),
             },
             Self::Vertical => CrossMargins {
-                start: margins.top.get(),
-                end: margins.bottom.get(),
+                start: margins.top.resolve(against).get(),
+                end: margins.bottom.resolve(against).get(),
             },
         }
     }
@@ -127,14 +131,14 @@ impl Sense {
     ) -> ResolvedRect {
         match self {
             Self::Horizontal => ResolvedRect::new(
-                pad.left.get() + main,
-                pad.top.get() + cross,
+                pad.left.points().get() + main,
+                pad.top.points().get() + cross,
                 main_len,
                 cross_len,
             ),
             Self::Vertical => ResolvedRect::new(
-                pad.left.get() + cross,
-                pad.top.get() + main,
+                pad.left.points().get() + cross,
+                pad.top.points().get() + main,
                 cross_len,
                 main_len,
             ),
@@ -224,7 +228,13 @@ impl WrapLayout<'_> {
                                 // A cell offers its width and the box decides how much of it to
                                 // occupy — the one asymmetry with a line, which offers what the
                                 // allocator already divided.
-                                box_size: own_cell_box(arena, sense, self.normal[index], size),
+                                box_size: own_cell_box(
+                                    arena,
+                                    sense,
+                                    self.normal[index],
+                                    size,
+                                    Some(self.content_w),
+                                ),
                                 share: place.cross_span as f32,
                             }
                         })
@@ -290,12 +300,18 @@ impl WrapLayout<'_> {
 /// with something left over for `self-justify` to move it through. An intent that measures its
 /// content reads the cell instead, because inside a tight cell the content width and the cell are
 /// one number.
-fn own_cell_box(arena: &TreeArena, sense: Sense, child: NodeId, cell: f32) -> f32 {
+fn own_cell_box(
+    arena: &TreeArena,
+    sense: Sense,
+    child: NodeId,
+    cell: f32,
+    against: Option<f32>,
+) -> f32 {
     let node = arena.get(child);
     own_main_size(
         sense.main_intent(&node.style),
         cell,
-        sense.main_margins(&node.style.margin),
+        sense.main_margins(&node.style.margin, against),
     )
 }
 
@@ -407,15 +423,17 @@ pub(crate) fn layout_wrapped(
                 parent,
                 intent,
                 measured[index].1[k],
-                sense.cross_margins(&margin),
+                sense.cross_margins(&margin, Some(layout.content_w)),
             );
             sized.push((content_len, offset));
             banded.push((k, child));
         }
         let borders: SmallVec<[f32; 8]> = banded.iter().map(|&(k, _)| sized[k].0).collect();
         let members: SmallVec<[NodeId; 8]> = banded.iter().map(|&(_, child)| child).collect();
-        if let Some(line) = baseline::group(arena, align, &members, &borders) {
-            for (slot, offset) in baseline::offsets(arena, align, &members, &borders, line) {
+        if let Some(line) = baseline::group(arena, align, &members, &borders, Some(layout.content_w)) {
+            for (slot, offset) in
+                baseline::offsets(arena, align, &members, &borders, line)
+            {
                 sized[banded[slot].0].1 = offset;
             }
         }
@@ -436,7 +454,7 @@ pub(crate) fn layout_wrapped(
             let rect = sense.rect(
                 pad,
                 (
-                    main_offset + sense.main_margin(&margin),
+                    main_offset + sense.main_margin(&margin, Some(layout.content_w)),
                     tops.get(index).copied().unwrap_or(0.0) + offset,
                 ),
                 (

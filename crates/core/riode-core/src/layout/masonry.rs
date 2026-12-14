@@ -102,8 +102,8 @@ pub(crate) fn place(
         let (main, margin, intent, main_intent) = {
             let node = arena.get(child);
             (
-                sense.main_margins(&node.style.margin),
-                sense.cross_margins(&node.style.margin),
+                sense.main_margins(&node.style.margin, Some(content_w)),
+                sense.cross_margins(&node.style.margin, Some(content_w)),
                 sense.cross_intent(&node.style),
                 sense.main_intent(&node.style),
             )

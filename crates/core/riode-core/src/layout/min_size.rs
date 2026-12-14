@@ -41,9 +41,12 @@ fn cached_min_size(cache: &LayoutCache, axis: Direction) -> Option<f32> {
 
 fn measure_min_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
     let style = arena.get(id).style.clone();
+    // A min-content pass has no containing block to name: the box's own offer is exactly what this
+    // pass is computing toward, so a share in the padding is zero here (CSS's own rule for a
+    // percentage against an indefinite size). It contributes to the used size, not to the floor.
     let pad = match axis {
-        Direction::Horizontal => style.padding.horizontal(),
-        Direction::Vertical => style.padding.vertical(),
+        Direction::Horizontal => style.padding.horizontal(None),
+        Direction::Vertical => style.padding.vertical(None),
     };
     if floor_is_reachable(&style, axis) {
         return pad;
@@ -83,8 +86,8 @@ fn min_group_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
     if flow.is_empty() {
         let pad = arena.get(id).style.padding;
         return match axis {
-            Direction::Horizontal => pad.horizontal(),
-            Direction::Vertical => pad.vertical(),
+            Direction::Horizontal => pad.horizontal(None),
+            Direction::Vertical => pad.vertical(None),
         };
     }
 
@@ -93,8 +96,10 @@ fn min_group_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
     for child in &flow {
         let child_min = compute_min_size(arena, *child, axis);
         let margins = match axis {
-            Direction::Horizontal => arena.get(*child).style.margin.horizontal(),
-            Direction::Vertical => arena.get(*child).style.margin.vertical(),
+            // The child's containing block is this box's content, which is what this pass is
+            // measuring — so a share in its margin has no reference and states nothing.
+            Direction::Horizontal => arena.get(*child).style.margin.horizontal(None),
+            Direction::Vertical => arena.get(*child).style.margin.vertical(None),
         };
         let item = child_min + margins;
         sum += item;
@@ -109,16 +114,16 @@ fn min_group_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
         let pad = arena.get(id).style.padding;
         return widest
             + match axis {
-                Direction::Horizontal => pad.horizontal(),
-                Direction::Vertical => pad.vertical(),
+                Direction::Horizontal => pad.horizontal(None),
+                Direction::Vertical => pad.vertical(None),
             };
     }
     let gap_px = gap.along(axis).0;
     let pad = arena.get(id).style.padding;
     sum + gap_px * (flow.len().saturating_sub(1)) as f32
         + match axis {
-            Direction::Horizontal => pad.horizontal(),
-            Direction::Vertical => pad.vertical(),
+            Direction::Horizontal => pad.horizontal(None),
+            Direction::Vertical => pad.vertical(None),
         }
 }
 

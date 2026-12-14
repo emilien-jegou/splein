@@ -91,11 +91,11 @@ fn the_named_side_wins_and_the_pair_beats_the_whole_box() {
     // whatever the write order. `p="12pt"` then `px="4pt"` keeps the vertical 12 and takes the
     // horizontal 4.
     assert_eq!(
-        view! { <g p="12pt" px="4pt" /> }.into_def().padding.to_array(),
+        view! { <g p="12pt" px="4pt" /> }.into_def().padding.to_array(None),
         [12.0, 4.0, 12.0, 4.0]
     );
     assert_eq!(
-        view! { <g px="4pt" p="12pt" /> }.into_def().padding.to_array(),
+        view! { <g px="4pt" p="12pt" /> }.into_def().padding.to_array(None),
         [12.0, 4.0, 12.0, 4.0],
         "the more specific statement wins whatever the order"
     );

@@ -51,7 +51,9 @@ pub(crate) fn resolve_absolute_child(
     (parent_width, parent_height): (f32, f32),
     (desired_w, desired_h): (f32, f32),
 ) -> ResolvedRect {
-    let m = node.style.margin;
+    // The containing block is the box this one is placed in, so its width is the reference a share
+    // in the margin takes.
+    let m = node.style.margin.resolved(Some(parent_width));
     let anchor = node.style.anchor.unwrap_or(Anchor::TopLeft);
 
     // An inset wins on the axis it states; `anchor` supplies the axis no inset states. That is the
@@ -63,13 +65,13 @@ pub(crate) fn resolve_absolute_child(
         anchor,
         parent_width,
         desired_w,
-        (m.left.get(), m.right.get()),
+        (m.left.points().get(), m.right.points().get()),
     );
     let (y, height) = insets.down(
         anchor,
         parent_height,
         desired_h,
-        (m.top.get(), m.bottom.get()),
+        (m.top.points().get(), m.bottom.points().get()),
     );
 
     ResolvedRect::new(x, y, width, height)

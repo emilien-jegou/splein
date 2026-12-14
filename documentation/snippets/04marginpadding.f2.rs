@@ -4,6 +4,6 @@ use riode::paint::props::*;
 
 fn example() -> impl IntoElement {
     view! {
-        <g p=4 if @pressed { p=16 } />     // 4 at rest, 16 while pressed, 4 again after
+        <g p=(8, _, _, 36) px=4 />       // top 8, left 36, and the two horizontal sides at 4
     }
 }

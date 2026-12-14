@@ -80,6 +80,20 @@ pub struct CoreState {
     /// purge of the last blocking leaver is what takes this out and reconciles it. `None` for every
     /// parent that is not waiting, which is all of them almost always.
     pub(crate) held_children: Option<Vec<crate::dsl::Element>>,
+    /// The padding this node was laid out with, its shares already resolved.
+    ///
+    /// A padding states its sides as [`crate::foundation::Inset`]s — a distance or a share of the
+    /// containing block — and only layout knows the containing block. Paint needs the used number
+    /// again (a text run is shaped inside the content box), so layout records it here rather than
+    /// letting paint guess a containing block it cannot see. Written before the first paint of any
+    /// node, and kept across a cached frame, which is right: a cached frame used the same padding.
+    pub(crate) used_padding: crate::foundation::Padding,
+    /// The content box width this node resolved for itself in the current layout pass.
+    ///
+    /// It is the *containing block* of this node's children: a share in a child's padding or margin
+    /// is a fraction of this number, and the parent is always the one that knows it. Reset to zero
+    /// for a node that has never been laid out, which reads as "no block yet" rather than as a width.
+    pub(crate) content_width: f32,
 }
 
 /// Opaque per-node state owned by a leaf implementation (cached layouts,
@@ -141,6 +155,14 @@ impl NodeState {
             .as_ref()
             .map(|bits| bits.handle.report())
             .unwrap_or_default()
+    }
+
+    /// The padding this node was laid out with, its shares already resolved.
+    ///
+    /// The seam paint reads: a leaf shapes its content inside the content box, and a share in the
+    /// padding was resolved against a containing block only layout could name.
+    pub fn used_padding(&self) -> crate::foundation::Padding {
+        self.core.used_padding
     }
 }
 

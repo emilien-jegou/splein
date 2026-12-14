@@ -14,19 +14,18 @@ because it **cannot honour it**, never because its field happens to be an `f32`.
 | `Measure` (`Points` \| `Pixels`, `points(dsf)`) | stroke width, path stroke width, dash offset | bare = px, both units |
 | `Sizing` / `Track` | `w`/`h`, `cols`/`rows` | keywords, ratios, viewport units, `min`/`max`/`clamp`, and a bare number is points |
 
-Two of the four rows now say the same thing about a written length, because steps 1 and 2 landed. What
-is left of the inconsistency is the **storage**: the eight `f32` props cannot take a string at all, and
-no distance property can hold a ratio, so `p="10%"` still has nowhere to go even though the grammar
-could read it. `min-w` and `gap` disagree about `pt` for one reason only — one is typed `f32` and the
-other reads a grammar.
+Three of the four rows now say the same thing about a written length. The storage landed last: `p` and
+`m` hold an `Inset` per side, so a share of the containing block has somewhere to go and `p="10%"` is a
+legal inset. `gap` still holds points — see the decision below, which is a rule about what a gap is a
+share *of*, not a leftover.
 
 ## The target
 
 `Length` — `Measure` grown a ratio axis — stored by every distance property and resolved in exactly one
-place, where style becomes geometry. Each property declares a **capability**, and the refusal names it:
+place, where style becomes geometry. Each property declares an **extent**, and the refusal names it:
 
 ```rust
-enum Capability { Layout, Paint, Ratio, Viewport }   // what a property can honour
+enum Extent { NotAMeasurement, Allocation, Distance, Paint }   // what a property's number measures
 ```
 
 ```text
@@ -34,7 +33,8 @@ gap=12          gap="12pt"      gap="12px"      gap="10%"     // the last two on
 p=(10, 20)      p="10pt 20pt"   p="1px 0"                     // per-side, mixed units
 w="clamp(240pt, fill, 480pt)"   // a size, written: its bounds state their unit too
 stroke="1px #fff"               // unchanged: a device pixel, resolved at paint
-p="10%"                         // refused only while Ratio is undeclared, and the message says so
+p="10%"                         // a share of the containing block's inline size
+gap="10%"                       // refused: a gap is not a share of one box
 ```
 
 ## The census, counted
@@ -69,8 +69,8 @@ rows measure nothing:
 | `rows` | `Track` — the track list | allocation |
 | `auto-cols` | `Track` — the track list | allocation |
 | `auto-rows` | `Track` — the track list | allocation |
-| `p` | `Padding`/`Margin` over `Px` (box-spacing grammar) | distance |
-| `m` | `Padding`/`Margin` over `Px` (box-spacing grammar) | distance |
+| `p` | `Padding` — an `Inset` per side (box-spacing grammar) | distance |
+| `m` | `Margin` — an `Inset` per side (box-spacing grammar) | distance |
 | `px` | `f32` of points (scalar length grammar) | distance |
 | `py` | `f32` of points (scalar length grammar) | distance |
 | `pt` | `f32` of points (scalar length grammar) | distance |
@@ -117,12 +117,12 @@ rows measure nothing:
 | `outline` | `Measure` — keeps `pt` or `px` | paint |
 <!-- END CENSUS -->
 
-56 rows: 54 vocabulary rows and the two size names. What it says about the step that is left: **25 of the 38 distances are a number at the
-root** — 22 a plain `f32` of points (the twelve axis/side offsets, `gap-x`/`gap-y`, `x`/`y`,
-`scroll-offset-x`/`-y`, `overscroll`, `rounded`, `squircle`, `fs`) and three `Px`-backed (`p`, `m`,
-`gap`). The other 13 are grammars that already read a length — the six placement coordinates,
-`shape`, the three shadow spellings, `transform`, `ls`, `lh` — and they inherit whatever the storage
-becomes. Two corrections this pass made to the plan: **`shadow` is a distance**, not paint, because
+56 rows: 54 vocabulary rows and the two size names. What it says about the step that is left: **23 of
+the 38 distances are a number at the root** — 22 a plain `f32` of points (the twelve axis/side offsets,
+`gap-x`/`gap-y`, `x`/`y`, `scroll-offset-x`/`-y`, `overscroll`, `rounded`, `squircle`, `fs`) and `gap`,
+which is `Px`-backed on purpose. The other 15 are grammars that read a length — the six placement
+coordinates, `shape`, the three shadow spellings, `transform`, `ls`, `lh`, and the two box spacings,
+which now read a share as well as a distance. Two corrections this pass made to the plan: **`shadow` is a distance**, not paint, because
 its offsets and blur read `length::laid_out` and so refuse `px`; and **`outline` is paint**, like the
 seven `stroke` spellings. Both are now facts on the rows rather than guesses in prose.
 
@@ -139,30 +139,8 @@ no unit at all.
 
 ## Items
 
-- [ ] 🧱 **`Length` as the one value, and the ratio axis with it** — `Measure` grows `Percent`, keeps
-  `points(dsf)`, gains the resolve that a ratio needs, and becomes the type every distance property
-  stores. **This is the wide step and it may not be split**: while `Padding` holds a `Px` per side,
-  no amount of grammar work makes `gap="10%"` expressible.
-  - Why: this is the mechanism, and it is not a substitution. `Padding::horizontal()` is an `f32`
-    today and the layout arithmetic adds it to a size, so a ratio means the resolved inset is a *sum*
-    of a percentage and a point, computed where style becomes geometry — which changes the signature
-    every one of the **76** resolution call sites uses (`.horizontal()`, `.vertical()`, `.to_array()`,
-    `.along()`; `layout/group_measure.rs`, `layout/min_size.rs`, `layout/measure.rs`,
-    `foundation/arranger.rs`, `text/leaf.rs`, `baseline.rs`).
-  - Where: `crates/core/grammar/src/length.rs` (`Measure`), `foundation/spacing.rs` and `units.rs` for
-    storage, `layout/` for the one resolve.
-  - The reference, decided with the item: **a percentage resolves against the containing block's
-    inline size**, as CSS resolves `padding: 10%`, and an *indefinite* reference resolves to zero
-    rather than to a guess. The engine already hands the parent's content width down as
-    `constraints.max_width` (`group_measure.rs` subtracts a parent's own padding before measuring a
-    child), so the reference is the constraint the box was measured in and no new plumbing is needed.
-  - Gate: `gap=12` and `gap="12pt"` are one gap at any `dsf` (a 2.0-scale probe with two boxes), a
-    `p="10%"` inset is `0.1 ×` the containing block's width on three widths, an indefinite parent
-    gives zero, and `gap="12px"` keeps refusing because a gap is arranged. The refusal already names
-    the property and what it may state — `invalid value for \`gap\`: …` — and a negative inset stays
-    refused at the door that consumes the length, because a ratio is not a licence for one.
 - [ ] 🧱 **One page, one unit table** — the split (strokes in device pixels, everything else in points)
-  stated once where an author meets it, with the capability column beside it.
+  stated once where an author meets it, with the extent column beside it.
   - Why: `05FillStrokeRadius` and `40PropReference` each state half of it today.
   - Where: `05FillStrokeRadius.mdx`, `40PropReference.mdx`; queued rather than carried here — see
     `documentation.md`.
@@ -170,7 +148,7 @@ no unit at all.
 
 ## Decided, so it is not re-argued
 
-- **The capability is the door for a scalar length.** `parse_length` asks `props::Extent` rather than
+- **The extent is the door for a scalar length.** `parse_length` asks `props::Extent` rather than
   hardcoding `Bare::Stated`, and it refuses a length grammar declared on a row that says it measures
   nothing. One rule for `x="12"`, `min-w="12"` and `w="240"`: all three name their unit. The grammars
   that carry
@@ -185,12 +163,34 @@ no unit at all.
   the string and the number are one bound. `Px` stays as the *expression* door and that is not a
   leftover: a computed number is always points — a device pixel is a spelling, never a value — so an
   `impl Px` signature is the honest one for a value that did not come from a string.
-
+- **A share is a different kind of answer, not an unresolved distance** (2026-12-23). `Inset` is
+  `Points(Px) | Ratio(Finite)`, and `Side` in the grammar is `Points(f32) | Percent(f32)`, so the two
+  cannot collapse into one float with a flag. A share becomes a number in exactly one place —
+  `Inset::resolve(against)` — and every layout call site names its reference, because the compiler
+  enumerates them rather than letting a site miss one silently.
+- **The reference is the containing block's *inline* size**, and it is the **parent's content width**,
+  not the offer the box was given. `w=100` inside a 400-point parent is offered a tight 100 and is
+  still in a 400-wide block, and `p="10%"` there is 40. The parent records its content width in the
+  pass that resolves it (`state.core.content_width`), and its children read it one step later, which
+  is why no new plumbing crosses the tree. Both axes resolve against the inline size, as CSS resolves
+  `padding: 10%` top and bottom too — `spacing_share_probe.rs` pins that on a marker's origin.
+- **An indefinite reference is zero, never a guess.** `None` *and* an infinite size are the same
+  answer, because an unconstrained axis has no width to take a share of. This is why an intrinsic
+  pass (`measure.rs`, `group_measure.rs`, `min_size.rs`) reports no padding for a percentage: it is
+  the size those passes are computing toward. It is CSS's own rule and it is what keeps a share from
+  feeding back into the measurement it depends on.
+- **`Ratio` is declared for `p` and `m` only.** A gap's reference would be the container's *own*
+  share, not its block — a separate question with its own answer — so `Gap` keeps `Px`, the gap
+  grammar still refuses `%`, and `gap="10%"` is a sentence about a rule nobody has stated. The four
+  bounds keep points for the same reason a size does: they are allocation.
+- **A tuple states distances.** `p=(8, 16)` has no unit spelling, so no `%` is writable and every side
+  is `Inset::distance`; the string form is where a share is written, because that is where a token can
+  say what it is. Both spellings still meet in `Padding::of`, so they cannot drift about rank.
 - **A size keeps `Sizing`.** `w`/`h` feed allocation, so their vocabulary stays the keyword/ratio set;
   `clamp`/`min`/`max` are words in the string (2026-12-22).
 - **No `calc()`.** A composed length is a Rust expression on a computed value; that stays the answer.
-- **A percentage padding resolves against the parent's inline size**, matching CSS, if `Ratio` is
-  declared for spacing at all — a decision for the third item, not a detail of it.
+- **A painted box reads the padding layout used.** `state.used_padding()` is the one channel: paint
+  shapes a text run inside the content box and cannot name a containing block, so it does not try.
 
 ## The order it lands in
 
@@ -219,8 +219,10 @@ tree is red between them:
 4. ~~**The vocabulary knows every bound.**~~ **Landed with the census.** `min-w`/`max-w`/`min-h`/`max-h`
    are rows, so a written length reaches them; the census shrank from six non-rows to two, and
    `length_bounds_probe.rs` holds the spelling.
-5. **`Length` stored by the distance props, and the ratio axis with it.** The wide step, unsplittable,
-   sized by the 25-of-38 count and the 76 resolution sites.
+5. ~~**A share, stored by the box spacings.**~~ **Landed.** `Inset` per side on `Padding`/`Margin`,
+   `Side` in the box-spacing grammar, one `resolve(against)` and a reference every call site names.
+   Sized by the 23-of-38 count and the 57 resolution sites, and it did not need the 76 the plan
+   feared: the compiler enumerated them because the signatures changed together.
 6. **The one unit table on the pages**, and the census table moving there as the closing gate.
 
 Step 1 also grew a rule the item did not name, and then grew it wrong: an **exemption** for a size and

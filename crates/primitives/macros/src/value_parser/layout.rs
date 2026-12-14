@@ -167,9 +167,13 @@ pub(super) fn parse_box_spacing(
     let mut sides = [quote! {}, quote! {}, quote! {}, quote! {}];
     for (slot, side) in sides.iter_mut().zip(spec.sides()) {
         *slot = match side {
-            Some(value) => {
+            Some(riode_grammar::box_spacing::Side::Points(value)) => {
                 let value = finite_number(value, input.span(), prop, input)?;
-                quote! { ::core::option::Option::Some(#value) }
+                quote! { ::core::option::Option::Some(::riode::foundation::Inset::distance(#value)) }
+            }
+            Some(riode_grammar::box_spacing::Side::Percent(ratio)) => {
+                let ratio = finite_number(ratio, input.span(), prop, input)?;
+                quote! { ::core::option::Option::Some(::riode::foundation::Inset::share(#ratio)) }
             }
             None => quote! { ::core::option::Option::None },
         };

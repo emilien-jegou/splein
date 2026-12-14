@@ -47,10 +47,12 @@ pub(crate) fn compute_intrinsic(
 ) -> IntrinsicSize {
     let style = arena.get(node_id).style.clone();
     if let (Size::Fixed(w), Size::Fixed(h)) = (style.width, style.height) {
+        // An intrinsic pass has no containing block to name (see `group_measure`): a share in the
+        // padding states nothing toward the size it would be measured against.
         let pad = style.padding;
         let intrinsic = IntrinsicSize::of(
-            Px::from(w + pad.horizontal()),
-            Px::from(h + pad.vertical()),
+            Px::from(w + pad.horizontal(None)),
+            Px::from(h + pad.vertical(None)),
         );
         arena
             .get_mut(node_id)
@@ -137,8 +139,8 @@ fn measure_intrinsic_uncached(
 
     let pad = style.padding;
     let mut intrinsic = IntrinsicSize::of(
-        Px::from(raw.width.get() + pad.horizontal()),
-        Px::from(raw.height.get() + pad.vertical()),
+        Px::from(raw.width.get() + pad.horizontal(None)),
+        Px::from(raw.height.get() + pad.vertical(None)),
     );
     if let Some(height) = aspect_fit_height(&style, constraints) {
         intrinsic.height = height.at_most(constraints.max_height);

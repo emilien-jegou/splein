@@ -159,7 +159,9 @@ fn agree(members: &[(NodeId, Bands)]) -> Bands {
 /// Only the children that occupy space take a band, and a band is a child's margin box — the same
 /// quantity the allocator divides, so `gap` between them still comes from the member's own style.
 fn member_bands(arena: &mut TreeArena, child: NodeId, banded: Direction, width: f32) -> Bands {
-    let width = (width - arena.get(child).style.padding.horizontal()).max(0.0);
+    // The width the member was given is its containing block, so a share in its padding is taken of
+    // it; the bands are then measured inside the content box that leaves.
+    let width = (width - arena.get(child).style.padding.horizontal(Some(width))).max(0.0);
     let members = classify_children(arena, child).normal;
     let mut bands: Bands = SmallVec::with_capacity(members.len());
     for member in members {
@@ -186,10 +188,10 @@ fn member_bands(arena: &mut TreeArena, child: NodeId, banded: Direction, width: 
             .width
             .get(),
         };
-        let margin = arena.get(member).style.margin;
+        let margin = arena.get(member).style.margin.resolved(Some(width));
         let outer = match banded {
-            Direction::Vertical => margin.vertical(),
-            Direction::Horizontal => margin.horizontal(),
+            Direction::Vertical => margin.vertical(None),
+            Direction::Horizontal => margin.horizontal(None),
         };
         bands.push(measured + outer);
     }

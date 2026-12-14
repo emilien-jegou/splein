@@ -103,20 +103,20 @@ fn the_transition_attribute_is_built_through_the_same_grammar() {
 #[test]
 fn the_box_spacing_grammar_lowers_every_arity() {
     let one: Padding = riode::group::syntax::p::__prop!("12pt");
-    assert_eq!(one.to_array(), [12.0; 4]);
+    assert_eq!(one.to_array(None), [12.0; 4]);
 
     let pair: Padding = riode::group::syntax::p::__prop!("10pt 20pt");
-    assert_eq!(pair.to_array(), [10.0, 20.0, 10.0, 20.0]);
+    assert_eq!(pair.to_array(None), [10.0, 20.0, 10.0, 20.0]);
 
     let three: Padding = riode::group::syntax::p::__prop!("10pt 20pt 30pt");
-    assert_eq!(three.to_array(), [10.0, 20.0, 30.0, 20.0]);
+    assert_eq!(three.to_array(None), [10.0, 20.0, 30.0, 20.0]);
 
     let four: Padding = riode::group::syntax::p::__prop!("1pt 2pt 3pt 4pt");
-    assert_eq!(four.to_array(), [1.0, 2.0, 3.0, 4.0]);
+    assert_eq!(four.to_array(None), [1.0, 2.0, 3.0, 4.0]);
 
     // Every written length states its unit, and `m` is the same grammar one type over.
     let margin: Margin = riode::group::syntax::m::__prop!("10pt 20pt");
-    assert_eq!(margin.to_array(), [10.0, 20.0, 10.0, 20.0]);
+    assert_eq!(margin.to_array(None), [10.0, 20.0, 10.0, 20.0]);
 }
 
 /// The filter list is a grammar with two doors — the compile-time `filter!` and the run-time

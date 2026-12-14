@@ -2,9 +2,13 @@
 use riode::prelude::*;
 use riode::paint::props::*;
 
-fn example() {
-    let _ = {
-    let card = Padding::from("10pt 20pt");      // vertical 10, horizontal 20 — rank axis
-    let page = Margin::from("8pt 16pt 24pt 32pt");  // top right bottom left — rank sides
-    };
+fn example() -> impl IntoElement {
+    view! {
+        <g>
+            <g m="8pt 16pt 24pt 32pt" />                            // top right bottom left
+            <g m=Margin::sides(8.0, 16.0, 24.0, 32.0) />     // the same box, in Rust
+            <g m="8pt 16pt" />                                 // vertical, horizontal
+            <g m=Margin::symmetric(8.0, 16.0) />             // the same pair
+        </g>
+    }
 }

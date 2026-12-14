@@ -34,9 +34,13 @@ fn publish_available(arena: &mut TreeArena, node_id: NodeId, constraints: Constr
     let Some(axes) = arena.axes_of(node_id).map(|axes| axes.handle.clone()) else {
         return;
     };
+    // The containing block's inline size, which is the offer: a share in the padding is taken of
+    // the width the box was given, never of its own resolved width (the loop `Available` exists to
+    // avoid).
+    let against = Some(constraints.max_width);
     let offer = Available::of(
         (constraints.max_width, constraints.max_height),
-        (pad.horizontal(), pad.vertical()),
+        (pad.horizontal(against), pad.vertical(against)),
     );
     if axes.read::<Available>("available") == Some(offer) {
         return;
@@ -212,7 +216,7 @@ fn place_single_line(
         dir,
         align,
         pad,
-        content: (_content_w, content_h),
+        content: (content_w, content_h),
         avail_main,
         dist,
         gap_main,
@@ -239,7 +243,7 @@ fn place_single_line(
             let assigned_w = (plan.sizes[i] - prep.margins[i]).max(0.0);
             let (m, height_intent) = {
                 let n = arena.get(child);
-                (n.style.margin, n.style.height)
+                (n.style.margin.resolved(Some(content_w)), n.style.height)
             };
             let intrinsic_cross = if height_intent.measures_content() {
                 compute_child_desired(
@@ -261,18 +265,20 @@ fn place_single_line(
                 height_intent,
                 intrinsic_cross,
                 CrossMargins {
-                    start: m.top.get(),
-                    end: m.bottom.get(),
+                    start: m.top.points().get(),
+                    end: m.bottom.points().get(),
                 },
             );
             cross_content[i] = content;
-            cross_offset[i] = pad.top.get() + offset;
+            cross_offset[i] = pad.top.points().get() + offset;
         }
         // Then the one alignment that could not be answered per child: a baseline is inside the box,
         // so the line has to know every child's metric before the first of them can move.
-        if let Some(line) = baseline::group(arena, align, normal, &cross_content) {
-            for (i, offset) in baseline::offsets(arena, align, normal, &cross_content, line) {
-                cross_offset[i] = pad.top.get() + offset;
+        if let Some(line) = baseline::group(arena, align, normal, &cross_content, Some(content_w)) {
+            for (i, offset) in
+                baseline::offsets(arena, align, normal, &cross_content, line)
+            {
+                cross_offset[i] = pad.top.points().get() + offset;
             }
         }
     }
@@ -300,6 +306,7 @@ fn place_single_line(
             normal,
             dir,
             pad,
+            content_w,
             plan: &plan,
             prep,
             cross_content: &cross_content,
@@ -315,6 +322,8 @@ struct MainPlacement<'a> {
     normal: &'a [NodeId],
     dir: Direction,
     pad: Padding,
+    /// The container's content width: the inline size a share in a child's margin is taken of.
+    content_w: f32,
     plan: &'a MainAllocPlan,
     prep: &'a AxisPrep,
     cross_content: &'a [f32],
@@ -332,6 +341,7 @@ fn place_main_children(
         normal,
         dir,
         pad,
+        content_w,
         plan,
         prep,
         cross_content,
@@ -342,10 +352,14 @@ fn place_main_children(
         let main_alloc = plan.sizes[i];
         let main_box = plan.boxes[i];
         let main_m_start = {
-            let n = arena.get(child);
+            let margin = arena
+                .get(child)
+                .style
+                .margin
+                .resolved(Some(content_w));
             match dir {
-                Direction::Horizontal => n.style.margin.left.get(),
-                Direction::Vertical => n.style.margin.top.get(),
+                Direction::Horizontal => margin.left.points().get(),
+                Direction::Vertical => margin.top.points().get(),
             }
         };
         let content_cross = cross_content[i].max(0.0);
@@ -357,14 +371,14 @@ fn place_main_children(
         let main_start = cursor + justified_offset(child_justification(arena, child), main_alloc, main_box);
         let rect = match dir {
             Direction::Horizontal => ResolvedRect::new(
-                pad.left.get() + main_start + main_m_start,
+                pad.left.points().get() + main_start + main_m_start,
                 offset_cross,
                 main_len,
                 content_cross,
             ),
             Direction::Vertical => ResolvedRect::new(
                 offset_cross,
-                pad.top.get() + main_start + main_m_start,
+                pad.top.points().get() + main_start + main_m_start,
                 content_cross,
                 main_len,
             ),
@@ -401,8 +415,8 @@ fn place_collapsed(
     let CollapsedFlow { dir, pad, flow_end } = flow;
     for &child in collapsed {
         let rect = match dir {
-            Direction::Vertical => ResolvedRect::new(pad.left.get(), pad.top.get() + flow_end, 0.0, 0.0),
-            Direction::Horizontal => ResolvedRect::new(pad.left.get() + flow_end, pad.top.get(), 0.0, 0.0),
+            Direction::Vertical => ResolvedRect::new(pad.left.points().get(), pad.top.points().get() + flow_end, 0.0, 0.0),
+            Direction::Horizontal => ResolvedRect::new(pad.left.points().get() + flow_end, pad.top.points().get(), 0.0, 0.0),
         };
         place_child(arena, child, rect);
         layout_node_full(arena, child, Constraints::tight(0.0, 0.0), result, node_abs);
@@ -447,7 +461,7 @@ fn place_absolute(
         let origin = if fixed {
             Point::ZERO
         } else {
-            Point::new(node_abs.x + pad.left.get(), node_abs.y + pad.top.get())
+            Point::new(node_abs.x + pad.left.points().get(), node_abs.y + pad.top.points().get())
         };
         // A followed coordinate is read out of the tree being placed, not out of the published
         // snapshot: the snapshot is filled *after* the pass, so reading it here would answer `None`
@@ -486,7 +500,7 @@ fn place_absolute(
             )
         } else {
             (
-                ResolvedRect::new(pad.left.get() + slot.x, pad.top.get() + slot.y, slot.width, slot.height),
+                ResolvedRect::new(pad.left.points().get() + slot.x, pad.top.points().get() + slot.y, slot.width, slot.height),
                 node_abs,
             )
         };
@@ -857,10 +871,27 @@ fn perform_node_layout_inner(
     let (w, h) = resolve_node_bounds(arena, node_id, constraints);
     let resize_window = arena.resize_window_active();
     refit_leaf_to_width(arena, node_id, w, resize_window);
-    let pad = arena.get(node_id).style.padding;
+    // A share in a padding is a fraction of the *containing block's* inline size, which is the parent's
+    // content width — not the offer this box was given, because a box that states `w=100` inside a
+    // 400-wide parent is offered 100 and is still in a 400-wide block. The parent has already
+    // resolved its own content box this pass, so the fact is one read away.
+    //
+    // Resolved once, here: every pass below reads the same four numbers, so no two of them can
+    // disagree about what `p="10%"` means.
+    let against = arena
+        .parent(node_id)
+        .map(|parent| arena.get(parent).state.core.content_width);
+    let pad = arena.get(node_id).style.padding.resolved(against);
+    // Recorded for the passes that cannot name the containing block: paint (a text run is shaped
+    // inside the content box) and this node's own children, whose block is this content box.
+    {
+        let state = &mut arena.get_mut(node_id).state.core;
+        state.used_padding = pad;
+        state.content_width = (w - pad.horizontal(against)).max(0.0);
+    }
     let (content_w, content_h) = (
-        (w - pad.horizontal()).max(0.0),
-        (h - pad.vertical()).max(0.0),
+        (w - pad.horizontal(against)).max(0.0),
+        (h - pad.vertical(against)).max(0.0),
     );
     // The room this box was *offered*, published before anything it gates resolves.
     //

@@ -151,7 +151,9 @@ fn vertical_arm(arm: Arm<'_>) -> AxisPrep {
     for &child in normal {
         let (m, width_intent) = {
             let n = arena.get(child);
-            (n.style.margin, n.style.width)
+            // A share in a margin is a fraction of the containing block's inline size, and the
+            // container's content width is that size for every child of this box.
+            (n.style.margin.resolved(Some(content_w)), n.style.width)
         };
         let intrinsic_cross = if width_intent.measures_content() || width_intent.is_fold() {
             let probe = Constraints::loose(content_w, f32::INFINITY);
@@ -167,12 +169,12 @@ fn vertical_arm(arm: Arm<'_>) -> AxisPrep {
             width_intent,
             intrinsic_cross,
             CrossMargins {
-                start: m.left.get(),
-                end: m.right.get(),
+                start: m.left.points().get(),
+                end: m.right.points().get(),
             },
         );
         prep.cross_content.push(content);
-        prep.cross_offset.push(pad.left.get() + offset);
+        prep.cross_offset.push(pad.left.points().get() + offset);
         let d = compute_child_desired(
             arena,
             child,
@@ -182,17 +184,21 @@ fn vertical_arm(arm: Arm<'_>) -> AxisPrep {
         );
         let (height_intent, margin, flex) = {
             let n = arena.get(child);
-            (n.style.height, n.style.margin, n.style.flex())
+            (
+                n.style.height,
+                n.style.margin.resolved(Some(content_w)),
+                n.style.flex(),
+            )
         };
         let floor = compute_min_size(arena, child, Direction::Vertical);
-        prep.desired_main.push(d.height.get() + margin.vertical());
+        prep.desired_main.push(d.height.get() + margin.vertical(None));
         prep.is_fills
             .push(height_intent.is_fill() || height_intent.is_fold());
         prep.weights.push(height_intent.weight());
-        prep.margins.push(margin.vertical());
-        prep.min_mains.push(floor + margin.vertical());
+        prep.margins.push(margin.vertical(None));
+        prep.min_mains.push(floor + margin.vertical(None));
         prep.stated
-            .push(stated_outer(flex.min_height, flex.max_height, margin.vertical()));
+            .push(stated_outer(flex.min_height, flex.max_height, margin.vertical(None)));
         prep.claims
             .push(child_justification(arena, child).is_some());
     }
@@ -224,14 +230,14 @@ fn horizontal_arm(arm: Arm<'_>) -> AxisPrep {
         };
         let floor = compute_min_size(arena, child, Direction::Horizontal);
         prep.desired_main
-            .push(d.width.get() + margin.horizontal());
+            .push(d.width.get() + margin.horizontal(None));
         prep.is_fills
             .push(width_intent.is_fill() || width_intent.is_fold());
         prep.weights.push(width_intent.weight());
-        prep.margins.push(margin.horizontal());
-        prep.min_mains.push(floor + margin.horizontal());
+        prep.margins.push(margin.horizontal(None));
+        prep.min_mains.push(floor + margin.horizontal(None));
         prep.stated
-            .push(stated_outer(flex.min_width, flex.max_width, margin.horizontal()));
+            .push(stated_outer(flex.min_width, flex.max_width, margin.horizontal(None)));
         prep.claims
             .push(child_justification(arena, child).is_some());
         prep.cross_content.push(0.0);

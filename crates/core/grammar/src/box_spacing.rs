@@ -9,8 +9,10 @@
 //! the other two to whatever else declares them. It is the same word placement reads in `at=(0, _)`,
 //! and it is why a side is an `Option` here: a zero is a value, and so is a side nobody wrote.
 //!
-//! A padding and a margin are *laid out*, so each token is a length in points: `12` and `12pt` are
-//! the same inset and `12px` is refused, for the reason [`length::layout`] states.
+//! A padding and a margin are *laid out*, so each token is a length: `12pt` is a distance and
+//! `10%` is a share, `12px` is refused for the reason [`length::layout`] states, and so is a number
+//! that states no unit. A share is resolved once, against the containing block's inline size — see
+//! [`Side::resolve`], which is the whole of the rule.
 //!
 //! Two implementations used to disagree here: the attribute path took one to four values and the
 //! Rust path one, so `p="10pt 20pt"` compiled and `Padding::from("10pt 20pt")` answered `ZERO`.
@@ -39,27 +41,60 @@ pub enum Arity {
     Sides,
 }
 
+/// One side's value: a distance in the layout's space, or a share of the containing block.
+///
+/// Two variants rather than one number, because a percentage is not a length that happened to escape
+/// resolution — it is a *different kind of answer*, and the only place it becomes a number is
+/// [`Self::resolve`], where the box that contains it is known.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Side {
+    /// A laid-out distance, in logical points.
+    Points(f32),
+    /// A fraction of the containing block's inline size: `10%` is `0.1`.
+    Percent(f32),
+}
+
+impl Side {
+    /// The side in points, against the inline size it is a share of.
+    ///
+    /// A share of an *indefinite* size is zero, not a guess: a percentage never contributes to
+    /// determining the size it is measured against, which is the same rule CSS states for a
+    /// percentage against an auto-sized containing block. `against` is therefore `None` only where
+    /// the caller genuinely has no containing block to name.
+    pub fn resolve(self, against: Option<f32>) -> f32 {
+        match self {
+            Self::Points(points) => points,
+            // An indefinite size is `None` *or* an infinite one: an axis nothing bounded has no
+            // width to take a share of, so the share is zero rather than a product with infinity.
+            Self::Percent(ratio) => match against {
+                Some(size) if size.is_finite() => ratio * size.max(0.0),
+                _ => 0.0,
+            },
+        }
+    }
+}
+
 /// A parsed box spacing, in CSS order.
 ///
 /// Each side is `None` when the form wrote `_` for it — *unstated*, which is not zero: it is the
 /// permission another declaration has to fill it.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Spec {
-    /// Top inset, in logical points.
-    pub top: Option<f32>,
+    /// Top inset.
+    pub top: Option<Side>,
     /// Right inset.
-    pub right: Option<f32>,
+    pub right: Option<Side>,
     /// Bottom inset.
-    pub bottom: Option<f32>,
+    pub bottom: Option<Side>,
     /// Left inset.
-    pub left: Option<f32>,
+    pub left: Option<Side>,
     /// Which form was written.
     pub arity: Arity,
 }
 
 impl Spec {
     /// The four sides, top first, as written.
-    pub fn sides(self) -> [Option<f32>; 4] {
+    pub fn sides(self) -> [Option<Side>; 4] {
         [self.top, self.right, self.bottom, self.left]
     }
 }
@@ -79,7 +114,7 @@ pub fn parse(input: &str) -> Result<Spec> {
             "a box spacing takes at most four values — top, right, bottom, left",
         ));
     }
-    let mut values: [Option<f32>; 4] = [None; 4];
+    let mut values: [Option<Side>; 4] = [None; 4];
     for (at, (offset, token)) in tokens.iter().enumerate() {
         // `_` is *unstated*, which the type carries so the lowering can leave the side alone. In the
         // one-value form there is no side to leave: `_` there would state nothing at all.
@@ -94,7 +129,7 @@ pub fn parse(input: &str) -> Result<Spec> {
             continue;
         }
         values[at] = Some(
-            length::layout(token, "a padding")
+            length::share(token, "a padding")
                 .map_err(|error| Error::new(*offset, error.message().to_owned()))?,
         );
     }

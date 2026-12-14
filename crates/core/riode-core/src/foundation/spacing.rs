@@ -1,6 +1,8 @@
 // Single responsibility: External margin, internal padding, and inter-element gap spatial models.
 
 use super::units::Px;
+use super::Finite;
+use riode_grammar::box_spacing::Side;
 
 // ── Precedence, not "last non-zero" ─────────────────────────────────────────
 //
@@ -30,9 +32,95 @@ pub enum BoxForm {
     Sides,
 }
 
+/// One side of a box spacing: a distance in the layout's space, or a share of the box that contains it.
+///
+/// A share is not an unresolved distance — it is a different *kind* of answer, and it becomes a number
+/// in exactly one place, [`Self::resolve`]. That is why the type carries the distinction instead of
+/// storing a flag beside a float: a padding that is `10%` is not a padding of some number of points
+/// that nobody has found yet.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Inset {
+    /// A distance, in logical points.
+    Points(Px),
+    /// A fraction of the containing block's inline size: `10%` is `0.1`.
+    Ratio(Finite),
+}
+
+impl Default for Inset {
+    fn default() -> Self {
+        Self::ZERO
+    }
+}
+
+impl Inset {
+    /// No inset.
+    pub const ZERO: Self = Self::Points(Px::ZERO);
+
+    /// The inset in points, against the inline size it is a share of.
+    ///
+    /// A share of an *indefinite* size is zero rather than a guess, which is CSS's own rule for a
+    /// percentage against an auto-sized containing block: a percentage never contributes to
+    /// determining the size it is measured against.
+    pub fn resolve(self, against: Option<f32>) -> Px {
+        match self {
+            Self::Points(points) => points,
+            // An indefinite size is `None` *or* an infinite one, which is how an unconstrained axis
+            // arrives: both mean there is no width to take a share of, so the share is zero.
+            Self::Ratio(ratio) => match against {
+                Some(size) if size.is_finite() => Px::from(ratio.get() * size.max(0.0)),
+                _ => Px::ZERO,
+            },
+        }
+    }
+
+    /// A distance in logical points, saturated so a non-length never becomes one.
+    ///
+    /// The doors the generated attribute code takes: a literal from `p="12pt"` is a distance, and one
+    /// from `p="10%"` is a share — the two spellings are different *kinds*, so they get different
+    /// constructors rather than one float and a flag.
+    pub fn distance(points: f32) -> Self {
+        Self::Points(Px::saturating(points))
+    }
+
+    /// A share of the containing block's inline size, `10%` stated as `0.1`.
+    pub fn share(ratio: f32) -> Self {
+        Self::Ratio(Finite::new(ratio).unwrap_or(Finite::constant(0.0)))
+    }
+
+    /// The distance this side states, for a side that is already resolved.
+    ///
+    /// A share with no box to take it of is nothing, which is the answer [`Self::resolve`] gives
+    /// too — this is the same statement without a containing block to pass.
+    pub const fn points(self) -> Px {
+        match self {
+            Self::Points(points) => points,
+            Self::Ratio(_) => Px::ZERO,
+        }
+    }
+
+    /// Whether this inset states anything at all.
+    pub fn is_zero(self) -> bool {
+        match self {
+            Self::Points(points) => points.is_zero(),
+            Self::Ratio(ratio) => ratio.get() == 0.0,
+        }
+    }
+}
+
+/// The grammar's spelling of a side, saturated into the type the layout runs on: a number that is not
+/// a length is not representable here.
+impl From<Side> for Inset {
+    fn from(side: Side) -> Self {
+        match side {
+            Side::Points(points) => Self::Points(Px::saturating(points)),
+            Side::Percent(ratio) => Self::Ratio(Finite::new(ratio).unwrap_or(Finite::constant(0.0))),
+        }
+    }
+}
+
 /// One side's winner: the incoming value when it was declared at least as specifically as the one
 /// already there.
-const fn pick(mine: Px, my_rank: u8, theirs: Px, their_rank: u8) -> Px {
+const fn pick(mine: Inset, my_rank: u8, theirs: Inset, their_rank: u8) -> Inset {
     if their_rank >= my_rank && their_rank > UNSET {
         theirs
     } else {
@@ -44,17 +132,18 @@ macro_rules! four_sided {
     ($name:ident, $doc:literal) => {
         #[doc = $doc]
         ///
-        /// The four sides are [`Px`], so an inset that is `NaN` or negative is not representable:
-        /// the `f32` constructors saturate through [`Px::saturating`], and the entry points a view
-        /// reaches (`p=`, `px=`, a theme string, a stored preference) all come through them. What
-        /// the layout passes consume is [`Self::horizontal`] and [`Self::vertical`] — the same
-        /// values, already validated, as the floats the arithmetic runs on.
+        /// The four sides are [`Inset`]s, so an inset that is `NaN` or negative is not
+        /// representable: the constructors saturate, and the entry points a view reaches (`p=`,
+        /// `px=`, a theme string, a stored preference) all come through them. What the layout passes
+        /// consume is [`Self::horizontal`] and [`Self::vertical`], which take the containing block's
+        /// inline size — the one number a percentage needs, and the only reason an inset is not
+        /// already a float.
         #[derive(Copy, Clone, Debug, Default)]
         pub struct $name {
-            pub top: Px,
-            pub right: Px,
-            pub bottom: Px,
-            pub left: Px,
+            pub top: Inset,
+            pub right: Inset,
+            pub bottom: Inset,
+            pub left: Inset,
             /// How each side was declared, top/right/bottom/left. Deliberately outside equality:
             /// re-declaring the same geometry must not read as a change.
             rank: [u8; 4],
@@ -62,10 +151,10 @@ macro_rules! four_sided {
 
         impl $name {
             pub const ZERO: Self = Self {
-                top: Px::ZERO,
-                right: Px::ZERO,
-                bottom: Px::ZERO,
-                left: Px::ZERO,
+                top: Inset::ZERO,
+                right: Inset::ZERO,
+                bottom: Inset::ZERO,
+                left: Inset::ZERO,
                 rank: [UNSET; 4],
             };
 
@@ -73,7 +162,7 @@ macro_rules! four_sided {
             ///
             /// `None` is a side the author wrote `_` for: it is *unstated* rather than zero, so
             /// whatever else declares it wins and this value stays out of the way.
-            pub const fn of(form: BoxForm, sides: [Option<f32>; 4]) -> Self {
+            pub const fn of(form: BoxForm, sides: [Option<Inset>; 4]) -> Self {
                 const fn rank(form: BoxForm) -> u8 {
                     match form {
                         BoxForm::One => ALL,
@@ -81,13 +170,13 @@ macro_rules! four_sided {
                         BoxForm::Sides => SIDE,
                     }
                 }
-                const fn side(value: Option<f32>) -> Px {
+                const fn side(value: Option<Inset>) -> Inset {
                     match value {
-                        Some(value) => Px::saturating(value),
-                        None => Px::ZERO,
+                        Some(value) => value,
+                        None => Inset::ZERO,
                     }
                 }
-                const fn declared(value: Option<f32>, rank: u8) -> u8 {
+                const fn declared(value: Option<Inset>, rank: u8) -> u8 {
                     match value {
                         Some(_) => rank,
                         None => UNSET,
@@ -107,8 +196,12 @@ macro_rules! four_sided {
                 }
             }
 
+            /// The same points on every side.
+            ///
+            /// Every `f32` constructor saturates through [`Px`], so a number that is not a length
+            /// never becomes one: these are the doors a view, a theme or a stored preference reaches.
             pub const fn all(val: f32) -> Self {
-                let val = Px::saturating(val);
+                let val = Inset::Points(Px::saturating(val));
                 Self {
                     top: val,
                     right: val,
@@ -119,7 +212,10 @@ macro_rules! four_sided {
             }
 
             pub const fn symmetric(y: f32, x: f32) -> Self {
-                let (y, x) = (Px::saturating(y), Px::saturating(x));
+                let (y, x) = (
+                    Inset::Points(Px::saturating(y)),
+                    Inset::Points(Px::saturating(x)),
+                );
                 Self {
                     top: y,
                     right: x,
@@ -134,30 +230,30 @@ macro_rules! four_sided {
             }
 
             pub const fn x(val: f32) -> Self {
-                let val = Px::saturating(val);
+                let val = Inset::Points(Px::saturating(val));
                 Self {
-                    top: Px::ZERO,
+                    top: Inset::ZERO,
                     right: val,
-                    bottom: Px::ZERO,
+                    bottom: Inset::ZERO,
                     left: val,
                     rank: [UNSET, AXIS, UNSET, AXIS],
                 }
             }
 
             pub const fn y(val: f32) -> Self {
-                let val = Px::saturating(val);
+                let val = Inset::Points(Px::saturating(val));
                 Self {
                     top: val,
-                    right: Px::ZERO,
+                    right: Inset::ZERO,
                     bottom: val,
-                    left: Px::ZERO,
+                    left: Inset::ZERO,
                     rank: [AXIS, UNSET, AXIS, UNSET],
                 }
             }
 
             pub const fn top(val: f32) -> Self {
                 Self {
-                    top: Px::saturating(val),
+                    top: Inset::Points(Px::saturating(val)),
                     ..Self::ZERO
                 }
                 .with_rank(0)
@@ -165,7 +261,7 @@ macro_rules! four_sided {
 
             pub const fn right(val: f32) -> Self {
                 Self {
-                    right: Px::saturating(val),
+                    right: Inset::Points(Px::saturating(val)),
                     ..Self::ZERO
                 }
                 .with_rank(1)
@@ -173,7 +269,7 @@ macro_rules! four_sided {
 
             pub const fn bottom(val: f32) -> Self {
                 Self {
-                    bottom: Px::saturating(val),
+                    bottom: Inset::Points(Px::saturating(val)),
                     ..Self::ZERO
                 }
                 .with_rank(2)
@@ -181,7 +277,7 @@ macro_rules! four_sided {
 
             pub const fn left(val: f32) -> Self {
                 Self {
-                    left: Px::saturating(val),
+                    left: Inset::Points(Px::saturating(val)),
                     ..Self::ZERO
                 }
                 .with_rank(3)
@@ -194,11 +290,34 @@ macro_rules! four_sided {
 
             pub const fn sides(top: f32, right: f32, bottom: f32, left: f32) -> Self {
                 Self {
-                    top: Px::saturating(top),
-                    right: Px::saturating(right),
-                    bottom: Px::saturating(bottom),
-                    left: Px::saturating(left),
+                    top: Inset::Points(Px::saturating(top)),
+                    right: Inset::Points(Px::saturating(right)),
+                    bottom: Inset::Points(Px::saturating(bottom)),
+                    left: Inset::Points(Px::saturating(left)),
                     rank: [SIDE; 4],
+                }
+            }
+
+            /// The four sides as the grammar wrote them.
+            pub const fn insets(&self) -> [Inset; 4] {
+                [self.top, self.right, self.bottom, self.left]
+            }
+
+            /// Whether this spacing states nothing at all.
+            pub fn is_zero(&self) -> bool {
+                self.insets().iter().all(|side| side.is_zero())
+            }
+
+            /// The same four sides with every share resolved, against the inline size they are a
+            /// share of — for the passes that read a whole box more than once.
+            pub fn resolved(&self, against: Option<f32>) -> Self {
+                let side = |value: Inset| Inset::Points(value.resolve(against));
+                Self {
+                    top: side(self.top),
+                    right: side(self.right),
+                    bottom: side(self.bottom),
+                    left: side(self.left),
+                    rank: self.rank,
                 }
             }
 
@@ -235,29 +354,40 @@ macro_rules! four_sided {
                 }
             }
 
-            pub fn horizontal(&self) -> f32 {
-                self.left.get() + self.right.get()
+            /// The inline insets, in points, against the containing block's inline size.
+            ///
+            /// Both horizontal sides are shares of the **inline** size, as CSS resolves
+            /// `padding: 10%` — the same number for a left and a right inset, not one for each axis.
+            pub fn horizontal(&self, against: Option<f32>) -> f32 {
+                self.left.resolve(against).get() + self.right.resolve(against).get()
             }
 
-            pub fn vertical(&self) -> f32 {
-                self.top.get() + self.bottom.get()
+            /// The block insets, in points, against the same inline size.
+            ///
+            /// CSS resolves a percentage *top* and *bottom* against the containing block's **width**
+            /// too, which is why a padding of `10%` is a square on a tall box. That is surprising
+            /// enough to say twice: `against` is always the inline size.
+            pub fn vertical(&self, against: Option<f32>) -> f32 {
+                self.top.resolve(against).get() + self.bottom.resolve(against).get()
             }
 
-            /// The same four values as the floats layout arithmetic runs on — this is the one place
-            /// an inset re-enters `f32`, and it does so having already been validated.
-            pub fn to_array(&self) -> [f32; 4] {
+            /// The four sides as the floats layout arithmetic runs on, share and all resolved
+            /// against `against` — top, right, bottom, left.
+            pub fn to_array(&self, against: Option<f32>) -> [f32; 4] {
                 [
-                    self.top.get(),
-                    self.right.get(),
-                    self.bottom.get(),
-                    self.left.get(),
+                    self.top.resolve(against).get(),
+                    self.right.resolve(against).get(),
+                    self.bottom.resolve(against).get(),
+                    self.left.resolve(against).get(),
                 ]
             }
         }
 
         impl PartialEq for $name {
+            /// Equality is over the sides *as written*: `10%` and `10pt` are different spacings, so
+            /// they cannot collapse into one number here.
             fn eq(&self, other: &Self) -> bool {
-                self.to_array() == other.to_array()
+                self.insets() == other.insets()
             }
         }
     };
@@ -390,7 +520,7 @@ macro_rules! box_spacing_from_str {
                             riode_grammar::box_spacing::Arity::Axis => BoxForm::Axis,
                             riode_grammar::box_spacing::Arity::Sides => BoxForm::Sides,
                         },
-                        spec.sides(),
+                        spec.sides().map(|side| side.map(Inset::from)),
                     ),
                     Err(error) => {
                         crate::foundation::conversions::warn_refused("box spacing", s, &error);
@@ -460,8 +590,8 @@ mod precedence_tests {
     #[test]
     fn a_declared_zero_beats_a_wider_declaration() {
         let padding = Padding::ZERO.merged(Padding::all(16.0)).merged(Padding::x(0.0));
-        assert_eq!(padding.horizontal(), 0.0, "px=0 is a value");
-        assert_eq!(padding.vertical(), 32.0, "the p=16 sides are untouched");
+        assert_eq!(padding.horizontal(None), 0.0, "px=0 is a value");
+        assert_eq!(padding.vertical(None), 32.0, "the p=16 sides are untouched");
     }
 
     /// And precedence does not depend on the order the author wrote them in: a side beats an axis
@@ -471,11 +601,15 @@ mod precedence_tests {
         let written_first = Padding::ZERO
             .merged(Padding::top(4.0))
             .merged(Padding::all(16.0));
-        assert_eq!(written_first.top.get(), 4.0, "an `all` written later cannot reach a side");
+        assert_eq!(
+            written_first.top.resolve(None).get(),
+            4.0,
+            "an `all` written later cannot reach a side"
+        );
         let written_last = Padding::ZERO
             .merged(Padding::all(16.0))
             .merged(Padding::top(4.0));
-        assert_eq!(written_last.top.get(), 4.0);
+        assert_eq!(written_last.top.resolve(None).get(), 4.0);
     }
 
     #[test]
@@ -483,7 +617,7 @@ mod precedence_tests {
         let padding = Padding::ZERO
             .merged(Padding::x(8.0))
             .merged(Padding::x(0.0));
-        assert_eq!(padding.right.get(), 0.0);
+        assert_eq!(padding.right.resolve(None).get(), 0.0);
     }
 
     /// Equality is geometry, not provenance: re-declaring the same box must not read as a change.
@@ -492,6 +626,6 @@ mod precedence_tests {
         let declared = Padding::ZERO.merged(Padding::all(0.0));
         assert_eq!(declared, Padding::ZERO);
         let other = Margin::ZERO.merged(Margin::sides(1.0, 2.0, 3.0, 4.0));
-        assert_eq!(other.to_array(), [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(other.to_array(None), [1.0, 2.0, 3.0, 4.0]);
     }
 }

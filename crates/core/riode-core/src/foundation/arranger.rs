@@ -84,7 +84,9 @@ impl Room {
 pub struct ChildBox {
     /// The size the child measured to, margins excluded.
     pub size: Room,
-    /// The margins it declared; an arrangement places the margin box.
+    /// The margins it declared, **already resolved**: an arrangement places the margin box, and a
+    /// share in a margin is a fraction of a containing block the rule cannot see, so the engine
+    /// turns it into points before the rule is called.
     pub margin: Margin,
 }
 
@@ -93,8 +95,8 @@ impl ChildBox {
     #[must_use]
     pub fn outer(&self) -> Room {
         Room::new(
-            self.size.width + self.margin.horizontal(),
-            self.size.height + self.margin.vertical(),
+            self.size.width + self.margin.horizontal(None),
+            self.size.height + self.margin.vertical(None),
         )
     }
 
@@ -104,7 +106,7 @@ impl ChildBox {
     /// computed. Ignoring it is legal and simply means margins are not honoured.
     #[must_use]
     pub fn margin_origin(&self) -> (f32, f32) {
-        (self.margin.left.get(), self.margin.top.get())
+        (self.margin.left.points().get(), self.margin.top.points().get())
     }
 }
 

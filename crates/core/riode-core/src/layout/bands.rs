@@ -90,7 +90,9 @@ pub(crate) fn band(
         let child = layout.normal[cell.child];
         let (cross_intent, cross_margins) = {
             let node = arena.get(child);
-            let margins = sense.cross_margins(&node.style.margin);
+            // The band's own line is the containing block, and its inline size is the width the
+            // flow was given.
+            let margins = sense.cross_margins(&node.style.margin, Some(layout.content_w));
             (sense.cross_intent(&node.style), margins)
         };
         let measured = cross_intent.measures_content();

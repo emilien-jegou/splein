@@ -21,6 +21,21 @@ pub struct Constraints {
 }
 
 impl Constraints {
+    /// The same offer with a box's padding taken off — the content box that padding leaves.
+    ///
+    /// `pad` arrives resolved: a share in it was a fraction of *this* offer's inline size, which is
+    /// the caller's to resolve because only it knows the containing block.
+    pub fn inset_by(&self, pad: super::spacing::Padding) -> Self {
+        Self {
+            min_width: (self.min_width - pad.horizontal(None)).max(0.0),
+            max_width: (self.max_width - pad.horizontal(None)).max(0.0),
+            min_height: (self.min_height - pad.vertical(None)).max(0.0),
+            max_height: (self.max_height - pad.vertical(None)).max(0.0),
+        }
+    }
+}
+
+impl Constraints {
     /// Completely unbounded measurement constraints.
     pub const UNCONSTRAINED: Self = Self {
         min_width: 0.0,

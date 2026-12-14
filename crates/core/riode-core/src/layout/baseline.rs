@@ -62,6 +62,9 @@ pub(crate) struct Line {
     pub(crate) ascent: f32,
     /// From the shared baseline down to the lowest trailing margin edge.
     pub(crate) descent: f32,
+    /// The containing block's inline size, carried so [`offsets`] asks the same question [`group`]
+    /// answered instead of being handed the number a second time.
+    pub(crate) against: Option<f32>,
 }
 
 impl Line {
@@ -70,7 +73,7 @@ impl Line {
     /// A box that publishes nothing is *not* in the group and does not drag its group down: it takes
     /// the fallback edge instead. A line where nobody publishes has no baseline to share at all, and
     /// `None` is how the caller knows to keep its ordinary alignment.
-    pub(crate) fn of(contenders: &[Contender]) -> Option<Self> {
+    pub(crate) fn of(contenders: &[Contender], against: Option<f32>) -> Option<Self> {
         let mut ascent = 0.0_f32;
         let mut descent = 0.0_f32;
         let mut found = false;
@@ -82,7 +85,11 @@ impl Line {
             descent = descent.max(contender.outer() - start);
             found = true;
         }
-        found.then_some(Self { ascent, descent })
+        found.then_some(Self {
+            ascent,
+            descent,
+            against,
+        })
     }
 
     /// The cross extent the group itself needs — what a container has to allow for.
@@ -117,9 +124,14 @@ impl Line {
 /// group that centres a shorter child inside a taller one relates to where that child *would* start,
 /// not where it ended up; getting that exact would mean laying the subtree out before deciding where
 /// it goes, which is the cycle this pass exists to avoid.
-fn published(arena: &TreeArena, node: NodeId, align: Alignment) -> Option<f32> {
+fn published(
+    arena: &TreeArena,
+    node: NodeId,
+    align: Alignment,
+    against: Option<f32>,
+) -> Option<f32> {
     let node_ref = arena.get(node);
-    let pad_top = node_ref.style.padding.top.get();
+    let pad_top = node_ref.style.padding.top.resolve(against).get();
     if let Some(found) = node_ref
         .kind
         .primitive()
@@ -136,8 +148,8 @@ fn published(arena: &TreeArena, node: NodeId, align: Alignment) -> Option<f32> {
         return None;
     }
     let first = first_in_flow(arena, node)?;
-    let inner = published(arena, first, align)?;
-    Some(pad_top + arena.get(first).style.margin.top.get() + inner)
+    let inner = published(arena, first, align, against)?;
+    Some(pad_top + arena.get(first).style.margin.top.resolve(against).get() + inner)
 }
 
 /// The first child a group actually lays out: not an absolutely positioned one, not a reservation,
@@ -152,7 +164,13 @@ fn first_in_flow(arena: &TreeArena, group: NodeId) -> Option<NodeId> {
 }
 
 /// What one child of a line contributes, or `None` when it did not ask for a baseline.
-fn contender(arena: &TreeArena, container: Alignment, child: NodeId, border: f32) -> Option<Contender> {
+fn contender(
+    arena: &TreeArena,
+    container: Alignment,
+    child: NodeId,
+    border: f32,
+    against: Option<f32>,
+) -> Option<Contender> {
     let align = child_alignment(arena, child, container);
     if !align.is_baseline() {
         return None;
@@ -160,9 +178,9 @@ fn contender(arena: &TreeArena, container: Alignment, child: NodeId, border: f32
     let margin = arena.get(child).style.margin;
     Some(Contender {
         border,
-        before: margin.top.get(),
-        after: margin.bottom.get(),
-        baseline: published(arena, child, align),
+        before: margin.top.resolve(against).get(),
+        after: margin.bottom.resolve(against).get(),
+        baseline: published(arena, child, align, against),
     })
 }
 
@@ -172,13 +190,14 @@ fn contenders(
     container: Alignment,
     children: &[NodeId],
     border: &[f32],
+    against: Option<f32>,
 ) -> SmallVec<[(usize, Contender); 8]> {
     children
         .iter()
         .zip(border)
         .enumerate()
         .filter_map(|(index, (child, border))| {
-            contender(arena, container, *child, *border).map(|found| (index, found))
+            contender(arena, container, *child, *border, against).map(|found| (index, found))
         })
         .collect()
 }
@@ -193,10 +212,11 @@ pub(crate) fn group(
     container: Alignment,
     children: &[NodeId],
     border: &[f32],
+    against: Option<f32>,
 ) -> Option<Line> {
-    let asked = contenders(arena, container, children, border);
+    let asked = contenders(arena, container, children, border, against);
     let facts: SmallVec<[Contender; 8]> = asked.iter().map(|&(_, fact)| fact).collect();
-    Line::of(&facts)
+    Line::of(&facts, against)
 }
 
 /// The cross extent a line needs for its baseline group: `0.0` when it has none.
@@ -208,8 +228,9 @@ pub(crate) fn room(
     container: Alignment,
     children: &[NodeId],
     border: &[f32],
+    against: Option<f32>,
 ) -> f32 {
-    group(arena, container, children, border).map_or(0.0, Line::extent)
+    group(arena, container, children, border, against).map_or(0.0, Line::extent)
 }
 
 /// Where each child that takes part in `line` starts, by index. Children absent from the answer keep
@@ -221,7 +242,7 @@ pub(crate) fn offsets(
     border: &[f32],
     line: Line,
 ) -> SmallVec<[(usize, f32); 8]> {
-    contenders(arena, container, children, border)
+    contenders(arena, container, children, border, line.against)
         .into_iter()
         .map(|(index, fact)| (index, line.offset(fact)))
         .collect()
