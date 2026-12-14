@@ -7,8 +7,10 @@
 //! Every question is asked of the table rather than matched against a list, so a category is one row
 //! flag and a new flag needs no new `matches!`.
 
+mod extent;
 mod table;
 
+pub use extent::Extent;
 pub use table::{
     GroupProperty, AXIS, BUILTIN, FLOW, GATED, GROUP_PROPERTIES, LITERAL, PAIR, TUPLE, VIEWPORT,
 };
@@ -63,6 +65,18 @@ pub fn builtin(name: &str) -> bool {
 /// Whether the property takes a string grammar.
 pub fn literal(name: &str) -> bool {
     property(name).is_some_and(|property| property.flags & LITERAL != 0)
+}
+
+/// What the property's number measures, if it measures anything.
+///
+/// Two sources, one answer, for the same reason [`super::group_grammar`] has two: a size prop is not
+/// a row (every tag speaks `w`/`h`), and a size is an allocation — a share of the space rather than a
+/// length. Everything else answers from its own row.
+pub fn extent(name: &str) -> Extent {
+    if let Some(property) = property(name) {
+        return property.extent;
+    }
+    super::sizes::size(name).map_or(Extent::NotAMeasurement, |_| Extent::Allocation)
 }
 
 /// Whether the property's value is a token pair: `span=(2, 1)`, `at=(0, _)`.
@@ -249,3 +263,8 @@ fn underscorized(name: &str) -> std::borrow::Cow<'_, str> {
 #[cfg(test)]
 #[path = "table_tests.rs"]
 mod tests;
+
+/// The census gate, which guards the roadmap's table rather than this module's rows.
+#[cfg(test)]
+#[path = "length_census_tests.rs"]
+mod length_census;

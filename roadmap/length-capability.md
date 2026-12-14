@@ -37,16 +37,107 @@ stroke="1px #fff"               // unchanged: a device pixel, resolved at paint
 p="10%"                         // refused only while Ratio is undeclared, and the message says so
 ```
 
+## The census, counted
+
+Every property whose value is a number, one row each: what it is stored in today, and which of the
+three domains it belongs to. The domain is a fact about the property and lives on its vocabulary row
+(`props::Extent`), so `dsl-inventory.json` carries it and the probe below keeps this table equal to
+it. Sizes, bounds and the two `w`/`h` names are the exception the table names: not rows, because
+every tag speaks them.
+
+Three domains, and the fourth answer — *not a measurement* — is the majority, which is why it is
+written by omission on the row rather than stated 88 times, which is how many of the table's 138
+rows measure nothing:
+
+- **allocation** — a size or a track, a share of the space. A bare number is points and a written one
+  needs no unit, which is the exemption `length::allocation` exists for.
+- **distance** — arranged. Resolved before geometry, so points, and `px` is refused rather than
+  converted.
+- **paint** — resolved when the surface paints it, so `px` is a real unit and `pt` is too.
+
+<!-- BEGIN CENSUS -->
+| Property | Stored as today | Extent |
+| :--- | :--- | :--- |
+| `w` | `Sizing` — `foundation::Sizing` | allocation |
+| `h` | `Sizing` — `foundation::Sizing` | allocation |
+| `min-w` | `f32` bound through the `Px` trait | allocation |
+| `max-w` | `f32` bound through the `Px` trait | allocation |
+| `min-h` | `f32` bound through the `Px` trait | allocation |
+| `max-h` | `f32` bound through the `Px` trait | allocation |
+| `cols` | `Track` — the track list | allocation |
+| `rows` | `Track` — the track list | allocation |
+| `auto-cols` | `Track` — the track list | allocation |
+| `auto-rows` | `Track` — the track list | allocation |
+| `p` | `Padding`/`Margin` over `Px` (box-spacing grammar) | distance |
+| `m` | `Padding`/`Margin` over `Px` (box-spacing grammar) | distance |
+| `px` | `f32` of points (scalar length grammar) | distance |
+| `py` | `f32` of points (scalar length grammar) | distance |
+| `pt` | `f32` of points (scalar length grammar) | distance |
+| `pb` | `f32` of points (scalar length grammar) | distance |
+| `pl` | `f32` of points (scalar length grammar) | distance |
+| `pr` | `f32` of points (scalar length grammar) | distance |
+| `mx` | `f32` of points (scalar length grammar) | distance |
+| `my` | `f32` of points (scalar length grammar) | distance |
+| `mt` | `f32` of points (scalar length grammar) | distance |
+| `mb` | `f32` of points (scalar length grammar) | distance |
+| `ml` | `f32` of points (scalar length grammar) | distance |
+| `mr` | `f32` of points (scalar length grammar) | distance |
+| `gap` | `Gap` over `Px` (gap grammar) | distance |
+| `gap-x` | `f32` of points (scalar length grammar) | distance |
+| `gap-y` | `f32` of points (scalar length grammar) | distance |
+| `left` | `Coord` — a placed value, or a handle | distance |
+| `right` | `Coord` — a placed value, or a handle | distance |
+| `top` | `Coord` — a placed value, or a handle | distance |
+| `bottom` | `Coord` — a placed value, or a handle | distance |
+| `center-x` | `Coord` — a placed value, or a handle | distance |
+| `center-y` | `Coord` — a placed value, or a handle | distance |
+| `x` | `f32` of points (scalar length grammar) | distance |
+| `y` | `f32` of points (scalar length grammar) | distance |
+| `scroll-offset-x` | `f32` of points (scalar length grammar) | distance |
+| `scroll-offset-y` | `f32` of points (scalar length grammar) | distance |
+| `overscroll` | `f32` of points (scalar length grammar) | distance |
+| `rounded` | `f32` of points (scalar length grammar) | distance |
+| `squircle` | `f32` of points (scalar length grammar) | distance |
+| `shape` | `f32` radius inside the shape grammar (laid out) | distance |
+| `shadow` | `f32` offsets and blur (laid out) | distance |
+| `text-glyph-shadow` | `f32` offsets and blur (laid out) | distance |
+| `glyph-shadow` | `f32` offsets and blur (laid out) | distance |
+| `transform` | points inside a translate (laid out) | distance |
+| `text-fs` | `f32` of points (scalar length grammar) | distance |
+| `text-ls` | `LetterSpacing` — points, or `em` | distance |
+| `text-lh` | `LineHeight` — a multiplier, or points | distance |
+| `stroke` | `Measure` — keeps `pt` or `px` | paint |
+| `stroke-t` | `Measure` — keeps `pt` or `px` | paint |
+| `stroke-r` | `Measure` — keeps `pt` or `px` | paint |
+| `stroke-b` | `Measure` — keeps `pt` or `px` | paint |
+| `stroke-l` | `Measure` — keeps `pt` or `px` | paint |
+| `stroke-x` | `Measure` — keeps `pt` or `px` | paint |
+| `stroke-y` | `Measure` — keeps `pt` or `px` | paint |
+| `outline` | `Measure` — keeps `pt` or `px` | paint |
+<!-- END CENSUS -->
+
+56 rows. What it says about the step that is left: **25 of the 38 distances are a number at the
+root** — 22 a plain `f32` of points (the twelve axis/side offsets, `gap-x`/`gap-y`, `x`/`y`,
+`scroll-offset-x`/`-y`, `overscroll`, `rounded`, `squircle`, `fs`) and three `Px`-backed (`p`, `m`,
+`gap`). The other 13 are grammars that already read a length — the six placement coordinates,
+`shape`, the three shadow spellings, `transform`, `ls`, `lh` — and they inherit whatever the storage
+becomes. Two corrections this pass made to the plan: **`shadow` is a distance**, not paint, because
+its offsets and blur read `length::laid_out` and so refuse `px`; and **`outline` is paint**, like the
+seven `stroke` spellings. Both are now facts on the rows rather than guesses in prose.
+
+The gate that keeps the table honest is `props/length_census_tests.rs`: it reads this file with
+`include_str!`, takes the fenced table, and asserts it is the same census as the rows, name for name
+and domain for domain. It closes when the table moves to `documentation/40PropReference` and the
+storage migration makes `Extent` the door rather than a record.
+
+`drag`'s `snap=0,110,220` is the one number list that states no unit and is not in the table above,
+because it is a *spec* rather than a length: the offsets are points, and the vocabulary that decides
+that is the drag grammar's, not a length's. `aspect-ratio`, `tab-index`, `z` and `opacity` are
+numbers too, and none of them is a length; the squircle exponent inside `shape` is a ratio, and takes
+no unit at all.
+
 ## Items
 
-- [ ] 📊 **Census of every numeric length prop** — enumerate each prop whose value is a distance across
-  the group, leaf, text, scroll and drag records, with its current representation and its door.
-  - Why: the migration is sized by this count and nothing else. The first pass found 12 `f32` props in
-    the group record alone and one in text; that is a sample, not the census.
-  - Where: `crates/primitives/src/group/props.rs`, `text/props.rs`, `src/primitives/*/props.rs`, and the
-    leaf records; the vocabulary's property table is the place the result should be readable from.
-  - Gate: a table in this file, one row per prop, and a probe walking the vocabulary table asserting
-    every property with a distance category has a representation recorded.
 - [ ] 🧱 **`Length` as the one value** — `Measure` grows `Percent` (and `Viewport` if the census shows a
   property that can honour one), keeps `points(dsf)`, and becomes the type every distance property
   stores.

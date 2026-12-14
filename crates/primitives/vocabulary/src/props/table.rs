@@ -21,6 +21,8 @@
 //! [`super::namespace`]'s business, not this table's.
 
 
+use super::extent::Extent;
+
 /// The element implements this property itself.
 pub const BUILTIN: u8 = 1;
 /// The property takes a string grammar.
@@ -64,6 +66,12 @@ pub const TUPLE: u8 = 128;
 pub struct GroupProperty {
     /// The attribute's name, with `:` already flattened to `_`.
     pub name: &'static str,
+    /// What the property's number measures: a distance, a painted length, an allocation, or nothing.
+    ///
+    /// A separate field rather than a flag, because it is a different *axis* from the flags above:
+    /// those say who implements the property and how it is written, this says what its value is. A
+    /// `u8` of flags is also full — `TUPLE` is the last bit.
+    pub extent: Extent,
     /// The category flags: `BUILTIN`, `LITERAL`, `GATED`, `FLOW`, `AXIS`, `VIEWPORT`.
     ///
     /// Read directly by `schema::inventory`, which renders the row rather than asking a question of
@@ -76,19 +84,29 @@ pub struct GroupProperty {
     pub(crate) takes_value: bool,
 }
 
+// Three spellings, and the extent is the only one a row may leave out: a row that measures nothing
+// is the common case, and writing `NotAMeasurement` two hundred times would bury the rows that do.
 macro_rules! property {
     ($name:literal, $flags:expr) => {
+        property!($name, $flags, NotAMeasurement)
+    };
+    ($name:literal, $flags:expr, $extent:ident) => {
         GroupProperty {
             name: $name,
             flags: $flags,
+            extent: Extent::$extent,
             setter: None,
             takes_value: true,
         }
     };
     ($name:literal, $flags:expr, $setter:literal, $takes_value:expr) => {
+        property!($name, $flags, NotAMeasurement, $setter, $takes_value)
+    };
+    ($name:literal, $flags:expr, $extent:ident, $setter:literal, $takes_value:expr) => {
         GroupProperty {
             name: $name,
             flags: $flags,
+            extent: Extent::$extent,
             setter: Some($setter),
             takes_value: $takes_value,
         }
@@ -112,12 +130,12 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     // is a `Coord`, which is an expression (a reading of another box) and never a word. Not `GATED`:
     // a conditional arm would need the layout to re-read the prop, and a placement that arrived from
     // last frame's arm is worse than a placement that would not compile.
-    property!("left", BUILTIN),
-    property!("right", BUILTIN),
-    property!("top", BUILTIN),
-    property!("bottom", BUILTIN),
-    property!("center_x", BUILTIN),
-    property!("center_y", BUILTIN),
+    property!("left", BUILTIN, Distance),
+    property!("right", BUILTIN, Distance),
+    property!("top", BUILTIN, Distance),
+    property!("bottom", BUILTIN, Distance),
+    property!("center_x", BUILTIN, Distance),
+    property!("center_y", BUILTIN, Distance),
     // The region a placed box is kept inside. Like the coordinates, not `LITERAL` (its value is a
     // `Boundary`: the window or a handle) and not `GATED` (a region that changed under an arm would
     // move a box the pass already clamped).
@@ -135,12 +153,12 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("span", BUILTIN | PAIR),
     property!("at", BUILTIN | PAIR),
     property!("anchor", BUILTIN | LITERAL | GATED),
-    property!("cols", BUILTIN | LITERAL | FLOW | GATED),
-    property!("rows", BUILTIN | LITERAL | FLOW | GATED),
+    property!("cols", BUILTIN | LITERAL | FLOW | GATED, Allocation),
+    property!("rows", BUILTIN | LITERAL | FLOW | GATED, Allocation),
     // The size of the tracks the list did *not* state. One track, not a list: the count is the one
     // the children make, so `auto-rows` takes the same tokens and refuses `|` and `repeat`.
-    property!("auto_cols", BUILTIN | LITERAL | FLOW | GATED),
-    property!("auto_rows", BUILTIN | LITERAL | FLOW | GATED),
+    property!("auto_cols", BUILTIN | LITERAL | FLOW | GATED, Allocation),
+    property!("auto_rows", BUILTIN | LITERAL | FLOW | GATED, Allocation),
     property!("content", BUILTIN | LITERAL | FLOW | GATED),
     property!("aspect_ratio", BUILTIN | LITERAL | GATED),
     property!("attach", BUILTIN),
@@ -167,9 +185,9 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     // in, one rect each out. Not `FLOW`: it is legal on a plain `<g>`, which is exactly where a canvas
     // or a radial menu lives, and it is the *alternative* to every flow row.
     property!("arrange", BUILTIN),
-    property!("gap", BUILTIN | LITERAL | FLOW | GATED | TUPLE),
-    property!("gap_x", BUILTIN | LITERAL | FLOW | GATED),
-    property!("gap_y", BUILTIN | LITERAL | FLOW | GATED),
+    property!("gap", BUILTIN | LITERAL | FLOW | GATED | TUPLE, Distance),
+    property!("gap_x", BUILTIN | LITERAL | FLOW | GATED, Distance),
+    property!("gap_y", BUILTIN | LITERAL | FLOW | GATED, Distance),
     property!("hit_test", BUILTIN | LITERAL),
     property!("is_overlay", BUILTIN | LITERAL | GATED),
     property!("mask", LITERAL),
@@ -178,33 +196,33 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("isolate_children", BUILTIN | LITERAL | GATED),
     property!("key", BUILTIN),
     property!("layout_presence", BUILTIN | LITERAL),
-    property!("m", BUILTIN | LITERAL | GATED | TUPLE),
-    property!("mb", BUILTIN | LITERAL | GATED),
-    property!("ml", BUILTIN | LITERAL | GATED),
-    property!("mr", BUILTIN | LITERAL | GATED),
-    property!("mt", BUILTIN | LITERAL | GATED),
-    property!("mx", BUILTIN | LITERAL | GATED),
-    property!("my", BUILTIN | LITERAL | GATED),
+    property!("m", BUILTIN | LITERAL | GATED | TUPLE, Distance),
+    property!("mb", BUILTIN | LITERAL | GATED, Distance),
+    property!("ml", BUILTIN | LITERAL | GATED, Distance),
+    property!("mr", BUILTIN | LITERAL | GATED, Distance),
+    property!("mt", BUILTIN | LITERAL | GATED, Distance),
+    property!("mx", BUILTIN | LITERAL | GATED, Distance),
+    property!("my", BUILTIN | LITERAL | GATED, Distance),
     // The `on:` namespace has no rows here: it is not a flat property with a namespaced spelling,
     // it is a namespace whose members `schema/namespace.rs` states once. A row per event would be
     // that list a second time, and the element path resolves `on:pointer-down` through the
     // namespace rather than through this table.
     property!("opacity", LITERAL),
     property!("filter", LITERAL),
-    property!("outline", LITERAL),
-    property!("overscroll", BUILTIN | LITERAL | VIEWPORT | GATED),
-    property!("p", BUILTIN | LITERAL | GATED | TUPLE),
-    property!("pb", BUILTIN | LITERAL | GATED),
-    property!("pl", BUILTIN | LITERAL | GATED),
-    property!("pr", BUILTIN | LITERAL | GATED),
-    property!("pt", BUILTIN | LITERAL | GATED),
-    property!("px", BUILTIN | LITERAL | GATED),
-    property!("py", BUILTIN | LITERAL | GATED),
-    property!("rounded", LITERAL),
+    property!("outline", LITERAL, Paint),
+    property!("overscroll", BUILTIN | LITERAL | VIEWPORT | GATED, Distance),
+    property!("p", BUILTIN | LITERAL | GATED | TUPLE, Distance),
+    property!("pb", BUILTIN | LITERAL | GATED, Distance),
+    property!("pl", BUILTIN | LITERAL | GATED, Distance),
+    property!("pr", BUILTIN | LITERAL | GATED, Distance),
+    property!("pt", BUILTIN | LITERAL | GATED, Distance),
+    property!("px", BUILTIN | LITERAL | GATED, Distance),
+    property!("py", BUILTIN | LITERAL | GATED, Distance),
+    property!("rounded", LITERAL, Distance),
     property!("row", BUILTIN | AXIS | GATED, "row", false),
     property!("axis", BUILTIN | LITERAL | VIEWPORT),
-    property!("scroll_offset_x", BUILTIN | LITERAL | GATED),
-    property!("scroll_offset_y", BUILTIN | LITERAL | GATED),
+    property!("scroll_offset_x", BUILTIN | LITERAL | GATED, Distance),
+    property!("scroll_offset_y", BUILTIN | LITERAL | GATED, Distance),
     property!("scrollable", BUILTIN | LITERAL | VIEWPORT | GATED),
     // The vocabularies a viewport states about itself: which bar it draws, where a snap settles, and
     // the machine behind both. `scrollbar` and `snap` are `LITERAL` so the word is parsed while
@@ -221,18 +239,18 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     // The two opt-outs are flags: the presence is the statement, so the row takes no value.
     property!("no_keybinds", BUILTIN | VIEWPORT, "no_keybinds", false),
     property!("no_bounce", BUILTIN | VIEWPORT, "no_bounce", false),
-    property!("shape", LITERAL),
-    property!("shadow", LITERAL),
-    property!("stroke", LITERAL),
+    property!("shape", LITERAL, Distance),
+    property!("shadow", LITERAL, Distance),
+    property!("stroke", LITERAL, Paint),
     // A rule on one edge, or on one axis. One pass covers all six — the edges are a mask — and every
     // one of them paints inside the box where `stroke` straddles its edge.
-    property!("stroke_b", LITERAL),
-    property!("stroke_l", LITERAL),
-    property!("stroke_r", LITERAL),
-    property!("stroke_t", LITERAL),
-    property!("stroke_x", LITERAL),
-    property!("stroke_y", LITERAL),
-    property!("squircle", LITERAL),
+    property!("stroke_b", LITERAL, Paint),
+    property!("stroke_l", LITERAL, Paint),
+    property!("stroke_r", LITERAL, Paint),
+    property!("stroke_t", LITERAL, Paint),
+    property!("stroke_x", LITERAL, Paint),
+    property!("stroke_y", LITERAL, Paint),
+    property!("squircle", LITERAL, Distance),
     property!("transition", BUILTIN),
     property!("exit", BUILTIN),
     property!("layout_id", BUILTIN),
@@ -240,10 +258,10 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("enter", BUILTIN | LITERAL),
     property!("from", BUILTIN | LITERAL),
     property!("timeline", BUILTIN | LITERAL),
-    property!("transform", BUILTIN | LITERAL | GATED),
+    property!("transform", BUILTIN | LITERAL | GATED, Distance),
     property!("visible", BUILTIN | LITERAL | GATED),
-    property!("x", BUILTIN | LITERAL | GATED),
-    property!("y", BUILTIN | LITERAL | GATED),
+    property!("x", BUILTIN | LITERAL | GATED, Distance),
+    property!("y", BUILTIN | LITERAL | GATED, Distance),
     property!("z", BUILTIN | LITERAL | GATED),
     // The `text:` namespace: the typography a container's own runs are built from. One entry
     // per attribute after the colon, so `<g text:fs=14>` lowers to `.text_fs(14)`.
@@ -256,13 +274,13 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("text_editable", BUILTIN | LITERAL),
     property!("text_features", BUILTIN | LITERAL),
     property!("text_font_family", BUILTIN | LITERAL),
-    property!("text_fs", BUILTIN | LITERAL),
+    property!("text_fs", BUILTIN | LITERAL, Distance),
     property!("text_fw", BUILTIN | LITERAL),
-    property!("text_glyph_shadow", BUILTIN | LITERAL),
+    property!("text_glyph_shadow", BUILTIN | LITERAL, Distance),
     property!("text_inline", BUILTIN),
     property!("text_italic", BUILTIN | LITERAL),
-    property!("text_lh", BUILTIN | LITERAL),
-    property!("text_ls", BUILTIN | LITERAL),
+    property!("text_lh", BUILTIN | LITERAL, Distance),
+    property!("text_ls", BUILTIN | LITERAL, Distance),
     property!("text_mask", BUILTIN | LITERAL),
     property!("text_max_chars", BUILTIN | LITERAL),
     property!("text_max_lines", BUILTIN | LITERAL),
@@ -274,5 +292,5 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("text_variations", BUILTIN | LITERAL),
     property!("text_wrap", BUILTIN | LITERAL),
     // The leaf's own attribute (the container reaches the same grammar as `text:glyph-shadow`).
-    property!("glyph_shadow", BUILTIN | LITERAL),
+    property!("glyph_shadow", BUILTIN | LITERAL, Distance),
 ];

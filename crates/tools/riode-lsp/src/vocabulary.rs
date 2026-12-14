@@ -78,7 +78,7 @@ impl Vocabulary {
                 .map(|row| Property {
                     attribute: Attribute {
                         name: row.name.replace('_', "-"),
-                        detail: props::kinds(row).collect::<Vec<_>>().join(" · "),
+                        detail: detail(row),
                         documentation: format!("`{}` — lowers to `.set_{}()`.", spelling(row), props::setter(row)),
                     },
                     flow: props::flow(row.name),
@@ -211,6 +211,23 @@ impl Vocabulary {
 /// One property's spelling on the left of the `=`: kebab, and only the part after the namespace.
 fn spelling(row: &riode_vocabulary::GroupProperty) -> String {
     row.name.replace('_', "-")
+}
+
+/// The word or words an editor shows beside a property's name.
+///
+/// The extent leads when there is one, because it is the question an author asks while typing —
+/// *may I write `8px` here* — and it is a different axis from the categories that follow: those say
+/// who implements the property and how it is written, this says what its value is.
+fn detail(row: &riode_vocabulary::GroupProperty) -> String {
+    let words = props::kinds(row);
+    if row.extent.measures() {
+        std::iter::once(row.extent.name())
+            .chain(words)
+            .collect::<Vec<_>>()
+            .join(" · ")
+    } else {
+        words.collect::<Vec<_>>().join(" · ")
+    }
 }
 
 /// One size attribute's card.

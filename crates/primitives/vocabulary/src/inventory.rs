@@ -28,7 +28,10 @@ use super::tags::{Tag, TAGS};
 ///
 /// Bumped only when the JSON's *shape* changes — a new tag or a renamed property is content, and a
 /// consumer that reads `tags[].name` keeps working across every one of those.
-pub const VERSION: u32 = 1;
+///
+/// `2`: a property row gained `extent`, which is a field a consumer reading the old shape would not
+/// know to expect beside `kinds`.
+pub const VERSION: u32 = 2;
 
 /// The whole vocabulary, as one deterministic JSON document.
 ///
@@ -85,13 +88,20 @@ fn tag_row(tag: &Tag) -> String {
     )
 }
 
-/// One property row: its spelling, the setter it lowers to, and every category it carries.
+/// One property row: its spelling, the setter it lowers to, every category it carries, and what its
+/// number measures.
+///
+/// The extent is not a category — the `kinds` list is about who implements the property and how it is
+/// written, and this is about what its value is — so it is a field of its own rather than an eighth
+/// word in that list.
 fn property_row(property: &GroupProperty) -> String {
     format!(
-        "    {{ \"name\": \"{}\", \"setter\": \"{}\", \"takes_value\": {}, \"kinds\": [{}] }}",
+        "    {{ \"name\": \"{}\", \"setter\": \"{}\", \"takes_value\": {}, \"extent\": \"{}\", \
+         \"kinds\": [{}] }}",
         property.name,
         super::props::setter(property),
         super::props::takes_value(property),
+        property.extent.name(),
         quoted(super::props::kinds(property))
     )
 }

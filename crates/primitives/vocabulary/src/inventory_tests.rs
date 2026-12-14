@@ -77,10 +77,23 @@ fn a_container_property_states_its_categories_rather_than_a_bare_name() {
     // could not tell `gap` on a `<g>` (refused) from `gap` on a `<col>` (the tag's own fact).
     let json = super::json();
     assert!(
-        json.contains("{ \"name\": \"gap\", \"setter\": \"gap\", \"takes_value\": true, \"kinds\": ["),
+        json.contains(
+            "{ \"name\": \"gap\", \"setter\": \"gap\", \"takes_value\": true, \"extent\": \"distance\", \
+             \"kinds\": ["
+        ),
         "`gap` lost its row shape"
     );
     assert!(json.contains("\"flow\""), "the document states no flow properties");
+    // The extent is its own field rather than a category word: a consumer that read `kinds` would
+    // otherwise have to know that one of them is about the value and the rest about the property.
+    assert!(
+        json.contains("\"name\": \"fill\", \"setter\": \"fill\", \"takes_value\": true, \"extent\": \"none\""),
+        "a property that measures nothing states `none`"
+    );
+    assert!(
+        !json.contains("\"kinds\": [\"distance\"") && !json.contains(",\"distance\""),
+        "the extent is not a kind"
+    );
 }
 
 #[test]
