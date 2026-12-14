@@ -155,6 +155,18 @@ impl Measure {
     }
 }
 
+/// A laid-out length in points, read through `bare`, or the unit-level reason it is not one.
+///
+/// The body both [`laid_out`] and [`allocation`] are: one rule with two bare answers, because the
+/// only thing that differs between a distance and an allocation is what a number with no unit means —
+/// and a device unit is refused by both, before the grammar sees it, because neither is painted.
+pub fn arranged(token: &str, bare: Bare) -> core::result::Result<f32, MeasureError> {
+    match Measure::parse(token, bare)? {
+        Measure::Points(points) => Ok(points.get()),
+        Measure::Pixels(_) => Err(MeasureError::DeviceUnitOnLayout),
+    }
+}
+
 /// A laid-out length in points, or the unit-level reason it is not one.
 ///
 /// The door for a grammar that has its own sentence about what a length *is* in its vocabulary — `a
@@ -162,10 +174,7 @@ impl Measure {
 /// not get a say in is the two rules: a written length states its unit, and a device unit is refused
 /// here, before the grammar sees it, because these properties are arranged rather than painted.
 pub fn laid_out(token: &str) -> core::result::Result<f32, MeasureError> {
-    match Measure::parse(token, Bare::Stated)? {
-        Measure::Points(points) => Ok(points.get()),
-        Measure::Pixels(_) => Err(MeasureError::DeviceUnitOnLayout),
-    }
+    arranged(token, Bare::Stated)
 }
 
 /// A laid-out length in points where a *size* is being read: a bare number is points.
@@ -175,10 +184,7 @@ pub fn laid_out(token: &str) -> core::result::Result<f32, MeasureError> {
 /// separate from [`laid_out`] so the exemption is one call site rather than a variant every grammar
 /// may pick up by accident.
 pub fn allocation(token: &str) -> core::result::Result<f32, MeasureError> {
-    match Measure::parse(token, Bare::Points)? {
-        Measure::Points(points) => Ok(points.get()),
-        Measure::Pixels(_) => Err(MeasureError::DeviceUnitOnLayout),
-    }
+    arranged(token, Bare::Points)
 }
 
 /// The sentence a length refusal becomes, in the author's words.

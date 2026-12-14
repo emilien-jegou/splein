@@ -6,7 +6,9 @@
 //!
 //! - [`parse_size`] renders `w=`/`h=` — laid out, so `8px` is refused and the sentence names the
 //!   property and the fix.
-//! - [`parse_length`] renders the scalar lengths — `p=`, `m=`, `fs=` — laid out too, same refusal.
+//! - [`parse_length`] renders the scalar lengths — `p=`, `m=`, `fs=`, `min-w=` — laid out too, same
+//!   refusal; what a number with *no* unit means there is the property's own answer, asked of the
+//!   vocabulary, so an allocation takes `min-w="120"` and a distance refuses `x="12"`.
 //! - [`parse_outline`] renders `outline=` — painted, so `1px` is accepted and keeps its unit.
 //!
 //! A regression here is not a wrong number: it is `w="8px"` compiling into a box whose size follows
@@ -98,6 +100,24 @@ fn a_scalar_length_refuses_a_device_unit() {
     assert!(error.contains("device unit"), "the reason is given: {error}");
     let points = length("p", "12pt").expect("a stated point is a padding");
     assert!(points.contains("12"), "{points}");
+}
+
+/// What a written length does *not* state is the property's answer, not the grammar's: a bound is
+/// allocation, so `min-w="120"` is 120 points, and a distance is not, so `x="12"` still refuses.
+///
+/// This is the one thing the two doors disagree about after the unit rule, and asking the vocabulary
+/// is what keeps `min-w="120"` and `w="240"` one rule rather than two that happen to agree.
+#[test]
+fn a_bare_number_in_a_string_belongs_to_the_property() {
+    let bare = length("min-w", "120").expect("a bound is allocation: the number needs no unit");
+    let stated = length("min-w", "120pt").expect("a stated point is a bound");
+    assert_eq!(bare, stated, "{bare} vs {stated}");
+
+    let error = length("x", "12").expect_err("a distance states its unit");
+    assert!(
+        error.contains("states no unit"),
+        "the sentence is the length's own: {error}"
+    );
 }
 
 /// `outline="1px"` compiles, and it compiles to a `Measure::Pixels` — the unit reaches the pass

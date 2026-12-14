@@ -50,12 +50,14 @@ mod gap_tests {
     #[test]
     fn the_lowering_is_the_value_type_the_grammar_means() {
         assert_eq!(
-            gap("8 16").expect("a pair parses"),
-            "::riode::foundation::Gap::Split{vertical:::riode::foundation::Px::from(8f32),horizontal:::riode::foundation::Px::from(16f32)}"
-        );
-        assert_eq!(
             gap("8pt 16pt").expect("a stated pair parses"),
             "::riode::foundation::Gap::Split{vertical:::riode::foundation::Px::from(8f32),horizontal:::riode::foundation::Px::from(16f32)}"
+        );
+        // A gap is a distance, so a written length names its unit: the bare pair is the *unquoted*
+        // spelling's, not the string's.
+        assert!(
+            gap("8 16").is_err(),
+            "a written length with no unit is refused"
         );
     }
 
@@ -72,7 +74,7 @@ mod gap_tests {
     /// this module owes is that a failure names the *prop* the author wrote.
     #[test]
     fn a_refusal_names_the_prop() {
-        let error = gap("8 16 24").expect_err("three values are refused");
+        let error = gap("8pt 16pt 24pt").expect_err("three values are refused");
         assert!(error.to_string().contains("`gap`"), "{error}");
         assert!(error.to_string().contains("one value or two"), "{error}");
     }

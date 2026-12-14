@@ -34,16 +34,26 @@ pub(super) fn finite_number(
 
 /// A laid-out length — the door every scalar length property reads through.
 ///
-/// The property is *arranged*, not painted, so a bare number is points, `pt` says so out loud, and
-/// `px` is refused: a box that grows because the display did is a box authored against one machine.
-/// The sentence comes from the length grammar, which is also what a stroke reads for the other half
-/// of the rule, so there is one spelling of it in the tree rather than two.
+/// The property is *arranged*, not painted, so `pt` says the unit out loud and `px` is refused: a box
+/// that grows because the display did is a box authored against one machine. What a number with **no**
+/// unit means is the property's own answer, asked of the vocabulary rather than decided here: a
+/// distance requires a unit in a written length (`min-w` is allocation, `x` is a distance), and an
+/// allocation does not — which is what makes `min-w="120"` and `w="240"` one rule instead of two. The
+/// sentence comes from the length grammar, which is also what a stroke reads for the other half of
+/// the rule, so there is one spelling of it in the tree rather than two.
 pub(super) fn parse_length(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
-    let points = riode_grammar::length::layout(&raw, "a length").map_err(|error| {
+    let name = prop.value();
+    let bare = riode_vocabulary::extent(&name)
+        .plain_bare()
+        .unwrap_or(riode_grammar::Bare::Stated);
+    let points = riode_grammar::length::arranged(&raw, bare).map_err(|error| {
         syn::Error::new(
             input.span(),
-            format!("invalid value for `{}`: {}", prop.value(), error.message()),
+            format!(
+                "invalid value for `{name}`: {}",
+                riode_grammar::length::refusal(error, &raw, "a length").message()
+            ),
         )
     })?;
     finite_number(points, input.span(), prop, input)

@@ -138,8 +138,8 @@ mod shadow_tests {
 
     #[test]
     fn the_plain_form_inset_elevation_and_none_parse() {
-        assert!(shadow("0 8 32 0 #00000060").is_ok());
-        assert!(shadow("inset 0 1 1 #ffffff1a").is_ok());
+        assert!(shadow("0pt 8pt 32pt 0pt #00000060").is_ok());
+        assert!(shadow("inset 0pt 1pt 1pt #ffffff1a").is_ok());
         assert!(shadow("8").is_ok(), "elevation form");
         assert!(shadow("none").is_ok());
         assert!(shadow("0 8").is_err(), "two tokens is nothing");
@@ -147,13 +147,13 @@ mod shadow_tests {
 
     #[test]
     fn a_layered_shadow_takes_lengths_only_after_the_first() {
-        assert!(shadow("0 2 4 #00000033, 0 8 24").is_ok());
+        assert!(shadow("0pt 2pt 4pt #00000033, 0pt 8pt 24pt").is_ok());
         assert!(
-            shadow("0 2 4 #00000033, 0 8 24 #00000026").is_err(),
+            shadow("0pt 2pt 4pt #00000033, 0pt 8pt 24pt #00000026").is_err(),
             "one colour per shadow"
         );
         assert!(
-            shadow("0 2 4, 0 8 24 2").is_err(),
+            shadow("0pt 2pt 4pt, 0pt 8pt 24pt 2pt").is_err(),
             "no spread on a later layer"
         );
     }

@@ -229,7 +229,7 @@ mod box_tuple_tests {
         assert_eq!(
             gap(quote! { (8, 16) }).expect("a pair"),
             "::riode::foundation::Gap::Split{vertical:::riode::foundation::Px::from((8)asf32),\
-             horizontal:::riode::foundation::Px::from((16)asf32)}"
+             horizontal:::riode::foundation::Px::from((16)asf32),}"
         );
         assert!(gap(quote! { (8,) }).expect("one value").contains("Gap::both"));
         let error = gap(quote! { (8, _) }).expect_err("a gap is written");

@@ -181,22 +181,22 @@ mod geometry_tests {
     fn a_shape_renders_the_constructor_it_means() {
         assert_eq!(shape("rect").expect("rect"), "::riode_primitives::primitives::shapes::Shape::rect()");
         assert_eq!(
-            shape("rounded 8").expect("one radius"),
+            shape("rounded 8pt").expect("one radius"),
             "::riode_primitives::primitives::shapes::Shape::rounded(8.0)"
         );
         // Four equal radii are the uniform form, which the type spells `rounded`.
         assert_eq!(
-            shape("rounded 8 8 8 8").expect("four equal radii"),
+            shape("rounded 8pt 8pt 8pt 8pt").expect("four equal radii"),
             "::riode_primitives::primitives::shapes::Shape::rounded(8.0)"
         );
-        assert!(shape("rounded 4 8 16 8")
+        assert!(shape("rounded 4pt 8pt 16pt 8pt")
             .expect("four radii")
             .contains("::corners(4.0,8.0,16.0,8.0)"));
         assert_eq!(
-            shape("squircle 12").expect("the classic exponent"),
+            shape("squircle 12pt").expect("the classic exponent"),
             "::riode_primitives::primitives::shapes::Shape::squircle(12.0)"
         );
-        assert!(shape("squircle 12 5")
+        assert!(shape("squircle 12pt 5")
             .expect("an exponent")
             .contains("::superellipse(12.0,5.0)"));
     }
