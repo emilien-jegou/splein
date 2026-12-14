@@ -83,21 +83,6 @@ written rather than queued.
     split one story.
   - [!] If files ever join the clipboard, the payload section stops saying "text or a picture" in three
     places on that page.
-  - [ ] From `length-capability.md`: **one unit table, stated once**. The rule is now a rule — a length
-    written in a string states its unit, a size and a track are the one exemption, a painted length may
-    stay a bare device pixel, and the shadow's one-number elevation is a dial — and it is currently
-    taught in four places in four ways: `04MarginPadding`, `05FillStrokeRadius`, `18Shadows` and
-    `21AutoGrid`. `40PropReference` gets the table (property | unit a bare number means | what a
-    written one must state), and the other three pages link to it instead of restating it. The prose
-    was corrected as the door landed, so no page lies today; what is missing is the one place to read
-    the whole rule. The table also carries the **extent** column the vocabulary now states
-    (`none`/`allocation`/`distance`/`paint`), which is what answers "may I write `px` here" — and
-    `74Styling`'s bound row (`min-w=120`) gains the written twin, since `min-w="120pt"` is legal
-    now that the four refinements are rows. The table must also say the one rule that has no
-    exception: **a length written in a string names its unit** — `w="240pt"`, `cols="200pt | fill"`,
-    `auto-rows="160pt"`, `clamp(240pt, fill, 480pt)` — while the *unquoted* spelling is the short form
-    and keeps the property's unit (`w=240`). `21AutoGrid` and `05FillStrokeRadius` were corrected as
-    the exemption went, so what is missing is still only the one place to read the rule.
 
 ## The anchors page teaches placement, and the ref page stops lying, 2026-12-19
 

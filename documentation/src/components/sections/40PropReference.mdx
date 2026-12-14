@@ -75,6 +75,89 @@ its floor. `Sizing::clamp(280, Size::fill(), 600)` is the same box in Rust; a `v
 never needs it, because the grammar reads the word. A weight is a size, not a prop beside it: `w="fill(2)"`, and how much
 overflow a box takes is decided by its own floor rather than by a `shrink` factor.
 
+## What unit a number is
+
+One table for the whole vocabulary, because the rule has no exceptions to remember:
+
+- **A number written bare is the property's own unit.** `p=16` is sixteen points, `stroke=1` is one
+  device pixel, and both are the short form of the same declaration.
+- **A number written in a string states its unit.** `p="16pt"` and `stroke="1px"` are those same two
+  declarations written out; `p="16"` and `w="240"` are compile errors that name the unit to add, and
+  `p="16px"` is refused because a padding is *arranged* — a box that grew with the display would be a
+  different layout on every monitor.
+- **Which of the two answers applies is a fact about the property, not about its type.** The last
+  column is that fact: `paint` keeps `px` as a real unit, `distance` and `allocation` do not, and
+  `allocation` also understands the size words (`fill`, `fit`, `fold`, a share, a viewport unit).
+
+<!-- The census this page owns: one row per property whose value is a number. The fourth column
+     is the vocabulary's own word for what the number measures, and `length_census_tests.rs`
+     keeps this table equal to the rows in `riode-vocabulary` — a property that measures a length
+     and is missing here is a rule nobody documented. -->
+<!-- BEGIN CENSUS -->
+| Property | A bare number means | A written one may state | What it measures |
+| :--- | :--- | :--- | :--- |
+| `w` | points | `pt`, `fill`, `fit`, `fold`, a share (`50%`), a viewport unit (`50vw`), or `min`/`max`/`clamp` | allocation |
+| `h` | points | `pt`, `fill`, `fit`, `fold`, a share (`50%`), a viewport unit (`50vw`), or `min`/`max`/`clamp` | allocation |
+| `min-w` | points | `pt`, `fill`, `fit`, `fold`, a share (`50%`), a viewport unit (`50vw`), or `min`/`max`/`clamp` | allocation |
+| `max-w` | points | `pt`, `fill`, `fit`, `fold`, a share (`50%`), a viewport unit (`50vw`), or `min`/`max`/`clamp` | allocation |
+| `min-h` | points | `pt`, `fill`, `fit`, `fold`, a share (`50%`), a viewport unit (`50vw`), or `min`/`max`/`clamp` | allocation |
+| `max-h` | points | `pt`, `fill`, `fit`, `fold`, a share (`50%`), a viewport unit (`50vw`), or `min`/`max`/`clamp` | allocation |
+| `cols` | points | `pt`, `fit`, a share (`25%`), a viewport unit, or a bound (`min(25%, 280pt)`) | allocation |
+| `rows` | points | `pt`, `fit`, a share (`25%`), a viewport unit, or a bound (`min(25%, 280pt)`) | allocation |
+| `auto-cols` | points | `pt`, `fit`, a share (`25%`), a viewport unit, or a bound (`min(25%, 280pt)`) | allocation |
+| `auto-rows` | points | `pt`, `fit`, a share (`25%`), a viewport unit, or a bound (`min(25%, 280pt)`) | allocation |
+| `p` | points | `pt`, or a share of the containing box (`10%`) | distance |
+| `m` | points | `pt`, or a share of the containing box (`10%`) | distance |
+| `px` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `py` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `pt` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `pb` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `pl` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `pr` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `mx` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `my` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `mt` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `mb` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `ml` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `mr` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `gap` | points | `pt`, one or two (`8pt 16pt`) — never a share | distance |
+| `gap-x` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `gap-y` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `left` | points | `pt`, or another box's edge by handle | distance |
+| `right` | points | `pt`, or another box's edge by handle | distance |
+| `top` | points | `pt`, or another box's edge by handle | distance |
+| `bottom` | points | `pt`, or another box's edge by handle | distance |
+| `center-x` | points | `pt`, or another box's edge by handle | distance |
+| `center-y` | points | `pt`, or another box's edge by handle | distance |
+| `x` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `y` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `scroll-offset-x` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `scroll-offset-y` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `overscroll` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `rounded` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `squircle` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `shape` | points | `pt` inside the shape grammar | distance |
+| `shadow` | points | `pt` inside the shadow grammar | distance |
+| `text-glyph-shadow` | points | `pt` inside the shadow grammar | distance |
+| `glyph-shadow` | points | `pt` inside the shadow grammar | distance |
+| `transform` | points | `pt` inside a translate | distance |
+| `text-fs` | points | `pt` — a device pixel is refused, because the value is arranged | distance |
+| `text-ls` | points | `pt`, or `em` — a fraction of the type size | distance |
+| `text-lh` | points | `pt`, or a share of the type size (`150%`) | distance |
+| `stroke` | one device pixel | `pt` or `px` — both are real units, and a device pixel is a spelling | paint |
+| `stroke-t` | one device pixel | `pt` or `px` — both are real units, and a device pixel is a spelling | paint |
+| `stroke-r` | one device pixel | `pt` or `px` — both are real units, and a device pixel is a spelling | paint |
+| `stroke-b` | one device pixel | `pt` or `px` — both are real units, and a device pixel is a spelling | paint |
+| `stroke-l` | one device pixel | `pt` or `px` — both are real units, and a device pixel is a spelling | paint |
+| `stroke-x` | one device pixel | `pt` or `px` — both are real units, and a device pixel is a spelling | paint |
+| `stroke-y` | one device pixel | `pt` or `px` — both are real units, and a device pixel is a spelling | paint |
+| `outline` | one device pixel | `pt` or `px` — both are real units, and a device pixel is a spelling | paint |
+<!-- END CENSUS -->
+
+The three pages that used to teach a slice of this each teach their own subject and point here for the
+rule: [Margin and padding](/docs/margin-padding), [Fill, shape and outline](/docs/fill-stroke-radius)
+and [Auto grid](/docs/auto-grid).
+
 ## Where a box sits
 
 | Prop | What it does | Page |

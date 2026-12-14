@@ -156,7 +156,7 @@ The three words work on a box as well as in a track list — `w="fit(max)"` on a
 `min(…)` and `max(…)` do the same double duty, and the difference is only what they bound. In a track
 list they are the track's own length (`cols="min(25%, 280pt) | fill"`); on a box they bound its size
 (`w="min(100%, 600pt)"` — never wider than 600), and they are the string spelling of the `min-w`/`max-w`
-props. Both sides of either call are **lengths**: points, a percentage, a viewport unit, or another bound.
+props. Both sides of either call are **lengths**: points, a percentage, a viewport unit, or another bound, and a written one says its unit — `"min(25%, 280pt)"`, never `"min(25%, 280)"`. The unit rule for every prop is one table: [What unit a number is](/docs/prop-reference).
 A weighted size that needs a floor and a ceiling is `clamp(<floor>, fill, <ceiling>)` in a track list,
 and `w="fill" min-w=180 max-w=320` on a box — where each bound can even be conditional on its own.
 

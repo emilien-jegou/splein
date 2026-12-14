@@ -1,21 +1,19 @@
 // Responsibility: The census gate — every measurable property has a recorded representation, and
 // what the record says about a property is what its vocabulary row says.
 
-//! The census is prose a person reads (`roadmap/length-capability.md`, the table between the two
-//! markers), and the table a machine reads is the vocabulary's own rows. Two statements of one
+//! The census is the table a person reads — `40PropReference`, "What unit a number is", between the
+//! two markers — and the table a machine reads is the vocabulary's own rows. Two statements of one
 //! census, so this module compares them: a property that measures something and is not recorded is a
-//! migration nobody sized, and a record for a property that measures nothing is a table describing a
+//! rule nobody documented, and a record for a property that measures nothing is a table describing a
 //! DSL we do not have.
 //!
 //! The file is `include_str!` rather than a path read at run time because a census that ships as a
-//! broken path is a census that silently passes. It is a *temporary* gate: the table moves to
-//! `documentation/40PropReference` when the migration lands item 3, and this module closes with the
-//! roadmap file it guards.
+//! broken path is a census that silently passes.
 
 use super::{extent, Extent, GROUP_PROPERTIES};
 
-/// The roadmap as it is in the tree, so the record and the code cannot part.
-const ROADMAP: &str = include_str!("../../../../roadmap/length-capability.md");
+/// The page as it is in the tree, so the record and the code cannot part.
+const PAGE: &str = include_str!("../../../../documentation/src/components/sections/40PropReference.mdx");
 
 /// Props that measure a length and are deliberately not rows, with the domain they are in.
 ///
@@ -32,18 +30,19 @@ const NOT_ROWS: &[(&str, Extent)] = &[("w", Extent::Allocation), ("h", Extent::A
 fn recorded() -> Vec<(String, String)> {
     const BEGIN: &str = "<!-- BEGIN CENSUS -->";
     const END: &str = "<!-- END CENSUS -->";
-    let body = ROADMAP
+    let body = PAGE
         .split_once(BEGIN)
         .and_then(|(_, rest)| rest.split_once(END))
         .map(|(body, _)| body)
-        .expect("the roadmap has a fenced census table");
+        .expect("the page has a fenced census table");
     body.lines()
         .filter(|line| line.starts_with("| `"))
         .filter_map(|line| {
             let cells: Vec<&str> = line.split('|').collect();
-            // `| name | stored as | extent |` splits into the empty lead, three cells and the tail.
+            // The empty lead, the cells, and the tail: the name is first and the extent is last,
+            // whatever the page puts between them.
             let name = cells.get(1)?.trim().trim_matches('`');
-            let domain = cells.get(3)?.trim();
+            let domain = cells.get(cells.len().checked_sub(2)?)?.trim();
             Some((name.to_owned(), domain.to_owned()))
         })
         .collect()
