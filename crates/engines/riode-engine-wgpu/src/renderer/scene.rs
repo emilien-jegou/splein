@@ -224,6 +224,7 @@ impl WgpuRenderer {
             replayed_ops: census.map(|census| u64::from(census.replay_ops)),
             replayed_vertices: census.map(|census| u64::from(census.replay_vertices)),
             passes: census.map(|census| u64::from(census.passes)),
+            triangles: census.map(|census| u64::from(census.triangles)),
             compositions: census.map(|census| u64::from(census.compositions)),
             compose_cpu_ns: census.map(|census| census.compose_ns),
             scene_ops: Some(self.batch.ops.len() as u64),

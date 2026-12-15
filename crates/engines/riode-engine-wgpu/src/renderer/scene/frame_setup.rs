@@ -34,7 +34,7 @@ impl WgpuRenderer {
             "encode.census",
             format_args!(
                 "passes={} layer_passes={} composite_passes={} pyramid_passes={} culled_layers={} \
-                 draws={} merged={} texture_blocked={} instance_blocked={} culled={} \
+                 draws={} triangles={} merged={} texture_blocked={} instance_blocked={} culled={} \
                  materials={} bind_groups={} bind_group_hits={} target_rebuilds={} compositions={} \
                  replay_ops={} \
                  start_pass_ns={} layer_open_ns={} composite_ns={} chain_pass_ns={} targets_ns={} \
@@ -47,6 +47,7 @@ impl WgpuRenderer {
                 census.pyramid_passes,
                 census.culled_layers,
                 census.draws,
+                census.triangles,
                 census.merged,
                 census.texture_blocked,
                 census.instance_blocked,

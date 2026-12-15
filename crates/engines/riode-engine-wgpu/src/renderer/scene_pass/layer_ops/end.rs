@@ -200,7 +200,7 @@ impl<'a> ScenePassExecutor<'a> {
             return false;
         };
         pass.set_bind_group(1, &layer.composite_bg, &[src_offset.offset()]);
-        encode_census::draw();
+        encode_census::drawn(count, 1);
         pass.draw(start..start + count, 0..1);
         true
     }

@@ -91,6 +91,13 @@ pub struct RendererCounters {
     /// outnumber the draws. A lower draw count (instancing) cannot reach a cost that is per pass.
     pub passes: Option<u64>,
     pub scene_ops: Option<u64>,
+    /// Primitives the frame submitted, in the unit the device processes: vertices / 3 × instances.
+    ///
+    /// Not derived from the three vertex counters, and this is the counter that says why: a batch of
+    /// 1 024 boxes is six vertices of shared unit quad drawn across 1 024 instances, so a vertex sum
+    /// reports 2 primitives for a frame that submitted 2 048. A backend that cannot count draws
+    /// leaves this absent rather than guessing.
+    pub triangles: Option<u64>,
     pub rect_vertices: Option<u64>,
     pub glyph_vertices: Option<u64>,
     pub image_vertices: Option<u64>,

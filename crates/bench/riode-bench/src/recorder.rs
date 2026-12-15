@@ -108,6 +108,10 @@ pub struct FrameRecord {
     /// Passes the frame began, against `renderer_draw_calls`: the half of the work a draw count
     /// cannot express, because a card frame opens several passes per draw.
     pub renderer_passes: Option<u64>,
+    /// Primitives the frame submitted, as the engine counted them at the draw: vertices / 3 across
+    /// the draw's instances. Absent on runs recorded before the engine counted it, which is what
+    /// `frame_triangles` falls back for.
+    pub renderer_triangles: Option<u64>,
     pub renderer_rect_vertices: Option<u64>,
     pub renderer_glyph_vertices: Option<u64>,
     pub renderer_image_vertices: Option<u64>,
@@ -142,16 +146,23 @@ pub struct FrameRecord {
     pub gpu_ns_frame: Option<u64>,
 }
 
-/// Primitives a frame's geometry sums to: three vertices per triangle, across every kind.
+/// Primitives a frame submitted, in the unit the GPU actually processes.
 ///
-/// This is the geometry workload in the unit the GPU actually processes. It is derived rather than
-/// stored, for two reasons that agree: every backend counts vertices and none counts triangles, and
-/// a projection costs no change to the stored record — so the number exists for runs recorded before
-/// it did, which is what makes an old baseline still comparable with a new one. A frame missing any
-/// of the three counters has no answer rather than a partial sum, so an absent counter never reads
-/// as a small frame.
+/// The engine's own count when the run has one. It is the honest number: a batch is a shared unit
+/// quad drawn across N instances, so the vertex buffers hold six vertices for a thousand primitives,
+/// and a vertex sum over three reported 2 for a frame that submitted 2 048 — an arithmetic answer to
+/// a question about a different frame.
+///
+/// The projection is kept for runs recorded before the counter existed, because that is what makes
+/// an old baseline still comparable with a new one. It reads as a *floor* on any frame that batched
+/// anything, and the doc says so rather than pretending the two spellings agree. A frame missing any
+/// of the three vertex counters and the counted column has no answer rather than a partial sum, so an
+/// absent counter never reads as a small frame.
 #[must_use]
 pub fn frame_triangles(frame: &FrameRecord) -> Option<u64> {
+    if let Some(counted) = frame.renderer_triangles {
+        return Some(counted);
+    }
     let rects = frame.renderer_rect_vertices?;
     let glyphs = frame.renderer_glyph_vertices?;
     let images = frame.renderer_image_vertices?;
@@ -1707,6 +1718,7 @@ impl BenchExtension {
             renderer_passes: diagnostics.renderer.passes,
             renderer_compositions: diagnostics.renderer.compositions,
             compose_cpu_ns: diagnostics.renderer.compose_cpu_ns,
+            renderer_triangles: diagnostics.renderer.triangles,
             renderer_rect_vertices: diagnostics.renderer.rect_vertices,
             renderer_glyph_vertices: diagnostics.renderer.glyph_vertices,
             renderer_image_vertices: diagnostics.renderer.image_vertices,
@@ -2924,6 +2936,35 @@ mod tests {
                 arm.id, arm.optional
             );
         }
+    }
+
+    /// The counted primitives win over the projection, and the projection stays for old runs.
+    ///
+    /// The case the counter exists for: a batch is one shared unit quad drawn across N instances, so
+    /// the vertex buffers hold six vertices for 2 048 primitives. The projection reads that frame as
+    /// 2, which is why it is a fallback rather than the answer.
+    #[test]
+    fn counted_primitives_win_over_the_vertex_projection() {
+        let batched = FrameRecord {
+            renderer_triangles: Some(2_048),
+            renderer_rect_vertices: Some(6),
+            renderer_glyph_vertices: Some(0),
+            renderer_image_vertices: Some(0),
+            ..Default::default()
+        };
+        assert_eq!(frame_triangles(&batched), Some(2_048));
+        let old = FrameRecord {
+            renderer_rect_vertices: Some(48),
+            renderer_glyph_vertices: Some(60),
+            renderer_image_vertices: Some(6),
+            ..Default::default()
+        };
+        assert_eq!(
+            frame_triangles(&old),
+            Some(38),
+            "a run recorded before the counter still reports its vertex projection"
+        );
+        assert_eq!(frame_triangles(&FrameRecord::default()), None);
     }
 
     /// The alias table has to be a bijection: two ids on one column would make which id a stored

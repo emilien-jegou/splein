@@ -289,7 +289,7 @@ impl<'a> MaterialRunner<'a> {
             );
         }
 
-        encode_census::draw();
+        encode_census::drawn(SURFACE_VERTICES, staged.count);
         // The quad's vertex count, not a literal: the vertex shader indexes a corner array of the
         // same length, and an out-of-bounds `vertex_index` is garbage rather than an error. One
         // draw per element stamped: a batch is N instances of the same quad.

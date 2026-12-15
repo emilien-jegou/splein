@@ -72,7 +72,7 @@ impl WgpuRenderer {
         pass.set_pipeline(&self.pipes.rect_tint_pipeline);
         pass.set_bind_group(0, &self.buffers.ortho_bg, &[ortho.offset()]);
         pass.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
-        encode_census::draw();
+        encode_census::drawn(count, 1);
         pass.draw(start..start + count, 0..1);
     }
 }

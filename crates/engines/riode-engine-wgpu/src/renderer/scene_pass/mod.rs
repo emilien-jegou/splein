@@ -787,7 +787,7 @@ impl<'a> ScenePassExecutor<'a> {
             &mut state.group0,
         );
         p.set_vertex_buffer(0, buffers.vert_buf.slice(..));
-        encode_census::draw();
+        encode_census::drawn(count, 1);
         p.draw(start..start + count, 0..1);
     }
 
@@ -882,7 +882,7 @@ impl<'a> ScenePassExecutor<'a> {
             );
             apply_bind_group_cached(p, 1, atlas_page.bind_group(linear), &[], &mut state.group1);
             p.set_vertex_buffer(0, buffers.glyph_buf.slice(..));
-            encode_census::draw();
+            encode_census::drawn(count, 1);
             p.draw(start..start + count, 0..1);
         }
     }
@@ -922,7 +922,7 @@ impl<'a> ScenePassExecutor<'a> {
                 &mut state.group0,
             );
             p.set_vertex_buffer(0, buffers.path_buf.slice(..));
-            encode_census::draw();
+            encode_census::drawn(count, 1);
             p.draw(start..start + count, 0..1);
         }
     }
@@ -970,7 +970,7 @@ impl<'a> ScenePassExecutor<'a> {
                 );
                 apply_bind_group_cached(p, 1, &img.bind, &[], &mut state.group1);
                 p.set_vertex_buffer(0, buffers.image_buf.slice(..));
-                encode_census::draw();
+                encode_census::drawn(count, 1);
                 p.draw(start..start + count, 0..1);
             }
         }

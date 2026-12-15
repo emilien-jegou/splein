@@ -115,7 +115,7 @@ impl<'a> MaterialRunner<'a> {
         encode_census::bind_group_obtained(built);
         encode_census::bind_group_obtained(accumulated_built);
 
-        encode_census::draw();
+        encode_census::drawn(count, 1);
         pass.draw(start..start + count, 0..1);
         // Issuing contains the bind acquisition, so the three sub-spans sum to the total above
         // rather than overlapping it.

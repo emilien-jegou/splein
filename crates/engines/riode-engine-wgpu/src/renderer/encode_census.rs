@@ -88,6 +88,15 @@ pub struct EncodeCensus {
     /// selected chunk whose composite cannot touch the clip costs a clear, a capture, a level
     /// chain and a composite for nothing.
     pub culled_layers: u32,
+    /// Primitives the frame's draws submitted, in the unit the device processes.
+    ///
+    /// Counted at the draw rather than derived from the vertex buffers afterwards, because the two
+    /// are not the same number and the gap is the whole reason this exists: a batch is one shared
+    /// unit quad drawn N times, so the vertex buffer holds six vertices and the wire carries 2 048
+    /// primitives. `frame.triangles` used to be a sum of the three vertex counters over three, which
+    /// told a frame of a thousand boxes it had submitted 2 — an arithmetic answer to a question about
+    /// a different frame.
+    pub triangles: u32,
     /// Materials compiled this frame: cache misses on the composition, each a WGSL build.
     pub compositions: u32,
     /// Time spent building those modules, in nanoseconds.
@@ -157,6 +166,7 @@ impl EncodeCensus {
         self.copies += other.copies;
         self.capture_joins += other.capture_joins;
         self.draws += other.draws;
+        self.triangles += other.triangles;
         self.merged += other.merged;
         self.texture_blocked += other.texture_blocked;
         self.instance_blocked += other.instance_blocked;
@@ -209,6 +219,7 @@ thread_local! {
         copies: 0,
         capture_joins: 0,
         draws: 0,
+        triangles: 0,
         merged: 0,
         texture_blocked: 0,
         instance_blocked: 0,
@@ -282,10 +293,20 @@ pub(crate) fn pass() {
     }
 }
 
-/// A draw call was issued.
-pub(crate) fn draw() {
+/// A draw was issued, carrying `vertices` vertices across `instances` copies of them.
+///
+/// Both halves are needed and neither is derivable from the other: the count of draws says how many
+/// commands the CPU issued, and this says how much geometry the device then processed. A draw of a
+/// six-vertex quad across `n` instances is `2n` primitives and one draw, which is exactly the shape a
+/// batch is — so a counter that could not see `instances` would report the batching as a regression.
+pub(crate) fn drawn(vertices: u32, instances: u32) {
     if enabled() {
-        update(|census| census.draws += 1);
+        update(|census| {
+            census.draws += 1;
+            census.triangles = census
+                .triangles
+                .saturating_add((vertices / 3).saturating_mul(instances));
+        });
     }
 }
 
