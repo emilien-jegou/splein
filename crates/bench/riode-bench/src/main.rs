@@ -3206,6 +3206,7 @@ fn comparison_metric_name(metric: &str) -> String {
         "frame.gpu_overlay_ns" => "GPU Damage overlay".into(),
         "frame.gpu_blit_ns" => "GPU Blit".into(),
         "marker.text_cache" => "markers.text_cache".into(),
+        "marker.text_shape" => "markers.text_shape".into(),
         "marker.reactive_update" => "markers.reactive_update".into(),
         "marker.layout_resolve" => "markers.layout_resolve".into(),
         "marker.ticker_advance" => "markers.ticker_advance".into(),

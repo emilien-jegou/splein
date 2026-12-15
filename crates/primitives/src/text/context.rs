@@ -129,7 +129,14 @@ impl TextContext {
                 return near;
             }
         }
-        let layout = Arc::new(self.engine.shape(params));
+        // The work, against the funnel that surrounds it: `TextCache` above spans the lookup too, so
+        // a page whose runs are all cached reports the cost of asking and this reports zero. The two
+        // are what a shaping price is read from — neither alone says whether a text frame is
+        // expensive because it shapes or because it looks.
+        let layout = Arc::new({
+            let _shape = riode_core::runtime::semantic_probe(riode_core::runtime::Marker::TextShape);
+            self.engine.shape(params)
+        });
         self.cache.store(&params, Arc::clone(&layout));
         layout
     }

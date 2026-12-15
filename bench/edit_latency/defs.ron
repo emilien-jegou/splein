@@ -8,7 +8,7 @@
 // say whether the edit ever escaped the run.
 (
     namespace: "edit_latency",
-    markers: [TextCache, ReactiveUpdate, LayoutResolve, RasterBatch],
+    markers: [TextCache, TextShape, ReactiveUpdate, LayoutResolve, RasterBatch],
     capture_profiles: [
         (
             id: "edit",
@@ -30,7 +30,10 @@
                 // The frame as a partition, including the residual nobody has named.
                 "frame.input_ns", "frame.motion_ns", "frame.drain_ns", "frame.post_layout_ns",
                 "frame.overlay_ns", "frame.unattributed_ns"],
-            markers: [TextCache, ReactiveUpdate, LayoutResolve, RasterBatch],
+            // `TextCache` is the funnel and `TextShape` the work inside it. The edit re-flows one run,
+            // so the difference between the two is what looking up the runs that did *not* change
+            // costs on the same frame — the pair the audit needed and neither span gives alone.
+            markers: [TextCache, TextShape, ReactiveUpdate, LayoutResolve, RasterBatch],
             // The hardware counters: retired instructions and friends, per frame, counted by
             // the kernel. They are the numbers that survive a loaded host, which is what makes a
             // before/after readable here at all.

@@ -66,6 +66,7 @@ impl MetricDirection {
 #[serde(rename_all(serialize = "snake_case", deserialize = "PascalCase"))]
 pub(crate) enum Marker {
     TextCache,
+    TextShape,
     ReactiveUpdate,
     LayoutResolve,
     TickerAdvance,
@@ -185,6 +186,8 @@ pub(crate) enum MetricId {
     FrameGpuBlitNs,
     #[serde(rename = "marker.text_cache")]
     MarkerTextCache,
+    #[serde(rename = "marker.text_shape")]
+    MarkerTextShape,
     #[serde(rename = "marker.reactive_update")]
     MarkerReactiveUpdate,
     #[serde(rename = "marker.layout_resolve")]
@@ -310,6 +313,7 @@ impl MetricId {
             "frame.gpu_overlay_ns" => Self::FrameGpuOverlayNs,
             "frame.gpu_blit_ns" => Self::FrameGpuBlitNs,
             "marker.text_cache" => Self::MarkerTextCache,
+            "marker.text_shape" => Self::MarkerTextShape,
             "marker.reactive_update" => Self::MarkerReactiveUpdate,
             "marker.layout_resolve" => Self::MarkerLayoutResolve,
             "marker.ticker_advance" => Self::MarkerTickerAdvance,
@@ -400,6 +404,7 @@ impl MetricId {
             Self::FrameGpuOverlayNs => "frame.gpu_overlay_ns",
             Self::FrameGpuBlitNs => "frame.gpu_blit_ns",
             Self::MarkerTextCache => "marker.text_cache",
+            Self::MarkerTextShape => "marker.text_shape",
             Self::MarkerReactiveUpdate => "marker.reactive_update",
             Self::MarkerLayoutResolve => "marker.layout_resolve",
             Self::MarkerTickerAdvance => "marker.ticker_advance",
@@ -476,6 +481,7 @@ impl Marker {
     pub(crate) fn id(self) -> &'static str {
         match self {
             Self::TextCache => "text_cache",
+            Self::TextShape => "text_shape",
             Self::ReactiveUpdate => "reactive_update",
             Self::LayoutResolve => "layout_resolve",
             Self::TickerAdvance => "ticker_advance",
@@ -1116,6 +1122,7 @@ fn validate_scenario_demands(
         if matches!(
             metric,
             MetricId::MarkerTextCache
+                | MetricId::MarkerTextShape
                 | MetricId::MarkerLayoutResolve
                 | MetricId::MarkerRasterBatch
                 | MetricId::MarkerGpuUpload
@@ -1932,6 +1939,7 @@ fn all_metric_ids() -> Vec<MetricId> {
         FrameGpuOverlayNs,
         FrameGpuBlitNs,
         MarkerTextCache,
+        MarkerTextShape,
         MarkerReactiveUpdate,
         MarkerLayoutResolve,
         MarkerTickerAdvance,

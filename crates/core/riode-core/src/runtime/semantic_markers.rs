@@ -16,10 +16,18 @@ use std::{
 
 static DEMANDED_MARKERS: AtomicU16 = AtomicU16::new(0);
 
+/// One probe site, as a demandable id.
+///
+/// `TextCache` and `TextShape` are the one pair that is not a partition of unrelated work: the first
+/// spans the shaping funnel (one cache lookup, and a shape when the lookup misses), the second spans
+/// the shape alone. Read together they answer the question the proportionality audit could only argue
+/// about — how much of a text page's funnel is the work and how much is finding out there is none —
+/// and a report that has one without the other is reading the two costs as one.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[repr(u8)]
 pub enum Marker {
     TextCache,
+    TextShape,
     ReactiveUpdate,
     LayoutResolve,
     TickerAdvance,
@@ -31,8 +39,9 @@ pub enum Marker {
 }
 
 impl Marker {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::TextCache,
+        Self::TextShape,
         Self::ReactiveUpdate,
         Self::LayoutResolve,
         Self::TickerAdvance,
@@ -46,6 +55,7 @@ impl Marker {
     pub const fn id(self) -> &'static str {
         match self {
             Self::TextCache => "text_cache",
+            Self::TextShape => "text_shape",
             Self::ReactiveUpdate => "reactive_update",
             Self::LayoutResolve => "layout_resolve",
             Self::TickerAdvance => "ticker_advance",
