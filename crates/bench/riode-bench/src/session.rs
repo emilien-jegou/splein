@@ -176,7 +176,15 @@ impl RunView {
 }
 
 /// Typed read-side copy of the recorder's metadata schema.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+///
+/// `#[serde(default)]` on the whole struct, because absence is a fact this schema has to be able to
+/// express: a run recorded by a workload started by hand has no runner, so it has no manifest
+/// schema, no resolved group, no launch command and no git branch — and a reader that refused those
+/// absences could not read a run whose numbers are perfectly good. Completeness is not this struct's
+/// job: every read path validates first (`validate_run_in_store`), and *that* is where a field the
+/// run should have had is a defect rather than a fact.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
 #[allow(dead_code)]
 pub(crate) struct MetadataView {
     pub(super) schema_version: u32,

@@ -361,6 +361,13 @@ fn launch_cargo(
         .env(
             "RIODE_BENCH_REPETITIONS",
             plan.repetitions.to_string(),
+        )
+        // The wall-clock bound this run is given, exported because the run has to record it: a run
+        // whose metadata has no `timeout_seconds` is a run no reader can validate, and the recorder
+        // cannot invent a number the runner chose.
+        .env(
+            "RIODE_BENCH_TIMEOUT_SECONDS",
+            plan.timeout.as_secs().to_string(),
         );
     if let Some(target_dir) = cargo_target_dir {
         cargo.env("CARGO_TARGET_DIR", target_dir);

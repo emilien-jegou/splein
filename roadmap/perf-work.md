@@ -259,13 +259,19 @@ the shape to suspect before a fill-rate one.
 - [ ] 📊 **Improve benchmark usability and load coverage [M]** — Review configuration ergonomics,
   discoverable metrics and presets; exercise scrolling, resize, costly updates, cold/warm pipelines,
   CPU/GPU saturation, multiple windows and refresh rates.
-  - `[ ]` **A run recorded by hand cannot be read back.** Pointing `RIODE_BENCH_STORE` at a fresh
-    directory and starting a workload directly writes a complete run that `runs` lists and `show`
-    refuses with `unsupported or missing run schema_version; expected 3` — the CLI's `StoreSession`
-    writes the version keyspace and the recorder's `BenchStore::ensure_run` does not, so only runs the
-    wrapper launched are readable. That is what makes a stuck ladder un-diagnosable without a probe
-    patch, and it cost exactly that today. Gate: a hand-recorded run into a fresh store opens with
-    `show` and validates.
+  - `[x]` A run recorded by hand is readable, and the three defects behind that are fixed. The
+    metadata slot stayed `{}` because only the runner ever wrote it, so a workload started directly
+    recorded a complete summary nothing would read: every read path validates first. `build.rs` now
+    stamps the revision, tree state, target and compiler *into the binary*, and `provenance.rs`
+    composes the run's metadata from that plus the `RIODE_BENCH_*` variables the runner exports — so a
+    hand run reports the build that measured it rather than the checkout that happens to be open when
+    it exits, which is the case hand runs exist for. Two more, both found by making one work: the
+    validator kept its own copy of the frame-metric exhaust and the copy had lost **eighteen** columns
+    (`frame.dirtied_nodes`, `frame.drain_ns`, `frame.merged_draws` and the three fixed-floor spans
+    among them), so a summary holding them could not be recomputed, and it never applied the column →
+    metric-id rename, so every aliased work counter read as missing from the summary that held it.
+    Both are one shared table and one rename now, called by both sides. Gate met:
+    `riode-bench show run hand-1` prints the run and `validate` says `Valid run`.
   - Why: decisions need repeatable tail-latency workloads, not just average FPS.
   - Where: `crates/bench/riode-bench/src/{cli,config,runner,recorder,report,stats}.rs`,
     `bench/` manifests. CLI already has scenario/tag/run commands, percentile configuration and

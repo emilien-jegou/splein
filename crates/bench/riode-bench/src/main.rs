@@ -5806,88 +5806,40 @@ fn session_metric_unavailable_reason(
     Ok(None)
 }
 
+/// One frame's contribution to the summary, unfiltered.
+///
+/// Delegates to the recorder's exhaust rather than keeping a second copy of it: the copy this used to
+/// be had lost eighteen columns — the invalidation counters, the two CPU-span splits and the three
+/// fixed-floor spans among them — so a run whose summary held them could not be recomputed, and only
+/// runs that demanded a narrower set agreed. See `riode_bench::collect_frame_metrics`.
 fn collect_frame_samples(frame: &FrameRecord, samples: &mut BTreeMap<&'static str, Vec<f64>>) {
-    macro_rules! collect {
-        ($field:ident) => {
-            samples
-                .entry(stringify!($field))
-                .or_default()
-                .push(frame.$field as f64);
-        };
-    }
-    collect!(total_ns);
-    collect!(reactivity_ns);
-    collect!(layout_ns);
-    collect!(spatial_ns);
-    collect!(compile_ns);
-    collect!(raster_ns);
-    collect!(present_ns);
-    collect!(layout_nodes);
-    collect!(damage_rects);
-    collect!(chunks);
-    collect!(commands);
-    collect!(cached_chunks);
-    collect!(layers);
-    collect!(surface_draws);
-    if let Some(value) = frame.present_interval_ns {
-        samples
-            .entry("present_interval_ns")
-            .or_default()
-            .push(value as f64);
-    }
-    macro_rules! collect_optional {
-        ($field:ident) => {
-            if let Some(value) = frame.$field {
-                samples
-                    .entry(stringify!($field))
-                    .or_default()
-                    .push(value as f64);
-            }
-        };
-    }
-    collect_optional!(renderer_uploaded_bytes);
-    collect_optional!(scene_build_ns);
-    collect_optional!(renderer_pre_encode_cpu_ns);
-    collect_optional!(renderer_view_cpu_ns);
-    collect_optional!(renderer_present_call_cpu_ns);
-    collect_optional!(upload_cpu_ns);
-    collect_optional!(encode_submit_cpu_ns);
-    collect_optional!(renderer_chunk_cache_hits);
-    collect_optional!(renderer_chunk_cache_misses);
-    collect_optional!(renderer_scene_ops);
-    collect_optional!(renderer_draw_calls);
-    collect_optional!(renderer_passes);
-    collect_optional!(renderer_rect_vertices);
-    collect_optional!(renderer_glyph_vertices);
-    collect_optional!(renderer_image_vertices);
-    // The geometry workload in the unit the GPU processes, projected where the frame is read: no
-    // backend counts triangles, so it comes from the three vertex counters above — which also means
-    // it exists for runs recorded before it did.
-    if let Some(triangles) = frame_triangles(frame) {
-        samples
-            .entry("renderer_triangles")
-            .or_default()
-            .push(triangles as f64);
-    }
-    collect_optional!(renderer_compositions);
-    collect_optional!(compose_cpu_ns);
-    collect_optional!(gpu_scene_ns);
-    collect_optional!(gpu_layer_ns);
-    collect_optional!(gpu_chain_ns);
-    collect_optional!(gpu_composite_ns);
-    collect_optional!(gpu_restore_ns);
-    collect_optional!(gpu_backdrop_ns);
-    collect_optional!(gpu_overlay_ns);
-    collect_optional!(gpu_blit_ns);
+    riode_bench::collect_frame_metrics(frame, samples, None);
+}
+
+/// The same, filtered to the columns a run declared — the shape the recorder summarized with.
+fn collect_demanded_frame_samples(
+    frame: &FrameRecord,
+    samples: &mut BTreeMap<&'static str, Vec<f64>>,
+    demanded: Option<&std::collections::BTreeSet<&'static str>>,
+) {
+    riode_bench::collect_frame_metrics(frame, samples, demanded);
 }
 
 fn validate_frame_summary_samples(
     stored: &serde_json::Value,
     samples: &BTreeMap<&'static str, Vec<f64>>,
 ) -> Result<(), String> {
+    // A summary is keyed by metric *id*, not by the column the record holds (`frame.draw_calls`
+    // against `renderer_draw_calls`), so the recomputation is renamed the same way the writer renamed
+    // it. Without this every aliased work counter reads as missing from the summary that holds it.
     let samples: BTreeMap<String, Vec<f64>> = samples
         .iter()
-        .map(|(name, values)| (format!("frame.{name}"), values.clone()))
+        .map(|(name, values)| {
+            (
+                format!("frame.{}", riode_bench::metric_id_name(name)),
+                values.clone(),
+            )
+        })
         .collect();
     validate_named_summary_samples(stored, &samples, "frame metrics")
 }
@@ -6109,6 +6061,10 @@ fn validate_run_in_store(
     let mut previous_frame_id = None;
     let mut sampled_frame_ids = std::collections::BTreeSet::new();
     let mut frame_samples = BTreeMap::<&'static str, Vec<f64>>::new();
+    // Compare like with like: the summary holds the columns the run *demanded*, so the recomputation
+    // has to be filtered by the same answer or every declared run looks short.
+    let demanded_columns = (!demanded_metrics.is_empty())
+        .then(|| riode_bench::demanded_columns(demanded_metrics.iter().copied()));
     store.for_each_frame_chunk::<FrameRecord>(run_id, |chunk| {
         for frame in chunk {
             let frame_id = frame.frame_id;
@@ -6121,7 +6077,7 @@ fn validate_run_in_store(
             previous_frame_id = Some(frame_id);
             sampled_frame_ids.insert(frame_id);
             frame_count += 1;
-            collect_frame_samples(&frame, &mut frame_samples);
+            collect_demanded_frame_samples(&frame, &mut frame_samples, demanded_columns.as_ref());
         }
         Ok(())
     })?;

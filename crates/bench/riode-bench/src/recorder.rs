@@ -1919,26 +1919,10 @@ pub fn metric_id_name(column: &'static str) -> &'static str {
 
 impl Writer {
     fn new(config: WriterConfig) -> Self {
-        let demanded_frame_metrics = config.demanded_metrics.as_ref().map(|demanded| {
-            // The demanded set holds metric ids; this set holds the *columns* the writer records,
-            // which is what `record` gates on. A column is reached by its own name or, for the work
-            // counters, by the short id a scenario writes.
-            let mut columns: BTreeSet<&'static str> = BTreeSet::new();
-            for id in demanded {
-                let Some(name) = id.strip_prefix("frame.") else {
-                    continue;
-                };
-                if let Some(column) = FRAME_METRIC_NAMES.iter().copied().find(|held| *held == name) {
-                    columns.insert(column);
-                } else if let Some((_, column)) = FRAME_METRIC_ALIASES
-                    .iter()
-                    .find(|(alias, _)| *alias == name)
-                {
-                    columns.insert(column);
-                }
-            }
-            columns
-        });
+        let demanded_frame_metrics = config
+            .demanded_metrics
+            .as_ref()
+            .map(|demanded| demanded_columns(demanded.iter().map(String::as_str)));
         // Every declared series starts present and empty, so a window that never had the frame that
         // would answer one still stores the answer rather than failing validation for a missing key.
         let timeseries = config
@@ -2411,7 +2395,30 @@ impl Writer {
         self.events.clear();
     }
 
+    /// Stamps the run's provenance when the process was not launched by the runner.
+    ///
+    /// `ensure_run` leaves `{}` in the metadata slot and the runner is what fills it, so a workload
+    /// started by hand records a complete summary that nothing can read — every read path validates
+    /// the metadata first, and a run that fails validation is a run whose numbers exist and cannot be
+    /// looked at. See `provenance` for what the recorder can state and what it refuses to invent. A
+    /// run the runner started already carries `schema_version`, and is left alone.
+    fn stamp_provenance(&self) {
+        let stamped = self
+            .store
+            .metadata(&self.run_id)
+            .ok()
+            .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok())
+            .is_some_and(|value| value.get("schema_version").is_some());
+        if stamped {
+            return;
+        }
+        if let Ok(raw) = serde_json::to_vec(&crate::provenance::recorded_run_metadata()) {
+            drop(self.store.put_metadata(&self.run_id, &raw));
+        }
+    }
+
     fn write_summary(&mut self) {
+        self.stamp_provenance();
         let summary = make_summary(self);
         let summary = serde_json::to_vec(&summary).unwrap_or_default();
         drop(
@@ -2425,7 +2432,41 @@ pub(crate) fn writer_loop(receiver: mpsc::Receiver<Record>, config: WriterConfig
     Writer::new(config).run(receiver);
 }
 
-fn collect_frame_metrics(
+/// The columns a run that demands `demanded` will summarize.
+///
+/// The demanded set holds metric ids; this set holds the *columns* the writer records, which is what
+/// `record` gates on. A column is reached by its own name or, for the work counters, by the short id a
+/// scenario writes.
+///
+/// Public because the validator has to filter by the same answer. It used to keep its own copy of the
+/// exhaust, and the copy had lost eighteen columns — so a run that demanded nothing (a hand run) had
+/// a summary the validator could not recompute, and a run that demanded everything only agreed by
+/// coincidence.
+pub fn demanded_columns<'a>(demanded: impl IntoIterator<Item = &'a str>) -> BTreeSet<&'static str> {
+    let mut columns: BTreeSet<&'static str> = BTreeSet::new();
+    for id in demanded {
+        let Some(name) = id.strip_prefix("frame.") else {
+            continue;
+        };
+        if let Some(column) = FRAME_METRIC_NAMES.iter().copied().find(|held| *held == name) {
+            columns.insert(column);
+        } else if let Some((_, column)) = FRAME_METRIC_ALIASES
+            .iter()
+            .find(|(alias, _)| *alias == name)
+        {
+            columns.insert(column);
+        }
+    }
+    columns
+}
+
+/// Every frame metric a run's summary can hold, appended to `samples` for one frame.
+///
+/// The one exhaust: the recorder summarizes with it and the validator recomputes with it, so a metric
+/// added here is added to both. Public for that second caller — two hand-kept lists of the same thing
+/// is how `frame.dirtied_nodes`, `frame.drain_ns` and the three fixed-floor spans came to be missing
+/// from validation while sitting in every stored frame.
+pub fn collect_frame_metrics(
     frame: &FrameRecord,
     samples: &mut BTreeMap<&'static str, Vec<f64>>,
     demanded: Option<&BTreeSet<&'static str>>,

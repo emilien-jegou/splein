@@ -122,6 +122,35 @@ microseconds apart — all but a fraction of a percent of the measured frames wo
 a percentile over that window would report the price of an idle frame. `cold_arm/` keeps the geometry fixed and moves only the paint state, so
 `swap - warm` is the price of one cold state and `churn - warm` is the price of never reusing one.
 
+## Recording a run by hand
+
+A ladder is the honest instrument and it is also the slow one: four to five rungs, each a window, each
+behind a `cargo run`. When the question is "what does this one rung cost *now*", start the workload
+yourself and point it at a store — three seconds instead of minutes, and the run is an ordinary run:
+`show`, `validate` and `compare` all read it.
+
+The workload reads the same variables the runner exports, so a hand run is the runner's environment
+with the values you choose. `RIODE_BENCH_METRICS` deserves a warning: a run's summary holds the columns
+it *demanded*, so declaring a subset leaves a summary of that subset — declare nothing and the run
+records every column the recorder knows.
+
+```bash
+RIODE_BENCH_SCENARIO=edit_latency.scenario.control \
+RIODE_BENCH_STORE=/tmp/bench-store RIODE_BENCH_RUN_ID=hand-1 \
+RIODE_BENCH_WARMUP_FRAMES=2 RIODE_BENCH_SAMPLE_FRAMES=200 \
+RIODE_BENCH_PACING_HZ=0 RIODE_BENCH_TIMEOUT_SECONDS=10 \
+RIODE_BENCH_PARAM_EDIT_ROWS=8000 \
+direnv exec . ./target/release/edit_latency_bench
+
+direnv exec . ./target/release/riode-bench show --store /tmp/bench-store run hand-1
+```
+
+`RIODE_BENCH_TIMEOUT_SECONDS` is the one a hand run has to supply itself: the runner exports the bound
+it is about to enforce, and a run whose metadata has no wall-clock bound is a run `validate` refuses.
+The revision, tree state, target triple and compiler are not variables at all — `build.rs` stamps them
+into the binary at build time, so a run reports the *build* that measured it rather than whatever the
+checkout says when it exits, which is the difference that matters when the binary is stale.
+
 ## Work counters, and why they lead
 
 A frame time is a measurement of the machine as much as of the frame: the same workload can differ
