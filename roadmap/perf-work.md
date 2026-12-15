@@ -18,113 +18,65 @@ the two calls `wgpu` cannot avoid (`create_view` + `present`) are 0.086 ms — 1
 off the CPU half is cheaper *here* than work saved on the GPU side, and a per-node or per-op cost is
 the shape to suspect before a fill-rate one.
 
-- [ ] 🧱 **Chunk at the boundaries a change cannot cross [L]** — A page compiles to **one** scene
-  chunk, so a change anywhere re-emits and re-merges every node in it, on a frame that dirtied one
-  node and emitted no new command. The remaining cost is not the walk's per-node price, it is that the
-  walk happens at all — and at 8 000 rows it is **28.41 ms**, 94 % of the frame (measured below).
-  Split the chunk tree at boundaries the tree already knows (isolated children, a box whose size does
-  not read its content, the viewport) and let `resolve_replay` keep the chunks a change cannot reach.
-  - Why: this is the largest per-frame CPU term left and it is proportional to the document for a
-    change proportional to nothing. `resolve_replay` reuses a chunk only when its root is free of
-    `SUBTREE_DIRTY`, a flag every ancestor carries for any mark, so today the reuse cache is one
-    chunk deep by construction.
-  - Where: `pipeline/compile/{partition,stacking,mod}.rs`, `pipeline/compile/context.rs`
-    (`resolve_replay`), `scene/chunk.rs` and the `SUBTREE_DIRTY` write in `tree/invalidation.rs`.
-  - **The unit this item was written against, measured 2026-12-23.** `edit_latency.control` — one
-    changed node, no layout — reported `frame.scene_ops` **77**, `frame.damage_nodes` **1**,
-    `frame.layout_visits` **0** at every rung, with `frame.compile_ns` going **0.20 → 0.47 → 0.93 →
-    2.23 ms** over 1 000 → 8 000 rows: **0.29 µs per node per frame whatever changed**. Two other
-    workloads agreed on the unit (`proportion.pinned` 0.32 µs/node, `material_density.plain`
-    0.50 µs/box). So the price of a node that did not change is one walk, every frame — which is why
-    the answer was to stop walking.
-  - **The two sweeps disagree by 8-12×, and that is the item's first task, not a footnote.** The
-    reading below, same arm and same rungs, two days later: 1.62 → 28.41 ms, i.e. 1.6 → 3.6 µs/node.
-    Three explanations and one of them is already decided: the arm's own counters differ between the
-    sweeps (`frame.scene_ops` **77 → 5**), so this is **not the same scene** — the workloads were
-    reworked between them — and the 0.29 µs/node unit cannot be carried forward onto the new rows.
-    What remains open is whether the *new* rows cost 3.6 µs each because they are heavier (a row that
-    reads its content cannot take a boundary) or because compile regressed while the arm changed.
-    Separating those is worth more than the fold: it decides whether this item is "add a boundary
-    reason", "revert a regression" or "the arm got heavier and the gate must be restated". Measure one
-    rung of the old shape against one of the new before touching `chunk_rule.rs` again.
-  - Gate: `edit_latency.control` at 8 000 rows reports `frame.compile_ns` under 0.5 ms with
-    `frame.scene_ops` unchanged, and `edit_latency.type_tail` keeps its frontier.
-  - Needs: a decision on the other side of the ledger — more chunks means more per-chunk overhead in
-    `frame.passes` and `frame.draw_calls` — and boundaries that provably cannot be crossed by a
-    change, which is the same predicate `bounds_content` already provides for layout containment.
-  - Verified against the tree, and the reuse gate is the smaller half of the problem.
-    `Partition::collect` makes a chunk root of any node that `creates_stacking_context()`
-    (`node.rs:229`: `!z_index.is_auto() || is_overlay`) or `owns_paint_window()`
-    (`node.rs:246`: `clip.any() || position.is_absolute()`), so the partition *is* already
-    sub-tree-grained — a page of plain rows is one chunk because plain rows are neither. Splitting
-    therefore means teaching `owns_paint_window` (and `child_layers`, the hit walk that must agree
-    with it, `node.rs:241`) a third reason. The invariants that break if they drift are named in
-    code: `InheritedClips` are re-pushed per chunk because a chunk replays standalone
-    (`chunk.rs:19-24`), `content_complete` forbids replaying a bake the viewport cull truncated
-    (`chunk.rs:96-104`), and paint order across chunks is the traversal order of
-    `compile_stacking_context` (`context.rs:75-120`), so a chunk boundary that is not also a
-    stacking boundary reorders paint and hit testing.
-  - **Landed 2026-12-25, as an emission rule rather than a predicate** — and the fourth reason was
-    tried first and reverted within the hour, which is why the rule has two conditions. Implemented
-    exactly as the gate above describes — `LayoutNode::splits_content_chunk`
-    (`!position.is_absolute() && !bounds_content() && contributes_paint()`, and the caller requiring at
-    least one child), `Partition::collect` taking it as a fourth root, and the two new facts packed
-    into `shape_facts` (`tree/shape_watch.rs`) so the epoch watch and the debug cross-check cover them.
-    All 948 `riode-core` tests passed and it was still wrong, for a reason no test covers:
-    **`compile_stacking_context` (`compile/context.rs:73-108`) emits a context's own chunk before its
-    `positive_z` children**, so a chunk-root child and an inline sibling of the same parent stop
-    interleaving. A plain leaf that comes *after* a content-chunk sibling in tree order paints inside
-    the parent's chunk — **under** the sibling, where it used to paint over it. Today that reorder
-    exists only for clip/absolute/stacking siblings, which is why it is rare; a stated-size box with
-    children is every card, every panel, every row container, so it would become the common case.
-  - The `stroke=` half is the same shape, one level up. A content-chunk child lands in `positive_z`, so
-    a parent's `after_children` band — emitted in-pass, in the parent's own chunk — paints *under* that
-    child's content unless `context_child` (`compile/hierarchy.rs:36-41`) forces isolation. Forcing
-    isolation for every bordered box that holds one costs a layer pair per box, which is the 55 µs per
-    box the composite item exists to remove.
-  - What is missing is therefore not a predicate but an **emission order**: a context that holds a
-    chunk-root child must emit its own stream as *segments* interleaved with those children's chunks in
-    tree order. That is precisely what `isolate_children` already does for every child
-    (`compile/stacking.rs:95-104`: same z, stable sort, tree order), so the honest statement of this
-    item is **"generalise isolation to the boundaries that can prove themselves, instead of applying it
-    to all children"** — a change to `compile_node_hierarchy`'s emit loop and to `partition::place`'s
-    per-context assembly, not a fourth `owns_paint_window` reason.
-  - `Needs` (revised): the interleaved-segment emission above, and a policy for a parent that carries
-    `after_children` paint — segment interleaving has to place the band after the last segment, or the
-    boundary must not be taken under such a parent.
-  - **What landed.** The rule lives in one file, `compile/chunk_rule.rs`, and every walk that decides
-    chunk membership calls it — `Partition::collect`, `compile_node_hierarchy` and the reference
-    `build_stacking_tree` — so the four answers cannot drift. A boundary is taken when the box's size
-    does not read its content (`LayoutNode::splits_content_chunk`), it holds children, **every sibling
-    after it is a chunk root too** (or the later inline sibling paints under it), and **no in-pass
-    `after_children` band sits above it** (`chunk_rule::band_in_pass`; where the band opens a layer the
-    order is safe again and the boundary is allowed). The two facts the rule reads are packed into
-    `shape_facts` (`tree/shape_watch.rs`), so the partition's epoch watch and its debug cross-check
-    cover a boundary appearing or disappearing.
-  - Landed with eleven tests: nine on the rule itself (each condition in both directions, a leaf, a
-    measuring box, a band that opens a layer, an inherited band), one end-to-end
-    (`a_page_of_cards_partitions_at_the_cards`: two `w="fill" h="260"` cards are two roots where the
-    page used to be one), and the random-tree agreement test now also generates stated sizes and
-    bands — without that it would only ever have exercised the window boundaries and the new rule
-    would have gone uncovered.
-  - **Read 2026-12-25, and the gate is unmet: the rule does not fire on this shape.** `edit_latency`,
-    commit `d5a348dd`, one climb per arm, `frame.*` p50:
+- [ ] 🧱 **Finish the chunk cull's arithmetic [L]** — The rule fires; the frame still pays for the whole
+  document. `edit_latency.control` partitions into 8 001 chunks and, after the cull landed, costs
+  **2.16 ms of `frame.compile_ns` in a 3.12 ms frame at 8 000 rows** — 13× better than the 28.41 ms it
+  cost, and still 4× the item's own gate. Four terms, all measured on the arm and none of them the
+  walk's per-node price any more:
+  - `Partition::resolve` **0.3 ms**: not a rebuild — the shape epoch holds — but the comparison the
+    watch owes per *written* node, and the damage walk writes `last_painted_*` through `get_mut` on
+    every node it visits. Those writes cannot change a shape fact (`shape_watch::shape_facts` reads
+    style only), so a door that hands out `PaintState` and skips `note_touch` deletes the term.
+  - `Partition::cull` **0.35 ms**: 44 ns per root to test `subtree_bounds ∩ viewport` for 8 000 roots.
+    Irreducible one-by-one; the way through is to stop asking per root — the roots of a vertical list
+    are ordered, so an interval index answers it.
+  - `Partition::place` **0.2 ms**: the per-root arrays are sized to *all* roots although ~40 are placed.
+  - The page root's own chunk, **~1 ms**: `SUBTREE_DIRTY` reaches the root from any change, so its
+    bake re-walks all 8 000 children to skip them. Cheap per child and 8 000 of them.
+  - Why: this is still the largest per-frame CPU term in the suite, and every one of the four is a
+    per-root pass on a document whose visible part is ~0.5 % of it.
+  - Where: `pipeline/compile/{partition,mod}.rs`, `tree/arena.rs` (the door), `pipeline/damage.rs`
+    (its writes), `tree/shape_watch.rs`.
+  - Read with the split the arm now traces: `resolve_ns`, `cull_ns`, `place_ns`, `walk_ns`,
+    `replay_ns`, `fresh_ns`, `hidden`, and the replay denials by reason. `hidden=7963` of 8 003
+    contexts is the cull working; `replayed` 38 and `incomplete` 0 is the retention working.
+  - Gate (unchanged): `edit_latency.control` at 8 000 rows reports `frame.compile_ns` under 0.5 ms
+    with `frame.scene_ops` unchanged, and `edit_latency.type_tail` keeps its frontier.
+  - The two facts that made the 12× regression legible, and that the next reader should not have to
+    re-derive: an offscreen chunk's bake is viewport-truncated, so `content_complete` is false and
+    `resolve_replay` refuses it forever — a page that bakes offscreen content re-bakes it every
+    frame. And `content_chunk_children` used to return ids that all three callers scanned per child,
+    which was 10 ms a frame on the page shape the rule exists for.
 
-    | rows | `frame.compile_ns` | `frame.total_ns` | `frame.damage_nodes` | `frame.spatial_ns` |
-    | --- | --- | --- | --- | --- |
-    | 1 000 | 1.62 | 2.04 | 0 | 0.05 |
-    | 2 000 | 4.32 | 4.98 | 0 | 0.14 |
-    | 4 000 | 10.90 | 11.92 | 2 | 0.45 |
-    | 8 000 | **28.41** | 30.07 | 2 | 0.95 |
-
-    The gate wanted `compile_ns` under 0.5 ms at 8 000 rows; it is **28.41 ms**, 94 % of the frame, and
-    it climbs ×2.7 for every doubling of the row count (1.62 → 4.32 → 10.90 → 28.41). That is not the rule failing at what it does — it is
-    the rule having nothing to name: this arm is a **flat list of 8 000 rows**, and every reason a
-    boundary can be taken (`compile/chunk_rule.rs`) is a property of a node's *own* size not reading
-    its content, which a `w="fill"` row inside a column does not state. So the page is one chunk, the
-    chunk is whole-tree, and the two nodes a keystroke damages (`frame.damage_nodes` 2, `0.95 ms`)
-    compile an 8 000-node stream. The frontier fell 8 000 → 4 000 with it: the walk is no longer what
-    misses the budget, the compile is.
+- [ ] 🧱 **Cut the binding drain's per-evaluation cost [L]** — `frame.drain_ns` is **2.29 ms for 1 000
+  bound rows**, 2.3 µs per binding, and every row in the arm reads `use_frame_steps()`, so all 1 000
+  re-evaluate every frame and the count is the document. The unit has not moved since the style clone
+  left the path (`apply_sizing` diffs in place instead of cloning the whole `NodeStyle` per dimension),
+  which says the remaining cost is not the write: it is the read.
+  - What is measured, and what that rules out. The drain is 2.3 µs per binding while the frame it sits
+    in is 29.4 ms, so this is **not** the arm's dominant term any more — the old reading of 12.1 ms of
+    20.0 ms at 4 000 rows was taken before the emitter and composite folds, and it no longer
+    reproduces. 23 ms of that 29.4 ms frame belongs to no demanded metric at all (see the benchmark
+    item: `proportion` does not demand `frame.present_ns`), so this item's number is real but its
+    ranking has to be re-derived once that frame names its stages.
+  - Candidate one, and it is the cheap one: the evaluation chain. `Computed::get` takes three separate
+    `RefCell` borrows and a `downcast` per read, and `ensure_fresh` re-borrows by construction. Two of
+    the three borrows and the downcast are removable without touching a single semantic — the same
+    shape of win the `NodeStyle` clone was.
+  - Candidate two, and it is a policy change: value-gated propagation, i.e. an unchanged computed does
+    not queue its subscribers. It contradicts a promise this tree makes out loud —
+    `reactive/memo.rs:14-21` says "there is no equality filter … that keeps `T: PartialEq` off the
+    signature", pinned by `memo_tests.rs:142,169` — so it can only be an opt-in surface
+    (`Signal<T> where T: PartialEq`), never a default. It also cannot see a binding whose dependency is
+    a *flag* (`DirtyFlags::INTERACTION`, `scheduler.rs:202`) or a compute closure with side effects:
+    skipping the recompute drops its writes. Neither limit is a reason not to build it, but both say
+    the surface is where the decision lives, not the scheduler.
+  - Where: `reactive/{memo,signal,computed}.rs`, `runtime/scheduler.rs`, `tree/binding.rs`,
+    `dsl/prop.rs` (`apply_sizing`, for the write half that already landed).
+  - Gate: `proportion.scenario.colour`'s `frame.drain_ns` per binding drops under 1 µs with
+    `frame.reactive_bindings` unchanged, and `edit_latency`'s 2-binding frame does not regress.
+  - Read with `frame.reactive_bindings` beside it: drain ÷ bindings is the unit, and a page that
+    evaluates 1 000 bindings to change two is the shape to look at next.
 
 - [ ] 📊 **Audit work proportionality [M]** — Measure which stages and how many nodes run for opacity,
   color, translation, text, dimensions and handler changes, including fixed-size containment.
@@ -345,6 +297,11 @@ the shape to suspect before a fill-rate one.
     though `frame.unattributed_ns` says the instrument has it attributed (demanding them failed a
     recorder/validator count race and the edit was reverted, so the demand needs that race fixed
     first); and work counters that are arithmetic about the scene, which `frame.triangles` is not.
+    **Re-measured with the arm at its next rung, and the hole is now most of the frame**: at 1 000 rows
+    `frame.total_ns` is 29.4 ms while every stage the profile does demand sums to 6.0 — drain 2.29,
+    raster 1.87, scene_build 0.99, compile 0.37 — and `frame.unattributed_ns` reports 8.6 µs, so the
+    partition believes it has attributed the rest. Until `proportion` demands `frame.present_ns`, a
+    ladder's failure on that arm cannot say whether it failed in our work or in the wait after it.
     Draw-call cost rising 44 k → 142 k instructions per draw is `canvas.md`'s batching audit with a
     number on it, and belongs there.
   - [x] Every ladder now starts at a rung this build can frame: proportion 500 / 100 / 500 by arm,
