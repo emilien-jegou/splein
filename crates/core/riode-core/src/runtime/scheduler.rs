@@ -517,7 +517,14 @@ impl FrameScheduler {
         // Reconciliation writes styles and marks nodes, so it runs with no observer
         // installed rather than being attributed to the subscriber that triggered it.
         if let Some((spec, keys)) = outcome.pending_children {
-            // Reconcile every rebuild: equal keys can still carry changed static props.
+            // Reconcile every rebuild: equal keys can still carry changed static props, and each
+            // child compares its own declaration at the write site, so the children that changed are
+            // the ones that marked themselves. What the *parent* owes is therefore not an assumption
+            // but the answer to one question — did this rebuild mark anything at all — and the marks
+            // are the record of it. The old unconditional mark is what made a windowed page re-solve
+            // itself on every frame: its list re-runs because a signal moved the window, and every
+            // row it rebuilds says exactly what it said a frame ago.
+            let before = self.arena.dirty_outbox.len();
             let runtime = Rc::clone(&self.runtime);
             crate::dsl::reconcile_children::reconcile_children(
                 &runtime,
@@ -527,11 +534,13 @@ impl FrameScheduler {
                 spec,
             );
             self.arena.get_mut(node).state.core.child_keys = keys;
-            self.arena
-                .mark_dirty(node, DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
-            outcome
-                .effective
-                .insert(DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
+            if self.arena.dirty_outbox.len() != before {
+                self.arena
+                    .mark_dirty(node, DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
+                outcome
+                    .effective
+                    .insert(DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
+            }
         }
         // Close the generation window after reconciliation so rebuilt scopes are swept together.
         if outcome.rebuild_open {

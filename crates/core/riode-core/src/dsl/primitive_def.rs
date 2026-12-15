@@ -240,7 +240,9 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &PrimitiveProps, e
     // A leaf declares nothing about motion, so it inherits: a run of text inside an animating list
     // travels with the box that holds it instead of jumping out of it on every reorder.
     node_mut.style.layout_motion = crate::tree::style::inherited_layout_motion();
-    props.core.apply_to_node(node_mut);
+    // The verdict is already `changed` above: the leaf compares the same four facts before it
+    // writes them, so the report here is the one this function does not need twice.
+    let _ = props.core.apply_to_node(node_mut);
     // A `clamp(...)` bound is the more specific statement of the two, so it lands last: `w=clamp(..)`
     // and `w=.. min_w=.. max_w=..` reach the same node.
     crate::dsl::prop::apply_sizing(&mut node_mut.style, true, width);

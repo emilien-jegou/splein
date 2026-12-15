@@ -250,6 +250,24 @@ impl Px for f32 {
 
 impl_px!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
 
+/// Writes one declared value over the node's copy of it, and says whether the copy moved.
+///
+/// The comparison is the point, not the write: a container rebuilds itself from a fresh `Element`
+/// every frame, and most frames of a windowed page hand it exactly the values it already holds. A
+/// write that cannot tell "the same thing again" from "a change" makes the node re-solve its box,
+/// its rect and its chunk for nothing, so every declaration a rebuild owes lands through here.
+///
+/// `clone_from` after the comparison rather than a clone before it: the equal case, which is the
+/// common one, copies no `Vec`, no `Arc` and no `String`, and the unequal case reuses the allocation
+/// the slot already owns.
+pub fn settle<T: Clone + PartialEq>(slot: &mut T, declared: &T) -> bool {
+    if *slot == *declared {
+        return false;
+    }
+    slot.clone_from(declared);
+    true
+}
+
 /// Writes a size and the bounds it declares onto one axis's three style fields.
 ///
 /// One home, because four call sites fold this value (a group's style, a leaf's, a surface element's,

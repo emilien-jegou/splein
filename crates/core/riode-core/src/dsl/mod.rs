@@ -193,3 +193,6 @@ mod keyed_list_identity_tests;
 #[cfg(test)]
 #[path = "scoped_tests.rs"]
 mod scoped_tests;
+#[cfg(test)]
+#[path = "container_delta_tests.rs"]
+mod container_delta_tests;

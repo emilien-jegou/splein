@@ -1,5 +1,6 @@
 // Responsibility: Canonical storage and blanket fluent modifiers for universal engine element primitives.
 
+use crate::dsl::prop::settle;
 use crate::foundation::{Flex, Margin, ZIndex};
 use crate::tree::LayoutNode;
 
@@ -19,14 +20,20 @@ impl CoreProps {
         flex: Flex::DEFAULT,
     };
 
+    /// Writes the four core facts onto a node, and reports whether any of them moved.
+    ///
+    /// Same contract as `apply_sizing`: a rebuild that restates what the node holds is not a change,
+    /// and the caller is the one that knows what the answer is for.
     #[inline(always)]
-    pub fn apply_to_node(&self, node: &mut LayoutNode) {
-        node.style.margin = self.margin;
-        node.style.z_index = ZIndex::from(self.z);
-        node.style.min_width = self.flex.min_width;
-        node.style.max_width = self.flex.max_width;
-        node.style.min_height = self.flex.min_height;
-        node.style.max_height = self.flex.max_height;
+    pub fn apply_to_node(&self, node: &mut LayoutNode) -> bool {
+        let mut moved = false;
+        moved |= settle(&mut node.style.margin, &self.margin);
+        moved |= settle(&mut node.style.z_index, &ZIndex::from(self.z));
+        moved |= settle(&mut node.style.min_width, &self.flex.min_width);
+        moved |= settle(&mut node.style.max_width, &self.flex.max_width);
+        moved |= settle(&mut node.style.min_height, &self.flex.min_height);
+        moved |= settle(&mut node.style.max_height, &self.flex.max_height);
+        moved
     }
 }
 

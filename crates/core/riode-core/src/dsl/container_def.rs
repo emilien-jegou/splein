@@ -4,6 +4,7 @@ use crate::dsl::children::{flatten_segments, ChildSegment};
 use crate::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
 use crate::dsl::element::{Element, ElementNode, IntoElement};
 use crate::dsl::element_ref::ElementRef;
+use crate::dsl::prop::settle;
 use crate::dsl::reconcile_children::reconcile_children;
 use crate::dsl::reconcile_ctx::ReconcileCtx;
 use crate::foundation::*;
@@ -185,34 +186,38 @@ struct Domains {
 
 /// One evaluation per dynamic domain, under that domain's observer.
 ///
-/// The returned change flags are not acted on: a reconcile has already marked MEASURE|LAYOUT|PAINT,
-/// which is a superset of everything these three can report.
+/// Returns whether any rule it evaluated landed a value the node did not already hold. A rebuild that
+/// says the same thing twice is the ordinary frame of a windowed page, and a rule that answers
+/// differently is a change the reconcile has to report — the two halves of the mark, one from the
+/// declarations and one from the rules.
 fn eval_first(
     id: NodeId,
     arena: &mut TreeArena,
     runtime: &Rc<RefCell<ReactiveRuntime>>,
     domains: Domains,
-) {
+) -> bool {
     let Domains { measure, paint } = domains;
+    let mut moved = false;
     if let Some(sub) = measure {
         runtime.borrow_mut().push_observer(sub);
         let n = arena.get_mut(id);
         let b = n.state.core.bindings.clone();
-        let _ = b.update_layout(&mut n.style);
-        let _ = b.update_group_layout(&mut ContainerLayoutTarget::of(&mut n.style));
-        let _ = b.update_presence(&mut n.state.core.presence);
+        moved |= b.update_layout(&mut n.style);
+        moved |= b.update_group_layout(&mut ContainerLayoutTarget::of(&mut n.style));
+        moved |= b.update_presence(&mut n.state.core.presence);
         runtime.borrow_mut().pop_observer();
     }
     if let Some(sub) = paint {
         runtime.borrow_mut().push_observer(sub);
         let n = arena.get_mut(id);
         let b = n.state.core.bindings.clone();
-        let _ = b.update_transform(n.state.core.declared_transform, &mut n.transform);
-        let _ = b.update_paint(&mut n.style.paint);
-        let _ = b.update_z(&mut n.style.z_index);
-        let _ = b.update_visible(&mut n.style.visible);
+        moved |= b.update_transform(n.state.core.declared_transform, &mut n.transform);
+        moved |= b.update_paint(&mut n.style.paint);
+        moved |= b.update_z(&mut n.style.z_index);
+        moved |= b.update_visible(&mut n.style.visible);
         runtime.borrow_mut().pop_observer();
     }
+    moved
 }
 
 impl ContainerDef {
@@ -250,64 +255,78 @@ impl ContainerDef {
         }
     }
 
-    /// Reconciles this group definition into (or over) an arena node.
+    /// Writes this group's declaration over the node's, and reports whether anything moved.
+    ///
     /// Takes `&self`: elements are shared behind `Element`, the arena owns
     /// the state, and a by-value take here forced a full deep clone of the
     /// definition (bindings, segments, handlers) on EVERY re-render.
-    fn apply_style(&self, node: &mut LayoutNode, inherited_motion: bool) {
-        node.state.core.presence = self.presence;
-        node.style.visible = self.visible;
+    ///
+    /// The report is the half of the reconcile's dirty mark that a rebuild owes: a windowed page
+    /// rebuilds every mounted cell on every frame and every one of them says exactly what it said
+    /// last frame, so a write that cannot tell the two apart makes the page re-solve itself for
+    /// nothing. `settle` compares at the write site, which is the only place the old value is still
+    /// there.
+    fn apply_style(&self, node: &mut LayoutNode, inherited_motion: bool) -> bool {
+        let mut moved = false;
+        moved |= settle(&mut node.state.core.presence, &self.presence);
+        moved |= settle(&mut node.style.visible, &self.visible);
         node.state.core.declared_transform = self.transform;
-        node.transform = self.transform;
-        node.style.layout = self.layout.clone();
-        node.style.aspect_ratio = self.aspect_ratio;
-        node.style.padding = self.padding;
-        node.style.clip = self.clip;
-        node.style.position = self.placement.position;
-        node.style.self_align = self.self_align;
-        node.style.self_justify = self.self_justify;
-        node.style.insets = self.placement.insets.clone();
-        node.style.within = self.placement.within.clone();
-        node.style.sharing = self.sharing.clone();
-        node.style.slot = self.slot;
-        node.style.anchor = self.placement.anchor;
-        node.style.is_overlay = self.is_overlay;
-        node.style.has_layer = self.has_layer;
-        node.style.scrollable = self.scrollable;
-        node.style.overscroll = self.overscroll;
-        node.style.isolate_children = self.isolate_children;
-        node.style.reserve = self.placement.reserve;
-        node.style.hit_test = self.hit_test;
-        node.style.cursor = self.cursor;
-        node.style.accessibility = self.accessibility.clone();
-        node.style.exit = self.exit.clone();
-        node.style.enter = self.enter.clone();
-        node.style.layout_id = self.layout_id.clone();
+        moved |= settle(&mut node.transform, &self.transform);
+        moved |= settle(&mut node.style.layout, &self.layout);
+        moved |= settle(&mut node.style.aspect_ratio, &self.aspect_ratio);
+        moved |= settle(&mut node.style.padding, &self.padding);
+        moved |= settle(&mut node.style.clip, &self.clip);
+        moved |= settle(&mut node.style.position, &self.placement.position);
+        moved |= settle(&mut node.style.self_align, &self.self_align);
+        moved |= settle(&mut node.style.self_justify, &self.self_justify);
+        moved |= settle(&mut node.style.insets, &self.placement.insets);
+        moved |= settle(&mut node.style.within, &self.placement.within);
+        moved |= settle(&mut node.style.sharing, &self.sharing);
+        moved |= settle(&mut node.style.slot, &self.slot);
+        moved |= settle(&mut node.style.anchor, &self.placement.anchor);
+        moved |= settle(&mut node.style.is_overlay, &self.is_overlay);
+        moved |= settle(&mut node.style.has_layer, &self.has_layer);
+        moved |= settle(&mut node.style.scrollable, &self.scrollable);
+        moved |= settle(&mut node.style.overscroll, &self.overscroll);
+        moved |= settle(&mut node.style.isolate_children, &self.isolate_children);
+        moved |= settle(&mut node.style.reserve, &self.placement.reserve);
+        moved |= settle(&mut node.style.hit_test, &self.hit_test);
+        moved |= settle(&mut node.style.cursor, &self.cursor);
+        moved |= settle(&mut node.style.accessibility, &self.accessibility);
+        moved |= settle(&mut node.style.exit, &self.exit);
+        moved |= settle(&mut node.style.enter, &self.enter);
+        moved |= settle(&mut node.style.layout_id, &self.layout_id);
         // Motion is the container's declaration and the subtree's inheritance: a box that says
         // nothing glides exactly when the container it is being reconciled into does, and one that
         // says nothing at all anywhere jumps.
-        node.style.layout_motion = self.layout_motion.unwrap_or(inherited_motion);
-        node.style.paint = self.paint.clone();
+        moved |= settle(
+            &mut node.style.layout_motion,
+            &self.layout_motion.unwrap_or(inherited_motion),
+        );
+        moved |= settle(&mut node.style.paint, &self.paint);
         #[cfg(feature = "devtools")]
         {
-            node.style.props = self.props.clone();
+            moved |= settle(&mut node.style.props, &self.props);
         }
         // The timeline is the enter's twin, and it needs one thing apply_style alone can give it:
         // the composite its fade rides over, read here because this is the one moment the paint is
-        // the *declared* paint and not a pose this type already wrote.
-        node.style.scroll_timeline = self.scroll_timeline.clone();
+        // the *declared* paint and not a pose this type already wrote. The capture runs whenever the
+        // node holds a timeline, equal or not, because a paint that moved under an unchanged
+        // timeline is exactly a composite that has to be re-read.
+        moved |= settle(&mut node.style.scroll_timeline, &self.scroll_timeline);
         if let Some(timeline) = node.style.scroll_timeline.as_mut() {
             timeline.capture(node.style.paint.composite.clone());
         }
-        self.core.apply_to_node(node);
+        moved |= self.core.apply_to_node(node);
         // A `clamp(...)` bound is the more specific of the two statements, so it lands last:
         // `w=clamp(280, "fill", 600)` and `w="fill" min_w=280 max_w=600` reach the same three fields,
         // and `apply_to_node` clearing them to `None` cannot erase a bound the size prop declared.
         for (sizing, is_width) in [(self.width, true), (self.height, false)] {
             if let Some(sizing) = sizing {
-                crate::dsl::prop::apply_sizing(&mut node.style, is_width, sizing);
+                moved |= crate::dsl::prop::apply_sizing(&mut node.style, is_width, sizing);
             }
         }
+        moved
     }
 
     pub fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId {
@@ -380,6 +399,10 @@ impl ContainerDef {
         // is set after a child list reconciles, not before.
         let inherited_motion = crate::tree::style::inherited_layout_motion();
         let node = arena.get_mut(id);
+        // A node that was a leaf a moment ago is the one thing this rebuild cannot judge by its
+        // declarations: the leaf's state is dropped below, and the kind change is what the compile
+        // reads to decide it has to emit this node at all.
+        let was_group = matches!(node.kind, NodeKind::Group);
         node.state.core.bindings = bindings;
         node.state.input.handlers = handlers;
         node.state.input.axes = self.axes.clone();
@@ -406,21 +429,16 @@ impl ContainerDef {
         node.state.leaf_state = None;
         node.kind = NodeKind::Group;
 
-        self.apply_style(node, inherited_motion);
+        let declared = self.apply_style(node, inherited_motion);
 
         self.attach_declarations(arena, id);
-
-        arena.mark_dirty(
-            id,
-            DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
-        );
 
         // ── First evaluation of the dynamic props ───────────────────────
         // Each domain evals once under its subscriber's observer, so the signal reads attach to the
         // sub that later writes route through, and the FIRST composed values commit like
         // `apply_node_binding` would. Without it the reads escape untracked and the node never
         // drains — every group-attached dynamic prop would freeze.
-        eval_first(
+        let evaluated = eval_first(
             id,
             arena,
             runtime,
@@ -429,6 +447,24 @@ impl ContainerDef {
                 paint: p_sub.or(s_sub).map(Observer::Subscriber),
             },
         );
+
+        // ── The mark, which is a difference and not a call ──────────────
+        // The mark is what a rebuild *changed*: the declarations `apply_style` compared one field at
+        // a time, the rules `eval_first` re-ran, and the one thing neither can see — a node that
+        // arrived as something else, which has no rect and no chunk yet. A rebuild that moved none of
+        // them is a node the layout pass, the damage walk and the compile can all skip, and on a
+        // scroll page that is every mounted cell that did not change: a window builds fresh
+        // `Element`s for its cells on every frame, and restating a value is not a change.
+        //
+        // What is deliberately *not* part of the question: the bindings, handlers and axes the
+        // rebuild replaced (input and the reactive graph, no geometry) and the child list, whose
+        // gain, loss or reorder marks this node in `reconcile_children` where it is decided.
+        if !was_group || declared || evaluated {
+            arena.mark_dirty(
+                id,
+                DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
+            );
+        }
 
         // ── Children ─────────────────────────────────────────────────────
         // Deferred segments flatten HERE, at reconcile time — outside any
