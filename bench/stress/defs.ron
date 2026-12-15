@@ -26,6 +26,10 @@
                 "frame.passes", "frame.draw_calls", "frame.scene_ops", "frame.triangles",
                 "frame.dirtied_nodes", "frame.damage_nodes", "frame.layout_visits",
                 "frame.layout_nodes",
+                // The depth the reconciler reached, which is what `scenario.nest`'s ladder is
+                // climbing: a rung that does not come back is a stack overflow, and this is the
+                // number on the rung below it.
+                "frame.reconcile_depth",
                 "frame.reactive_bindings", "frame.replayed_vertices", "frame.uploaded_bytes",
                 "frame.merged_draws", "frame.instance_blocked", "frame.compositions",
                 "frame.gpu_scene_ns", "frame.present_interval_ns", "frame.unattributed_ns"],

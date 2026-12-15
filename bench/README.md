@@ -54,9 +54,11 @@ cargo run -p riode-bench -- show startup
 
 ## The performance workload set
 
-Seven workloads exist to answer a specific question about the frame, each with a baseline arm the
-others are read against. None of them times a keyboard or an operating system: the driver is always
-the frame clock, so a windowed run and a headless one walk the same sequence.
+Ten workloads exist to answer a specific question about the frame, each with a baseline arm the others
+are read against. None of them times a keyboard or an operating system: the driver is always the frame
+clock, so a windowed run and a headless one walk the same sequence. `churn_storm/` is the one that
+hands the engine input, and it does so from a per-frame hook rather than from a device — the events are
+a burst of a stated size, which is what makes them a workload rather than a user.
 
 | workload | isolates | load knob, and the rungs it climbs | primary reading |
 | :-- | :-- | :-- | :-- |
@@ -67,6 +69,9 @@ the frame clock, so a windowed run and a headless one walk the same sequence.
 | `cold_arm/` | the cost of a paint state that is not built yet | cards 100 → 20k, state never changes, flips once, churns every frame | `frame.compile_ns`, `frame.compositions` |
 | `overload/` | fill rate with almost no tree | quads 32 → 4k, the overdraw factor | `frame.triangles` |
 | `material_density/` | what a box costs for carrying a shader | boxes 32 → 2k at a fixed covered area, no material vs instanced stage vs layered stage | `frame.draw_calls`, `frame.merged_draws` |
+| `stress/` | what a frame does when it is asked for far more than a product would ask | quads 8 → 256, depth 64 → 4k, elements 200 → 6.4k | `frame.total_ns`, `frame.gpu_scene_ns` |
+| `scroll_storm/` | what the mounted set is worth when the viewport never stops moving | rows 20k → 5M windowed, 200 → 51k unwindowed | `frame.layout_nodes`, `frame.scene_ops` |
+| `churn_storm/` | state changing faster than the frame can present it | pointer events 8 → 1k per frame, rows 100 → 51k, cards 4 → 4k | `frame.input_events`, `frame.dirtied_nodes`, `frame.layers` |
 
 Every one of them is read as a ladder rather than as one shape, because a level on its own says
 nothing about a host as noisy as a desktop. `climb` starts the knob cheap, doubles it until a rung
@@ -169,10 +174,38 @@ when the host is not a measurement instrument:
 | `frame.merged_draws` | draws the plan absorbed into another draw — what batching bought |
 | `frame.culled_draws` | draws the repaint skipped, because the op's clip excluded its geometry |
 | `frame.replayed_vertices` | vertices a chunk-cache replay copied back into the live buffers |
+| `frame.layers` | isolation layers the frame opened — a layer pair and a composite pass each |
+| `frame.cached_chunks` | chunks a replay reused from the previous frame |
 
-The last three are the *attribution* half of the counted ones. A pass count says the frame did less
-work; these say what stopped doing it — batching, clipping, or a replay — which is the difference
+The attribution columns are the *attribution* half of the counted ones. A pass count says the frame did
+less work; these say what stopped doing it — batching, clipping, or a replay — which is the difference
 between a change that landed and a change that moved its work somewhere unmeasured.
+
+Five more columns answer questions a stage duration cannot, and they are the ones the last of the
+performance items are written against:
+
+| metric | what it is |
+| :-- | :-- |
+| `frame.missed_deadline` | 1 when a present landed past the run's own frame budget, 0 when it did not |
+| `frame.present_overrun_ns` | how far past that budget it landed |
+| `frame.input_events` | events the frame dispatched, of every kind, one handler run each |
+| `frame.reconcile_depth` | the deepest level the reconciler recursed to |
+| `frame.allocations` | allocations the process made during the frame, and `frame.allocated_bytes` |
+
+The first two are a pair because a tail statistic needs a denominator: the p99 of a *gap* between
+presents over a ninety-frame window is one frame, and no run can be judged on it. The *mean* of
+`frame.missed_deadline` is the fraction of the window that missed, which is what stays put when the
+window does not. Both are absent on a run whose backend cannot measure presents, or whose pace is
+unknown — a miss cannot be reported as a zero.
+
+`frame.reconcile_depth` is not a node count. `reconcile` and `reconcile_children` are mutually
+recursive, so the depth is the stack a deep tree costs, and a subtree a thousand levels deep overran
+the main thread's stack and took the process with it. A rung that aborts reports nothing at all; the
+rung below it reports this number, which is how a ladder's frontier becomes a depth.
+
+`frame.allocations` is counted by a global allocator the harness installs, so it is the process's
+allocations rather than a stage's. Read it against `frame.allocated_bytes`: a frame that allocates the
+same bytes in more allocations is a frame whose working set is in pieces.
 
 Every workload enables the encoder's census in its `main`, because a bench process is the one place
 the census's per-op branch belongs to the measurement rather than to the app. `RIODE_CENSUS=0` turns

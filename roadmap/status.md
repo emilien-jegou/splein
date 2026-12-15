@@ -44,7 +44,15 @@ the `opacity=` composite fold, one for the damage walk's rect epoch, and one for
 compare that replaces a whole-style clone; the last of those landed, and so did the unavailable-surface retry, so the row reads 26
 open and the total 151, and the fold's first half landed inside its item rather than closing it. The row now reads 30 open: the stress suite's first measurement added the reconciler's depth ceiling,
 and the same pass re-ranked the file by measured cost — two landed items left it, one paragraph became
-an item, and eight instrumentation or investigation items moved to p2.
+an item, and eight instrumentation or investigation items moved to p2. The row's open count is unchanged
+and gained no item: a 2026-12-27 pass wrote a `Budget:` line into each of the fifteen items that had none,
+naming the arm and the metric that would answer it, and added the two workloads those lines need —
+`scroll_storm/` (`tide`, `pingpong`, `grid`, and the unwindowed `flood` they are read against) and
+`churn_storm/` (an input burst, a whole-state frame, and isolated layers under a moving transform).
+Four instruments came with them: `frame.missed_deadline`, whose *mean* is the fraction of presents that
+missed rather than one frame's bad p99; `frame.input_events`; `frame.reconcile_depth`, which turns the
+reconciler's abort into a number on the rung below it; and `frame.allocations`, from an allocator the
+harness installs.
 The long per-row history this table used to carry is `git log -p roadmap/status.md` — a ledger that
 argues with the code is the thing this pass existed to remove.
 

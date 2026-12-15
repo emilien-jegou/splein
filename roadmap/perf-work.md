@@ -337,6 +337,11 @@ the shape to suspect before a fill-rate one.
   - Where: `material_pipeline/{lookup,prewarm,create,compiled,lru}.rs`, `compose/` and `pipeline/`.
     Background compilation and deferral already exist; include `prewarm.rs`'s join-on-drop behavior
     and inline fallback on dispatch failure in the cold-path inventory.
+  - Budget: `frame.compositions` and `frame.compose_cpu_ns` on `cold_arm/`'s `churn` arm, where a frame
+    builds a variant it has never built; the delta to `warm` is the price of one unprepared paint. The
+    second reading is owed by a *scroll* page: a window mounting new content is where a pipeline that
+    could have been prepared shows up, so `scroll_storm.scenario.tide`'s `frame.compositions` must be
+    flat while `scroll_rows` grows, and a rung where it is not names the variant that was missed.
   - Gate: measured cold/warm variant census and feasibility decision cover dynamic paints, binary size,
     cache invalidation, device loss and target platforms; identify removable fallbacks and safe worker
     failure/compilation-error behavior.
@@ -354,6 +359,10 @@ the shape to suspect before a fill-rate one.
   - Where: `app/runner/pacing.rs` (`compute_target_interval`, `compute_jit_wake`),
     `app/runner/slot.rs`, Wayland `handlers.rs` and surface refresh-rate adapters. The JIT policy
     already uses average compute plus 1 ms, capped at 85% of interval.
+  - Budget: `frame.missed_deadline` — the mean over a window is the *fraction* of presents that landed
+    past the run's own budget, which is the statistic this item says it owes. Demanded by `pacing/` at
+    60 and 120 Hz and by `churn_storm.scenario.pulse` (an unpaced page whose frames are 30-70 ms), the
+    two shapes a wake policy can be wrong about. `frame.present_overrun_ns` beside it says how late.
   - Gate: traces compare wake, work, submission and display where available at 60/120 Hz, deferred
     pipeline frames and surface errors; report tail latency/deadline misses and recommend a policy and
     fallback for missing presentation feedback.
@@ -365,6 +374,11 @@ the shape to suspect before a fill-rate one.
   - Where: `app/runner/`, `runtime/engine/{input,frame,presentation}.rs`,
     `runtime/scheduler.rs`, `scene/`, wgpu `backend.rs` and `renderer/`. `FrameScheduler` owns
     `Rc<RefCell<ReactiveRuntime>>`; this is a concrete constraint on moving application work.
+  - Budget: none of its own — it is an audit, and a diagram is its artefact. What it reads is the stage
+    partition it would be splitting: `frame.input_ns`, `drain_ns`, `layout_ns`, `compile_ns` and
+    `raster_ns` on `churn_storm.scenario.burst` (where input and rendering alternate) and on
+    `stress.scenario.storm` (where they do not). A boundary that would move nothing on both is not worth
+    the ownership change.
   - Gate: an ownership/thread-affinity diagram identifies feasible boundaries, costs and platform
     constraints; qualify any AppKit comparison by configuration and measurements.
   - Needs: `render-architecture.md`'s renderer publication contract; keep the reactive runtime
@@ -377,6 +391,10 @@ the shape to suspect before a fill-rate one.
   - Where: `app/runner/`, `runtime/engine/presentation.rs`, `scene/{scene,chunk}.rs`,
     wgpu `backend.rs` and `renderer/scene/encode.rs`; `Rc` runtime ownership currently limits direct
     transfer of complete engine snapshots.
+  - Budget: `churn_storm.scenario.pulse` under a 60 Hz pace, where a frame takes longer than the interval
+    it was woken for. The mailbox has to lower `frame.missed_deadline` without raising `frame.total_ns`
+    per presented state — a policy that skips frames and costs the same per frame has moved the problem
+    into the queue.
   - Gate: overload simulation and prototype show bounded pending work, reliable wake/shutdown, no lost
     final update, and measured latency versus current behavior.
   - Needs: ownership audit and baseline.
@@ -388,6 +406,10 @@ the shape to suspect before a fill-rate one.
   - Where: `runtime/engine/{input,selection}.rs`, `runtime/pointer_input.rs`,
     `tree/router.rs` and platform `input.rs`/event handlers. Separate event delivery semantics from
     frame invalidation coalescing.
+  - Budget: `churn_storm.scenario.burst` — `frame.input_events` against `frame.input_ns` is the price of
+    one event, and the ladder takes the burst from 8 samples a frame to 1 024. Coalescing has to move the
+    first number without moving `frame.dirtied_nodes` further than the motion justifies; a policy that
+    lowers both simply dropped input.
   - Gate: replay tests prove ordering, accumulated scroll and gesture boundaries, and document semantics
     of deliberately coalesced events.
 
@@ -398,6 +420,10 @@ the shape to suspect before a fill-rate one.
   - Where: runner/host lifecycle, `FrameScheduler`, tree/reactive runtime, scene publication and
     backend ownership. This crosses core and platform threading models; choose a prototype seam only
     after the ownership map.
+  - Budget: bounded by the two frames it separates — `frame.input_ns` on `churn_storm.scenario.burst`
+    (what input costs while rendering is busy) and `frame.total_ns` on `stress.scenario.storm` (what
+    rendering costs while input is busy). A prototype that cannot keep both inside one interval has not
+    decoupled them, it has reordered them.
   - Gate: deterministic slow-render tests retain required events, bound work, present the latest final
     state and preserve damage; compare latency, CPU, memory and throughput against baseline.
   - Needs: ownership, mailbox, `render-architecture.md` generation/damage contracts and input semantics.
@@ -410,6 +436,11 @@ the shape to suspect before a fill-rate one.
   - Where: `tree/{arena,node}.rs`, `scene/{scene,chunk,command}.rs`, compile partition and wgpu
     `renderer/scene_build/`. Existing storage already uses a generational arena and pooled flat
     `Vec<SceneChunk>`; commands and selected resources are shared with `Arc`.
+  - Budget: `frame.allocations` and `frame.allocated_bytes` per frame, from the allocator counter the
+    harness installs, on `churn_storm.scenario.pulse` (a whole new state every frame) and
+    `proportion.scenario.colour` (a drained document). Resident bytes cannot see this question: a frame
+    that allocates and frees the same working set leaves RSS flat, and a snapshot design is judged on
+    whether it moves this rate.
   - Gate: benchmark allocations, copying, cache behavior, traversal and memory on sparse and broad
     updates; establish generation lifetime and resource safety before choosing a representation.
   - Needs: ownership audit and work-proportionality baseline.
@@ -422,6 +453,10 @@ the shape to suspect before a fill-rate one.
   - Where: `runtime/scheduler.rs`, `runtime/callback_budget.rs`, `app/runner/pacing.rs`,
     material `prewarm.rs` and resource loaders. Existing scheduler bounds reactive drain passes and
     damps unstable subscribers; task-priority queues and per-stage deadlines are not implied by that.
+  - Budget: the ratio of `frame.input_ns` to `frame.total_ns` on `stress.scenario.storm` and
+    `churn_storm.scenario.burst`, read against `frame.missed_deadline`. What a deadline policy buys is
+    the input section staying small while the frame that contains it runs late — a policy that shrinks
+    both has done nothing, and the pair says which happened.
   - Gate: overload scenarios demonstrate bounded input latency, eventual low-priority progress and
     atomic required-frame completion; report deadline misses and cost-estimation errors.
 
@@ -432,6 +467,11 @@ the shape to suspect before a fill-rate one.
   - Where: `primitives/src/scroll/window/{mod,range,reach,tracks}/`, scroll area and
     `examples/scroll_demo/`. Existing API windows rows, columns or cells with overscan/reach; audit
     variable-size tracks and focus/accessibility before broadening public surface.
+  - Budget, and it is a ratio rather than a duration: `scroll_storm` walks `scroll_rows` from 20 000 to
+    5 000 000 over `scenario.tide`, `scenario.pingpong` and `scenario.grid`, and `frame.layout_nodes` and
+    `frame.scene_ops` must stay flat in it. `scenario.flood` mounts every row instead, so the same two
+    counts are linear there by construction — that arm is what makes the flatness of the others a
+    measurement rather than an assumption. The frontier is the row count at which a windowed arm bends.
   - Gate: measure mounted/layout/paint work as logical counts grow; identify gaps in variable sizes,
     accessibility, keyboard focus, anchoring and scroll-position stability, with tests for each.
 
@@ -450,6 +490,10 @@ the shape to suspect before a fill-rate one.
   - Where: `crates/core/riode-core/src/dsl/{container_def,reconcile_children}.rs`. The policy question
     an abort raises — a stack overflow is not a degradation, it takes the process — belongs to
     `never-crash.md`; this item owns the measurement and the depth the tree may have.
+  - Budget, and it is a depth rather than a time: `stress.scenario.nest`'s ladder now reports
+    `frame.reconcile_depth`, so the frontier is the deepest rung that came back and the one above it is
+    the abort. A limit is written against a number the rung below the failure produced, not against a
+    guess.
   - Gate: either a depth-anchored bound with a diagnostic instead of an abort, or a reason on record
     for why the recursion is the shape worth keeping. Check it with the ladder, not by hand:
     `cargo run --release -p riode-bench -- climb stress.scenario.nest`.
@@ -460,6 +504,10 @@ the shape to suspect before a fill-rate one.
     cannot be cheaply cancelled.
   - Where: compile/scene-build loops and `renderer/scene/encode.rs`. Cancellation is only practical
     before GPU submission; don't conflate it with cancelling queued GPU work.
+  - Budget: wasted work, priced on `churn_storm.scenario.pulse` at a pace it cannot meet: `frame.compile_ns`
+    on frames whose state was already superseded when they finished, i.e. the compile that cancellation
+    would have dropped. `frame.cached_chunks` beside it says how much of that could have been reused
+    instead, which is the cheaper answer whenever it is available.
   - Gate: sustained input still presents frames, preserves resources and damage, and improves latency
     after accounting for wasted work.
 
@@ -468,6 +516,10 @@ the shape to suspect before a fill-rate one.
   - Why: safe late updates may reduce apparent latency without rebuilding content.
   - Where: `scene/chunk.rs`, wgpu `renderer/scroll.rs`, retained layers and final composite passes;
     verify hit-test/layout transforms stay consistent with any visual-only late transform.
+  - Budget: `churn_storm.scenario.layers` — static card content under a moving transform and `opacity=`,
+    one isolation layer each. `frame.compile_ns` divisible by `frame.layers` is what a moving layer costs
+    that it should not: the win is that content which did not change stops paying compile at all, while
+    `frame.raster_ns` and `frame.gpu_composite_ns` stay the price of the composite it still owes.
   - Gate: consistency contract and measurements cover clips, hit testing, effects, damage, accessibility,
     exposed edges and stale content; reject arbitrary layout-affecting updates.
 
@@ -477,6 +529,10 @@ the shape to suspect before a fill-rate one.
     covers the visible area.
   - Where: `scene/`, wgpu `renderer/layers/`, retained targets, scroll and host presentation. Existing
     retained layers/chunks are not evidence of an independently scheduled compositor.
+  - Budget: `churn_storm.scenario.layers` is as close to a compositor-only frame as the suite gets:
+    content static, transform moving. What a layer costs to recomposite on its own is `frame.raster_ns`
+    plus `frame.gpu_composite_ns`; what it costs today is that plus `frame.compile_ns` and the whole
+    frame's `frame.total_ns`. The ratio between the two is the ceiling on what independence can buy.
   - Gate: measured feasibility report states achievable rates and failure modes under load and compares
     the approach against simpler decoupling.
 
@@ -488,6 +544,10 @@ the shape to suspect before a fill-rate one.
   - Where: `primitives/src/scroll/window/{reach,range}.rs`, image loaders, glyph atlas/cache and
     material `prewarm.rs`; current reach notifications are edge-crossing signals, not velocity
     prediction.
+  - Budget: `scroll_storm.scenario.pingpong` against `scenario.tide` at the same `scroll_rows`. The jump
+    is two viewports and reverses every frame, so preparation for the direction just left is wasted every
+    other frame: the gap between the two arms' `frame.layout_nodes` is what lookahead is currently paying
+    for nothing, and a prediction that works has to close it while `tide`'s stays put.
   - Gate: compare hit rate, wasted work, memory and input latency for direction changes and incorrect
     predictions; enforce cancellation and CPU/GPU budgets.
 
@@ -497,5 +557,9 @@ the shape to suspect before a fill-rate one.
     accessibility and application requirements must take precedence.
   - Where: material/effect composition, layer/backdrop passes, scheduling and engine options.
     Keep policy opt-in and avoid changing application-authored content or text/control quality.
+  - Budget: `stress.scenario.overdraw` and `material_density.scenario.fading` — the two arms whose cost is
+    a fragment stage, so the only work a quality policy may remove is visible in `frame.gpu_scene_ns` and
+    `frame.raster_ns` while `frame.draw_calls` and `frame.scene_ops` hold. Anything a policy does that also
+    lowers the counts is dropping content rather than degrading it.
   - Gate: measured overload/recovery behavior, hysteresis and opt-in controls; identify effects that
     cannot safely degrade and ensure required work and final state are not silently dropped.
