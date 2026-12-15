@@ -245,8 +245,13 @@ frame and then dropped by the very bounds test that could have spared the bake. 
 `Partition::cull`, before placement, on that same predicate, and `content_chunk_children` stopped
 returning a list that three callers scanned per child (10.2 ms a frame of quadratic membership, on the
 one page shape the rule exists for). `edit_latency.control` at 8 000 rows: `frame.compile_ns` 28.41 →
-2.16 ms, frame 30.07 → 3.12, p95 4.83 — 13×, against a gate of 0.5 ms that is **not** met, and the
-four remaining per-root terms are on the item with their numbers. The binding drain also got the p1
+**1.08 ms**, frame 30.07 → **1.89**, p95 3.31 — 16× off the regression and 1.8× better than the arm was
+before the chunk rule existed, against a gate of 0.5 ms that one chunk still holds: the page root's own,
+0.72-0.99 ms to emit two commands because `SUBTREE_DIRTY` reaches it from any change and its bake walks
+8 001 children to skip them. The three other per-root terms were arena faults, not arithmetic —
+`place` carried a placeholder per culled root (0.33 → 0.03 ms), and `resolve` was the epoch comparing
+**7 966** nodes the cull had touched through `get_mut` on a retained-chunk lookup that was not a shape
+(0.32 → 0.006). What is left is the flag split, and its failure mode is visual. The binding drain also got the p1
 item it was only prose for, and its ranking had to be corrected while writing it: 2.29 ms for 1 000
 bound rows (2.3 µs per binding), not the 12.1 of 20.0 the old sweep recorded, because the emitter and
 composite folds landed in between. And that arm's failure at 1 000 rows no longer names a stage: 23 ms

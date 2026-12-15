@@ -18,35 +18,35 @@ the two calls `wgpu` cannot avoid (`create_view` + `present`) are 0.086 ms — 1
 off the CPU half is cheaper *here* than work saved on the GPU side, and a per-node or per-op cost is
 the shape to suspect before a fill-rate one.
 
-- [ ] 🧱 **Finish the chunk cull's arithmetic [L]** — The rule fires; the frame still pays for the whole
-  document. `edit_latency.control` partitions into 8 001 chunks and, after the cull landed, costs
-  **2.16 ms of `frame.compile_ns` in a 3.12 ms frame at 8 000 rows** — 13× better than the 28.41 ms it
-  cost, and still 4× the item's own gate. Four terms, all measured on the arm and none of them the
-  walk's per-node price any more:
-  - `Partition::resolve` **0.3 ms**: not a rebuild — the shape epoch holds — but the comparison the
-    watch owes per *written* node, and the damage walk writes `last_painted_*` through `get_mut` on
-    every node it visits. Those writes cannot change a shape fact (`shape_watch::shape_facts` reads
-    style only), so a door that hands out `PaintState` and skips `note_touch` deletes the term.
-  - `Partition::cull` **0.35 ms**: 44 ns per root to test `subtree_bounds ∩ viewport` for 8 000 roots.
-    Irreducible one-by-one; the way through is to stop asking per root — the roots of a vertical list
-    are ordered, so an interval index answers it.
-  - `Partition::place` **0.2 ms**: the per-root arrays are sized to *all* roots although ~40 are placed.
-  - The page root's own chunk, **~1 ms**: `SUBTREE_DIRTY` reaches the root from any change, so its
-    bake re-walks all 8 000 children to skip them. Cheap per child and 8 000 of them.
-  - Why: this is still the largest per-frame CPU term in the suite, and every one of the four is a
-    per-root pass on a document whose visible part is ~0.5 % of it.
-  - Where: `pipeline/compile/{partition,mod}.rs`, `tree/arena.rs` (the door), `pipeline/damage.rs`
-    (its writes), `tree/shape_watch.rs`.
-  - Read with the split the arm now traces: `resolve_ns`, `cull_ns`, `place_ns`, `walk_ns`,
-    `replay_ns`, `fresh_ns`, `hidden`, and the replay denials by reason. `hidden=7963` of 8 003
-    contexts is the cull working; `replayed` 38 and `incomplete` 0 is the retention working.
-  - Gate (unchanged): `edit_latency.control` at 8 000 rows reports `frame.compile_ns` under 0.5 ms
-    with `frame.scene_ops` unchanged, and `edit_latency.type_tail` keeps its frontier.
-  - The two facts that made the 12× regression legible, and that the next reader should not have to
-    re-derive: an offscreen chunk's bake is viewport-truncated, so `content_complete` is false and
-    `resolve_replay` refuses it forever — a page that bakes offscreen content re-bakes it every
-    frame. And `content_chunk_children` used to return ids that all three callers scanned per child,
-    which was 10 ms a frame on the page shape the rule exists for.
+- [ ] 🧱 **Split `SUBTREE_DIRTY`, so a child chunk stops dirtying its parent's [L]** — The chunk work is
+  done except this, and this is the whole of what is left. `edit_latency.control` at 8 000 rows is
+  **1.08 ms of `frame.compile_ns` in a 1.89 ms frame** (p95 3.31), against 28.41 of 30.07 before this
+  pass and 2.23 of 3.47 before the chunk rule existed — 16× off the regression, 1.8× better than never
+  having chunked. The gate wants 0.5 ms and the remaining 0.58 is **one** chunk: the page root's own,
+  which re-emits every frame because `SUBTREE_DIRTY` reaches it from any change anywhere, and whose bake
+  walks 8 001 children to skip them. Measured per chunk in the trace: **0.72-0.99 ms** for that one
+  against 2-3 µs for a leaf chunk, and it emits two commands. Every other term is now noise — `resolve`
+  0.006 ms, `place` 0.04, `cull` 0.25 (one bounds test per root, which is the floor until something
+  indexes the roots by position).
+  - Why a *flag* split and not a smarter walk: the walk is not the problem, its existence is. A chunk's
+    stream carries only what it emits inline, so a change inside a **child chunk** cannot change the
+    parent's stream — and the parent re-emits anyway, because the one flag it can consult answers a
+    different question ("did anything in this subtree change", which damage needs).
+  - The design, written down because it is a correctness change and a stale chunk is wrong pixels, not a
+    slow frame: a second flag set on a changed node and propagated **up to and including** the nearest
+    chunk root, where "is a chunk root" is a per-node bit stamped with the shape epoch by
+    `Partition::resolve` (an epoch-stamped bit needs no clearing, and a stale stamp reads as "not a
+    root", which over-marks rather than under-marks). `resolve_replay` then gates on the new flag instead
+    of `SUBTREE_DIRTY`, `compile_node_hierarchy` clears it where it already clears the others, and
+    `SUBTREE_DIRTY` keeps every meaning it has for damage.
+  - The one hazard to close with it: a mark that lands in the same frame as a shape change would consult
+    the previous shape's stamps, and a chunk root that has *stopped* being one would stop the propagation
+    too early — so the frame whose epoch moved must treat every chunk as content-dirty. One full re-bake
+    per shape change is what every frame costs today.
+  - Not done here on purpose: this changes invalidation for every page, and its failure mode is visual,
+    which makes it a change to land with someone looking at the pages.
+  - Gate (unchanged): `edit_latency.control` at 8 000 rows reports `frame.compile_ns` under 0.5 ms with
+    `frame.scene_ops` unchanged, and `edit_latency.type_tail` keeps its frontier.
 
 - [ ] 🧱 **Cut the binding drain's per-evaluation cost [L]** — `frame.drain_ns` is **2.29 ms for 1 000
   bound rows**, 2.3 µs per binding, and every row in the arm reads `use_frame_steps()`, so all 1 000
