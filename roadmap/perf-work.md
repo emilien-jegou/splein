@@ -98,10 +98,15 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     so what follows is a design question, not a leak to chase.
   - `frame.damage_nodes` is 8 004 for the same two-node change, for the same reason at the other end:
     a frame that laid out at all walks damage from the root.
+  - [x] The probe's own shape is now separable from the framework's. `bench/proportion` gained a
+    fourth arm, `pinned`: the same 32 changed rows, in a tree where only they read the frame clock —
+    every other row is a static box that reads nothing — so `frame.dirtied_nodes` is 32 at every tree
+    size instead of the row count, and what grows with the tree is the framework's own walk (compile,
+    damage, per-frame passes). Its `probe_shape` report groups by tree size, because a growth *within*
+    one arm is now the question and a delta *between* arms was the only one the old three could
+    answer. Not yet measured; the arm exists so the next ladder can read it.
   - Still owed before the audit can be called answered: the same counts for shaping and paint at the
-    command level (a row whose text is re-shaped is not a binding evaluation), and a probe arm that
-    changes 32 rows in a tree that does *not* read a per-frame signal, so the framework's own
-    proportionality can be read apart from the probe's shape.
+    command level (a row whose text is re-shaped is not a binding evaluation).
   - Where: `tree/{flags,invalidation,router,cache}.rs`, `runtime/{scheduler,boundary,diagnostics}.rs`,
     layout and compile pipeline. `DirtyFlags` has MEASURE/LAYOUT/PAINT/INTERACTION/SCROLL plus
     SUBTREE_DIRTY; `mark_node_dirty` propagates measurement to ancestors until a boundary or
