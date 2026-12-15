@@ -626,9 +626,12 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     the batched lane, i.e. the *program*: pass code of both phases of the surface, the mask as code,
     the lane. `op_key` keeps the address key, where being too fine costs nothing and never changes a
     pixel; `command/batch/plan/instance_tests.rs` pins both directions (alike paints merge, a pass
-    whose body differs does not). What is *not* yet done is the reading: the counter to watch is
-    `frame.draw_calls` on `material_density.plain` collapsing from N+3 toward the handful of distinct
-    programs, with `frame.gpu_scene_ns` staying under 1 ms.
+    whose body differs does not). What is *not* yet done is the reading, and where to take it is
+    precise: `material_density.scenario.shader`, not `plain`. `plain`'s box has a `fill` and no
+    `surface` chain, so it emits rect quads and belongs to the vertex-range merge; `shader`'s is one
+    `Needs::NONE` pass in `surface`, which is exactly the lane's predicate, so `frame.draw_calls`
+    there should fall from N+3 toward the handful of distinct programs with `frame.gpu_scene_ns`
+    staying under 1 ms.
 
   - What is *not* backwards, and this is why the framing is a decision and not a rule: blur, backdrop
     and glass genuinely cost GPU, and text shaping is amortised outside the frame. The claim is

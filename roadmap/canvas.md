@@ -112,7 +112,10 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
   - **Measured 2026-12-23** (`bench/material_density`, which exists for this audit): a disjoint grid
     of boxes — the planner's best case, one-pixel-padded bounds that never overlap — reports
     `frame.merged_draws` **0** and `frame.draw_calls` **N + 3** at every rung from 32 to 2 048, in
-    both arms that are eligible for the instance lane. Nothing merges, ever. The mechanism was
+    both arms the two lanes could apply to. Nothing merges, ever. Which lane a box belongs to is
+    worth stating once, because the two arms are not the same case: `plain` gives its box a `fill` and
+    no `surface` chain at all, so it emits rect quads and belongs to the vertex-range merge, while
+    `shader` puts one `Needs::NONE` pass in `surface` — exactly the instance lane's predicate. The mechanism was
     `command/batch/plan/key.rs::paint_key`, which hashed the five `Arc` **pointers** of a paint's
     pass lists: `Chain::collect` allocates a fresh `Arc` per element, so two boxes built from the
     same `fill=` in the same `for` loop had different keys, and a key is what a run groups on. The
