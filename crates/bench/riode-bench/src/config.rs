@@ -145,6 +145,17 @@ pub(crate) enum MetricId {
     FrameCulledDraws,
     #[serde(rename = "frame.replayed_vertices")]
     FrameReplayedVertices,
+    // The counterfactual half of the same question: what a bindless lane and an instance lane would
+    // each have merged, and the two stages of a frame that belong to the driver — the submit, and the
+    // wait for a swapchain image.
+    #[serde(rename = "frame.texture_blocked")]
+    FrameTextureBlocked,
+    #[serde(rename = "frame.instance_blocked")]
+    FrameInstanceBlocked,
+    #[serde(rename = "frame.submit_cpu_ns")]
+    FrameSubmitCpuNs,
+    #[serde(rename = "frame.acquire_cpu_ns")]
+    FrameAcquireCpuNs,
     #[serde(rename = "frame.gpu_scene_ns")]
     FrameGpuSceneNs,
     #[serde(rename = "frame.gpu_layer_ns")]
@@ -271,6 +282,10 @@ impl MetricId {
             "frame.merged_draws" => Self::FrameMergedDraws,
             "frame.culled_draws" => Self::FrameCulledDraws,
             "frame.replayed_vertices" => Self::FrameReplayedVertices,
+            "frame.texture_blocked" => Self::FrameTextureBlocked,
+            "frame.instance_blocked" => Self::FrameInstanceBlocked,
+            "frame.submit_cpu_ns" => Self::FrameSubmitCpuNs,
+            "frame.acquire_cpu_ns" => Self::FrameAcquireCpuNs,
             "frame.gpu_scene_ns" => Self::FrameGpuSceneNs,
             "frame.gpu_layer_ns" => Self::FrameGpuLayerNs,
             "frame.gpu_chain_ns" => Self::FrameGpuChainNs,
@@ -353,6 +368,10 @@ impl MetricId {
             Self::FrameMergedDraws => "frame.merged_draws",
             Self::FrameCulledDraws => "frame.culled_draws",
             Self::FrameReplayedVertices => "frame.replayed_vertices",
+            Self::FrameTextureBlocked => "frame.texture_blocked",
+            Self::FrameInstanceBlocked => "frame.instance_blocked",
+            Self::FrameSubmitCpuNs => "frame.submit_cpu_ns",
+            Self::FrameAcquireCpuNs => "frame.acquire_cpu_ns",
             Self::FrameGpuSceneNs => "frame.gpu_scene_ns",
             Self::FrameGpuLayerNs => "frame.gpu_layer_ns",
             Self::FrameGpuChainNs => "frame.gpu_chain_ns",
@@ -849,7 +868,9 @@ fn validate_metrics(
             | MetricId::FrameSceneOps
             | MetricId::FrameCompositions
             | MetricId::FrameMergedDraws
-            | MetricId::FrameCulledDraws => {
+            | MetricId::FrameCulledDraws
+            | MetricId::FrameTextureBlocked
+            | MetricId::FrameInstanceBlocked => {
                 metric.unit == "count"
                     && metric.source == "frame"
                     && metric.capability == "engine_gpu"
@@ -1650,6 +1671,15 @@ pub(crate) fn classify(id: MetricId) -> (&'static str, &'static str, &'static st
         // Vertices a chunk-cache replay copied back into the live buffers: CPU work, so it
         // is a count of host work rather than of submitted geometry.
         MetricId::FrameReplayedVertices => ("count", "lower", "host_cpu"),
+        // The two lanes the batching does not have, in draws: submitted geometry that no lane took,
+        // so they are counted beside the draws that were issued.
+        MetricId::FrameTextureBlocked | MetricId::FrameInstanceBlocked => {
+            ("count", "lower", "engine_gpu")
+        }
+        // The two halves of a frame that belong to the driver: `queue.submit`, and the wait for a
+        // swapchain image. Host CPU time, and lower is better — but a host that reads them as a
+        // regression of our work would be wrong, which is why they are named for the driver.
+        MetricId::FrameSubmitCpuNs | MetricId::FrameAcquireCpuNs => ("ns", "lower", "host_cpu"),
         // The traversal counters: how much of the tree a pass walked, in the unit the
         // proportionality question is asked in. Counts, not times, so a busy host does not move
         // them — which is the only way an O(tree) pass can be told from a proportional one on a
@@ -1857,6 +1887,10 @@ fn all_metric_ids() -> Vec<MetricId> {
         FrameUploadedBytes,
         FrameCompositions,
         FrameMergedDraws,
+        FrameTextureBlocked,
+        FrameInstanceBlocked,
+        FrameSubmitCpuNs,
+        FrameAcquireCpuNs,
         FrameCulledDraws,
         FrameReplayedVertices,
         FrameGpuSceneNs,

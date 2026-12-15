@@ -104,7 +104,13 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     size instead of the row count, and what grows with the tree is the framework's own walk (compile,
     damage, per-frame passes). Its `probe_shape` report groups by tree size, because a growth *within*
     one arm is now the question and a delta *between* arms was the only one the old three could
-    answer. Not yet measured; the arm exists so the next ladder can read it.
+    answer. **Measured 2026-12-23:** `frame.dirtied_nodes` is **32 at 500, 1 000, 2 000, 4 000 and
+    8 000 rows**, `frame.scene_ops` and `frame.draw_calls` are flat at 66, and the frame grows from
+    2.52 to 12.49 ms. So the frontier is **8 000 rows** for a 32-row change, and everything it pays for
+    above the change itself is one term: `frame.compile_ns` 0.12 → 2.54 ms over that sweep, i.e.
+    **~0.3 µs per node, per frame, whatever changed** — 20 % of the frame at 8 000 rows and structurally
+    O(document). That is the chunk item's number, measured apart from the probe's shape for the first
+    time, and it says the item is worth its [L].
   - Still owed before the audit can be called answered: the same counts for shaping and paint at the
     command level (a row whose text is re-shaped is not a binding evaluation).
   - Where: `tree/{flags,invalidation,router,cache}.rs`, `runtime/{scheduler,boundary,diagnostics}.rs`,
@@ -314,6 +320,28 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     covered area, so a cost that rises with the box count is per-box overhead and a cost that stays
     flat is fill rate. The fold's before/after is therefore a ladder frontier plus the
     `frame.passes` / `frame.draw_calls` / `frame.merged_draws` triple, not a single comparison.
+  - **Fold 1 measured 2026-12-23**, and the counts carry it because they do not move with the host.
+    `proportion.opacity` at 100 rows, before → after: `frame.passes` **201 → 65**, `frame.draw_calls`
+    243 → 138, `frame.raster_ns` 7.98 → 3.60 ms, p95 9.56 → 4.64 ms. And the shape changed, which is the
+    real result: passes are now **flat in row count** — 65 at 100, 200 and 400 rows, where they used to
+    be `2N+1` — because only the 32-row hot band still carries `opacity=0.55` and the cold rows'
+    `opacity=1.0` opens nothing. The ladder frontier went **100 → 400 rows** (800 fails at 21.94 ms).
+  - The `material_density` ladder, same day, three arms to their frontier: `plain` and `shader` both
+    reach the **2 048** ceiling, `fading` stops at **128** (256 fails at 21.95 ms, 505 passes, 20.24 ms
+    of raster). Two absolutes from it. First, the shader is nearly free: at 2 048 boxes covering the
+    window, `frame.gpu_scene_ns` is 0.19 ms for `plain` against 0.35 ms for `shader` — a 64-iteration
+    dependent `sin` chain across a full window costs **0.16 ms of GPU** here, so fill rate is not what
+    this workload is up against. Second, the cliff is the retained-layer cache and nothing else:
+    `fading` reports 17 passes at 16 boxes, 65 at 64 (one composite per box, content replayed), then
+    **237 at 128** and 505 at 256 — two passes per box once the count passes `MAX_CACHED_LAYERS`, with
+    raster going 1.31 → 9.37 → 20.24 ms. The per-box CPU cost of an isolated box is therefore ~0.1 ms
+    of raster, and the fold is the only thing that removes it.
+  - `frame.merged_draws` is **0 at every rung of every arm**, and `frame.instance_blocked` is 0 on
+    `proportion`: the instance lane would have merged nothing there, because those rows carry a `fill`
+    paint chain rather than a `SurfaceDirect` material. So the batching lane is not the missing win on
+    either workload — the layer pair and the whole-tree compile are.
+  - The driver is not in the frame: `frame.acquire_cpu_ns` is 0.02-0.04 ms and `frame.submit_cpu_ns`
+    0.04-0.37 ms across every rung of both workloads, against frames of 2.5-30 ms. What is left is ours.
 
 - [x] 🐛 **Prove unavailable-surface retry [S]** — The no-formats branch in `WgpuBackend::present`
   now returns `Deferred` instead of reporting a false presentation. Pin that outcome and the runner's

@@ -31,6 +31,10 @@
                 "frame.passes", "frame.draw_calls", "frame.scene_ops",
                 "frame.triangles", "frame.compositions", "frame.uploaded_bytes",
                 "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices",
+                // The two lanes the batching does not have, and the two halves of the frame that
+                // belong to the driver rather than to us.
+                "frame.instance_blocked", "frame.texture_blocked",
+                "frame.submit_cpu_ns", "frame.acquire_cpu_ns",
                 // What this workload exists to measure, in counts: how many nodes the change
                 // dirtied, how many bindings the drains walked to find that out, and how much of
                 // the tree the damage walk and layout then visited. Counts do not move with the
