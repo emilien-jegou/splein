@@ -2471,6 +2471,18 @@ fn collect_frame_metrics(
         ("renderer_passes", frame.renderer_passes),
         ("renderer_submit_cpu_ns", frame.renderer_submit_cpu_ns),
         ("renderer_acquire_cpu_ns", frame.renderer_acquire_cpu_ns),
+        // The three spans the fixed floor was split into. They were added to the frame record and to
+        // the scenario that demands them, and not to this list — so every run of that scenario was
+        // refused as "missing demanded metric" while the value sat in the record beside it.
+        (
+            "renderer_pre_encode_cpu_ns",
+            frame.renderer_pre_encode_cpu_ns,
+        ),
+        ("renderer_view_cpu_ns", frame.renderer_view_cpu_ns),
+        (
+            "renderer_present_call_cpu_ns",
+            frame.renderer_present_call_cpu_ns,
+        ),
         ("renderer_rect_vertices", frame.renderer_rect_vertices),
         ("renderer_glyph_vertices", frame.renderer_glyph_vertices),
         ("renderer_image_vertices", frame.renderer_image_vertices),
@@ -2551,6 +2563,13 @@ const FRAME_METRIC_ARMS: &[FrameMetricArm] = &[
     FrameMetricArm { id: "frame.encode_submit_cpu_ns", value: |frame| frame.encode_submit_cpu_ns.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.submit_cpu_ns", value: |frame| frame.renderer_submit_cpu_ns.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.acquire_cpu_ns", value: |frame| frame.renderer_acquire_cpu_ns.map(|value| value as f64), optional: true },
+    // The backend's fixed floor, split into the three spans it had no name for. Optional because a
+    // headless run never presents: it has no view to create and no `present` to call, and a workload
+    // that renders offscreen is telling the truth when those two are absent. `pre_encode` is absent
+    // only for a frame that never reached the batch.
+    FrameMetricArm { id: "frame.pre_encode_ns", value: |frame| frame.renderer_pre_encode_cpu_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.view_ns", value: |frame| frame.renderer_view_cpu_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.present_call_ns", value: |frame| frame.renderer_present_call_cpu_ns.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.compose_cpu_ns", value: |frame| frame.compose_cpu_ns.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.triangles", value: |frame| frame_triangles(frame).map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.passes", value: |frame| frame.renderer_passes.map(|value| value as f64), optional: true },
@@ -3013,6 +3032,99 @@ mod tests {
             "a run recorded before the counter still reports its vertex projection"
         );
         assert_eq!(frame_triangles(&FrameRecord::default()), None);
+    }
+
+    /// Every id a scenario can spell has a summary arm, because the arm is what a summary is keyed
+    /// by and what optionality is read from.
+    ///
+    /// This is the invariant whose absence hid a real defect: `FRAME_METRIC_ALIASES` lets the writer
+    /// *record* `frame.pre_encode_ns` (and its two siblings) under `renderer_pre_encode_cpu_ns`, so
+    /// the number reached the store — while `FRAME_METRIC_ARMS`, which is what `frame_metric_value`
+    /// and `frame_metric_is_optional` read, had no entry for it. Every run of the one workload that
+    /// demanded those three was therefore refused as "missing demanded metric", with the numbers
+    /// sitting in the store beside it, and the optionality test could not see it because a metric
+    /// with no arm is not iterated at all.
+    #[test]
+    fn every_demandable_metric_id_has_a_summary_arm() {
+        for (alias, column) in FRAME_METRIC_ALIASES {
+            let id = format!("frame.{alias}");
+            let arm = frame_metric_arm(&id)
+                .unwrap_or_else(|| panic!("{id} is recorded as {column} but has no arm to be summarised by"));
+            assert_eq!(
+                metric_id_name(column),
+                *alias,
+                "{id} and {column} disagree about which id names the stored number"
+            );
+            assert_eq!(
+                (arm.value)(&FrameRecord::default()).is_some(),
+                !arm.optional,
+                "{id} declares optional={} but its projection disagrees on an empty frame",
+                arm.optional
+            );
+        }
+    }
+
+    /// A column the frame can answer is a column the summary holds, for every metric an arm names.
+    ///
+    /// The collection list and the arm table are two hand-kept lists about one fact, and the seam
+    /// between them is where this file has already lost a metric twice: `collect_frame_metrics` had
+    /// no entry for `renderer_pre_encode_cpu_ns` (or its two siblings), so a `Some` never reached the
+    /// summary, and the one scenario that demanded them refused every run with the number sitting in
+    /// the record. This walks the arms that *can* answer and requires the collection to have taken
+    /// each one, so a metric added to one list and not the other fails here instead of on a ladder.
+    #[test]
+    fn every_arm_a_full_frame_answers_is_collected() {
+        let full = FrameRecord {
+            present_interval_ns: Some(1),
+            scene_build_ns: Some(1),
+            upload_cpu_ns: Some(1),
+            encode_submit_cpu_ns: Some(1),
+            renderer_submit_cpu_ns: Some(1),
+            renderer_acquire_cpu_ns: Some(1),
+            renderer_pre_encode_cpu_ns: Some(1),
+            renderer_view_cpu_ns: Some(1),
+            renderer_present_call_cpu_ns: Some(1),
+            renderer_uploaded_bytes: Some(1),
+            renderer_chunk_cache_hits: Some(1),
+            renderer_chunk_cache_misses: Some(1),
+            renderer_scene_ops: Some(1),
+            renderer_compositions: Some(1),
+            compose_cpu_ns: Some(1),
+            renderer_draw_calls: Some(1),
+            renderer_passes: Some(1),
+            renderer_rect_vertices: Some(6),
+            renderer_merged_draws: Some(1),
+            renderer_texture_blocked: Some(1),
+            renderer_instance_blocked: Some(1),
+            renderer_culled_draws: Some(1),
+            renderer_replayed_vertices: Some(1),
+            renderer_triangles: Some(2),
+            gpu_scene_ns: Some(1),
+            gpu_layer_ns: Some(1),
+            gpu_chain_ns: Some(1),
+            gpu_composite_ns: Some(1),
+            gpu_restore_ns: Some(1),
+            gpu_backdrop_ns: Some(1),
+            gpu_overlay_ns: Some(1),
+            gpu_blit_ns: Some(1),
+            ..FrameRecord::default()
+        };
+        let mut samples = BTreeMap::new();
+        collect_frame_metrics(&full, &mut samples, None);
+        let collected: std::collections::BTreeSet<String> = samples
+            .keys()
+            .map(|column| format!("frame.{}", metric_id_name(column)))
+            .collect();
+        for arm in FRAME_METRIC_ARMS {
+            if (arm.value)(&full).is_none() {
+                continue;
+            }
+            assert!(
+                collected.contains(arm.id),
+                "{} is projected by an arm and answered by the frame, but no column collects it",
+                arm.id
+            );
+        }
     }
 
     /// The alias table has to be a bijection: two ids on one column would make which id a stored
