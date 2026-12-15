@@ -14,6 +14,9 @@
             every_frames: 1,
             frames: [
                 "frame.total_ns", "frame.present_interval_ns", "frame.layout_ns",
+                // The statistic the pacing item owes: the p99 of a gap over a ninety-frame window is
+                // one frame, while the mean of a 0/1 "missed" flag is the fraction that missed.
+                "frame.missed_deadline", "frame.present_overrun_ns",
                 "frame.raster_ns", "frame.compile_ns", "frame.encode_submit_cpu_ns",
                 "frame.passes", "frame.draw_calls", "frame.scene_ops", "frame.triangles",
                 "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices"],
@@ -37,7 +40,8 @@
                 "scenario.ramp60", "scenario.ramp120"],
             group_by: "scenario",
             frame_metrics: [
-                "frame.present_interval_ns", "frame.total_ns", "frame.layout_ns",
+                "frame.present_interval_ns", "frame.missed_deadline", "frame.total_ns",
+                "frame.layout_ns",
                 "frame.raster_ns", "frame.passes", "frame.scene_ops",
             ],
             counter_prefixes: ["marker."],
