@@ -180,6 +180,33 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     (`chunk.rs:96-104`), and paint order across chunks is the traversal order of
     `compile_stacking_context` (`context.rs:75-120`), so a chunk boundary that is not also a
     stacking boundary reorders paint and hit testing.
+  - **Tried and reverted 2026-12-25: the fourth reason is unsound on its own, and the proof is in the
+    emit order.** Implemented exactly as the gate above describes — `LayoutNode::splits_content_chunk`
+    (`!position.is_absolute() && !bounds_content() && contributes_paint()`, and the caller requiring at
+    least one child), `Partition::collect` taking it as a fourth root, and the two new facts packed
+    into `shape_facts` (`tree/shape_watch.rs`) so the epoch watch and the debug cross-check cover them.
+    All 948 `riode-core` tests passed and it was still wrong, for a reason no test covers:
+    **`compile_stacking_context` (`compile/context.rs:73-108`) emits a context's own chunk before its
+    `positive_z` children**, so a chunk-root child and an inline sibling of the same parent stop
+    interleaving. A plain leaf that comes *after* a content-chunk sibling in tree order paints inside
+    the parent's chunk — **under** the sibling, where it used to paint over it. Today that reorder
+    exists only for clip/absolute/stacking siblings, which is why it is rare; a stated-size box with
+    children is every card, every panel, every row container, so it would become the common case.
+  - The `stroke=` half is the same shape, one level up. A content-chunk child lands in `positive_z`, so
+    a parent's `after_children` band — emitted in-pass, in the parent's own chunk — paints *under* that
+    child's content unless `context_child` (`compile/hierarchy.rs:36-41`) forces isolation. Forcing
+    isolation for every bordered box that holds one costs a layer pair per box, which is the 55 µs per
+    box the composite item exists to remove.
+  - What is missing is therefore not a predicate but an **emission order**: a context that holds a
+    chunk-root child must emit its own stream as *segments* interleaved with those children's chunks in
+    tree order. That is precisely what `isolate_children` already does for every child
+    (`compile/stacking.rs:95-104`: same z, stable sort, tree order), so the honest statement of this
+    item is **"generalise isolation to the boundaries that can prove themselves, instead of applying it
+    to all children"** — a change to `compile_node_hierarchy`'s emit loop and to `partition::place`'s
+    per-context assembly, not a fourth `owns_paint_window` reason.
+  - `Needs` (revised): the interleaved-segment emission above, and a policy for a parent that carries
+    `after_children` paint — segment interleaving has to place the band after the last segment, or the
+    boundary must not be taken under such a parent.
   - The damage side of the same frame is a separate item, below: pruning that walk needs a witness
     the tree does not keep yet, and the two changes must not be conflated — this one keeps a change
     from re-walking a chunk, that one keeps it from re-walking the tree.
