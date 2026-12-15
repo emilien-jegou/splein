@@ -61,6 +61,16 @@ impl Chain {
         self.passes.is_empty()
     }
 
+    /// Whether every pass in the chain is a no-op, so the chain can be dropped whole.
+    ///
+    /// An empty chain answers true: it is the identity too, and every caller that cares about the
+    /// difference asks [`Chain::is_empty`] first. The question this answers is the composite one —
+    /// a layer that exists only to run a chain of identity passes draws what painting directly
+    /// would have drawn, and pays an offscreen target for the privilege.
+    pub fn is_identity(&self) -> bool {
+        self.passes.iter().all(|pass| pass.identity())
+    }
+
     pub fn passes(&self) -> &[Arc<dyn Pass>] {
         &self.passes
     }

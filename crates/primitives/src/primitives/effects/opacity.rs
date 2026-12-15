@@ -36,4 +36,11 @@ impl Pass for Opacity {
     fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
         write_lane(lanes, 0, self.0);
     }
+
+    /// Full alpha multiplies by one, so the stage contributes nothing and the layer it would have
+    /// forced is not opened. `Opacity::new` clamps to `0.0..=1.0`, so `1.0` is the only identity
+    /// value there is.
+    fn identity(&self) -> bool {
+        self.0 >= 1.0
+    }
 }

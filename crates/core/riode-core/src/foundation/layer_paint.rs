@@ -230,9 +230,20 @@ impl LayerPaint {
     /// composited back, so it paints directly into its parent pass. Isolation is forced only
     /// when a pass needs a texture that does not exist in the parent pass: the parent capture,
     /// the layer's own content, the group's own accumulated colour, or a non-normal blend.
+    ///
+    /// Nor is a *composite* chain isolation by itself. It used to be — the test was `!is_empty()`,
+    /// so the value was never consulted and `opacity=1.0` isolated exactly like `opacity=0.4` — and
+    /// the cost of that was a layer pair and an effect draw per node for a multiply by one. The
+    /// chain now has to say something: a composite whose passes are all the identity lands what
+    /// painting in the parent pass would have landed, so it opens nothing. The overlap question —
+    /// group alpha is not per-leaf alpha wherever a subtree overlaps itself — is untouched here,
+    /// because a chain that is *not* the identity still isolates, which is the only case where it
+    /// arises.
     #[inline(always)]
     pub fn requires_isolation(&self) -> bool {
-        self.composite.as_ref().is_some_and(|e| !e.is_empty())
+        self.composite
+            .as_ref()
+            .is_some_and(|e| !e.is_empty() && !e.is_identity())
             || self.chains().any(Chain::requires_isolation)
     }
 

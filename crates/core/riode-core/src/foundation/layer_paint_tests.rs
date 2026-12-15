@@ -1,7 +1,7 @@
 // Responsibility: Proof that a paint bundle's two reaches — how far it paints and how far it samples
 // — are answered from the same set of phases, so neither can silently drop a slot.
 
-use super::{Chain, Geo, LayerPaint, Outsets, Pass, Reach, ShapeContainer};
+use super::{Chain, Geo, LayerPaint, Outsets, Pass, PassExt, Reach, ShapeContainer};
 
 const GEO: Geo = Geo {
     size: [100.0, 80.0],
@@ -76,4 +76,76 @@ fn every_phase_contributes_to_the_paint_box() {
     };
     assert_eq!(paint.outsets(&GEO), Outsets::all(24.0));
     assert_eq!(paint.sampling_insets(&GEO), Outsets::all(8.0));
+}
+
+/// A pass that declares itself the identity, the way `Opacity(1.0)` does.
+struct Noop;
+
+impl Pass for Noop {
+    fn param_lanes(&self) -> usize {
+        0
+    }
+
+    fn params(&self, _geo: &Geo, _lanes: &mut [f32]) {}
+
+    fn identity(&self) -> bool {
+        true
+    }
+}
+
+/// A composite chain that is the identity opens no layer.
+///
+/// This is the whole point of `Pass::identity`: isolation used to be decided by "does a composite
+/// chain exist", so `opacity=1.0` cost an offscreen target, a layer pass, a composite pass and an
+/// effect draw per node — for a multiply by one. The chain has to say something now.
+#[test]
+fn an_identity_composite_opens_no_layer() {
+    let paint = LayerPaint {
+        composite: Some(Chain::collect([Noop])),
+        ..LayerPaint::default()
+    };
+    assert!(
+        !paint.requires_isolation(),
+        "a chain of identity passes lands what painting in the parent pass lands"
+    );
+}
+
+/// And one that is not the identity still does, which is the only case where the group-alpha
+/// question arises at all.
+#[test]
+fn a_composite_that_does_something_still_isolates() {
+    let paint = LayerPaint {
+        composite: Some(Chain::collect([Reachful {
+            out: 2.0,
+            read: 8.0,
+        }])),
+        ..LayerPaint::default()
+    };
+    assert!(paint.requires_isolation());
+}
+
+/// Mixing one real pass into an otherwise identity chain isolates: the fold is the conjunction, not
+/// the first pass's answer.
+#[test]
+fn one_real_pass_in_the_chain_is_enough_to_isolate() {
+    let chain = Chain::collect([Noop]).with_pass(Reachful {
+        out: 0.0,
+        read: 0.0,
+    });
+    assert!(chain.passes().len() == 2, "the fixture states two passes");
+    assert!(!chain.is_identity());
+    let paint = LayerPaint {
+        composite: Some(chain),
+        ..LayerPaint::default()
+    };
+    assert!(paint.requires_isolation());
+}
+
+/// An empty chain is the identity, and a chain of nothing but normal blends over identity passes is
+/// still one — the blend arm asks the mode *and* the pass.
+#[test]
+fn a_normal_blend_over_an_identity_pass_is_still_the_identity() {
+    use crate::foundation::BlendMode;
+    assert!(Chain::collect([Noop.blend(BlendMode::Normal)]).is_identity());
+    assert!(!Chain::collect([Noop.blend(BlendMode::Multiply)]).is_identity());
 }

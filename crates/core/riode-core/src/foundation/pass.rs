@@ -250,6 +250,21 @@ pub trait Pass: 'static + std::any::Any {
     fn revision(&self) -> u64 {
         0
     }
+
+    /// Whether this pass leaves the fragment it is applied to unchanged, so it contributes nothing.
+    ///
+    /// A pass answers true only when it can *prove* it is a no-op — `Opacity(1.0)` multiplies alpha
+    /// by one, a normal blend over the previous passes lands exactly what they wrote. The compile
+    /// step reads this to drop an entire composite chain, and with it the offscreen layer the chain
+    /// would have forced: `opacity=1.0` costs a layer pair and an effect draw per node today for a
+    /// multiply by one, because `LayerPaint::requires_isolation` only asks whether a composite chain
+    /// exists, never what it says.
+    ///
+    /// The default is `false`. The two mistakes are not symmetric: a pass that stays silent about
+    /// being the identity costs a pass, and a pass that claims it wrongly loses a picture.
+    fn identity(&self) -> bool {
+        false
+    }
 }
 
 /// A blend mode is a pass with no body: it contributes nothing to the colour and everything
@@ -294,6 +309,11 @@ impl<P: Pass> Pass for BlendedPass<P> {
     }
     fn blend_mode(&self) -> BlendMode {
         self.mode
+    }
+    fn identity(&self) -> bool {
+        // Normal over what the previous passes wrote is what writing them alone would have landed;
+        // any other mode asks the destination for something it does not have yet.
+        self.mode.is_normal() && self.pass.identity()
     }
     fn reach(&self, geo: &Geo) -> Reach {
         self.pass.reach(geo)
