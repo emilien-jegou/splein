@@ -56,7 +56,7 @@ mod imports {
     pub(super) use crate::foundation::{Clip, Point, ResolvedRect, Transform};
     pub(super) use crate::render::DamageRegion;
     pub(super) use crate::tree::{
-        DirtyFlags, LayoutNode, NodeId, SlotPhase, StaticProof, TreeArena,
+        DirtyFlags, LayoutNode, NodeId, SlotPhase, TreeArena,
     };
 }
 

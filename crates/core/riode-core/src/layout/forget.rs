@@ -35,10 +35,11 @@ pub(crate) fn drain(arena: &mut TreeArena) {
         if !arena.is_valid(node) {
             continue;
         }
+        // Landing the box is itself the geometry report; `forget_layout` is a promise about the
+        // next move, not a move.
         arena.set_layout_offset(node, None);
         arena.get_mut(node).forget_layout = true;
     }
-    arena.bump_tx_frame();
 }
 
 #[cfg(test)]

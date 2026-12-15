@@ -9,7 +9,6 @@ use crate::tree::node::LayoutNode;
 use crate::tree::registry::KeyRegistry;
 use crate::dsl::presence_exit::ExitRun;
 use crate::tree::slot_phase::{SlotPhase, WorkKind};
-use crate::tree::state::StaticProof;
 use smallvec::SmallVec;
 
 /// Frames the viewport-resize window stays open after a resize (see
@@ -465,10 +464,10 @@ impl TreeArena {
             self.free_indices.push(cur.index);
             self.retally(dying, SlotPhase::Live);
         }
-        // The surviving parent's child list changed: its static proof is void.
+        // The surviving parent's child list changed, so the box it paints is a different box.
         if let Some(parent) = live_parent {
             if self.is_valid(parent) {
-                self.invalidate_static_up(parent);
+                self.note_rect_write(parent);
             }
         }
     }
@@ -631,6 +630,37 @@ impl TreeArena {
         self.tx_frame = self.tx_frame.wrapping_add(1).max(1);
     }
 
+    /// Writes a node's layout rect and stamps it: the one door for a geometry write.
+    ///
+    /// A box's drawn rect has two readers that cannot re-derive it — the compile pass places the
+    /// box, and the damage walk decides whether the pixels it left behind are still its own — so a
+    /// write here is also the report the damage walk prunes on (`RectEpoch`). Keeping the write and
+    /// the report in one function is the point: a caller that sets `resolved_rect` directly would
+    /// leave the stale pixels the epoch exists to prevent, and the type system has no way to say so.
+    pub(crate) fn set_resolved_rect(&mut self, id: NodeId, rect: ResolvedRect) {
+        self.get_mut(id).resolved_rect = rect;
+        self.note_rect_write(id);
+    }
+
+    /// Reports that `id`'s drawn box moved, and lifts that fact to its ancestors.
+    ///
+    /// The lift is what makes the damage walk's prune O(1) at the node it asks about instead of a
+    /// fold over the children it is trying not to visit. It is a full walk to the root: every stamp
+    /// is larger than every earlier one, so no ancestor can already be ahead of this one.
+    ///
+    /// Every door that moves a box comes through here — a placement, a cached size, an animated
+    /// offset, a structural change — and the debug cross-check in `pipeline::damage` fails a frame
+    /// that moves one without saying so.
+    pub(crate) fn note_rect_write(&mut self, id: NodeId) {
+        self.bump_tx_frame();
+        let epoch = self.tx_frame;
+        let mut current = Some(id);
+        while let Some(node_id) = current {
+            self.get_mut(node_id).state.core.rect_epoch.note(epoch);
+            current = self.parent(node_id);
+        }
+    }
+
     /// Seeds a layout offset for a box layout just moved, and puts it on the
     /// step list.
     ///
@@ -689,7 +719,7 @@ impl TreeArena {
             Some(offset) => offset.seed(dx, dy),
             None => node.layout_offset = Some(LayoutOffset::new(dx, dy)),
         });
-        self.bump_tx_frame();
+        self.note_rect_write(id);
     }
 
     /// Drops every layout offset in flight, landing each box on its slot.
@@ -701,7 +731,6 @@ impl TreeArena {
         for id in self.nodes_in_phase(SlotPhase::Moving) {
             self.set_layout_offset(id, None);
         }
-        self.bump_tx_frame();
     }
 
     /// Lands a box on its slot, or puts it in flight: the one door for a layout offset.
@@ -711,6 +740,9 @@ impl TreeArena {
     /// consequence of the write instead of something each site has to remember.
     pub(crate) fn set_layout_offset(&mut self, id: NodeId, offset: Option<LayoutOffset>) {
         self.edit_runs(id, |node| node.layout_offset = offset);
+        // A box off its slot is drawn somewhere `resolved_rect` does not state, so this write is a
+        // geometry door like any other and reports itself as one.
+        self.note_rect_write(id);
     }
 
     /// Starts a node's exit run: the store-and-count half of "keep this node mounted until it
@@ -838,23 +870,6 @@ impl TreeArena {
         self.is_valid(id).then_some(id)
     }
 
-    /// Clears the static-subtree memo on a node and all its ancestors [S2-2].
-    ///
-    /// Call when the node's bindings, providers, or child structure change:
-    /// every ancestor's proof depends on this subtree. Descendants keep
-    /// their proofs (their interiors didn't change). Deliberately NOT called
-    /// from `mark_dirty` — dirty means "changed", not "dynamic".
-    pub fn invalidate_static_up(&mut self, node_id: NodeId) {
-        let mut curr = Some(node_id);
-        while let Some(n) = curr {
-            if !self.is_valid(n) {
-                break;
-            }
-            self.slots[n.index as usize].node.state.core.subtree_static = StaticProof::Unproven;
-            curr = self.slots[n.index as usize].parent;
-        }
-    }
-
     /// Attaches child nodes to a parent container.
     pub fn set_children(&mut self, parent: NodeId, new_children: Vec<NodeId>) {
         assert!(self.is_valid(parent));
@@ -873,11 +888,10 @@ impl TreeArena {
             prev = Some(child);
         }
         self.slots[parent.index as usize].first_child = first;
-        // Structure changed: ancestors' static proofs (which quantify over
-        // children) are void. The children's own proofs stay valid.
-        self.invalidate_static_up(parent);
-        // Reparenting rewrites absolute chains below: bump the epoch (O(1)).
-        self.bump_tx_frame();
+        // Structure changed: the union this node paints is not the union it painted, and
+        // reparenting rewrote the absolute chains below. One report covers both, and it is the
+        // same report a move makes, so the damage walk prunes on it without knowing which happened.
+        self.note_rect_write(parent);
     }
 
     /// Iterates immediate child node IDs in document order (no allocation).

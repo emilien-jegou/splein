@@ -97,6 +97,7 @@ pub mod primitive_adapter;
 pub mod node;
 pub mod pose;
 pub mod presence_report;
+pub mod rect_epoch;
 pub mod registry;
 pub mod router;
 pub mod shape_watch;
@@ -118,7 +119,6 @@ pub use registry::KeyRegistry;
 pub use router::{SubscriberCounts, SubscriberRouter};
 pub(crate) use slot_phase::SlotPhase;
 pub use state::{CoreState, InputState, LeafStateSlot, NodeState, PaintState, SceneState};
-pub(crate) use state::StaticProof;
 pub use style::NodeStyle;
 
 #[cfg(test)]

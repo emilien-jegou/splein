@@ -306,8 +306,10 @@ fn refresh_ancestor_bounds(arena: &mut TreeArena, dirty_nodes: &[NodeId]) {
             }
             let node = arena.get_mut(parent);
             node.state.paint.subtree_bounds = bounds;
-            // The static proof was not re-derived this frame.
-            node.state.core.subtree_static = StaticProof::Unproven;
+            // The union above is what this ancestor will paint from, and the aggregate the repair
+            // is a consequence of was already lifted here by the door that moved the box: the memos
+            // under it are current, which is the fact the prune reads.
+            node.state.core.rect_epoch.commit();
             current = arena.parent(parent);
         }
     }
@@ -374,32 +376,123 @@ struct SpatialContext {
     scale_factor: f32,
 }
 
-fn frozen_subtree(arena: &TreeArena, id: NodeId, full: ResolvedRect, flow: ResolvedRect) -> bool {
+/// The subtrees the walk is allowed to skip, and the memo it hands back when it does.
+///
+/// Four facts, and each of them is one the walk would otherwise have to establish node by node:
+///
+/// - **the box did not move**: `last_painted_bounds` against the box this frame would paint;
+/// - **its clip did not change**: clipping bounds what is drawn without moving it, so a subtree
+///   under a different clip has every pixel the same and every visible extent different;
+/// - **nothing under it moved**: `RectEpoch::settled`, the witness the walk cannot derive from the
+///   flags, because a pure translation deliberately marks nothing (`place_child`);
+/// - **nothing under it changed**: `SUBTREE_DIRTY`, which is set on every ancestor of a marked node
+///   and cleared by compile, so it reads as "a write landed under here since the last frame that
+///   looked". No rect witness can see a fill swap, and a swap repaints everything.
+///
+/// Where a subtree is skipped, its memos keep the values its last paint committed, which is
+/// precisely the premise of the skip — so the next frame can skip it again.
+fn prunable(
+    arena: &TreeArena,
+    id: NodeId,
+    full: ResolvedRect,
+    clip: Option<Clip>,
+    ancestor_shifted: bool,
+) -> Option<ResolvedRect> {
+    // A blit owns every pixel inside the shift's clip, and a `fixed` box written there is the one
+    // thing a shift carries that nothing else puts back: `accumulate_own_damage` damages it by right
+    // on every shifted frame, so a pruned subtree would be exactly the box it stands for.
+    if ancestor_shifted {
+        return None;
+    }
     let node = arena.get(id);
-    if node.state.core.subtree_static != StaticProof::Static {
-        return false;
+    let paint = &node.state.paint;
+    if paint.last_painted_bounds != Some(full) || paint.last_painted_clip != clip {
+        return None;
     }
-    if node.state.core.dirty.intersects(
-        DirtyFlags::MEASURE
-            | DirtyFlags::LAYOUT
-            | DirtyFlags::PAINT
-            | DirtyFlags::SCROLL
-            | DirtyFlags::SUBTREE_DIRTY,
-    ) {
-        return false;
+    if node.state.core.dirty.contains(DirtyFlags::SUBTREE_DIRTY) {
+        return None;
     }
-    if node.state.paint.last_painted_bounds != Some(full) {
-        return false;
+    node.state
+        .core
+        .rect_epoch
+        .settled()
+        .then(|| paint.subtree_bounds)
+}
+
+/// Fails the frame when a pruned subtree was not in fact skippable.
+///
+/// The prune's safety argument is that the witness sees every door that moves a box, and its failure
+/// mode is a *wrong picture* rather than a slow frame — a moved box keeping the pixels it left, a
+/// grown one culled out of the repaint. So the claim is re-derived here the expensive way, from the
+/// same geometry the walk would have computed and the same memos it would have compared against: the
+/// box each node would paint, the clip it would thread, and the flag that says a write landed under
+/// it. A door that moves a box without reporting itself fails this in a test instead of leaving a
+/// ghost on screen, which is the only place the mistake is cheap to find.
+#[cfg(debug_assertions)]
+fn assert_untouched(
+    arena: &TreeArena,
+    id: NodeId,
+    parent_tx: Transform,
+    inherited_clip: Option<Clip>,
+) {
+    let node = arena.get(id);
+    let painted = node.painted_rect();
+    let local_tx = node.effective_transform();
+    let mut tx = parent_tx.multiply(&Transform::from_translation(painted.x, painted.y));
+    if local_tx != Transform::IDENTITY {
+        tx = tx.multiply(&local_tx);
     }
-    if node.state.paint.last_painted_flow != Some(flow) {
-        return false;
+    let full = node.compute_paint_bounds(&tx, None);
+    let clip = match node.escapes_ancestor_clips() {
+        true => None,
+        false => inherited_clip,
+    };
+    assert!(
+        node.state.paint.last_painted_bounds == Some(full),
+        "damage pruned a box that moved: node {:?} paints at {:?}, its memo says {:?} \
+         (epoch aggregate {}) — a geometry door skipped `note_rect_write`",
+        id,
+        full,
+        node.state.paint.last_painted_bounds,
+        node.state.core.rect_epoch.aggregate(),
+    );
+    assert!(
+        node.state.paint.last_painted_clip == clip,
+        "damage pruned a box whose clip changed: node {:?} threads {:?}, its memo says {:?}",
+        id,
+        clip,
+        node.state.paint.last_painted_clip,
+    );
+    // Only where the node paints: a hidden subtree is skipped by compile without clearing the flags
+    // it never looked at, so its dirt outlives the frame that made it — and it is not `SUBTREE_DIRTY`
+    // on the pruned ancestor that this assertion is about, it is the claim that no *visible* pixel
+    // under the subtree changed without the walk hearing about it.
+    if node.contributes_paint() {
+        assert!(
+            !node.state.core.dirty.contains(DirtyFlags::SUBTREE_DIRTY),
+            "damage pruned a subtree with a write under it: node {:?} is dirty {:?}",
+            id,
+            node.state.core.dirty,
+        );
     }
+    let next_clip = if node.style.clip.any() {
+        let origin = tx.transform_point(Point::new(0.0, 0.0));
+        let box_rect = ResolvedRect::builder()
+            .x(origin.x)
+            .y(origin.y)
+            .width(painted.width)
+            .height(painted.height)
+            .build();
+        Some(clip.map_or_else(
+            || node.style.clip.bound(&box_rect),
+            |c| node.style.clip.narrow(c, &box_rect),
+        ))
+    } else {
+        clip
+    };
     for child in arena.each_child(id) {
-        if arena.get(child).state.core.subtree_static != StaticProof::Static {
-            return false;
-        }
+        assert_untouched(arena, child, tx, next_clip);
     }
-    true
 }
 
 fn resolve_shift(
@@ -520,23 +613,6 @@ fn accumulate_own_damage(node: &mut LayoutNode, acc: &mut DamageAccum<'_>) {
     }
 }
 
-fn mark_static_proof(arena: &mut TreeArena, id: NodeId) -> bool {
-    let own_static = {
-        let n = arena.get(id);
-        n.state.core.bindings.is_static() && n.state.core.provided.is_none()
-    };
-    let mut proven = own_static;
-    if proven {
-        for child in arena.each_child(id) {
-            if arena.get(child).state.core.subtree_static != StaticProof::Static {
-                proven = false;
-                break;
-            }
-        }
-    }
-    proven
-}
-
 fn resolve_spatial_and_damage(
     arena: &mut TreeArena,
     id: NodeId,
@@ -583,12 +659,10 @@ fn resolve_spatial_and_damage(
     let mut subtree_bounds = visual_bounds;
     let flow_bounds = visual_bounds;
 
-    if frozen_subtree(arena, id, full_bounds, flow_bounds) {
-        for child in arena.each_child(id) {
-            subtree_bounds = subtree_bounds.union(&arena.get(child).state.paint.subtree_bounds);
-        }
-        arena.get_mut(id).state.paint.subtree_bounds = subtree_bounds;
-        return subtree_bounds;
+    if let Some(settled) = prunable(arena, id, full_bounds, active_clip, ancestor_shifted) {
+        #[cfg(debug_assertions)]
+        assert_untouched(arena, id, parent_tx, context.clip);
+        return settled;
     }
 
     let shifted = resolve_shift(arena, id, full_bounds, context, damage);
@@ -653,19 +727,18 @@ fn resolve_spatial_and_damage(
         },
     );
 
-    let proven = mark_static_proof(arena, id);
     let n = arena.get_mut(id);
     n.state.paint.last_painted_bounds = Some(full_bounds);
     n.state.paint.last_painted_flow = Some(flow_bounds);
+    n.state.paint.last_painted_clip = active_clip;
     n.state.paint.subtree_bounds = subtree_bounds;
-    n.state.core.subtree_static = if proven {
-        StaticProof::Static
-    } else {
-        StaticProof::Dynamic
-    };
+    n.state.core.rect_epoch.commit();
     subtree_bounds
 }
 
 #[cfg(test)]
 #[path = "damage_tests.rs"]
 mod damage_tests;
+#[cfg(test)]
+#[path = "damage_prune_tests.rs"]
+mod damage_prune_tests;

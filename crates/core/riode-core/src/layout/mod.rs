@@ -137,3 +137,7 @@ mod purity_tests;
 #[cfg(test)]
 #[path = "overlay_tests.rs"]
 mod overlay_tests;
+
+#[cfg(test)]
+#[path = "placement_epoch_tests.rs"]
+mod placement_epoch_tests;

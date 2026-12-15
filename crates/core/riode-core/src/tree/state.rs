@@ -5,12 +5,13 @@
 // lines the crate split follows: each group moves to its domain crate with the code that
 // reads and writes it, while the tree keeps the arena and the hierarchy.
 
-use crate::foundation::{Key, LayoutPresence, ResolvedRect, Transform};
+use crate::foundation::{Clip, Key, LayoutPresence, ResolvedRect, Transform};
 use crate::input::handlers::NodeHandlers;
 use crate::scene::SceneChunk;
 use crate::tree::binding::NodeBindings;
 use crate::tree::cache::LayoutCache;
 use crate::tree::flags::DirtyFlags;
+use crate::tree::rect_epoch::RectEpoch;
 use std::rc::Rc;
 
 /// Invalidation flags, layout caches, bindings, and identity: owned by the tree itself.
@@ -49,12 +50,13 @@ pub struct CoreState {
             crate::reactive::context::ProviderValue,
         )>,
     >,
-    /// Memoized static-subtree proof [S2-2]: what the damage walk has established about this
-    /// node's subtree.
+    /// What the damage walk has established about this node's geometry, measured rather than
+    /// guessed at (see [`RectEpoch`]).
     ///
-    /// Cleared on the node + ancestors whenever bindings, providers, or structure change (see
-    /// `TreeArena::invalidate_static_up`).
-    pub(crate) subtree_static: StaticProof,
+    /// This replaces the static-subtree proof: that proof was an *inference* — "no bindings, so
+    /// nothing below can move" — and an inference is only as good as its enumeration of the doors.
+    /// The epoch is the door's own report, which is why it can prune a row that reads a signal.
+    pub(crate) rect_epoch: RectEpoch,
     /// The exit run in flight, when presence is keeping this removed node
     /// mounted. Set by reconciliation's Remove arm, advanced by the engine's
     /// presence step, cleared when the node is purged.
@@ -105,24 +107,6 @@ pub struct CoreState {
 /// which are replaced whenever their declaration changes), and a leaf whose
 /// type does not match simply replaces the slot.
 pub type LeafStateSlot = Option<Rc<dyn std::any::Any>>;
-
-/// What the damage walk has established about a node's subtree [S2-2].
-///
-/// The `Option<bool>` this replaces wrote the third state as `None` and then every reader asked
-/// `!= Some(true)`, collapsing "not proven yet" and "proven dynamic" into the same answer. Naming
-/// the three states is what lets a reader mean what it says: the walk descends on
-/// [`Self::Unproven`] and [`Self::Dynamic`], and only [`Self::Static`] skips a subtree.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum StaticProof {
-    /// Not re-derived this frame — the ancestor-bounds refresh clears it back to this.
-    #[default]
-    Unproven,
-    /// No live bindings, no provided context, and every child is [`Self::Static`]: nothing below
-    /// can change without a structural write, so the walk may skip it.
-    Static,
-    /// Something below it can change: the walk must descend.
-    Dynamic,
-}
 
 /// Pointer interaction state: owned by the input domain.
 #[derive(Default, Clone)]
@@ -189,6 +173,13 @@ pub struct PaintState {
     pub(crate) last_painted_flow: Option<ResolvedRect>,
     /// Bounding box enclosing this node and all of its visual descendants.
     pub(crate) subtree_bounds: ResolvedRect,
+    /// The clip this node was painted under, with its own ancestors' clips folded in.
+    ///
+    /// The one part of "where this node's pixels are" that its box does not state: clipping bounds
+    /// what is drawn without moving it, so a subtree under a clip that *changed* has every pixel the
+    /// same and every visible extent different. The damage walk prunes on it for the same reason it
+    /// prunes on the box. Meaningful only where `last_painted_bounds` is `Some`.
+    pub(crate) last_painted_clip: Option<Clip>,
 }
 
 /// Internal engine runtime state attached to a retained arena node.

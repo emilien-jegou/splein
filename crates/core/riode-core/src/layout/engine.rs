@@ -88,10 +88,9 @@ pub(crate) fn place_child(arena: &mut TreeArena, child: NodeId, rect: ResolvedRe
     }
     if prev != rect {
         // Any placement change (including pure translation, which schedules
-        // nothing) invalidates cached absolute transforms: descendant chains
-        // derive from this box. O(1) epoch bump, not a walk.
-        arena.get_mut(child).resolved_rect = rect;
-        arena.bump_tx_frame();
+        // nothing) invalidates cached absolute transforms and moves the pixels
+        // this box already put on screen: one door reports both.
+        arena.set_resolved_rect(child, rect);
         // The move is only knowable here, before the old origin is gone: hand
         // it to the builtin FLIP, which seeds the offset the box is drawn at
         // while layout catches up (`roadmap/animation-triggers.md`).
@@ -155,8 +154,7 @@ pub(crate) fn layout_node_full(
                 .height(cached.height)
                 .build();
             if final_rect != prev {
-                arena.get_mut(node_id).resolved_rect = final_rect;
-                arena.bump_tx_frame();
+                arena.set_resolved_rect(node_id, final_rect);
             }
             if arena.parent(node_id).is_some() {
                 let origin = absolute_origin(arena.get(node_id), parent_abs);
@@ -608,8 +606,7 @@ fn finalize_layout(input: FinalizeInput<'_>) {
         .height(h)
         .build();
     if arena.get(node_id).resolved_rect != final_rect {
-        arena.get_mut(node_id).resolved_rect = final_rect;
-        arena.bump_tx_frame();
+        arena.set_resolved_rect(node_id, final_rect);
     }
     let root = arena.get_mut(node_id);
     root.absolute_rect = abs_rect;

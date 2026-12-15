@@ -232,45 +232,48 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     from re-walking a chunk, that one keeps it from re-walking the tree.
 
 - [ ] ⚡ **Prune the damage walk with a rect epoch [L]** — `frame.damage_nodes` is 8 004 for a
-  two-node change at 8 000 rows. Not flag propagation: `DamagePlan::compute` takes the laid-out
-  path, which walks from the root (`damage.rs:129-160`) and, for every node it visits, rewrites
-  `last_painted_bounds`, `last_painted_flow`, `subtree_bounds` and `subtree_static`
-  (`damage.rs:647-676`). A frame that laid out at all pays for the whole document.
-  - Why the obvious prune is unsound, and why this item carries a witness. `frozen_subtree`
-    (`damage.rs:377`) already tries to stop descending, and it cannot: it requires
-    `StaticProof::Static`, and any node with a binding is Dynamic, so in a list where every row
-    reads a signal nothing ever freezes. The cheaper predicate — "this subtree did not move and
-    did not repaint" — is unavailable because a **pure translation deliberately marks nothing**:
-    `place_child` skips the mark when only `x`/`y` changed (`engine.rs:79-89`), so a reflow moves
-    clean children and the walk's `old != full` comparison (`damage.rs:489`) is the *only* thing
-    that damages where they used to be. So the witness is part of this change, not a prerequisite:
-    a per-node **rect epoch**, and a subtree aggregate of it carried the way `subtree_static` is.
-  - The epoch has to cover every door that writes a rect, or it is worse than nothing: `place_child`
-    (`engine.rs:79-89`), the cached-size path in `layout_node_full` (`engine.rs:155-170`), absolute
-    placement (`layout/allocate_absolute.rs`), and the scroll shift. The aggregate is a max over
-    children, so it is O(1) to fold where those writes already happen.
-  - Prune rule: skip a subtree when its aggregate epoch equals the one recorded at the last paint
-    and nothing below it was paint-dirtied. Skipping leaves the four memos untouched, which is
-    exactly why a missed door is a *wrong picture* rather than a slow frame — a moved box keeps its
-    old pixels, a grown box is culled. The tripwire is therefore not a benchmark number: a debug
-    build compares the pruned walk against the exhaustive one and fails (the same shape as
-    `Partition::resolve`'s `shape_signature` cross-check, `partition.rs:83-90`), so a new rect
-    write that forgets the epoch is a test failure.
-  - **Measured 2026-12-23.** `edit_latency.type_tail` — typing, two nodes dirtied — reports
-    `frame.damage_nodes` **1 004 / 2 004 / 4 004 / 8 004** at 1 000 / 2 000 / 4 000 / 8 000 rows: the
-    walk visits the document for a two-node change. The control arm is the contrast that rules out the
-    flags: the same frame with a paint-only change reports **3**. And the layout half is already fine —
-    `frame.layout_visits` is **1** at every rung, so the fixed-size-containment fix holds and this is
-    damage alone. Note what the walk is for here: typing at the tail does not move the rows above it,
-    which is exactly the case a rect epoch is supposed to skip and `frozen_subtree` cannot, because
-    every row carries a binding and so no row is ever `Static`.
-  - Gate: `edit_latency.control` at 8 000 rows reports `frame.damage_nodes` under 100 with the
-    frame unchanged against the exhaustive walk in debug, and `type_tail` keeps its frontier.
-  - Where: `tree/node.rs` (the epoch and its aggregate), every rect write in `layout/`,
-    `pipeline/damage.rs` (`compute`, `resolve_spatial_and_damage`, `frozen_subtree`).
-  - Needs: agreement that the epoch *subsumes* `StaticProof` rather than sitting beside it — once a
-    subtree can be skipped by measurement, the static proof is a guess at the same fact and should
-    retire with it, or the two will disagree about the same node.
+  two-node change at 8 000 rows: `DamagePlan::compute` takes the laid-out path, which walks from the
+  root and rewrites three memos per node it enters (`damage.rs:647-676`), so a frame that laid out at
+  all pays for the whole document.
+  - **Landed 2026-12-25, as a witness rather than a proof.** `RectEpoch` (`tree/rect_epoch.rs`) keeps
+    two counters per node: the largest stamp anywhere in its subtree, and that aggregate as of the
+    last paint. Every door that moves a box stamps `TreeArena::tx_frame`'s new value and lifts it to
+    the ancestors — which is what makes "did anything under here move?" O(1) at the node it is asked
+    about, rather than a fold over the children the prune exists to avoid visiting. The doors are
+    `set_resolved_rect` (the one writer of `resolved_rect`, so a rect cannot be written unstamped),
+    `set_layout_offset` (an animated box is drawn off its slot, a fact the old list of doors missed),
+    `set_children` and `remove` (a structural change is a box's painted union changing).
+  - The prune (`damage::prunable`) needs four things, and the two the old `frozen_subtree` did not
+    have are the two that matter: the aggregate is settled (nothing moved), and the node's
+    `last_painted_clip` is unchanged — clipping bounds what is drawn without moving it, so a subtree
+    under a different clip has every pixel the same and every visible extent different. `SUBTREE_DIRTY`
+    still answers "did anything under it change its pixels", which no rect witness can see. It refuses
+    inside a shifted subtree: a blit owns those pixels, and a `fixed` box written there is the one
+    thing a shift carries that nothing else puts back.
+  - `StaticProof`, `frozen_subtree` and `invalidate_static_up` are **gone**, as the `Needs` below
+    asked: the epoch measures what the proof inferred, and two answers to one question drift. The
+    `paint-only` path's `refresh_ancestor_bounds` commits the ancestors it repairs, which is what lets
+    a page that repaints often still be pruned.
+  - The tripwire is a debug cross-check, `damage::assert_untouched`: when the walk prunes, it re-derives
+    the geometry of that whole subtree the expensive way and fails on the node whose memo disagrees.
+    `a_rect_written_behind_the_door_fails_the_pruned_walk` pins that it fires; the layout-level doors
+    are pinned from both sides by `layout/placement_epoch_tests.rs` (a first pass reports every box, a
+    second pass over an unchanged tree reports nothing, a moved box reports its ancestors and not its
+    settled siblings) and the prune itself by `pipeline/damage_prune_tests.rs`.
+  - **The gate this item used to carry was wrong, and the analysis is the finding.** "`damage_nodes`
+    under 100 at 8 000 rows" is not reachable in a flat list: the walk has to look at each of the
+    8 000 siblings to know they did not move, and no witness can answer that for a *set* of children
+    without reading each one. What the epoch buys is the **interior**: a pruned node is one visit and
+    no `compute_paint_bounds`, no clip threading, no memo writes, no child recursion — so a page of
+    cards, where each card holds rows, keeps the card count and loses everything under it, and a
+    relayout that moved nothing stops at the root. The reading owed is therefore per-shape, not one
+    number: `edit_latency.type_tail` at 8 000 rows (a flat list — expect the count to hold and
+    `frame.spatial_ns` to fall), `stress.nest` (deep, so interiors dominate) and the control arm.
+  - What it opens, and why it is not in this item: with the witness in place, the laid-out path no
+    longer has to start at the root at all — `arena` could keep the list of boxes the doors stamped
+    this frame and walk from those, the way the paint-only fast path walks from `dirty_nodes`. That is
+    the change that makes `damage_nodes` proportional in a *flat* list, and it needs the stamped list
+    coalesced (8 000 touched rows collapse to the page) or it pays a walk per entry.
 
 - [ ] ⚡ **Emit the batch instead of one op per element [M]** — a page of one style emits an op
   per element and pays for it in four places at ~0.4-0.8 µs each: scene build 0.79 ms, plan 1.4,
