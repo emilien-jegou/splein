@@ -114,6 +114,15 @@ impl Batch {
         // The emitter's open run becomes part of the op it was folding into, so the stream the plan
         // reads is the whole stream.
         self.fold.close(&mut self.ops);
+        // A layer that only multiplies its content, and whose content cannot overlap itself, is
+        // cheaper as a stage on each member than as a target and an effect draw per box.
+        let folded = super::composite::fold_composite_layers(&mut self.ops);
+        if folded > 0 {
+            riode_core::runtime::frame_trace::event(
+                "raster.composite.fold",
+                format_args!("layers={folded}"),
+            );
+        }
         let ops = std::mem::take(&mut self.ops);
         let before = ops.len();
         let mut out = Output {

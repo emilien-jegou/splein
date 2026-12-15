@@ -320,127 +320,55 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
 - [ ] ⚡ **Fold a one-pass composite into its parent [M]** — `opacity=` costs a full offscreen layer
   per node, at any value: `bench/proportion` opacity arm at 100 rows reports `frame.passes` 201
   (1 root + a layer pass and a composite pass per row), `frame.draw_calls` 243, `frame.raster_ns`
-  7.98 ms of an 8.6 ms frame. Verified: `requires_isolation` answers true for *any* non-empty
-  `composite` chain (`foundation/layer_paint.rs:234`), `opacity` is a composite stage
-  (`crates/primitives/src/props.rs`, `impl_chain_group_prop!(OpacityProp, composite)`), and
-  `hierarchy.rs:26` turns that into `needs_layer`. So `opacity=1.0` isolates exactly like
-  `opacity=0.4`, and nothing about the *value* is ever consulted.
-  - The win is two independent folds, cheapest first. (1) A composite chain whose passes are all
-    identity — alpha 1, `BlendMode::Normal`, `Needs::NONE` — can be dropped at compile time, which
-    removes a layer pair for every row that is not currently fading. (2) A subtree that cannot
-    overlap itself can have the alpha pushed into its leaves instead of isolated, which is the only
-    fold that helps the genuinely translucent case.
+  7.98 ms of an 8.6 ms frame. The unit is not the pass: beginning one costs 1.6 µs, and the
+  **composite effect draw** costs 48/55/56 µs per box at 64/128/256 boxes — dead linear in the box
+  count, 7.6 µs of it bind-group construction that misses on every draw because each layer's capture
+  is its own view (`BindGroupKey::pair`, `material_pipeline/bind_groups.rs:33`), so no cache key
+  changes it. Only not creating the layer does. The GPU is idle throughout: `frame.gpu_scene_ns` never
+  exceeds 0.33 ms on any rung of any arm.
   - [x] **Fold 1 landed.** `Pass::identity` is the door: default `false`, because a pass that stays
     silent costs a pass and a pass that claims it wrongly loses a picture. `Opacity` answers
-    `self.0 >= 1.0` (its constructor clamps to `0.0..=1.0`, so that is the only identity value),
-    `BlendedPass` answers `mode.is_normal() && inner.identity()`, `Chain::is_identity` is the
-    conjunction, and `LayerPaint::requires_isolation` now reads
-    `!is_empty() && !is_identity()`. So `opacity=1.0` opens no layer at all, while any chain that
-    does something still isolates — which is the only case where the group-alpha overlap question
-    arises, so fold 2's risk analysis is unchanged. Four tests in `layer_paint_tests.rs` pin the
-    fold, the mixed chain, and the blend arm; the change cannot fire on the `has_overlay &&
-    has_context_child` arm, which is `layer_decision`'s and untouched. Unmeasured at fold 1 alone:
-    the `fading` arm runs `0.88`, so this needs a ladder run with the opacity value pushed to 1.0 to
-    show its delta, or the `proportion` opacity arm measured at both values.
-  - Verified risk for fold 2, and it is a correctness risk, not a perf one: group opacity is *not*
-    per-primitive opacity wherever two things in the subtree overlap. So the fold needs an
-    overlap proof per subtree — and the only existing machinery that reasons about this is the
-    batch planner's disjointness test (`command/batch/plan.rs:118-135`, padded device bounds,
-    overlapping draws are order barriers), which runs *after* commands are emitted, several layers
-    below compile. Fold 1 has no such risk (identity is identity) but must not fire
-    when the layer is the only thing establishing clip or isolation for a child — that is
-    `needs_layer`'s `has_overlay && has_context_child` arm (`hierarchy.rs:27`).
-  - Do not reach for the instance lane: it keys `Op::SurfaceDirect` with a one-pass `surface` chain
-    and `Needs::NONE` (`command/batch/plan/key.rs:129-155`) and `BeginLayer`/`EndLayer` flush the run
-    (`plan.rs:129`), so a composite is a barrier on both sides by construction.
-  - **Measured 2026-12-23**, and then corrected the same day by the encode census, which named a
-    different unit than the first reading did. The workload's shape: the arm carrying `opacity=`
-    frontiers at **128 boxes**, the two arms without it reach the ladder's ceiling of **2 048**; at
-    256 boxes `fading` costs 21.7 ms against `plain`'s 1.03 ms for the same boxes.
-    First reading: divide the frame by `frame.passes` and conclude "a pass costs ~41 µs". The census
-    says no. Beginning a layer pass costs **1.6 µs** — `layer_open_ns` 202 µs + `composite_ns` 166 µs
-    over 236 passes at 128 boxes — so the pass is not the expensive thing. The **composite effect
-    draw** is: `materials_ns` is 3.10 / 7.01 / 14.32 ms at 64 / 128 / 256 boxes, i.e. **48, 55 and 56
-    µs per effect draw**, dead linear in the box count. A box with `opacity=` costs ~70 µs of CPU
-    against ~1.6 µs for the same box drawn as a plain surface (`plain` at 2 048 boxes reports
-    `materials=0`, 2 051 draws and 3.4 ms of encode). The GPU is idle throughout: `frame.gpu_scene_ns`
-    never exceeds 0.33 ms on any rung of any arm.
-    Inside that 55 µs, **7.6 µs is bind-group construction and it misses on every draw**:
-    `bind_groups` equals `composite_passes` at 128 boxes (128) and at 256 (256), though every box in
-    the grid has the same size, paint and target and the key is (layout, src, dst, uniform_size).
-    N identical bind groups per frame is a defect on its face. The remaining ~47 µs is in
-    `upload_effect_data` and the three `set_*` calls, which carry no timer.
-  - **The bind-group lead is answered, and negatively: caching cannot fix it.** `BindGroupKey::pair`
-    (`material_pipeline/bind_groups.rs:33-47`) holds `layout`, `first`, `second` and `uniform_size`,
-    and the two views are the ones the composite reads and writes — `src_view` is the layer slot's
-    own `view` (`scene_pass/layer_ops/end/sources.rs:26`) and `dst_view` is its capture, which is
-    that same slot's view when the layer holds no backdrop. A layer owns a slot's texture and view
-    (`renderer/layers/slot.rs:7-12`), so N boxes with `opacity=` are N distinct sources: the miss is
-    not a broken key, it is one view per node. No cache size, key or eviction policy changes that;
-    only not creating the layer does. This is why the fold below moves to first rather than third,
-    and why `MAX_BIND_GROUPS` (128, exactly a frame's demand at 128 boxes, half of it at 256) is a
-    cache whose only two states are "saturated" and "thrashing" — its `evict_oldest` is also a linear
-    scan per build on that path, which is a separate small thing to take when the cap is next
-    touched.
-  - The instrument is no longer blind here. `frame_setup.rs::trace_census` now prints
-    `bind_group_hits` beside `bind_groups` (the ratio is the question, and a zero hit count is the
-    expected answer above rather than a bug), and `materials_ns` is partitioned into
-    `effect_setup_ns` (compose + pipeline lookup), `effect_upload_ns` (`upload_effect_data`) and
-    `effect_issue_ns` (pipeline, vertex buffer, ortho group, draw — which *contains*
-    `bind_groups_ns`, so the three sum to the total instead of overlapping it). The ~47 µs that had
-    no name has one on the next run, and a draw that bails out early records the same total as one
-    that draws, so the partition holds per entered draw.
-  - Where to go next, in this order. (1) The fold — a folded box never enters `draw_effect` at all,
-    and the negative result above says nothing else can reach the 55 µs. It removes one cheap pass
-    pair and one very expensive draw. (2) Read the new upload/issue split off the next ladder run:
-    if the anonymous time is upload, the fix is a shared quad/uniform write, not the fold. (3) Then
-    the cliff, which is the 7× between 128 and 256 boxes and the largest single number in the arm.
-  - The cliff between 64 and 128 boxes is now named, and it is not the composite: at 64 boxes the
-    frame runs 65 passes with `layer_passes=0` and `composite_passes=64`, meaning every layer's
-    content came out of the retained-layer cache; at 128 it runs 237 passes with
-    `layer_passes=108`. And it is answered: **`MAX_CACHED_LAYERS` is 64**
-    (`renderer/layers/cache.rs:78`). A cached layer is the layer's own texture, keyed by layer
-    identity and evicted least-recently-*shown* (`over_budget`, `cache.rs:36-64`). Sixty-four boxes
-    is exactly the cap, so the whole frame is content replay and not one layer pass is recorded;
-    a hundred and twenty-eight is twice it, so the frame asks for more keys than the cache can hold
-    and the second half misses — 108 of 128 by measurement, which is what an LRU at capacity looks
-    like rather than a threshold anyone chose. Worse than partial: the eviction stamp is the frame a
-    key was last *reached*, and a frame reaches all 128 in document order, so the entries the next
-    frame wants first are the ones this frame evicted last. The arm is thrashing, and the 7× is the
-    cost of re-rasterising half a frame's boxes every frame. That retires the 16-slot guesses
-    (`MAX_CONTENT_SLOTS` is the *pool* of size-keyed scratch targets, a different question); the
-    entry cap and the byte cap (`MAX_CACHED_LAYER_BYTES`, 64 MiB) are both named in `cache.rs` as
-    ceilings of a policy, and a workload that climbs past the entry cap is the evidence needed to
-    argue about which one should bind. It is also not this item's fix: the fold removes the layer,
-    which is the only thing that removes the cache entry with it.
-  - Instrument: `bench/material_density` climbs this mechanism at scale instead of at one rung. Its
-    three arms are one axis apart — no material, an instanced single-pass stage, and the same stage
-    behind a composite, which is precisely the layer-pair-per-box shape measured above — at a fixed
-    covered area, so a cost that rises with the box count is per-box overhead and a cost that stays
-    flat is fill rate. The fold's before/after is therefore a ladder frontier plus the
-    `frame.passes` / `frame.draw_calls` / `frame.merged_draws` triple, not a single comparison.
-  - **Fold 1 measured 2026-12-23**, and the counts carry it because they do not move with the host.
-    `proportion.opacity` at 100 rows, before → after: `frame.passes` **201 → 65**, `frame.draw_calls`
-    243 → 138, `frame.raster_ns` 7.98 → 3.60 ms, p95 9.56 → 4.64 ms. And the shape changed, which is the
-    real result: passes are now **flat in row count** — 65 at 100, 200 and 400 rows, where they used to
-    be `2N+1` — because only the 32-row hot band still carries `opacity=0.55` and the cold rows'
-    `opacity=1.0` opens nothing. The ladder frontier went **100 → 400 rows** (800 fails at 21.94 ms).
-  - The `material_density` ladder, same day, three arms to their frontier: `plain` and `shader` both
-    reach the **2 048** ceiling, `fading` stops at **128** (256 fails at 21.95 ms, 505 passes, 20.24 ms
-    of raster). Two absolutes from it. First, the shader is nearly free: at 2 048 boxes covering the
-    window, `frame.gpu_scene_ns` is 0.19 ms for `plain` against 0.35 ms for `shader` — a 64-iteration
-    dependent `sin` chain across a full window costs **0.16 ms of GPU** here, so fill rate is not what
-    this workload is up against. Second, the cliff is the retained-layer cache and nothing else:
-    `fading` reports 17 passes at 16 boxes, 65 at 64 (one composite per box, content replayed), then
-    **237 at 128** and 505 at 256 — two passes per box once the count passes `MAX_CACHED_LAYERS`, with
-    raster going 1.31 → 9.37 → 20.24 ms. The per-box CPU cost of an isolated box is therefore ~0.1 ms
-    of raster, and the fold is the only thing that removes it.
-  - `frame.merged_draws` is **0 at every rung of every arm**, and `frame.instance_blocked` is 0 on
-    `proportion`: the instance lane would have merged nothing there, because those rows carry a `fill`
-    paint chain rather than a `SurfaceDirect` material. So the batching lane is not the missing win on
-    either workload — the layer pair and the whole-tree compile are.
-  - The driver is not in the frame: `frame.acquire_cpu_ns` is 0.02-0.04 ms and `frame.submit_cpu_ns`
-    0.04-0.37 ms across every rung of both workloads, against frames of 2.5-30 ms. What is left is ours.
+    `self.0 >= 1.0`, `BlendedPass` answers `mode.is_normal() && inner.identity()`, `Chain::is_identity`
+    is the conjunction, and `requires_isolation` reads `!is_empty() && !is_identity()`. So
+    `opacity=1.0` opens no layer at all.
+  - **Fold 2 landed 2026-12-25, and one layer up from where this item proposed it.**
+    `command/batch/composite.rs`, run at the head of `Batch::plan` — not in compile, because the
+    disjointness proof needs device-space boxes and a layer is only distinguishable from its content
+    once both are ops. `BeginLayer … members … EndLayer` becomes the members, each with the composite
+    chain's passes appended to its own `surface` (`Chain { passes }` is the door; the passes are the
+    author's own `Arc`s, so the engine still never names a primitive). Same reasoning as the item's
+    fold 2, stated as six facts, and each one is a way the fold could otherwise change a pixel:
+    - the chain is **pointwise, normal, self-contained**: every pass `Needs::NONE` with zero `Reach`,
+      `landing() == Normal`, reading neither content nor backdrop. That is "applying it to a union =
+      applying it to each part"; `Reach` is the half that says the stage does not move a pixel;
+    - the layer's paint does **nothing else** (`underlay`/`shape`/`mask`/`after_children` absent), or
+      the composite was multiplying phases a per-member stage would scale only one of;
+    - every op inside is a `SurfaceDirect` — a glyph run, a path or a nested layer has no chain to
+      append to, and one such op refuses the whole layer;
+    - every member is a **plain surface** (no shape phase, an existing `surface` chain that reads no
+      backdrop — a backdrop read only works inside the layer that provides the capture);
+    - the members are **pairwise disjoint** under the same `padded` bound the batch lanes use, per
+      *placement* rather than per op, since a folded batch is one op and several draws;
+    - every member's box is **inside the layer's box**, so its target was never clipping anything.
+      Folded members also inherit the layer's scissor, which is the repaint clip they were drawn under.
+  - What it does not fold, and why: a nested layer (the outer one is refused and the inner one folds on
+    its own — conservative, and the case is a composite inside a composite), a blur or any pass with
+    reach, and any group whose boxes overlap. `MAX_CACHED_LAYERS` (64, `renderer/layers/cache.rs:78`)
+    stops mattering for a folded arm, because there is no layer to cache; the cliff it caused at 64 →
+    128 boxes should therefore move rather than shrink.
+  - Verified headless: 10 tests in `command/batch/composite_tests.rs`, the accepted side once (a layer
+    that only multiplies is dropped and both boxes gain the stage) and every refusal on its own —
+    overlapping boxes, a neighbourhood pass, a content read, a box bigger than its layer, a text run in
+    the group, a shaped box, a layer with a second phase, an overlapping placement inside a folded
+    batch, and a folded member inheriting the layer's scissor. `riode-core` 971, `riode-engine-wgpu`
+    227, `riode` 4, `riode-primitives` 481 pass; the workspace check is clean.
+  - Reading owed: `proportion`'s opacity arm at 64/128/256 — expect `frame.passes` to fall to the root
+    pass, `materials_ns` to go to ~0 and `frame.raster_ns` to follow it, with `frame.draw_calls` down by
+    two per folded box and the pixels *identical*. Also `material_density.scenario.shader`'s composite
+    arm, which was built for exactly this shape. Nothing here is measured yet.
+  - The risk this item always carried is unchanged and is why the gate list above is long: group alpha
+    is not per-leaf alpha wherever a subtree overlaps itself, so the fold's failure mode is a wrong
+    picture rather than a slow frame.
 
 - [ ] 📊 **Name the backend's fixed per-frame cost [S]** — `frame.raster_ns` is **0.60 ms for a
   35-draw frame** and **0.90 ms for a 77-op one**, and `frame.total_ns` for a 32-box frame is 0.64 ms —

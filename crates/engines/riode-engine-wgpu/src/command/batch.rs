@@ -6,6 +6,9 @@ use super::imports::*;
 
 use super::{LayerStackEntry, Op, Placement};
 
+#[path = "batch/composite.rs"]
+mod composite;
+
 #[path = "batch/fold.rs"]
 mod fold;
 use fold::SurfaceFold;
