@@ -134,6 +134,15 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     chunk deep by construction.
   - Where: `pipeline/compile/{partition,stacking,mod}.rs`, `pipeline/compile/context.rs`
     (`resolve_replay`), `scene/chunk.rs` and the `SUBTREE_DIRTY` write in `tree/invalidation.rs`.
+  - **Measured 2026-12-23, and it is the whole item in one number.** `edit_latency.control` — one
+    changed node, no layout — reports `frame.scene_ops` **77**, `frame.draw_calls` **4**,
+    `frame.passes` **1**, `frame.dirtied_nodes` **1**, `frame.layout_visits` **0** at every rung from
+    1 000 to 8 000 rows. Its work is perfectly proportional and flat. Its `frame.compile_ns` goes
+    **0.20 → 0.47 → 0.93 → 2.23 ms** over that sweep: **0.29 µs per node per frame whatever changed**,
+    and **51 % of the 4.40 ms frame** at the top rung. Two independent workloads agree on the unit:
+    `proportion.pinned` 0.12 → 2.54 ms over 500 → 8 000 (0.32 µs/node), `material_density.plain`
+    0.02 → 1.05 ms over 32 → 2 048 (0.50 µs/box, and boxes are leaves with a fill). So the price of a
+    node that did not change is one walk, every frame, and it is the largest single CPU term left.
   - Gate: `edit_latency.control` at 8 000 rows reports `frame.compile_ns` under 0.5 ms with
     `frame.scene_ops` unchanged, and `edit_latency.type_tail` keeps its frontier.
   - Needs: a decision on the other side of the ledger — more chunks means more per-chunk overhead in
@@ -180,6 +189,14 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     build compares the pruned walk against the exhaustive one and fails (the same shape as
     `Partition::resolve`'s `shape_signature` cross-check, `partition.rs:83-90`), so a new rect
     write that forgets the epoch is a test failure.
+  - **Measured 2026-12-23.** `edit_latency.type_tail` — typing, two nodes dirtied — reports
+    `frame.damage_nodes` **1 004 / 2 004 / 4 004 / 8 004** at 1 000 / 2 000 / 4 000 / 8 000 rows: the
+    walk visits the document for a two-node change. The control arm is the contrast that rules out the
+    flags: the same frame with a paint-only change reports **3**. And the layout half is already fine —
+    `frame.layout_visits` is **1** at every rung, so the fixed-size-containment fix holds and this is
+    damage alone. Note what the walk is for here: typing at the tail does not move the rows above it,
+    which is exactly the case a rect epoch is supposed to skip and `frozen_subtree` cannot, because
+    every row carries a binding and so no row is ever `Static`.
   - Gate: `edit_latency.control` at 8 000 rows reports `frame.damage_nodes` under 100 with the
     frame unchanged against the exhaustive walk in debug, and `type_tail` keeps its frontier.
   - Where: `tree/node.rs` (the epoch and its aggregate), every rect write in `layout/`,
