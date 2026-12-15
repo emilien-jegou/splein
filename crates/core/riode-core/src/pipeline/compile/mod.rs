@@ -213,6 +213,9 @@ fn fill_scene(
 
     let partition_ns = t_partition.elapsed().as_nanos();
     let place_ns = t_place.elapsed().as_nanos();
+    // Read after `resolve`, which is what consumes the touched set: this is how many nodes the
+    // mutation doors handed out for the frame that just went by.
+    let arena_shape_touched = arena.shape_touched();
     let t_walk = std::time::Instant::now();
     compile_stacking_context(
         arena,
@@ -231,9 +234,11 @@ fn fill_scene(
     crate::runtime::frame_trace::event(
         "compile.split",
         format_args!(
-            "partition_ns={} resolve_ns={} cull_ns={} place_ns={} walk_ns={} replay_ns={} \
+            "epoch={:?} touched={} partition_ns={} resolve_ns={} cull_ns={} place_ns={} walk_ns={} replay_ns={} \
              fresh_ns={} chunks={} contexts={} hidden={} replayed={} culled={} \
              denied=dirty:{} clips:{} stale:{} incomplete:{}",
+            partition.epoch(),
+            arena_shape_touched,
             partition_ns,
             resolve_ns,
             cull_ns,

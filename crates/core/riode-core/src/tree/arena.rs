@@ -568,6 +568,19 @@ impl TreeArena {
     /// another crate makes the tree's invariants advisory. Outside code edits a node's *style*
     /// through [`edit_style`](Self::edit_style), which cannot reach the rest.
     #[inline(always)]
+    /// A node's state, without reporting a shape touch.
+    ///
+    /// The watch exists for the facts the *partition* reads, and every one of them lives in the style
+    /// (`shape_watch::shape_facts`). `NodeState` cannot reach the style — it is a sibling field of a
+    /// node whose halves are borrowed separately — so a write through this door provably cannot move
+    /// the shape epoch. That matters because the damage walk writes four paint memos per node it
+    /// visits, and the comparison the watch then owes per written node was **0.3 ms** of an 8 000-row
+    /// frame: the epoch was paying to re-prove that a paint memo is not a shape.
+    pub(crate) fn state_mut(&mut self, id: NodeId) -> &mut crate::tree::state::NodeState {
+        assert!(self.is_valid(id), "Mutating dangling NodeId");
+        &mut self.slots[id.index as usize].node.state
+    }
+
     pub(crate) fn get_mut(&mut self, id: NodeId) -> &mut LayoutNode {
         assert!(self.is_valid(id), "Mutating dangling NodeId");
         let node = &self.slots[id.index as usize].node;
@@ -615,6 +628,14 @@ impl TreeArena {
     /// Folds in what the doors reported since the last call, so the cost is one comparison per
     /// *written* node rather than a walk over the whole tree. A caller that caches structural work
     /// against this number rebuilds only on a frame that earned it.
+    /// How many nodes the mutation doors handed out since the last epoch query.
+    ///
+    /// The epoch's cost is proportional to this and to nothing else, so a frame that reports a large
+    /// one is a frame where some walk wrote through a door it did not need.
+    pub(crate) fn shape_touched(&self) -> usize {
+        self.shape.touched_last_query()
+    }
+
     pub(crate) fn shape_epoch(&mut self) -> u64 {
         let mut shape = std::mem::take(&mut self.shape);
         let epoch = shape.epoch(self);

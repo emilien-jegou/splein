@@ -63,6 +63,14 @@ impl Partition {
     /// the tree. What keeps the epoch honest is the doors themselves (`tree/shape_watch.rs`), and
     /// what keeps *them* honest is the cross-check below: in a debug build the conservative signature
     /// is still computed and compared against the one the epoch let us skip.
+    /// The shape epoch this partition last built against, and how many roots it holds.
+    ///
+    /// Read by the frame trace: a `resolve` that costs a whole-tree pass every frame is either an
+    /// epoch that keeps moving or a `collect` that keeps running, and those are different bugs.
+    pub(crate) fn epoch(&self) -> (Option<u64>, usize) {
+        (self.epoch, self.roots.len())
+    }
+
     pub(crate) fn resolve(&mut self, arena: &mut TreeArena, root: NodeId) {
         let epoch = arena.shape_epoch();
         if self.epoch == Some(epoch) {
@@ -164,31 +172,39 @@ impl Partition {
         if self.roots.is_empty() {
             return;
         }
-        let mut children: Vec<SmallVec<[usize; 4]>> = vec![SmallVec::new(); self.roots.len()];
+        // The per-root arrays are sized by the roots this frame *places*, not by the roots the tree
+        // has. They used to carry a placeholder per culled root so that a root's index was its slot —
+        // which at 8 000 rows meant writing 800 KB of zeroes a frame to place 40 roots. `position`
+        // maps a slot to its place among the placed ones, and costs one u32 per root.
+        let mut position: Vec<u32> = vec![u32::MAX; self.roots.len()];
+        let mut children: Vec<SmallVec<[usize; 4]>> = Vec::new();
+        // `below` rides the same index as `children`: one entry per placed root, in placement order.
+        let mut below: Vec<bool> = Vec::new();
         let mut top: SmallVec<[usize; 8]> = SmallVec::new();
         for (slot, root) in self.roots.iter().enumerate() {
             if !self.seen(slot) {
                 continue;
             }
+            position[slot] = children.len() as u32;
+            children.push(SmallVec::new());
+            below.push(root.below);
             match root.parent {
-                Some(parent) => children[parent].push(slot),
-                None => top.push(slot),
+                Some(parent) => children[position[parent] as usize].push(position[slot] as usize),
+                None => top.push(position[slot] as usize),
             }
         }
 
-        // Per-root state in pre-order: `roots` is stored pre-order, so a parent's entry is always
-        // complete before a child asks for it. A culled slot keeps its place — `state` is indexed by
-        // slot, and a shifted index would place a subtree under its sibling's clips.
-        let mut state: Vec<(Transform, InheritedClips)> = Vec::with_capacity(self.roots.len());
-        let mut built: Vec<Option<StackingContext>> = Vec::with_capacity(self.roots.len());
+        // Per-placed-root state in pre-order: `roots` is stored pre-order, so a parent's entry is
+        // always complete before a child asks for it — a placed root's parent is placed too, because
+        // the cull never hides a child while showing its parent.
+        let mut state: Vec<(Transform, InheritedClips)> = Vec::with_capacity(children.len());
+        let mut built: Vec<Option<StackingContext>> = Vec::with_capacity(children.len());
         for (slot, root) in self.roots.iter().enumerate() {
             if !self.seen(slot) {
-                state.push((Transform::IDENTITY, InheritedClips::new()));
-                built.push(None);
                 continue;
             }
             let (mut tx, mut clips) = match root.parent {
-                Some(parent) => state[parent].clone(),
+                Some(parent) => state[position[parent] as usize].clone(),
                 None => (root_tx, root_clips.clone()),
             };
             for ancestor in &root.chain {
@@ -224,7 +240,6 @@ impl Partition {
             state.push((self_tx, self_clips));
         }
 
-        let below: Vec<bool> = self.roots.iter().map(|root| root.below).collect();
         for slot in top {
             if let Some(ctx) = assemble(slot, &children, &below, &mut built) {
                 match below[slot] {

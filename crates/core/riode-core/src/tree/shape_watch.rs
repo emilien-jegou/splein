@@ -79,6 +79,12 @@ pub(crate) struct ShapeWatch {
     structural: bool,
     /// How many times the watch has reported a move. The partition caches against this number.
     epoch: u64,
+    /// How many nodes the doors handed out since the last query.
+    ///
+    /// Kept because the epoch's own cost is proportional to it and nothing else: a `resolve` that
+    /// takes 0.25 ms on a frame whose shape did not move is 8 000 writes that could not have moved it,
+    /// and the number is the only way to see which walk is doing the writing.
+    touched_last_query: usize,
     /// Whether any query has happened: the first one always moves, so no cache starts out fresh.
     queried: bool,
 }
@@ -101,6 +107,7 @@ impl ShapeWatch {
 
     /// The current epoch, after folding in everything the doors reported since the last call.
     pub(crate) fn epoch(&mut self, arena: &super::TreeArena) -> u64 {
+        self.touched_last_query = self.touched.len();
         let mut moved = !self.queried || self.structural;
         self.queried = true;
         if !moved {
@@ -119,6 +126,11 @@ impl ShapeWatch {
             self.epoch = self.epoch.wrapping_add(1).max(1);
         }
         self.epoch
+    }
+
+    /// How many nodes the doors handed out since the last query.
+    pub(crate) fn touched_last_query(&self) -> usize {
+        self.touched_last_query
     }
 }
 

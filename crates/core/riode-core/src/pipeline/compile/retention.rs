@@ -18,7 +18,7 @@ pub(crate) struct RetentionLog {
 impl RetentionLog {
     /// Stores `chunk` as `node`'s retained chunk, remembering what it replaced.
     pub(crate) fn publish(&mut self, arena: &mut TreeArena, node: NodeId, chunk: SceneChunk) {
-        let slot = &mut arena.get_mut(node).state.scene.retained_chunk;
+        let slot = &mut arena.state_mut(node).scene.retained_chunk;
         let previous = slot.replace(chunk);
         self.writes.push((node, previous));
     }
@@ -30,7 +30,10 @@ impl RetentionLog {
     /// content the node no longer has, and a chunk nobody will refresh until the node is visible
     /// again — so it goes, and the frame that can see the node pays one cold bake.
     pub(crate) fn release(&mut self, arena: &mut TreeArena, node: NodeId) {
-        let slot = &mut arena.get_mut(node).state.scene.retained_chunk;
+        // State, not the node: this is called once per root the viewport culled — 7 963 of them on an
+        // 8 000-row page — and taking the whole node reported a shape touch for each, which the epoch
+        // then had to compare one by one. A retained chunk is not a shape.
+        let slot = &mut arena.state_mut(node).scene.retained_chunk;
         if slot.is_none() {
             return;
         }
@@ -46,7 +49,7 @@ impl RetentionLog {
     /// Puts every node back the way the frame found it, newest write first.
     pub(crate) fn revert(self, arena: &mut TreeArena) {
         for (node, previous) in self.writes.into_iter().rev() {
-            arena.get_mut(node).state.scene.retained_chunk = previous;
+            arena.state_mut(node).scene.retained_chunk = previous;
         }
     }
 }

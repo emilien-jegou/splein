@@ -557,7 +557,7 @@ struct DamageAccum<'a> {
     damage: &'a mut DamageRegion,
 }
 
-fn accumulate_own_damage(node: &mut LayoutNode, acc: &mut DamageAccum<'_>) {
+fn accumulate_own_damage(node: &LayoutNode, acc: &mut DamageAccum<'_>) {
     let old_bounds = node.state.paint.last_painted_bounds;
     let old_flow = node.state.paint.last_painted_flow;
     let is_leaf_mutation = node.kind.is_leaf()
@@ -712,9 +712,8 @@ fn resolve_spatial_and_damage(
         subtree_bounds = subtree_bounds.union(&child_subtree);
     }
 
-    let node = arena.get_mut(id);
     accumulate_own_damage(
-        node,
+        arena.get(id),
         &mut DamageAccum {
             full: full_bounds,
             flow: flow_bounds,
@@ -727,12 +726,14 @@ fn resolve_spatial_and_damage(
         },
     );
 
-    let n = arena.get_mut(id);
-    n.state.paint.last_painted_bounds = Some(full_bounds);
-    n.state.paint.last_painted_flow = Some(flow_bounds);
-    n.state.paint.last_painted_clip = active_clip;
-    n.state.paint.subtree_bounds = subtree_bounds;
-    n.state.core.rect_epoch.commit();
+    // Paint state, through the door that cannot touch a style: these four memos and the epoch that
+    // certifies them are what the next frame's prune reads, and none of them is a shape fact.
+    let state = arena.state_mut(id);
+    state.paint.last_painted_bounds = Some(full_bounds);
+    state.paint.last_painted_flow = Some(flow_bounds);
+    state.paint.last_painted_clip = active_clip;
+    state.paint.subtree_bounds = subtree_bounds;
+    state.core.rect_epoch.commit();
     subtree_bounds
 }
 

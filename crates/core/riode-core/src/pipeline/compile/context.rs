@@ -225,6 +225,7 @@ fn compile_fresh_chunk(
     density: f32,
     counters: &mut CompileCounters,
 ) {
+    let t_fresh = std::time::Instant::now();
     let mut chunk = scene.new_chunk(
         arena.get(ctx.node_id).state.paint.subtree_bounds,
         ctx.abs_origin,
@@ -271,6 +272,18 @@ fn compile_fresh_chunk(
         .filter(|c| c.is_drawing())
         .count();
 
+    if frame_trace::enabled() {
+        frame_trace::event(
+            "compile.fresh",
+            format_args!(
+                "node={} ns={} commands={} children={}",
+                ctx.node_id.packed(),
+                t_fresh.elapsed().as_nanos(),
+                chunk.commands.len(),
+                arena.children(ctx.node_id).len(),
+            ),
+        );
+    }
     // Retention is a fact about the frame that owns this chunk, so it publishes with the scene and
     // not before: the previous value is kept here so an unwind that abandons the frame puts it back.
     scratch.retention.publish(arena, ctx.node_id, chunk.clone());
