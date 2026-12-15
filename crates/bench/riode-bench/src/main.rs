@@ -3175,6 +3175,17 @@ fn comparison_metric_name(metric: &str) -> String {
         "frame.raster_ns" => "Frame raster".into(),
         "frame.present_ns" => "Frame present".into(),
         "frame.present_interval_ns" => "Present interval".into(),
+        // The pacing pair: the gap between presents, and the part of it that was late against the
+        // interval the run asked for. The second is what a tail statistic can be read from.
+        "frame.present_overrun_ns" => "Overrun past the frame budget".into(),
+        "frame.missed_deadline" => "Frames that overran (mean = fraction)".into(),
+        // Counts a frame cannot report as a duration: input delivery and reconciler depth.
+        "frame.input_events" => "Input events dispatched".into(),
+        "frame.reconcile_depth" => "Reconciler depth reached".into(),
+        "frame.allocations" => "Allocations".into(),
+        "frame.allocated_bytes" => "Bytes allocated".into(),
+        "frame.layers" => "Isolation layers opened".into(),
+        "frame.cached_chunks" => "Chunks reused from the previous frame".into(),
         "frame.scene_build_ns" => "Renderer scene build CPU".into(),
         "frame.upload_cpu_ns" => "Renderer upload CPU".into(),
         "frame.encode_submit_cpu_ns" => "Renderer encode/submit CPU".into(),
@@ -3349,7 +3360,11 @@ fn work_share_distribution(
 }
 
 fn work_share_values(frame_times: &BTreeMap<String, BTreeMap<u64, f64>>, metric: &str) -> Vec<f64> {
-    if metric == "frame.present_interval_ns" {
+    // A share of the frame is a statement about a duration. A count divided by a duration is not a
+    // share of anything, and the interval is a population of its own beside the frames.
+    if metric == "frame.present_interval_ns"
+        || !(metric.ends_with("_ns") || metric.starts_with("marker."))
+    {
         return Vec::new();
     }
     let Some(total_times) = frame_times.get("frame.total_ns") else {

@@ -73,6 +73,36 @@ pub struct FrameRecord {
     pub raster_ns: u64,
     pub present_ns: u64,
     pub present_interval_ns: Option<u64>,
+    /// How far past the run's own frame budget that interval landed: zero when the frame was on time.
+    ///
+    /// `present_interval_ns` is a gap between two present calls. A deadline is a gap measured against
+    /// the interval the run asked for, so this is the subtraction that turns one into the other, and
+    /// it is where a p99 becomes usable: the p99 of a gap over a ninety-frame window is a single
+    /// frame, while the *fraction* of frames that overran is a summary of the window.
+    ///
+    /// Absent when either side is unknown — a backend that cannot measure presents, or a run with no
+    /// interval to compare against. A miss cannot be reported as a zero.
+    pub present_overrun_ns: Option<u64>,
+    /// Events the frame dispatched out of the platform's input queues, of every kind.
+    ///
+    /// A count, for the same reason the work counters are: two hundred pointer moves delivered in one
+    /// frame are two hundred handler runs whether the frame took two milliseconds or twenty. Read
+    /// beside `input_ns`, which says what they cost here, and beside `dirtied_nodes`, which says how
+    /// much of the tree they touched.
+    pub input_events: u64,
+    /// The deepest the reconciler recursed this frame: levels of `reconcile` on the stack.
+    ///
+    /// Not a node count. A subtree a thousand levels deep overran the main thread's stack and took
+    /// the process with it, so the depth a build survives is a limit worth knowing, and a frame time
+    /// cannot say which rung of a ladder stopped coming back.
+    pub reconcile_depth: u64,
+    /// Allocations the process made during this frame, and the bytes asked for.
+    ///
+    /// The instrument the snapshot-sharing question needs: resident bytes sampled once every few
+    /// seconds cannot see a frame that allocates and frees the same working set, and a structural
+    /// change that shares subtrees instead of copying them moves this number, not that one.
+    pub allocations: Option<u64>,
+    pub allocated_bytes: Option<u64>,
     pub scene_build_ns: Option<u64>,
     pub upload_cpu_ns: Option<u64>,
     pub encode_submit_cpu_ns: Option<u64>,
@@ -737,6 +767,10 @@ pub struct BenchExtension {
     backend_device: Option<String>,
     startup_frames_seen: u64,
     startup_frame_limit: u64,
+    /// Allocation totals as of the previous frame's record, for this frame's delta.
+    allocation_baseline: Option<(u64, u64)>,
+    /// A workload-supplied per-frame hook with engine access, run before the frame's own work.
+    driver: Option<Box<dyn FnMut(&mut riode_core::runtime::Engine)>>,
 }
 
 struct NvidiaGpuSampler {
@@ -945,9 +979,50 @@ impl BenchExtension {
                 backend_device: None,
                 startup_frames_seen: 0,
                 startup_frame_limit: pacing_hz,
+                allocation_baseline: None,
+                driver: None,
             },
             handle,
         ))
+    }
+
+    /// Installs a per-frame hook with engine access, run before each frame's own work.
+    ///
+    /// The one thing a workload cannot do from inside a view: hand the engine input. A page can write
+    /// a signal, but an event is what a platform sends, and a workload that measures what input
+    /// delivery costs has to send some. The hook runs before the frame, so events it queues are
+    /// dispatched by the frame it queued them for — the same order a real device gets.
+    ///
+    /// One per run, because two hooks driving the same engine are two experiments in one run.
+    pub fn drive_with(
+        &mut self,
+        driver: impl FnMut(&mut riode_core::runtime::Engine) + 'static,
+    ) {
+        self.driver = Some(Box::new(driver));
+    }
+
+    /// Allocations the process made since the previous frame's record: this frame's share.
+    ///
+    /// The first frame of a run has no predecessor to subtract, and reports nothing rather than every
+    /// allocation the process has ever made.
+    fn take_frame_allocations(&mut self) -> Option<(u64, u64)> {
+        let (count, bytes) = crate::allocations::totals();
+        let previous = self.allocation_baseline.replace((count, bytes));
+        previous.map(|(count_before, bytes_before)| {
+            (
+                count.saturating_sub(count_before),
+                bytes.saturating_sub(bytes_before),
+            )
+        })
+    }
+
+    /// The interval this run paces to, which is the deadline a present is late against.
+    ///
+    /// `startup_frame_limit` is the budget already resolved from the surface's refresh rate and the
+    /// scenario's pacing, so this is not a second opinion on it. A run with no resolved rate at all
+    /// answers nothing, and the frame reports no overrun rather than an invented one.
+    fn present_target_ns(&self) -> Option<u64> {
+        (self.startup_frame_limit > 0).then(|| 1_000_000_000 / self.startup_frame_limit)
     }
 
     /// Attaches the hardware counters for the current window, once.
@@ -1139,7 +1214,10 @@ impl AppExtension for BenchExtension {
         }
     }
 
-    fn on_update(&mut self, _engine: &mut riode_core::runtime::Engine) -> bool {
+    fn on_update(&mut self, engine: &mut riode_core::runtime::Engine) -> bool {
+        if let Some(driver) = self.driver.as_mut() {
+            driver(engine);
+        }
         self.window.as_ref().is_some_and(|window| !window.stop)
     }
 
@@ -1549,6 +1627,8 @@ impl BenchExtension {
         }
         #[cfg(target_os = "linux")]
         self.attach_pmu();
+        let allocations = self.take_frame_allocations();
+        let present_target_ns = self.present_target_ns();
         let handle = &self.handle;
         let completed = {
             let window = self.window.as_mut().expect("window checked above");
@@ -1569,7 +1649,7 @@ impl BenchExtension {
             let sample_rss = window.measured_frames == 0
                 || next_measured.is_multiple_of(RSS_SAMPLE_INTERVAL_FRAMES)
                 || closing;
-            Self::send_frame(handle, diagnostics);
+            Self::send_frame(handle, diagnostics, allocations, present_target_ns);
             Self::send_semantic_markers(handle, marker_samples, &self.demanded_markers);
             if sample_rss {
                 record_process_memory(handle);
@@ -1665,8 +1745,10 @@ impl BenchExtension {
                 .copied()
                 .filter(|marker| marker_samples.duration_ns(*marker).is_some()),
         );
+        let allocations = self.take_frame_allocations();
+        let present_target_ns = self.present_target_ns();
         let handle = &self.handle;
-        Self::send_frame(handle, diagnostics);
+        Self::send_frame(handle, diagnostics, allocations, present_target_ns);
         Self::send_semantic_markers(handle, marker_samples, &self.demanded_markers);
         if frame_id == 1 || frame_id.is_multiple_of(RSS_SAMPLE_INTERVAL_FRAMES) {
             record_process_memory(handle);
@@ -1694,13 +1776,24 @@ impl BenchExtension {
         }
     }
 
-    fn send_frame(handle: &BenchHandle, diagnostics: &FrameDiagnostics) {
+    fn send_frame(
+        handle: &BenchHandle,
+        diagnostics: &FrameDiagnostics,
+        allocations: Option<(u64, u64)>,
+        present_target_ns: Option<u64>,
+    ) {
         let frame_id = diagnostics.frame_index;
         let timings = &diagnostics.timings;
         let layout = &diagnostics.layout;
         let spatial = &diagnostics.spatial;
         let compile = &diagnostics.compile;
         let gpu = diagnostics.renderer.gpu_ns;
+        let present_interval_ns = timings.present_interval.map(duration_ns);
+        // A deadline is an interval against a budget, so the two must be present together: a miss
+        // invented from a missing budget would read as a late frame that was never measured late.
+        let present_overrun_ns = present_interval_ns
+            .zip(present_target_ns)
+            .map(|(interval, target)| interval.saturating_sub(target));
         handle.send(Record::Frame(Box::new(FrameRecord {
             frame_id,
             total_ns: duration_ns(timings.total),
@@ -1716,7 +1809,12 @@ impl BenchExtension {
             compile_ns: duration_ns(timings.compile),
             raster_ns: duration_ns(timings.raster),
             present_ns: duration_ns(timings.present),
-            present_interval_ns: timings.present_interval.map(duration_ns),
+            present_interval_ns,
+            present_overrun_ns,
+            input_events: diagnostics.input_events.total() as u64,
+            reconcile_depth: diagnostics.invalidation.reconcile_depth as u64,
+            allocations: allocations.map(|(count, _)| count),
+            allocated_bytes: allocations.map(|(_, bytes)| bytes),
             scene_build_ns: diagnostics.renderer.scene_build_ns,
             upload_cpu_ns: diagnostics.renderer.upload_cpu_ns,
             encode_submit_cpu_ns: diagnostics.renderer.encode_submit_cpu_ns,
@@ -1844,6 +1942,12 @@ const FRAME_METRIC_NAMES: &[&str] = &[
     "raster_ns",
     "present_ns",
     "present_interval_ns",
+    "present_overrun_ns",
+    "missed_deadline",
+    "input_events",
+    "reconcile_depth",
+    "allocations",
+    "allocated_bytes",
     "scene_build_ns",
     "upload_cpu_ns",
     "encode_submit_cpu_ns",
@@ -2508,6 +2612,19 @@ pub fn collect_frame_metrics(
     if let Some(value) = frame.present_interval_ns {
         record("present_interval_ns", value as f64);
     }
+    // A lateness, and whether this frame had any: the interval alone is a gap between two present
+    // calls, and a p99 over a ninety-frame window is one frame. The mean of `missed_deadline` is the
+    // fraction of the window that missed, which is the statistic that stays put when the window does.
+    if let Some(overrun) = frame.present_overrun_ns {
+        record("present_overrun_ns", overrun as f64);
+        record("missed_deadline", f64::from(u8::from(overrun > 0)));
+    }
+    record("input_events", frame.input_events as f64);
+    record("reconcile_depth", frame.reconcile_depth as f64);
+    if let Some(value) = frame.allocations {
+        record("allocations", value as f64);
+        record("allocated_bytes", frame.allocated_bytes.unwrap_or(0) as f64);
+    }
     let optional = [
         ("scene_build_ns", frame.scene_build_ns),
         ("upload_cpu_ns", frame.upload_cpu_ns),
@@ -2612,6 +2729,19 @@ const FRAME_METRIC_ARMS: &[FrameMetricArm] = &[
     FrameMetricArm { id: "frame.raster_ns", value: |frame| Some(frame.raster_ns as f64), optional: false },
     FrameMetricArm { id: "frame.present_ns", value: |frame| Some(frame.present_ns as f64), optional: false },
     FrameMetricArm { id: "frame.present_interval_ns", value: |frame| frame.present_interval_ns.map(|value| value as f64), optional: true },
+    // Optional together with the interval they are measured against: a backend that cannot see
+    // presents has no lateness either, and the two absences have the same cause.
+    FrameMetricArm { id: "frame.present_overrun_ns", value: |frame| frame.present_overrun_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.missed_deadline", value: |frame| frame.present_overrun_ns.map(|value| f64::from(u8::from(value > 0))), optional: true },
+    // Counts, never optional: a frame that dispatched no input dispatched zero events, and one whose
+    // tree was already reconciled recursed no levels.
+    FrameMetricArm { id: "frame.input_events", value: |frame| Some(frame.input_events as f64), optional: false },
+    FrameMetricArm { id: "frame.reconcile_depth", value: |frame| Some(frame.reconcile_depth as f64), optional: false },
+    FrameMetricArm { id: "frame.allocations", value: |frame| frame.allocations.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.allocated_bytes", value: |frame| frame.allocated_bytes.map(|value| value as f64), optional: true },
+    // Counts the census stores for every frame: isolation layers opened, and chunks a replay reused.
+    FrameMetricArm { id: "frame.layers", value: |frame| Some(frame.layers as f64), optional: false },
+    FrameMetricArm { id: "frame.cached_chunks", value: |frame| Some(frame.cached_chunks as f64), optional: false },
     FrameMetricArm { id: "frame.scene_build_ns", value: |frame| frame.scene_build_ns.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.upload_cpu_ns", value: |frame| frame.upload_cpu_ns.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.encode_submit_cpu_ns", value: |frame| frame.encode_submit_cpu_ns.map(|value| value as f64), optional: true },

@@ -119,6 +119,30 @@ pub(crate) enum MetricId {
     FramePresentNs,
     #[serde(rename = "frame.present_interval_ns")]
     FramePresentIntervalNs,
+    // The pacing pair a tail statistic needs: how far past the run's own budget a present landed, and
+    // whether it landed past it at all. The second is a 0/1 count, so its mean over a window is the
+    // fraction of frames that missed rather than one frame's bad afternoon.
+    #[serde(rename = "frame.present_overrun_ns")]
+    FramePresentOverrunNs,
+    #[serde(rename = "frame.missed_deadline")]
+    FrameMissedDeadline,
+    // Counts a duration cannot express: input delivery is per event, and the reconciler's limit is a
+    // depth rather than a time. Allocations is the frame's own allocation rate, which the resident-byte
+    // sampler cannot see.
+    #[serde(rename = "frame.input_events")]
+    FrameInputEvents,
+    #[serde(rename = "frame.reconcile_depth")]
+    FrameReconcileDepth,
+    #[serde(rename = "frame.allocations")]
+    FrameAllocations,
+    #[serde(rename = "frame.allocated_bytes")]
+    FrameAllocatedBytes,
+    // Two counts the census has stored since it existed and no scenario could demand: the isolation
+    // layers a frame opened, and the chunks it reused from the previous frame.
+    #[serde(rename = "frame.layers")]
+    FrameLayers,
+    #[serde(rename = "frame.cached_chunks")]
+    FrameCachedChunks,
     #[serde(rename = "frame.scene_build_ns")]
     FrameSceneBuildNs,
     #[serde(rename = "frame.upload_cpu_ns")]
@@ -286,6 +310,14 @@ impl MetricId {
             "frame.raster_ns" => Self::FrameRasterNs,
             "frame.present_ns" => Self::FramePresentNs,
             "frame.present_interval_ns" => Self::FramePresentIntervalNs,
+            "frame.present_overrun_ns" => Self::FramePresentOverrunNs,
+            "frame.missed_deadline" => Self::FrameMissedDeadline,
+            "frame.input_events" => Self::FrameInputEvents,
+            "frame.reconcile_depth" => Self::FrameReconcileDepth,
+            "frame.allocations" => Self::FrameAllocations,
+            "frame.allocated_bytes" => Self::FrameAllocatedBytes,
+            "frame.layers" => Self::FrameLayers,
+            "frame.cached_chunks" => Self::FrameCachedChunks,
             "frame.scene_build_ns" => Self::FrameSceneBuildNs,
             "frame.upload_cpu_ns" => Self::FrameUploadCpuNs,
             "frame.encode_submit_cpu_ns" => Self::FrameEncodeSubmitCpuNs,
@@ -378,6 +410,14 @@ impl MetricId {
             Self::FrameRasterNs => "frame.raster_ns",
             Self::FramePresentNs => "frame.present_ns",
             Self::FramePresentIntervalNs => "frame.present_interval_ns",
+            Self::FramePresentOverrunNs => "frame.present_overrun_ns",
+            Self::FrameMissedDeadline => "frame.missed_deadline",
+            Self::FrameInputEvents => "frame.input_events",
+            Self::FrameReconcileDepth => "frame.reconcile_depth",
+            Self::FrameAllocations => "frame.allocations",
+            Self::FrameAllocatedBytes => "frame.allocated_bytes",
+            Self::FrameLayers => "frame.layers",
+            Self::FrameCachedChunks => "frame.cached_chunks",
             Self::FrameSceneBuildNs => "frame.scene_build_ns",
             Self::FrameUploadCpuNs => "frame.upload_cpu_ns",
             Self::FrameEncodeSubmitCpuNs => "frame.encode_submit_cpu_ns",
@@ -922,6 +962,25 @@ fn validate_metrics(
                 metric.unit == "B"
                     && metric.source == "frame"
                     && metric.capability == "engine_gpu"
+                    && metric.direction == "lower"
+            }
+            // The counts that are not durations of a stage: measured on the host that dispatched,
+            // walked or reconciled the work.
+            MetricId::FrameMissedDeadline
+            | MetricId::FrameInputEvents
+            | MetricId::FrameReconcileDepth
+            | MetricId::FrameAllocations
+            | MetricId::FrameLayers
+            | MetricId::FrameCachedChunks => {
+                metric.unit == "count"
+                    && metric.source == "frame"
+                    && metric.capability == "host_cpu"
+                    && metric.direction == "lower"
+            }
+            MetricId::FrameAllocatedBytes => {
+                metric.unit == "B"
+                    && metric.source == "frame"
+                    && metric.capability == "host_cpu"
                     && metric.direction == "lower"
             }
             MetricId::FrameGpuSceneNs
@@ -1729,6 +1788,18 @@ pub(crate) fn classify(id: MetricId) -> (&'static str, &'static str, &'static st
         | MetricId::FrameLayoutVisits
         | MetricId::FrameLayoutNodes => ("count", "lower", "host_cpu"),
         MetricId::FrameUploadedBytes => ("B", "lower", "engine_gpu"),
+        // Whether a present landed past the run's budget: a 0/1 count, so a mean over a window is a
+        // fraction of frames rather than one frame's bad afternoon. The overrun it is derived from is
+        // an ordinary frame duration, so it belongs to the default arm below.
+        MetricId::FrameMissedDeadline => ("count", "lower", "host_cpu"),
+        // What a duration cannot express: input delivery is per event, the reconciler's limit is a
+        // depth, and a frame's allocation rate is a count the resident-byte sampler cannot see.
+        MetricId::FrameInputEvents
+        | MetricId::FrameReconcileDepth
+        | MetricId::FrameAllocations
+        | MetricId::FrameLayers
+        | MetricId::FrameCachedChunks => ("count", "lower", "host_cpu"),
+        MetricId::FrameAllocatedBytes => ("B", "lower", "host_cpu"),
         // The GPU stages, attributed per pass. A stage's time is the device's, not the
         // host's, so the capability names the GPU rather than the CPU that read it back.
         MetricId::FrameGpuSceneNs
@@ -1916,6 +1987,14 @@ fn all_metric_ids() -> Vec<MetricId> {
         FrameRasterNs,
         FramePresentNs,
         FramePresentIntervalNs,
+        FramePresentOverrunNs,
+        FrameMissedDeadline,
+        FrameInputEvents,
+        FrameReconcileDepth,
+        FrameAllocations,
+        FrameAllocatedBytes,
+        FrameLayers,
+        FrameCachedChunks,
         FrameSceneBuildNs,
         FrameUploadCpuNs,
         FrameEncodeSubmitCpuNs,
