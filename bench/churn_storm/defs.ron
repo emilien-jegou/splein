@@ -1,0 +1,151 @@
+// Churn storm: what happens when the state changes faster than the picture can.
+//
+// Three arms, three questions the rest of the suite could not ask, because it changes one thing per
+// frame and these change all of it:
+//
+// - `burst` dispatches a burst of pointer and wheel events per frame, as a high-rate device does
+//   between two presents. `frame.input_events` counts them and `frame.dirtied_nodes` counts what they
+//   touched, so the arm prices *input delivery* rather than the frame that follows it.
+// - `pulse` recolours and reorders every row every frame, so no frame can reuse the previous one.
+// - `layers` composites isolated layers whose content is static and whose transform is not, which is
+//   the cost a late-latched or independently scheduled compositor would have to beat.
+(
+    namespace: "churn_storm",
+    markers: [EventDispatch, ReactiveUpdate, LayoutResolve, RasterBatch, PostLayout],
+    capture_profiles: [
+        (
+            id: "churn_storm",
+            every_frames: 1,
+            frames: [
+                "frame.total_ns", "frame.input_ns", "frame.drain_ns", "frame.reactivity_ns",
+                "frame.layout_ns", "frame.post_layout_ns", "frame.compile_ns", "frame.raster_ns",
+                "frame.scene_build_ns", "frame.encode_submit_cpu_ns", "frame.spatial_ns",
+                "frame.unattributed_ns",
+                // The counts. `input_events` against `input_ns` is the per-event price of delivery,
+                // `dirtied_nodes` is what the burst touched, and `layers` is how many isolation
+                // layers the compositing arms opened.
+                "frame.input_events", "frame.dirtied_nodes", "frame.reactive_bindings",
+                "frame.layout_nodes", "frame.scene_ops", "frame.draw_calls", "frame.passes",
+                "frame.layers", "frame.triangles", "frame.merged_draws", "frame.compositions",
+                "frame.allocated_bytes", "frame.allocations",
+                // The pacing pair: a churn arm that cannot present is the point.
+                "frame.present_interval_ns", "frame.missed_deadline",
+                "frame.gpu_scene_ns", "frame.gpu_layer_ns", "frame.gpu_composite_ns",
+            ],
+            markers: [EventDispatch, ReactiveUpdate, LayoutResolve, RasterBatch, PostLayout],
+            system: [
+                "system.process_cpu_user_ns", "system.gpu_utilization_pct",
+                "system.pmu_instructions_per_frame", "system.pmu_branches_per_frame",
+                "system.pmu_cycles_per_frame", "system.pmu_cache_misses_per_frame",
+            ],
+        ),
+    ],
+    reports: [
+        (
+            id: "churn_storm",
+            title: "Churn: input delivery, whole-state frames, and isolated layers",
+            scenarios: ["scenario.burst", "scenario.pulse", "scenario.layers"],
+            group_by: "scenario",
+            frame_metrics: [
+                "frame.total_ns", "frame.input_ns", "frame.drain_ns", "frame.layout_ns",
+                "frame.compile_ns", "frame.input_events", "frame.dirtied_nodes", "frame.layers",
+                "frame.missed_deadline",
+            ],
+            counter_prefixes: ["marker."],
+            overview_metrics: ["frame.total_ns", "frame.input_ns"],
+            overview_percentiles: [50, 95],
+            percentiles: [50, 90, 95, 99],
+        ),
+    ],
+    scenarios: [
+        (
+            id: "burst",
+            target: "churn-storm-bench",
+            description: "a grid of pointer-listening boxes under a burst of pointer and wheel events every frame",
+            tags: ["churn", "input", "coalescing"],
+            capture: "churn_storm",
+            primary_metric: (metric: "frame.input_events", statistic: P50),
+            warmup_frames: 6,
+            sample_frames: 400,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 3,
+            timeout_seconds: 20,
+            required_metadata: [
+                "churn_arm", "churn_boxes", "churn_rows", "churn_cards",
+                "churn_moves_per_frame", "churn_wheels_per_frame",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "churn_moves",
+                // Eight samples a frame is the rate a 480 Hz pointer reports at 60 Hz. The ladder says
+                // what a device faster than the frame costs the frame.
+                start: 8,
+                factor: 2.0,
+                ceiling: 1_024,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "pulse",
+            target: "churn-storm-bench",
+            description: "a keyed list rotated and recoloured every frame, so no frame reuses the last",
+            tags: ["churn", "reactive", "motion"],
+            capture: "churn_storm",
+            primary_metric: (metric: "frame.dirtied_nodes", statistic: P50),
+            warmup_frames: 6,
+            sample_frames: 400,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 3,
+            timeout_seconds: 20,
+            required_metadata: [
+                "churn_arm", "churn_boxes", "churn_rows", "churn_cards",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "churn_rows",
+                start: 100,
+                factor: 2.0,
+                ceiling: 51_200,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "layers",
+            target: "churn-storm-bench",
+            description: "static card content under opacity and a moving transform, one isolated layer each",
+            tags: ["churn", "composite", "layers"],
+            capture: "churn_storm",
+            primary_metric: (metric: "frame.layers", statistic: P50),
+            warmup_frames: 6,
+            sample_frames: 400,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 3,
+            timeout_seconds: 20,
+            required_metadata: [
+                "churn_arm", "churn_boxes", "churn_rows", "churn_cards",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "churn_cards",
+                // A card is a layer pair and a composite pass, and nothing about them is cached
+                // between frames: the ladder finds where a frame stops absorbing them.
+                start: 4,
+                factor: 2.0,
+                ceiling: 4_096,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+    ],
+)
