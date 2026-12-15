@@ -345,7 +345,7 @@ impl QueryClient {
         self.entries
             .borrow()
             .get(&slot_of::<K, T>(key))
-            .map(|slot| slot.fetching.get())
+            .map(|slot| (slot.fetching)())
             .unwrap_or(false)
     }
 }
