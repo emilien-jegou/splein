@@ -127,3 +127,37 @@ fn a_long_disjoint_run_costs_linear_comparisons() {
          linear shape it exists for (the scan would have asked {linear})"
     );
 }
+
+/// A short run is answered by the scan, and the hand-over to tiles keeps every member it had.
+///
+/// The regression this pins: a page of boxes that each clip is a hundred runs of one or two members,
+/// and tiling them paid a cell computation and two hash inserts per draw to narrow a candidate set of
+/// two. The hand-over is where that could go wrong instead — the members filed while the run was
+/// linear have to be filed again, or a long run would stop proving disjointness against its first
+/// eight draws.
+#[test]
+fn a_short_run_is_answered_without_tiles_and_keeps_them_at_the_hand_over() {
+    let mut indexed = RunIndex::new();
+    for i in 0..LINEAR_RUN {
+        let bounds = rect(i as f32 * 40.0, 0.0, 20.0, 20.0);
+        assert!(!indexed.overlaps(bounds));
+        indexed.insert(bounds);
+    }
+    assert!(!indexed.tiled, "eight members are a scan, not a tiling");
+
+    // The draw that crosses the threshold files everything the run already held.
+    let crossing = rect(LINEAR_RUN as f32 * 40.0, 0.0, 20.0, 20.0);
+    assert!(!indexed.overlaps(crossing));
+    indexed.insert(crossing);
+    assert!(indexed.tiled);
+
+    for member in 0..=LINEAR_RUN {
+        let held = rect(member as f32 * 40.0, 0.0, 20.0, 20.0);
+        assert!(
+            indexed.overlaps(held),
+            "member {member} was registered before the hand-over and has to still be found"
+        );
+    }
+    indexed.clear();
+    assert!(!indexed.tiled, "a flushed run starts linear again");
+}

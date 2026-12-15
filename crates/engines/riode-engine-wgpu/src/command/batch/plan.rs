@@ -18,7 +18,7 @@ mod key;
 mod run;
 #[path = "plan/run_index.rs"]
 mod run_index;
-use bounds::op_bounds;
+use bounds::{op_bounds, op_boxes};
 use key::{instance_lane, op_key, op_key_without_texture};
 use run::{flush_run, RunStats};
 pub(super) use key::surface_lane_key;
@@ -147,6 +147,7 @@ impl Batch {
         };
         let mut new_ops: Vec<Op> = Vec::with_capacity(before);
         let mut run: Vec<Item> = Vec::new();
+        let mut boxes: Vec<ResolvedRect> = Vec::with_capacity(4);
         // Where the run's draws sit, so proving a newcomer disjoint from them stays proportional to
         // the draws near it rather than to the length of the run.
         let mut index = RunIndex::new();
@@ -168,37 +169,18 @@ impl Batch {
                 new_ops.push(copy_op(&op, self, &mut out));
                 continue;
             }
-            // A folded surface is one op but several draws, and the run proof is about the *boxes*:
-            // registering only the union would swear that nothing sits between two members, which is
-            // the opposite of what the union means. So each member registers on its own, exactly as
-            // it would have if the emitter had left it as its own op.
-            let folded = match &op {
-                Op::SurfaceDirect {
-                    region,
-                    content,
-                    instances: Some(rest),
-                    ..
-                } => Some((*region, *content, &**rest)),
-                _ => None,
-            };
-            let overlapped = match &folded {
-                Some((region, content, rest)) => {
-                    Op::placements(region, content, Some(rest))
-                        .any(|placement| index.overlaps(padded(placement.region)))
-                }
-                None => index.overlaps(op_bounds(&op, &self.verts())),
-            };
-            if overlapped {
+            // The boxes this op draws, measured once and read twice: the proof that the newcomer is
+            // disjoint from the run, and the registration that puts it in the run. A folded surface is
+            // several boxes; every other kind is one. One buffer for the whole loop, so the measuring
+            // allocates nothing.
+            boxes.clear();
+            op_boxes(&op, &self.verts(), &mut boxes);
+            if boxes.iter().any(|bounds| index.overlaps(*bounds)) {
                 stats.absorb(flush_run(&mut run, self, &mut out, &mut new_ops));
                 index.clear();
             }
-            match &folded {
-                Some((region, content, rest)) => {
-                    for placement in Op::placements(region, content, Some(rest)) {
-                        index.insert(padded(placement.region));
-                    }
-                }
-                None => index.insert(op_bounds(&op, &self.verts())),
+            for bounds in &boxes {
+                index.insert(*bounds);
             }
             let key = op_key(&op);
             let key_without_texture = op_key_without_texture(&op, key);

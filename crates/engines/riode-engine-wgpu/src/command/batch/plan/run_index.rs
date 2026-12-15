@@ -35,6 +35,14 @@ const BIG_CELLS: usize = 256;
 /// Total tiles one run may claim before the index gives up and answers "maybe" forever.
 const CELL_BUDGET: usize = 16_384;
 
+/// How many draws a run holds before the index starts tiling.
+///
+/// Below this the comparison is the cheaper answer, and the run is where almost every draw lands: a
+/// page of boxes that each clip is a hundred runs of one or two members, so tiling them was paying a
+/// cell computation and two hash inserts per draw to narrow a candidate set of two. The tiled path
+/// still exists for the shape it was built for — a long run of small disjoint boxes.
+const LINEAR_RUN: usize = 8;
+
 /// Which draws a run already holds, indexed by the tiles their padded bounds cover.
 pub(crate) struct RunIndex {
     tiles: FxHashMap<(i32, i32), Vec<u32>>,
@@ -44,6 +52,9 @@ pub(crate) struct RunIndex {
     big: Vec<u32>,
     /// Budget spent: past it, every query is a maybe.
     exhausted: bool,
+    /// Whether the members are filed in tiles yet. False while the run is short enough that a scan of
+    /// `bounds` is the cheaper proof.
+    tiled: bool,
     /// How many exact bounds comparisons this index has asked for. Test instrumentation only, so it
     /// costs nothing in a release build while letting a probe assert the cost shape.
     #[cfg(test)]
@@ -57,6 +68,7 @@ impl RunIndex {
             bounds: Vec::new(),
             big: Vec::new(),
             exhausted: false,
+            tiled: false,
             #[cfg(test)]
             probes: std::cell::Cell::new(0),
         }
@@ -68,6 +80,14 @@ impl RunIndex {
     pub(crate) fn overlaps(&mut self, bounds: ResolvedRect) -> bool {
         if self.exhausted {
             return true;
+        }
+        if !self.tiled {
+            // Exact, and cheaper than two hash lookups for a run this short: no tile can narrow a
+            // candidate set that is already the whole run.
+            return self.bounds.iter().any(|held| {
+                self.count();
+                held.intersects(&bounds)
+            });
         }
         for index in &self.big {
             self.count();
@@ -100,6 +120,24 @@ impl RunIndex {
     pub(crate) fn insert(&mut self, bounds: ResolvedRect) {
         let index = counts::fitted(self.bounds.len());
         self.bounds.push(bounds);
+        if !self.tiled {
+            if self.bounds.len() <= LINEAR_RUN {
+                return;
+            }
+            // The run just became one the scan is wrong for. File what it already holds, and from here
+            // on every draw goes straight into a tile.
+            self.tiled = true;
+            for member in 0..self.bounds.len() {
+                self.file(counts::fitted(member));
+            }
+            return;
+        }
+        self.file(index);
+    }
+
+    /// Files one draw's bounds in the tiles they cover, or in the short list of draws too big to tile.
+    fn file(&mut self, index: u32) {
+        let bounds = self.bounds[index as usize];
         let Some(range) = cells_of(bounds) else {
             self.big.push(index);
             return;
@@ -129,6 +167,7 @@ impl RunIndex {
         self.bounds.clear();
         self.big.clear();
         self.exhausted = false;
+        self.tiled = false;
     }
 
     fn count(&self) {

@@ -75,6 +75,32 @@ pub(super) fn op_bounds(op: &Op, verts: &VertexSlices) -> ResolvedRect {
     padded(raw_bounds(op, verts))
 }
 
+/// Collects the device boxes one op draws, padded, in the form the run proof reads them.
+///
+/// One box for every kind of op, and several for a surface the emitter folded other stamps into: the
+/// proof is about the *boxes*, so each member has to register on its own, exactly as it would have if
+/// the emitter had left it its own op. Registering the union instead would swear that nothing sits
+/// between two members, which is the opposite of what a union means.
+///
+/// Written into the caller's buffer because the loop measures these once and reads them twice — to
+/// prove the newcomer disjoint from the run, and to register it — and it used to recompute the whole
+/// bounds query for each half. On a page of two thousand boxes that second measurement was a share of
+/// what an op cost. The buffer is the loop's, so nothing here allocates.
+pub(super) fn op_boxes(op: &Op, verts: &VertexSlices, into: &mut Vec<ResolvedRect>) {
+    match op {
+        Op::SurfaceDirect {
+            region,
+            content,
+            instances,
+            ..
+        } => into.extend(
+            Op::placements(region, content, instances.as_deref())
+                .map(|placement| padded(placement.region)),
+        ),
+        _ => into.push(op_bounds(op, verts)),
+    }
+}
+
 fn raw_bounds(op: &Op, verts: &VertexSlices) -> ResolvedRect {
     let range = |start: u32, count: u32| start as usize..(start + count) as usize;
     match op {
