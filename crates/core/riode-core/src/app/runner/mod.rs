@@ -92,6 +92,7 @@ mod fake_host_records;
 #[cfg(all(test, feature = "desktop"))]
 #[path = "deferred_present_tests.rs"]
 mod deferred_present_tests;
+#[cfg(all(test, feature = "desktop"))]
 #[path = "host_fake_tests.rs"]
 mod host_fake_tests;
 #[cfg(all(test, feature = "desktop"))]

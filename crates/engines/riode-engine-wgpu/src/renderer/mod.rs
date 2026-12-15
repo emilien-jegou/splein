@@ -98,6 +98,17 @@ pub struct WgpuRenderer {
     pub(crate) last_coverage: SourceCoverage,
     /// What the last frame's encoding did, when collection was on (see `encode_census.rs`).
     pub(crate) last_encode: Option<EncodeCensus>,
+    /// Time the frame waited in `get_current_texture`, when the renderer was asked to measure.
+    ///
+    /// The one stage of a frame that is *driver* time rather than work: a swapchain with no spare
+    /// image, or a compositor throttling, shows up here and nowhere else — which is why a frame that
+    /// looks expensive and computes nothing is the case this answers.
+    pub(crate) acquire_cpu_ns: Option<u64>,
+    /// Time the frame spent inside `queue.submit`, split off the combined encode-and-submit number.
+    ///
+    /// `encode_submit_cpu_ns` stays the sum, so a report that never asked for the split reads as it
+    /// always did; this one is the half that is driver submission rather than command recording.
+    pub(crate) submit_cpu_ns: Option<u64>,
     /// The reference arm: every pass materialises in a group of its own, no layer is retained,
     /// no chunk is replayed and every frame repaints. Booted from the context's arm
     /// (`RIODE_REFERENCE`) and owned per renderer, so two renderers in one process cannot change

@@ -76,6 +76,10 @@ pub struct FrameRecord {
     pub scene_build_ns: Option<u64>,
     pub upload_cpu_ns: Option<u64>,
     pub encode_submit_cpu_ns: Option<u64>,
+    /// The submission half of `encode_submit_cpu_ns`: `queue.submit`, the part of it the driver owns.
+    pub renderer_submit_cpu_ns: Option<u64>,
+    /// Wait for a swapchain image, retries included: neither our work nor the GPU's.
+    pub renderer_acquire_cpu_ns: Option<u64>,
     pub layout_nodes: u64,
     /// Nodes the frame decided to change, bindings the drains walked to decide it, nodes the damage
     /// plan entered, and layout's disposition decisions (recompute + cache hit + boundary).
@@ -1702,6 +1706,8 @@ impl BenchExtension {
             scene_build_ns: diagnostics.renderer.scene_build_ns,
             upload_cpu_ns: diagnostics.renderer.upload_cpu_ns,
             encode_submit_cpu_ns: diagnostics.renderer.encode_submit_cpu_ns,
+            renderer_submit_cpu_ns: diagnostics.renderer.submit_cpu_ns,
+            renderer_acquire_cpu_ns: diagnostics.renderer.acquire_cpu_ns,
             layout_nodes: layout.total_nodes as u64,
             dirtied_nodes: diagnostics.invalidation.nodes_dirtied as u64,
             reactive_bindings: diagnostics.invalidation.reactive_bindings as u64,
@@ -1836,6 +1842,8 @@ const FRAME_METRIC_NAMES: &[&str] = &[
     "renderer_scene_ops",
     "renderer_draw_calls",
     "renderer_passes",
+    "renderer_submit_cpu_ns",
+    "renderer_acquire_cpu_ns",
     "renderer_rect_vertices",
     "renderer_glyph_vertices",
     "renderer_image_vertices",
@@ -1866,6 +1874,8 @@ const FRAME_METRIC_NAMES: &[&str] = &[
 /// where the number came from.
 const FRAME_METRIC_ALIASES: &[(&str, &str)] = &[
     ("triangles", "renderer_triangles"),
+    ("submit_cpu_ns", "renderer_submit_cpu_ns"),
+    ("acquire_cpu_ns", "renderer_acquire_cpu_ns"),
     ("passes", "renderer_passes"),
     ("draw_calls", "renderer_draw_calls"),
     ("scene_ops", "renderer_scene_ops"),
@@ -2444,6 +2454,8 @@ fn collect_frame_metrics(
         ("renderer_scene_ops", frame.renderer_scene_ops),
         ("renderer_draw_calls", frame.renderer_draw_calls),
         ("renderer_passes", frame.renderer_passes),
+        ("renderer_submit_cpu_ns", frame.renderer_submit_cpu_ns),
+        ("renderer_acquire_cpu_ns", frame.renderer_acquire_cpu_ns),
         ("renderer_rect_vertices", frame.renderer_rect_vertices),
         ("renderer_glyph_vertices", frame.renderer_glyph_vertices),
         ("renderer_image_vertices", frame.renderer_image_vertices),
@@ -2522,6 +2534,8 @@ const FRAME_METRIC_ARMS: &[FrameMetricArm] = &[
     FrameMetricArm { id: "frame.scene_build_ns", value: |frame| frame.scene_build_ns.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.upload_cpu_ns", value: |frame| frame.upload_cpu_ns.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.encode_submit_cpu_ns", value: |frame| frame.encode_submit_cpu_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.submit_cpu_ns", value: |frame| frame.renderer_submit_cpu_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.acquire_cpu_ns", value: |frame| frame.renderer_acquire_cpu_ns.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.compose_cpu_ns", value: |frame| frame.compose_cpu_ns.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.triangles", value: |frame| frame_triangles(frame).map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.passes", value: |frame| frame.renderer_passes.map(|value| value as f64), optional: true },
@@ -2919,6 +2933,8 @@ mod tests {
             ("draw_calls", "renderer_draw_calls"),
             ("scene_ops", "renderer_scene_ops"),
             ("triangles", "renderer_triangles"),
+    ("submit_cpu_ns", "renderer_submit_cpu_ns"),
+    ("acquire_cpu_ns", "renderer_acquire_cpu_ns"),
             ("passes", "renderer_passes"),
             ("compositions", "renderer_compositions"),
             ("merged_draws", "renderer_merged_draws"),

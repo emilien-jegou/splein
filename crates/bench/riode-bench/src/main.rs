@@ -3177,6 +3177,8 @@ fn comparison_metric_name(metric: &str) -> String {
         "frame.scene_build_ns" => "Renderer scene build CPU".into(),
         "frame.upload_cpu_ns" => "Renderer upload CPU".into(),
         "frame.encode_submit_cpu_ns" => "Renderer encode/submit CPU".into(),
+        "frame.submit_cpu_ns" => "Renderer queue.submit CPU".into(),
+        "frame.acquire_cpu_ns" => "Swapchain acquire wait".into(),
         // The work counters: counted, not timed, and labelled as work for that reason.
         "frame.passes" => "Render passes".into(),
         "frame.draw_calls" => "Draw calls".into(),
@@ -3384,6 +3386,8 @@ fn frame_timing_ns(frame: &FrameRecord, metric: &str) -> Option<f64> {
         "frame.scene_build_ns" => frame.scene_build_ns? as f64,
         "frame.upload_cpu_ns" => frame.upload_cpu_ns? as f64,
         "frame.encode_submit_cpu_ns" => frame.encode_submit_cpu_ns? as f64,
+        "frame.submit_cpu_ns" => frame.renderer_submit_cpu_ns? as f64,
+        "frame.acquire_cpu_ns" => frame.renderer_acquire_cpu_ns? as f64,
         "frame.compose_cpu_ns" => frame.compose_cpu_ns? as f64,
         // A count, not a duration: the geometry workload read out of the three vertex counters.
         "frame.triangles" => frame_triangles(frame)? as f64,

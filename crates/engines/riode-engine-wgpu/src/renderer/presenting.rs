@@ -93,7 +93,13 @@ impl Presenting {
         base_color: Color,
         damage: &DamageRegion,
     ) -> Result<Option<riode_core::runtime::RendererCounters>, BackendError> {
+        // Measured unconditionally: two `Instant::now` calls a frame, against the one place a
+        // frame's cost can be the driver's rather than ours.
+        let acquire_started = std::time::Instant::now();
         let frame = self.acquire()?;
+        self.renderer.acquire_cpu_ns = Some(crate::counts::nanos(
+            acquire_started.elapsed().as_nanos(),
+        ));
         self.renderer.apply_scroll_shifts(damage.scroll_shifts());
         let view = frame
             .texture

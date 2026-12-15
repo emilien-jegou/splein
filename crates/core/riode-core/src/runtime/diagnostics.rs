@@ -52,6 +52,19 @@ pub struct RendererCounters {
     /// Host CPU time issuing atlas and vertex-buffer upload operations. This is
     /// not a measurement of transfer completion on the GPU.
     pub upload_cpu_ns: Option<u64>,
+    /// Host CPU time spent inside `queue.submit` on this frame, which `encode_submit_cpu_ns`
+    /// includes whole.
+    ///
+    /// The half of that number that is the driver's rather than ours: a submit that blocks on a full
+    /// queue, on a validation layer or on a stalled device reads here, and a report that cannot see it
+    /// reads the stall as our encoding.
+    pub submit_cpu_ns: Option<u64>,
+    /// Host CPU time spent waiting for a swapchain image — `get_current_texture`, retries included.
+    ///
+    /// The one stage of a frame that is neither our work nor the GPU's: a compositor throttling, a
+    /// swapchain with every image in flight, a surface that has to be reconfigured. A frame that is
+    /// expensive here and cheap everywhere else is the shape this exists to make visible.
+    pub acquire_cpu_ns: Option<u64>,
     /// Host CPU time encoding and submitting GPU commands; not GPU execution.
     pub encode_submit_cpu_ns: Option<u64>,
     pub uploaded_bytes: Option<u64>,

@@ -131,6 +131,8 @@ impl WgpuRenderer {
             last_census: None,
             last_coverage: SourceCoverage::default(),
             last_encode: None,
+            acquire_cpu_ns: None,
+            submit_cpu_ns: None,
             reference: gpu.reference,
             damage_overlay: gpu.options().show_damage,
             damage_tint: None,

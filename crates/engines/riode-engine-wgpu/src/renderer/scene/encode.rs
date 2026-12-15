@@ -193,7 +193,14 @@ impl WgpuRenderer {
         let finished = enc.finish();
         encode_census::record(started, encode_census::finish_sink);
         let started = encode_census::timer();
+        let submit_started = std::time::Instant::now();
         self.gpu.queue.submit(Some(finished));
+        // The submission half of `encode_submit_cpu_ns`, recorded on every frame rather than only
+        // when the census is on: a driver that stalls the submit is the case that number could not
+        // tell apart from our own encoding.
+        self.submit_cpu_ns = Some(crate::counts::nanos(
+            submit_started.elapsed().as_nanos(),
+        ));
         encode_census::record(started, encode_census::submit_sink);
         Encoded::Submitted(
             encode_submit_started.map(|started| counts::nanos(started.elapsed().as_nanos())),

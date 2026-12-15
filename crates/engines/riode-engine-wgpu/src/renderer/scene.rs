@@ -215,6 +215,8 @@ impl WgpuRenderer {
             scene_build_ns: costs.scene_build_ns,
             upload_cpu_ns: costs.upload_cpu_ns,
             encode_submit_cpu_ns: costs.encode_submit_cpu_ns,
+            submit_cpu_ns: self.submit_cpu_ns,
+            acquire_cpu_ns: self.acquire_cpu_ns,
             uploaded_bytes: Some(costs.upload_bytes as u64),
             chunk_cache_hits: Some(costs.chunk_hits),
             chunk_cache_misses: Some(costs.chunk_misses),
