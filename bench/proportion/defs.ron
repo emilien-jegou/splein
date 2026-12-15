@@ -50,6 +50,16 @@
                 "frame.drain_ns", "frame.motion_ns", "frame.input_ns", "frame.overlay_ns",
 
                 "frame.post_layout_ns",
+                // The stage this profile was missing, and the one that holds most of a colour-arm
+                // frame: `frame.spatial_ns` is the damage pass (`runtime/frame.rs` bills
+                // `damage_pass` under that name). Without it a rung's numbers summed to six
+                // milliseconds of a twenty-nine millisecond frame while `unattributed_ns` said the
+                // partition had attributed the rest — the reading the ladder was being judged on.
+                // `frame.present_ns` is deliberately *not* here: the wgpu backend reports present as
+                // `Duration::ZERO` and bills its whole GPU path to `raster`
+                // (`riode-engine-wgpu/src/backend.rs`), so demanding it would only add a column that
+                // cannot be anything but zero.
+                "frame.spatial_ns",
                 "frame.unattributed_ns"],
             // No `TextCache`: the band changes paint on rows whose text never changes, so the probe
             // does not fire inside the window, and a demanded probe that never fires makes the run
@@ -76,8 +86,8 @@
                 "frame.dirtied_nodes", "frame.reactive_bindings", "frame.paint_bindings",
                 "frame.damage_nodes", "frame.layout_visits",
                 "frame.scene_ops", "frame.draw_calls", "frame.passes",
-                "frame.compile_ns", "frame.layout_ns", "frame.raster_ns", "frame.total_ns",
-                "frame.replayed_vertices",
+                "frame.compile_ns", "frame.layout_ns", "frame.raster_ns", "frame.spatial_ns",
+                "frame.total_ns", "frame.replayed_vertices",
             ],
             counter_prefixes: ["marker."],
             overview_metrics: ["frame.dirtied_nodes", "frame.scene_ops"],
@@ -95,7 +105,7 @@
             frame_metrics: [
                 "frame.scene_ops", "frame.draw_calls", "frame.passes",
                 "frame.triangles", "frame.layout_ns", "frame.compile_ns",
-                "frame.raster_ns", "frame.total_ns",
+                "frame.raster_ns", "frame.spatial_ns", "frame.total_ns",
                 // The attribution half: which kind of change the batching absorbs and which it
                 // cannot, and how much of the frame arrived through a chunk replay.
                 "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices",
