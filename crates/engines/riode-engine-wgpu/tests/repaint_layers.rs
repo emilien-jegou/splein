@@ -245,7 +245,11 @@ fn a_repainted_chunk_executes_every_layer_in_it() {
             .build(),
     );
     let partial = paint(&mut renderer, &mut readback, &scene, &one);
-    let culled = renderer.last_encode_census().expect("census").culled_layers;
+    let census = renderer.last_encode_census().expect("census");
+    // Either door counts. A layer that a *fold* removed has nothing left to cull, so the same saving
+    // arrives as culled draws instead: `command/batch/composite.rs` drops a layer that only
+    // multiplies disjoint content, and what it leaves behind is bounded by the same clip.
+    let culled = census.culled_layers + census.culled;
     assert!(
         culled > 0,
         "a narrow damage rect repainted both cards of a two-card chunk: the repaint is still \

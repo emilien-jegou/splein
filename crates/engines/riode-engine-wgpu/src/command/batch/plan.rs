@@ -124,7 +124,19 @@ impl Batch {
             );
         }
         let ops = std::mem::take(&mut self.ops);
-        let before = ops.len();
+        // What the emitter folded is still a draw the scene asked for. `draws_before` is the authored
+        // side of the measurement — the gap to `draw_calls` is what II.8 wants reported — so an op
+        // carrying placements counts as the boxes it draws, not as the one op that survived.
+        let before = ops
+            .iter()
+            .map(|op| match op {
+                Op::SurfaceDirect {
+                    instances: Some(rest),
+                    ..
+                } => 1 + rest.len(),
+                _ => 1,
+            })
+            .sum();
         let mut out = Output {
             rect: Vec::with_capacity(self.rect_verts.len()),
             glyph: Vec::with_capacity(self.glyph_verts.len()),

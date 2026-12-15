@@ -242,31 +242,25 @@ fn count_differing(first: &[u8], second: &[u8]) -> usize {
 
 /// A scene's ops and its draws are two different numbers, and the second is the one that matters.
 ///
-/// `scene_ops` is read after planning, so what the scene *asked for* is `scene_ops + merged`: the
-/// plan only ever removes ops. Both halves are asserted, because a merge that silently dropped an
-/// op would otherwise look like a merge.
+/// `scene_ops` is read *after* planning, so it says what the frame ended with, not what the scene
+/// asked for: two folds stand between the two — the emitter's (`batch/fold.rs`, which writes several
+/// boxes onto one op as they are emitted) and the planner's instanced lane (`plan/run.rs`, which
+/// groups the ops that remain). What the scene asked for is on the trace instead, as `raster.plan`'s
+/// `draws_before`.
+///
+/// The pin below is the instancing tripwire, and it used to read `draws == asked` — one draw per
+/// material op, deliberately, because that was the number II.8 had to beat and the day instancing
+/// landed was meant to show up here. It landed.
 #[test]
 fn the_draws_a_frame_issues_are_measured_against_the_ops_it_asked_for() {
     for count in [1usize, 4, 12] {
         let (ops, draws, merged) = measure_merge(&rects(count));
-        let asked = ops + merged;
-        println!("{count} rects: {asked} asked -> {ops} ops, {draws} draws, {merged} merged");
+        println!("{count} rects -> {ops} ops, {draws} draws, {merged} merged");
+        assert_eq!(ops, 1, "{count} rects of one paint planned to {ops} ops");
+        assert_eq!(draws, 1, "{count} rects of one paint cost {draws} draws");
         assert_eq!(
-            asked, count as u64,
-            "{count} rects should be {count} ops before planning, not {asked}"
-        );
-        assert!(
-            draws >= 1 && draws <= asked,
-            "{count} rects issued {draws} draws for {asked} ops: a draw that does not correspond \
-             to an op means the census is counting something else"
-        );
-        // The baseline, pinned deliberately: a material draw streams its own uniforms, so the
-        // batching cannot merge it and the ratio stays 1:1. That is the number II.8 has to beat,
-        // and this assertion is where the day instancing lands will show up.
-        assert_eq!(
-            draws, asked,
-            "{count} rects cost {draws} draws for {asked} ops: the one-draw-per-material-op \
-             baseline moved, so II.8's number in the roadmap needs re-measuring"
+            merged, 0,
+            "the vertex-range merge does not take surfaces at all; the lane is what grouped these"
         );
     }
 }

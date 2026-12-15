@@ -199,9 +199,23 @@ fn a_box_straddling_its_clip_is_not_in_the_batch() {
         stats.instance_blocked, 1,
         "the two unclipped boxes were not the ones the lane folded"
     );
-    let Op::SurfaceDirect { scissor, .. } = &batch.ops[0]
-    else {
-        panic!("a planned batch was not a surface op");
+    // The batch is *found*, not indexed: a run is emitted in key order, so which of the two ops is
+    // first says nothing about which one the lane folded.
+    let batch_op = batch
+        .ops
+        .iter()
+        .find(|op| {
+            matches!(
+                op,
+                Op::SurfaceDirect {
+                    instances: Some(_),
+                    ..
+                }
+            )
+        })
+        .expect("no op carried a batch");
+    let Op::SurfaceDirect { scissor, .. } = batch_op else {
+        unreachable!("found as a surface op");
     };
     assert_eq!(
         *scissor, None,

@@ -20,19 +20,17 @@ fn the_planner_merges_what_it_can_and_the_measurement_says_which() {
         "four disjoint draws of one image are one draw after planning, not {draws}"
     );
 
-    // Material draws: same paint, disjoint, and still one draw each.
+    // Material draws: same paint, disjoint, and now one draw — through two folds, neither of which
+    // is the vertex-range merge: the emitter writes the four boxes onto one op as it emits them, and
+    // the instanced lane is what makes one op one draw.
     let (ops, draws, merged) = measure_merge(&rects(4));
     println!("4 material surfaces: {ops} ops -> {draws} draws, {merged} merged");
     assert_eq!(
         merged, 0,
-        "no material draw may be merged without instancing"
+        "no material draw is merged by the vertex-range merge; the lane is what grouped these"
     );
-    assert_eq!(ops, 4, "four surfaces should be four ops");
-    assert_eq!(
-        draws, 4,
-        "four material draws must stay four: each streams its own uniforms, and a merge there is \
-         instancing, which is not built"
-    );
+    assert_eq!(ops, 1, "four surfaces of one program planned to {ops} ops");
+    assert_eq!(draws, 1, "four surfaces of one program cost {draws} draws");
 }
 
 /// What a bindless lane would buy, in draws, on the one scene where it can pay.
