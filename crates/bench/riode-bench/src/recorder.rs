@@ -80,6 +80,12 @@ pub struct FrameRecord {
     pub renderer_submit_cpu_ns: Option<u64>,
     /// Wait for a swapchain image, retries included: neither our work nor the GPU's.
     pub renderer_acquire_cpu_ns: Option<u64>,
+    /// The backend's pre-recording span: everything between the render entry point and the first
+    /// encoded command. A ceiling for `scene_build_ns` and `upload_cpu_ns`, never a sibling.
+    pub renderer_pre_encode_cpu_ns: Option<u64>,
+    /// Creating the view over the acquired image, and the backend's own `present` call.
+    pub renderer_view_cpu_ns: Option<u64>,
+    pub renderer_present_call_cpu_ns: Option<u64>,
     pub layout_nodes: u64,
     /// Nodes the frame decided to change, bindings the drains walked to decide it, nodes the damage
     /// plan entered, and layout's disposition decisions (recompute + cache hit + boundary).
@@ -1708,6 +1714,9 @@ impl BenchExtension {
             encode_submit_cpu_ns: diagnostics.renderer.encode_submit_cpu_ns,
             renderer_submit_cpu_ns: diagnostics.renderer.submit_cpu_ns,
             renderer_acquire_cpu_ns: diagnostics.renderer.acquire_cpu_ns,
+            renderer_pre_encode_cpu_ns: diagnostics.renderer.pre_encode_cpu_ns,
+            renderer_view_cpu_ns: diagnostics.renderer.view_cpu_ns,
+            renderer_present_call_cpu_ns: diagnostics.renderer.present_call_cpu_ns,
             layout_nodes: layout.total_nodes as u64,
             dirtied_nodes: diagnostics.invalidation.nodes_dirtied as u64,
             reactive_bindings: diagnostics.invalidation.reactive_bindings as u64,
@@ -1844,6 +1853,9 @@ const FRAME_METRIC_NAMES: &[&str] = &[
     "renderer_passes",
     "renderer_submit_cpu_ns",
     "renderer_acquire_cpu_ns",
+    "renderer_pre_encode_cpu_ns",
+    "renderer_view_cpu_ns",
+    "renderer_present_call_cpu_ns",
     "renderer_rect_vertices",
     "renderer_glyph_vertices",
     "renderer_image_vertices",
@@ -1876,6 +1888,9 @@ const FRAME_METRIC_ALIASES: &[(&str, &str)] = &[
     ("triangles", "renderer_triangles"),
     ("submit_cpu_ns", "renderer_submit_cpu_ns"),
     ("acquire_cpu_ns", "renderer_acquire_cpu_ns"),
+    ("pre_encode_ns", "renderer_pre_encode_cpu_ns"),
+    ("view_ns", "renderer_view_cpu_ns"),
+    ("present_call_ns", "renderer_present_call_cpu_ns"),
     ("passes", "renderer_passes"),
     ("draw_calls", "renderer_draw_calls"),
     ("scene_ops", "renderer_scene_ops"),

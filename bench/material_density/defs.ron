@@ -24,6 +24,10 @@
                 "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices",
                 "frame.instance_blocked", "frame.texture_blocked",
                 "frame.submit_cpu_ns", "frame.acquire_cpu_ns",
+                // The backend's fixed floor, split into the spans it had no name for: this workload's
+                // cheapest rung is a frame that draws almost nothing, so it is where a per-frame
+                // cost that does not scale shows up as the whole number.
+                "frame.pre_encode_ns", "frame.view_ns", "frame.present_call_ns",
                 "frame.compositions", "frame.uploaded_bytes",
                 // The GPU half of the same frame. A rung that is GPU-bound and flat in count is
                 // fill rate; one that is draw-bound and rising is per-box overhead.
@@ -52,6 +56,7 @@
             scenarios: ["scenario.plain", "scenario.shader", "scenario.fading"],
             group_by: "scenario_parameters",
             frame_metrics: [
+                "frame.pre_encode_ns", "frame.view_ns", "frame.present_call_ns",
                 "frame.draw_calls", "frame.passes", "frame.merged_draws", "frame.scene_ops",
                 "frame.triangles", "frame.gpu_scene_ns", "frame.compile_ns", "frame.total_ns",
                 "frame.uploaded_bytes",

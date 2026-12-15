@@ -87,6 +87,10 @@ impl WgpuRenderer {
     ) -> Result<Option<riode_core::runtime::RendererCounters>, BackendError> {
         let _raster_batch_probe =
             riode_core::runtime::semantic_probe(riode_core::runtime::Marker::RasterBatch);
+        // Measured unconditionally, like `acquire_cpu_ns`: two `Instant::now` calls a frame against
+        // the one span nothing named. It contains `scene_build_ns` and `upload_cpu_ns`, so it is a
+        // ceiling for them rather than a sibling — a report subtracts, it does not sum.
+        let pre_encode_started = std::time::Instant::now();
         let cache_hits_before = self.chunks.hits;
         let cache_misses_before = self.chunks.misses;
 
@@ -151,6 +155,9 @@ impl WgpuRenderer {
             ),
         );
         let (upload_bytes, upload_cpu_ns) = self.flush_uploads(measure_renderer_timing);
+        self.pre_encode_cpu_ns = Some(crate::counts::nanos(
+            pre_encode_started.elapsed().as_nanos(),
+        ));
         let encode_submit_cpu_ns = match self.encode_scene(
             base_color,
             setup.clear,
@@ -223,6 +230,9 @@ impl WgpuRenderer {
             encode_submit_cpu_ns: costs.encode_submit_cpu_ns,
             submit_cpu_ns: self.submit_cpu_ns,
             acquire_cpu_ns: self.acquire_cpu_ns,
+            pre_encode_cpu_ns: self.pre_encode_cpu_ns,
+            view_cpu_ns: self.view_cpu_ns,
+            present_call_cpu_ns: self.present_call_cpu_ns,
             uploaded_bytes: Some(costs.upload_bytes as u64),
             chunk_cache_hits: Some(costs.chunk_hits),
             chunk_cache_misses: Some(costs.chunk_misses),

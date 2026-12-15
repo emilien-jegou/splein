@@ -372,9 +372,24 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   no name** — encoder and pass setup, the present call, view creation, `pipeline_cache.flush`, damage
   selection, or the plan. Not a scaling problem: a floor under every UI, and one nobody has measured
   because every workload in the suite grows something.
+  - [x] **The split landed 2026-12-25**, three spans, measured unconditionally at two `Instant::now`
+    a frame each and reported as `frame.pre_encode_ns`, `frame.view_ns` and `frame.present_call_ns`:
+    - `pre_encode_ns` is everything between the render entry point and the first encoded command —
+      `timing.begin`, `begin_frame`, the chunk raster, the coverage audit, the batch plan, the damage
+      tint, the ring reservation and the upload flush. It is a **ceiling, not a sibling**: it contains
+      `scene_build_ns` and `upload_cpu_ns`, so the number this item wants is a subtraction.
+    - `view_ns` is the one `create_view` over the acquired image, and `present_call_ns` is
+      `queue.present` itself — not `frame.present_ns`, which is the host's own span around
+      presentation. Together they are the two candidates for a floor that is neither our work nor the
+      GPU's.
+    - Deliberately *not* instrumented: `pipeline_cache.flush` and the census/trace tail inside
+      `encode_scene`, because they are inside `encode_submit_cpu_ns` already and a fourth `Instant`
+      pair per frame would be paying for a number a subtraction gives. If the residual after this
+      still has a shape, the flush is the first thing to time.
   - Gate: the residual is either attributed to a stage or shown to be `wgpu` call overhead, by timing
     the backend's own phases on a workload that draws nothing (`material_density` at its cheapest rung
-    is already that frame).
+    is already that frame). The instrument exists; **the reading is owed to a ladder run**, which is
+    the only thing left in this item.
 
 - [ ] 📊 **Audit work proportionality [M]** — Measure which stages and how many nodes run for opacity,
   color, translation, text, dimensions and handler changes, including fixed-size containment.
@@ -484,7 +499,13 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Still owed before the audit can be called answered, and these are the two stages with **no unit
     price anywhere in the suite**. First, the same counts for shaping and paint at the command level
     (a row whose text is re-shaped is not a binding evaluation): no `defs.ron` under `bench/` demands
-    a shaping metric at all, so a text-only frame reports its shaping inside `compile_ns`. Second, a
+    a shaping metric at all, so a text-only frame reports its shaping inside `compile_ns`. The funnel
+    is single and already probed — `TextContext::shape`
+    (`crates/primitives/src/text/context.rs:115`) is the only place a layout is shaped, and it already
+    carries the `marker.text_cache` probe — so a duration is a small change: an accumulator in the
+    core runtime beside the marker, read into `RendererCounters`. What it needs first is a decision
+    the code cannot make: cold shapes only (the work, and zero on a cached frame) or every call (the
+    lookup cost, and never zero on a text page). Second, a
     *layout*-bound rung: every workload in the suite that lays out reports `frame.layout_visits` 1 and
     a flat `frame.layout_ns`, so layout has a measured floor and no measured ceiling — the deep-resize
     and reordering arms move poses and sizes, not documents.

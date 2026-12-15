@@ -156,6 +156,15 @@ pub(crate) enum MetricId {
     FrameSubmitCpuNs,
     #[serde(rename = "frame.acquire_cpu_ns")]
     FrameAcquireCpuNs,
+    // The backend's fixed floor, split into three spans it had no name for. `pre_encode_ns` is the
+    // containing span of the frame's own pre-recording work (it contains `scene_build_ns` and
+    // `upload_cpu_ns`), `view_ns` and `present_call_ns` are the two calls around it.
+    #[serde(rename = "frame.pre_encode_ns")]
+    FramePreEncodeNs,
+    #[serde(rename = "frame.view_ns")]
+    FrameViewNs,
+    #[serde(rename = "frame.present_call_ns")]
+    FramePresentCallNs,
     #[serde(rename = "frame.gpu_scene_ns")]
     FrameGpuSceneNs,
     #[serde(rename = "frame.gpu_layer_ns")]
@@ -286,6 +295,9 @@ impl MetricId {
             "frame.instance_blocked" => Self::FrameInstanceBlocked,
             "frame.submit_cpu_ns" => Self::FrameSubmitCpuNs,
             "frame.acquire_cpu_ns" => Self::FrameAcquireCpuNs,
+            "frame.pre_encode_ns" => Self::FramePreEncodeNs,
+            "frame.view_ns" => Self::FrameViewNs,
+            "frame.present_call_ns" => Self::FramePresentCallNs,
             "frame.gpu_scene_ns" => Self::FrameGpuSceneNs,
             "frame.gpu_layer_ns" => Self::FrameGpuLayerNs,
             "frame.gpu_chain_ns" => Self::FrameGpuChainNs,
@@ -372,6 +384,9 @@ impl MetricId {
             Self::FrameInstanceBlocked => "frame.instance_blocked",
             Self::FrameSubmitCpuNs => "frame.submit_cpu_ns",
             Self::FrameAcquireCpuNs => "frame.acquire_cpu_ns",
+            Self::FramePreEncodeNs => "frame.pre_encode_ns",
+            Self::FrameViewNs => "frame.view_ns",
+            Self::FramePresentCallNs => "frame.present_call_ns",
             Self::FrameGpuSceneNs => "frame.gpu_scene_ns",
             Self::FrameGpuLayerNs => "frame.gpu_layer_ns",
             Self::FrameGpuChainNs => "frame.gpu_chain_ns",
@@ -1679,7 +1694,13 @@ pub(crate) fn classify(id: MetricId) -> (&'static str, &'static str, &'static st
         // The two halves of a frame that belong to the driver: `queue.submit`, and the wait for a
         // swapchain image. Host CPU time, and lower is better — but a host that reads them as a
         // regression of our work would be wrong, which is why they are named for the driver.
-        MetricId::FrameSubmitCpuNs | MetricId::FrameAcquireCpuNs => ("ns", "lower", "host_cpu"),
+        // The three spans that answer where the backend's fixed per-frame cost is. Host CPU time,
+        // all three, and `pre_encode_ns` is a ceiling rather than a sibling of the two above.
+        MetricId::FrameSubmitCpuNs
+        | MetricId::FrameAcquireCpuNs
+        | MetricId::FramePreEncodeNs
+        | MetricId::FrameViewNs
+        | MetricId::FramePresentCallNs => ("ns", "lower", "host_cpu"),
         // The traversal counters: how much of the tree a pass walked, in the unit the
         // proportionality question is asked in. Counts, not times, so a busy host does not move
         // them — which is the only way an O(tree) pass can be told from a proportional one on a
@@ -1891,6 +1912,9 @@ fn all_metric_ids() -> Vec<MetricId> {
         FrameInstanceBlocked,
         FrameSubmitCpuNs,
         FrameAcquireCpuNs,
+        FramePreEncodeNs,
+        FrameViewNs,
+        FramePresentCallNs,
         FrameCulledDraws,
         FrameReplayedVertices,
         FrameGpuSceneNs,

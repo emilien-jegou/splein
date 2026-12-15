@@ -104,6 +104,27 @@ pub struct WgpuRenderer {
     /// image, or a compositor throttling, shows up here and nowhere else — which is why a frame that
     /// looks expensive and computes nothing is the case this answers.
     pub(crate) acquire_cpu_ns: Option<u64>,
+    /// Time the frame spent between entering the engine's render entry point and handing the first
+    /// command to an encoder: `timing.begin`, `begin_frame`, the chunk raster, the coverage audit, the
+    /// batch plan, the damage tint, the material ring reservation and the upload flush.
+    ///
+    /// The containing span of the frame's *pre-recording* work, and the reason it exists is that
+    /// `frame.raster_ns` had 0.37 ms of a 35-draw frame with no name inside it. `scene_build_ns` and
+    /// `upload_cpu_ns` are both parts of this, so this number is never added to them: the residual a
+    /// report wants is `pre_encode_ns - scene_build_ns - upload_cpu_ns`, and the plan is inside it
+    /// too (timed separately, but only when the trace is on).
+    pub(crate) pre_encode_cpu_ns: Option<u64>,
+    /// Time the frame spent creating the view over the acquired swapchain image.
+    ///
+    /// One `create_view` per frame, which should be nothing and is measured because "should be
+    /// nothing" is the assumption that has been wrong in this renderer before.
+    pub(crate) view_cpu_ns: Option<u64>,
+    /// Time the frame spent inside `queue.present` — the call that hands the acquired image back.
+    ///
+    /// Not `frame.present_ns`, which is the host's own span around presentation: this is the driver
+    /// call's own duration, inside the renderer, and it is the one candidate for the floor that is
+    /// neither our work nor the GPU's.
+    pub(crate) present_call_cpu_ns: Option<u64>,
     /// Time the frame spent inside `queue.submit`, split off the combined encode-and-submit number.
     ///
     /// `encode_submit_cpu_ns` stays the sum, so a report that never asked for the split reads as it

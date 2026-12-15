@@ -101,9 +101,13 @@ impl Presenting {
             acquire_started.elapsed().as_nanos(),
         ));
         self.renderer.apply_scroll_shifts(damage.scroll_shifts());
+        let view_started = std::time::Instant::now();
         let view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
+        self.renderer.view_cpu_ns = Some(crate::counts::nanos(
+            view_started.elapsed().as_nanos(),
+        ));
         // SAFETY of the split borrow: `frame` is owned, so the surface borrow ended at the acquire,
         // and the renderer is the only thing mutated below.
         let renderer =
@@ -114,7 +118,11 @@ impl Presenting {
             // frame it already showed, and the caller repaints on the next one.
             return Ok(None);
         };
+        let present_started = std::time::Instant::now();
         self.renderer.gpu.queue.present(frame);
+        self.renderer.present_call_cpu_ns = Some(crate::counts::nanos(
+            present_started.elapsed().as_nanos(),
+        ));
         Ok(Some(renderer))
     }
 

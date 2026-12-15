@@ -65,6 +65,22 @@ pub struct RendererCounters {
     /// swapchain with every image in flight, a surface that has to be reconfigured. A frame that is
     /// expensive here and cheap everywhere else is the shape this exists to make visible.
     pub acquire_cpu_ns: Option<u64>,
+    /// Host CPU time between entering the render entry point and the first encoded command: the
+    /// frame's *pre-recording* work, as one span.
+    ///
+    /// A ceiling, not a sibling: `scene_build_ns` and `upload_cpu_ns` happen inside it, and so do the
+    /// batch plan, the damage tint and the material ring reservation. It exists because
+    /// `frame.raster_ns` carried a fixed residual of ~0.37 ms on a 35-draw frame with no name inside
+    /// it, and a report needs subtraction between named spans rather than a guess about wgpu.
+    pub pre_encode_cpu_ns: Option<u64>,
+    /// Host CPU time spent creating the view over the acquired swapchain image.
+    pub view_cpu_ns: Option<u64>,
+    /// Host CPU time spent inside the backend's `present` call itself.
+    ///
+    /// Distinct from the runtime's `present_ns`, which spans the host's presentation step: this is
+    /// the driver call alone, and it is a candidate for a floor that is neither our work nor the
+    /// GPU's.
+    pub present_call_cpu_ns: Option<u64>,
     /// Host CPU time encoding and submitting GPU commands; not GPU execution.
     pub encode_submit_cpu_ns: Option<u64>,
     pub uploaded_bytes: Option<u64>,
