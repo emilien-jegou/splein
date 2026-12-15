@@ -342,6 +342,8 @@ the shape to suspect before a fill-rate one.
     second reading is owed by a *scroll* page: a window mounting new content is where a pipeline that
     could have been prepared shows up, so `scroll_storm.scenario.tide`'s `frame.compositions` must be
     flat while `scroll_rows` grows, and a rung where it is not names the variant that was missed.
+  - First reading: tide's `frame.compositions` is flat while it mounts nine rows a frame, so the `churn`
+    arm's delta remains the only unprepared-pipeline price on record.
   - Gate: measured cold/warm variant census and feasibility decision cover dynamic paints, binary size,
     cache invalidation, device loss and target platforms; identify removable fallbacks and safe worker
     failure/compilation-error behavior.
@@ -363,6 +365,10 @@ the shape to suspect before a fill-rate one.
     past the run's own budget, which is the statistic this item says it owes. Demanded by `pacing/` at
     60 and 120 Hz and by `churn_storm.scenario.pulse` (an unpaced page whose frames are 30-70 ms), the
     two shapes a wake policy can be wrong about. `frame.present_overrun_ns` beside it says how late.
+  - First reading, 2026-12-27: `frame.missed_deadline` reads 0.36 on tide (36 % of an uncapped
+    window's frames are later than the display interval), 1.00 on pingpong and pulse, 0.02 on layers —
+    the fraction separates a frame that cannot keep up from one that is dawdling, which the p99 could
+    not.
   - Gate: traces compare wake, work, submission and display where available at 60/120 Hz, deferred
     pipeline frames and surface errors; report tail latency/deadline misses and recommend a policy and
     fallback for missing presentation feedback.
@@ -395,6 +401,8 @@ the shape to suspect before a fill-rate one.
     it was woken for. The mailbox has to lower `frame.missed_deadline` without raising `frame.total_ns`
     per presented state — a policy that skips frames and costs the same per frame has moved the problem
     into the queue.
+  - First reading: pulse misses every deadline (mean 1.00) at 28.80 ms a frame, so there is a queue to
+    bound; nothing yet produces a second state per interval.
   - Gate: overload simulation and prototype show bounded pending work, reliable wake/shutdown, no lost
     final update, and measured latency versus current behavior.
   - Needs: ownership audit and baseline.
@@ -410,6 +418,9 @@ the shape to suspect before a fill-rate one.
     one event, and the ladder takes the burst from 8 samples a frame to 1 024. Coalescing has to move the
     first number without moving `frame.dirtied_nodes` further than the motion justifies; a policy that
     lowers both simply dropped input.
+  - First reading: 32 events a frame cost 4.84 ms (151 µs each) and touch 19 nodes — almost all of it
+    delivery, so coalescing the 24 pointer samples into one is worth ~3.6 ms a frame on this arm before
+    it changes a pixel.
   - Gate: replay tests prove ordering, accumulated scroll and gesture boundaries, and document semantics
     of deliberately coalesced events.
 
@@ -441,6 +452,10 @@ the shape to suspect before a fill-rate one.
     `proportion.scenario.colour` (a drained document). Resident bytes cannot see this question: a frame
     that allocates and frees the same working set leaves RSS flat, and a snapshot design is judged on
     whether it moves this rate.
+  - First reading: pulse, a whole new state every frame, spends 19.57 ms of 28.80 ms (68 %) in
+    `frame.drain_ns` for 1 001 dirty nodes — **19.6 µs per changed row**, six times the 2.2-4.3 µs per
+    *prop* binding the drain item measured, because a structural change is not a prop write. That unit
+    is the number a snapshot design has to move.
   - Gate: benchmark allocations, copying, cache behavior, traversal and memory on sparse and broad
     updates; establish generation lifetime and resource safety before choosing a representation.
   - Needs: ownership audit and work-proportionality baseline.
@@ -457,6 +472,8 @@ the shape to suspect before a fill-rate one.
     `churn_storm.scenario.burst`, read against `frame.missed_deadline`. What a deadline policy buys is
     the input section staying small while the frame that contains it runs late — a policy that shrinks
     both has done nothing, and the pair says which happened.
+  - First reading: burst spends 4.84 ms of a 12.96 ms frame (33 %) delivering 32 events, 151 µs each,
+    and touches 19 nodes — so the cost is dispatch and hit-testing, not the tree.
   - Gate: overload scenarios demonstrate bounded input latency, eventual low-priority progress and
     atomic required-frame completion; report deadline misses and cost-estimation errors.
 
@@ -470,8 +487,17 @@ the shape to suspect before a fill-rate one.
   - Budget, and it is a ratio rather than a duration: `scroll_storm` walks `scroll_rows` from 20 000 to
     5 000 000 over `scenario.tide`, `scenario.pingpong` and `scenario.grid`, and `frame.layout_nodes` and
     `frame.scene_ops` must stay flat in it. `scenario.flood` mounts every row instead, so the same two
-    counts are linear there by construction — that arm is what makes the flatness of the others a
-    measurement rather than an assumption. The frontier is the row count at which a windowed arm bends.
+    counts are linear there when it changes — that arm is what makes the flatness of the others a
+    measurement rather than an assumption, and the first reading below corrected what "linear" means for
+    it. The frontier is the row count at which a windowed arm bends.
+  - First reading, 20 000 logical rows: tide 326 layout nodes, 62 ops, 13.99 ms; pingpong the same 326
+    nodes but 20.54 ms; grid 1 157 nodes, 386 ops, 28.66 ms. A *cell* window therefore costs 3.5× the
+    nodes of a row window, so coverage is per-axis rather than one number. The ladder still owes the
+    flatness in `scroll_rows`. Two corrections the first run taught `scenario.flood`: at rest 2 000
+    mounted rows are **cheap** — 92 ops, 6.80 ms — because the compile culls to the viewport, so
+    mounting everything is not what the compile walks; and when those rows change the whole column
+    re-solves at **12 001 layout nodes, 556 ms**, on one frame in four. Virtualization's paint argument
+    is weak in this engine and its layout-and-drain argument is the whole case.
   - Gate: measure mounted/layout/paint work as logical counts grow; identify gaps in variable sizes,
     accessibility, keyboard focus, anchoring and scroll-position stability, with tests for each.
 
@@ -508,6 +534,8 @@ the shape to suspect before a fill-rate one.
     on frames whose state was already superseded when they finished, i.e. the compile that cancellation
     would have dropped. `frame.cached_chunks` beside it says how much of that could have been reused
     instead, which is the cheaper answer whenever it is available.
+  - First reading: pulse compiles 0.51 ms of 28.80 ms — 1.9 % — so cancelling compile on this arm
+    would save almost nothing, and the item's weight belongs on the drain instead.
   - Gate: sustained input still presents frames, preserves resources and damage, and improves latency
     after accounting for wasted work.
 
@@ -520,6 +548,10 @@ the shape to suspect before a fill-rate one.
     one isolation layer each. `frame.compile_ns` divisible by `frame.layers` is what a moving layer costs
     that it should not: the win is that content which did not change stops paying compile at all, while
     `frame.raster_ns` and `frame.gpu_composite_ns` stay the price of the composite it still owes.
+  - First reading: 96 isolated cards of static content cost an 11.62 ms frame — `raster_batch` 7.89 ms
+    (82 µs per layer) and compile 2.19 ms (23 µs) — with `frame.drain_ns` at 0.29 ms because nothing in
+    the content changed. A moving layer therefore pays ~120 µs a frame for content it did not touch,
+    and that is the ceiling on what late latching can return.
   - Gate: consistency contract and measurements cover clips, hit testing, effects, damage, accessibility,
     exposed edges and stale content; reject arbitrary layout-affecting updates.
 
@@ -533,6 +565,9 @@ the shape to suspect before a fill-rate one.
     content static, transform moving. What a layer costs to recomposite on its own is `frame.raster_ns`
     plus `frame.gpu_composite_ns`; what it costs today is that plus `frame.compile_ns` and the whole
     frame's `frame.total_ns`. The ratio between the two is the ceiling on what independence can buy.
+  - First reading: at 96 layers the ratio is 7.89 ms of raster against an 11.62 ms frame — but the
+    7.89 ms is one pass in this engine, so the ceiling is a fifth of the frame, not the two thirds the
+    item hoped for.
   - Gate: measured feasibility report states achievable rates and failure modes under load and compares
     the approach against simpler decoupling.
 
@@ -548,6 +583,10 @@ the shape to suspect before a fill-rate one.
     is two viewports and reverses every frame, so preparation for the direction just left is wasted every
     other frame: the gap between the two arms' `frame.layout_nodes` is what lookahead is currently paying
     for nothing, and a prediction that works has to close it while `tide`'s stays put.
+  - First reading: the gap between the two arms is not in nodes — both report 326 — but in time:
+    20.54 ms against 13.99 ms, 77 % of it layout. A jump to a region the window has not just visited
+    costs 6.5 ms more than a stride over the same row count, and that difference is what preparation
+    ahead of the viewport would have to erase.
   - Gate: compare hit rate, wasted work, memory and input latency for direction changes and incorrect
     predictions; enforce cancellation and CPU/GPU budgets.
 

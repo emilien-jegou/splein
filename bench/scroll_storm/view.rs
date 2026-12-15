@@ -47,9 +47,22 @@ const TIDE_STEP_PX: f32 = 240.0;
 /// How far the `pingpong` arm jumps between two frames: two viewports, so no row survives the jump.
 const PINGPONG_JUMP_PX: f32 = 2.0 * WINDOW_H;
 
-/// Logical rows the windowed arms index, and the rows the `flood` arm mounts.
+/// Logical rows the windowed arms index.
+///
+/// A logical count, which is the point: two hundred thousand of them cost a viewport's worth of work
+/// because a window mounts a viewport's worth of rows.
 pub(crate) fn rows() -> usize {
     riode_bench::count_parameter("scroll_rows", 200_000)
+}
+
+/// Rows the `flood` arm *mounts*, which is the same axis read the other way.
+///
+/// Its own knob because its default cannot be the windowed arms': two hundred thousand rows are cheap
+/// to index and impossible to mount, so a bare `run scroll_storm.scenario.flood` with a shared default
+/// would sit in layout for minutes and report a timeout rather than a frame. Two thousand of these rows
+/// is already a frame a laptop notices, and the ladder climbs from two hundred.
+pub(crate) fn flood_rows() -> usize {
+    riode_bench::count_parameter("scroll_flood_rows", 2_000)
 }
 
 /// Cells of overscan on either side of the visible window.
@@ -104,37 +117,56 @@ fn hue(id: usize) -> u32 {
 
 /// One page, at the shape the scenario set.
 #[component(name = "scroll_storm::Page")]
-pub(crate) fn Page(arm: Arm, rows: usize, overscan: usize) -> impl IntoElement {
+pub(crate) fn Page(arm: Arm, rows: usize, flood_rows: usize, overscan: usize) -> impl IntoElement {
     match arm {
         Arm::Tide => tide_page(rows, overscan).into_element(),
         Arm::PingPong => pingpong_page(rows, overscan).into_element(),
         Arm::Grid => grid_page(rows, overscan),
-        Arm::Flood => flood_page(rows).into_element(),
+        Arm::Flood => flood_page(flood_rows).into_element(),
     }
 }
 
-/// One row: three nested boxes with a border each, and two text runs at the leaf.
+/// The inside of one row: three nested boxes with a border each, and two text runs at the leaf.
 ///
 /// Deliberately not a single rect. A page of identical rects is a page a batch lane folds into one
 /// draw, and the per-row cost this workload exists to measure would be folded with it.
-#[component(name = "scroll_storm::Row")]
-fn Row(index: usize) -> impl IntoElement {
+fn row_body(index: usize) -> Element {
     let outer = hue(index);
     let inner = hue(index ^ 0x005A_5A);
     view! {
-        <row w="fill" h=ROW_H fill=outer>
-            <col w="fill" h="fill" fill=inner>
-                <row w="fill" h="fill" fill=hue(index ^ 0x000F_0F)>
-                    <text fs=10.0 color=TEXT_INK>{format!("row {index:06} pack my box with five dozen liquor jugs")}</text>
-                </row>
-                <row w="fill" h="fill" fill=hue(index ^ 0x0077_77)>
-                    <text fs=9.0 color=TEXT_INK>{format!("{index:06} · {index:06} · {index:06}")}</text>
-                </row>
-            </col>
-        </row>
+        <col w="fill" h="fill" fill=inner>
+            <row w="fill" h="fill" fill=hue(index ^ 0x000F_0F)>
+                <text fs=10.0 color=TEXT_INK>{format!("row {index:06} pack my box with five dozen liquor jugs")}</text>
+            </row>
+            <row w="fill" h="fill" fill=hue(index ^ 0x0077_77)>
+                <text fs=9.0 color=TEXT_INK>{format!("{index:06} · {index:06} · {index:06}")}</text>
+            </row>
+        </col>
     }
-    .prop::<stroke>((1.0, Color::from(outer)))
     .into_element()
+}
+
+/// One row of a windowed arm: a fixed height, because a track table states it.
+#[component(name = "scroll_storm::Row")]
+fn Row(index: usize) -> impl IntoElement {
+    let outer = hue(index);
+    view! { <row w="fill" h=ROW_H fill=outer>{row_body(index)}</row> }
+        .prop::<stroke>((1.0, Color::from(outer)))
+        .into_element()
+}
+
+/// One row of the unwindowed arm, whose height is the measured change rather than a constant.
+///
+/// A mounted row that never changes costs nothing per frame, and that is not a defect: the compile
+/// culls to the viewport, which this arm measured before it was given a change — 2 000 mounted rows
+/// reported 92 ops and a 6.6 ms frame. What an unwindowed list costs is *changing*, so the row's own
+/// extent is a sawtooth in the frame step and every mounted row has to be laid out again.
+#[component(name = "scroll_storm::FloodRow")]
+fn FloodRow(index: usize, height: Computed<f32>) -> impl IntoElement {
+    let outer = hue(index);
+    view! { <row w="fill" h=height fill=outer>{row_body(index)}</row> }
+        .prop::<stroke>((1.0, Color::from(outer)))
+        .into_element()
 }
 
 /// One grid cell: the same shape at a cell's size, so the two-axis arm carries the same per-cell work.
@@ -298,9 +330,15 @@ fn grid_page(rows: usize, overscan: usize) -> Element {
 /// ratio to `tide` at the same row count.
 fn flood_page(rows: usize) -> Element {
     let sc = use_scroll(0.0);
+    // One ticker, driving both the scroll and the phase: two zero-period intervals in one component
+    // were measured starving each other, so the rows changed on one frame in four and the arm reported
+    // a median of nothing. The scroll write is the same write the phase needs, so one callback states
+    // both.
+    let phase = use_signal(0u64);
     {
         let sc = sc.clone();
         use_interval(0.0, move || {
+            phase.update(|phase| *phase = phase.wrapping_add(1));
             let max = sc.max().get();
             if max <= 0.0 {
                 return;
@@ -312,7 +350,12 @@ fn flood_page(rows: usize) -> Element {
     let height = extent(ScrollTrack::uniform(ROW_H).total(rows));
     let mut list = group().col().w(Size::fill()).h(height);
     for index in 0..rows {
-        list = list.child(view! { <Row index=index /> });
+        // A sawtooth in the frame step, per row: every mounted row changes height on every frame, by
+        // enough that the column re-solves rather than absorbing it, so nothing can be reused and the
+        // arm's cost is linear in what it mounted. A two-point wobble was measured being quantised
+        // away — most frames relaid out nothing at all — which is why the step is a whole row.
+        let extent = phase.map(move |phase| ROW_H + as_points((phase + index as u64) % 2) * ROW_H);
+        list = list.child(view! { <FloodRow index=index height=extent /> });
     }
     view! {
         <col w="fill" h="fill" fill=BG>

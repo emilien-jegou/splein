@@ -32,13 +32,18 @@
                 "frame.present_interval_ns", "frame.missed_deadline",
                 "frame.gpu_scene_ns", "frame.gpu_layer_ns", "frame.gpu_composite_ns",
             ],
-            markers: [EventDispatch, ReactiveUpdate, LayoutResolve, RasterBatch, PostLayout],
+            // No `EventDispatch` here: only `burst` delivers input, and a marker demanded by an arm
+            // that never fires refuses the run rather than reporting a zero.
+            markers: [ReactiveUpdate, LayoutResolve, RasterBatch, PostLayout],
             system: [
                 "system.process_cpu_user_ns", "system.gpu_utilization_pct",
                 "system.pmu_instructions_per_frame", "system.pmu_branches_per_frame",
                 "system.pmu_cycles_per_frame", "system.pmu_cache_misses_per_frame",
             ],
         ),
+        // `burst` alone: the one arm that hands the engine events, so the one arm that can demand the
+        // dispatch marker. Its frames and system list are the base profile's.
+        (id: "churn_storm_input", extends: Some("churn_storm"), markers: [EventDispatch]),
     ],
     reports: [
         (
@@ -63,7 +68,7 @@
             target: "churn-storm-bench",
             description: "a grid of pointer-listening boxes under a burst of pointer and wheel events every frame",
             tags: ["churn", "input", "coalescing"],
-            capture: "churn_storm",
+            capture: "churn_storm_input",
             primary_metric: (metric: "frame.input_events", statistic: P50),
             warmup_frames: 6,
             sample_frames: 400,

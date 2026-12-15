@@ -16,6 +16,7 @@ fn main() {
         .expect("the benchmark environment riode-bench run provides");
     let arm = Arm::of(&run.scenario);
     let rows = view::rows();
+    let flood_rows = view::flood_rows();
     let overscan = view::overscan();
     run.handle
         .set_metadata("scroll_arm", arm.name())
@@ -23,6 +24,9 @@ fn main() {
     run.handle
         .set_metadata("scroll_rows", rows)
         .expect("record the logical row count");
+    run.handle
+        .set_metadata("scroll_flood_rows", flood_rows)
+        .expect("record the mounted row count");
     run.handle
         .set_metadata("scroll_overscan", overscan)
         .expect("record the overscan");
@@ -43,6 +47,6 @@ fn main() {
             FpsLimit::Custom(run.pacing_hz)
         })
         .extension(run.extension)
-        .run(move || view::Page(arm, rows, overscan).into_element());
+        .run(move || view::Page(arm, rows, flood_rows, overscan).into_element());
     run.handle.finish();
 }
