@@ -12,116 +12,135 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
 
 ## p1
 
-- [ ] 📊 **Audit work proportionality [M]** — Measure which stages and how many nodes run for opacity,
-  color, translation, text, dimensions and handler changes, including fixed-size containment.
-  - Why: `tree/flags.rs` already defines dirty categories and `runtime/boundary.rs` finds layout
-    boundaries; the remaining question is propagation and actual work, not adding another flags type.
-    It was opened on a reading of 42-46 ms of `frame.reactivity_ns` for 32 changed rows in 2 000, and
-    the instrument's first job was to say where that time went: 87 ms of it, at 4 000 rows, was the
-    notification walk going quadratic, and another 16 ms was a host wake per subscriber. Both are
-    fixed below. What the number was never going to be is "21 µs for an integer comparison" — the
-    probe reads a per-frame signal from every row, so the tree it dirties every frame is the whole
-    tree by construction. It stays first because the remaining cost is still the largest avoidable
-    CPU term in a frame, now with a unit price instead of an anecdote.
-  - [x] The counters the gate names, landed: `frame.reactive_bindings`, `frame.paint_bindings`,
-    `frame.dirtied_nodes`, `frame.damage_nodes`, `frame.layout_visits`, and the frame as a partition
-    (`frame.input_ns`, `motion_ns`, `drain_ns`, `post_layout_ns`, `overlay_ns`, `unattributed_ns`).
-    `frame.reactivity_ns` is now the ticker advance alone and `frame.layout_ns` excludes the drain;
-    `runtime/frame_counters_tests.rs` pins every counter in both directions.
-  - Measured the same day, and it changed two claims. `frame.unattributed_ns` is 3-12 µs on frames
-    from 1.3 ms to 37 ms: the 134 ms hole is closed. But `frame.dirtied_nodes` **equals the row count
-    on every rung of every arm** — each row reads `use_frame_steps()`, so a per-frame signal dirties
-    the whole tree by construction and `frame.reactive_bindings` is N too. "O(tree) where the change
-    is 32 rows" was half the probe's shape; what the framework owes is the unit cost left over:
-    1.1-3.6 µs per binding, 468 of which per frame change nothing.
-  - [x] Fixed, `invalidate_roots`: the queued-observer dedupe was a linear scan of a `SmallVec`, so
-    one write to a signal N rows read cost N²/2 comparisons. 4 000 rows: 120.3 ms frame → 39.1 ms.
-  - [x] Fixed, `notify_subscriber`: `on_dirty` (the host waker, a queued event per call) fired per
-    subscriber, so 4 000 dirty rows enqueued 4 000 wakes before drawing. One wake per idle→dirty
-    transition: tick advance at 4 000 rows 16.7 ms → 0.86 ms, frame 39.1 → 20.0 ms. The requeue path
-    wakes too, since it fills a set the transition cannot see — `a_write_wakes_the_host_once_however_
-    many_subscribers_it_dirties` pins all three transitions.
-  - Neither fix moved `colour` or `opacity`: their frontier is raster-bound. These are walk fixes and
-    only the walk-bound arm moved — the honest shape of the win.
-  - What is left at the top rung, in order: `frame.drain_ns` 12.1 ms of 20.0 ms (3.0 µs per binding,
-    still rising with N), `frame.layout_ns` 3.0 ms, `frame.compile_ns` 1.2 ms. So the next target is
-    the binding application itself — a binding whose value did not change should be cheaper than
-    3 µs, and 468 of every 500 change nothing. Two leads are already cleared so nobody re-derives
-    them: `enter_node`'s ancestor walk allocates only when a node actually has providers (so it is
-    not the cost), and `NodeBindings` is one `Rc` (so its per-evaluation clone is a refcount bump).
-    What remains is the evaluation chain — `Computed::get` takes three separate `RefCell` borrows and
-    a downcast per read, `ensure_fresh` re-borrows by construction — and the cache behaviour of
-    walking four thousand scattered nodes. The structural fix is value-gated propagation (an
-    unchanged computed does not queue its subscribers), which is the [L] item below and wants the
-    eager-recompute price measured first.
-  - [x] Fixed, the binding clone: the largest identifiable share of the 3 µs per binding was located
-    and it was not the reactive graph. `update_layout` deep-cloned the whole `NodeStyle` **per bound
-    dimension** (`tree/binding.rs:204`, `let before = style.clone()`) and then diffed the whole style
-    to decide `changed` (`binding.rs:206`) — the same shape the four `NodeStyle` clones in the
-    compile path had. `dsl::prop::apply_sizing` now writes the three fields a `Sizing` reaches and
-    answers `changed` itself, so the drain path clones nothing. The other half of the finding is a
-    policy question, not a defect, and is still open: value-gated propagation contradicts a policy
-    this tree states out loud: `reactive/memo.rs:14-21` promises "there is no equality filter … that
-    keeps `T: PartialEq` off the signature", and `memo_tests.rs:142,169` pin it, so a derivation over
-    a type without `PartialEq` is legal today. Gating on value is therefore an opt-in surface
-    (`Signal<T> where T: PartialEq`), not a default, and it also cannot see a binding whose
-    dependency is a *flag* (`DirtyFlags::INTERACTION`, `scheduler.rs:202`) or a compute closure with
-    side effects — skipping the recompute would drop its writes.
-  - [x] Fixed, fixed-size containment: boundary selection demanded *both* axes stated
-    (`is_layout_boundary`), so a keystroke inside a `w="fill" h=260` card relaid the whole document.
-    Boundary selection now asks the question propagation already asks — does this box's size read its
-    content — and `runtime/boundary_tests.rs` pins both directions. `edit_latency.type_tail`, 8 000
-    rows: `frame.layout_visits` 8 002 → **1**, `frame.layout_ns` 5.59 → 0.50 ms (now flat in list
-    size), frame 12.68 → 7.62 ms.
-  - [x] `edit_latency` and `scale_ladder` now demand the traversal counters, which is what made the
-    above legible in one run: a keystroke dirties 2 nodes and evaluates 2 bindings at every list size
-    (0.03 ms of drain), so the reactive layer is proportional when the change is.
-  - [x] `edit_latency`'s `control` arm could not run at all: it demanded the `TextCache` probe while
-    its body is a constant string, and a demanded probe that never fires makes a run unavailable — so
-    the *baseline* of a three-arm delta was missing. It has its own `baseline` profile now.
-  - Next, and it is the biggest per-frame cost left: `frame.compile_ns` is **the whole tree's cost,
-    every frame**, whatever changed. The control arm proves it — 1 node dirtied, 3 damage visits, no
-    layout, `frame.scene_ops` flat at 77, and `compile_ns` still runs 0.19 → 2.77 ms over 1 000 →
-    8 000 rows, 67 % of a 4.14 ms frame. Measured cause, not guessed: 200 plain rows compile to *one*
-    stacking context and *one* chunk (so the retained partition's `place` is O(1) and is not it), and
-    `resolve_replay` gates a chunk's reuse on `!dirty.contains(SUBTREE_DIRTY)` — a flag
-    `mark_node_dirty` sets on **every ancestor up to the root** for any mark. So one changed node
-    forces every ancestor chunk to re-walk its whole subtree and compare, which is where the
-    ~0.35 µs per node goes. The fix is a design decision, not a patch: that flag carries two
-    meanings (damage needs the ancestor chain; this subtree's content changed) and the compile gate
-    needs the second. A per-subtree content generation, bumped where a descendant actually re-emits,
-    is the cheap version to price first.
-  - [x] `NodeStyle` was deep-cloned per node in four hot paths — `emit_node_content` (per leaf per
-    compile), `refit_leaf_to_width`, `measure_min_size` and `intrinsic_for` — every time only to dodge
-    a borrow the call did not need (`PaintCall` and the refit take the style and the state as separate
-    borrows). Disjoint field borrows instead: `compile_ns` 2.77 → 2.48 ms at 8 000 rows, and the
-    layout arms unchanged within noise. Small, and that is the finding: the copies were not the cost,
-    so what follows is a design question, not a leak to chase.
-  - `frame.damage_nodes` is 8 004 for the same two-node change, for the same reason at the other end:
-    a frame that laid out at all walks damage from the root.
-  - [x] The probe's own shape is now separable from the framework's. `bench/proportion` gained a
-    fourth arm, `pinned`: the same 32 changed rows, in a tree where only they read the frame clock —
-    every other row is a static box that reads nothing — so `frame.dirtied_nodes` is 32 at every tree
-    size instead of the row count, and what grows with the tree is the framework's own walk (compile,
-    damage, per-frame passes). Its `probe_shape` report groups by tree size, because a growth *within*
-    one arm is now the question and a delta *between* arms was the only one the old three could
-    answer. **Measured 2026-12-23:** `frame.dirtied_nodes` is **32 at 500, 1 000, 2 000, 4 000 and
-    8 000 rows**, `frame.scene_ops` and `frame.draw_calls` are flat at 66, and the frame grows from
-    2.52 to 12.49 ms. So the frontier is **8 000 rows** for a 32-row change, and everything it pays for
-    above the change itself is one term: `frame.compile_ns` 0.12 → 2.54 ms over that sweep, i.e.
-    **~0.3 µs per node, per frame, whatever changed** — 20 % of the frame at 8 000 rows and structurally
-    O(document). That is the chunk item's number, measured apart from the probe's shape for the first
-    time, and it says the item is worth its [L].
-  - Still owed before the audit can be called answered: the same counts for shaping and paint at the
-    command level (a row whose text is re-shaped is not a binding evaluation).
-  - Where: `tree/{flags,invalidation,router,cache}.rs`, `runtime/{scheduler,boundary,diagnostics}.rs`,
-    layout and compile pipeline. `DirtyFlags` has MEASURE/LAYOUT/PAINT/INTERACTION/SCROLL plus
-    SUBTREE_DIRTY; `mark_node_dirty` propagates measurement to ancestors until a boundary or
-    non-content-fitting parent. COMPOSITE and STYLE are not currently flags.
-  - Gate: reproducible small-change/large-tree workloads compare visited nodes, layout, shaping, paint,
-    damage and hit testing; flag avoidable work without weakening correctness. First entry is the
-    2 000-row / 32-row-touch workload in `bench/proportion/`, which must report bindings and nodes
-    per pass and leave no stage unattributed.
+- [ ] ⚡ **Spend the GPU's headroom instead of the CPU's [M]** — the suite now measures both halves of
+  every frame, and they are not close: at 2 048 boxes covering a full window the GPU takes **0.19 ms**
+  (`plain`) to **0.35 ms** (`shader`, a 64-iteration dependent fragment chain) while the frame costs
+  **7.94–8.09 ms** of CPU. That is a ratio of roughly **40:1 against the GPU**, and it reframes four
+  decisions this file has been carrying one at a time, because in each of them the CPU is spending
+  work to economise the resource that is idle.
+  - **Damage precision.** `edit_latency.type_tail` at 8 000 rows: the damage walk (`frame.spatial_ns`)
+    costs **3.21 ms** and visits **8 004 nodes** to keep the repaint small, while `frame.scene_ops` is
+    **77** and the raster it protects is **1.24 ms**. Precise damage buys *pixels*, and pixels are the
+    thing there are forty of. Over-damaging is always safe (the unsound direction is pruning), so
+    "walk unless the walk would exceed K nodes, then damage the viewport" looks like a cheap policy
+    this data supports — and it is a smaller change than the rect epoch the item below carries.
+    - **Checked, and it is not cheap: the walk is not only accumulating damage.** `resolve_spatial_
+      and_damage` (`pipeline/damage.rs:540`) writes three memos per node it enters —
+      `last_painted_bounds`, `last_painted_flow`, `subtree_bounds` (`damage.rs:641-645`) — and the
+      first two are what the *paint-only* path diffs on the next frame while the third is the chunk
+      bound the scene build culls against. Bailing out mid-walk therefore buys nothing: the memos
+      still have to be written or the next frame damages from a stale position and culls with a stale
+      bound, which is the unsound direction. Over-damaging is safe; *under-maintaining* is not. The
+      cap is only reachable once memo maintenance stops being a full walk — the moved-subtree witness
+      (a rect epoch) the item below already asks for, which is what makes the two findings one item
+      rather than two.
+  - **Isolation for alpha.** An `opacity=` layer is two CPU passes and an effect draw per box at ~0.1 ms
+    of raster each (`fading`: raster 1.31 → 9.37 → 20.24 ms at 64 → 128 → 256 boxes), to express a
+    multiply the fragment stage does for nothing. Fold 2 is therefore not only a pass saving; it is
+    moving arithmetic from the expensive side to the free one.
+  - **Replay copies.** A retained chunk replays by copying its vertices into the live buffers
+    (`frame.replayed_vertices` is a **constant 36 408 per frame** in `cold_arm.warm` at every rung)
+    and rebuilding every op with rebased ranges — CPU work to reproduce geometry the GPU already holds,
+    re-drawable from the same buffer with a translated uniform.
+  - [x] **Draw submission**, the cause found and fixed: ~**2.6 µs of CPU per draw** (`material_density`,
+    1 024 → 2 048 boxes: raster 2.67 → 5.79 ms) for quads the GPU submits in 0.19 ms. This is
+    `canvas.md`'s batching audit, and its `frame.instance_blocked` of 0 said the lane was not
+    refusing draws — never seeing them. The reason was the lane's key: it hashed the five `Arc`
+    addresses of the paint's chains, and `Chain::collect` allocates a fresh chain per element, so a
+    page of one `fill=` handed every box its own paint and no two boxes ever shared a key. The key is
+    now `material_pipeline::batched_surface_key` — the pipeline cache's own composition signature at
+    the batched lane, i.e. the *program*: pass code of both phases of the surface, the mask as code,
+    the lane. `op_key` keeps the address key, where being too fine costs nothing and never changes a
+    pixel; `command/batch/plan/instance_tests.rs` pins both directions (alike paints merge, a pass
+    whose body differs does not).
+  - **Measured 2026-12-24, the reading this item owed.** `material_density`, mean over each rung's
+    frames, commit `33ea0354`:
+
+    | arm | boxes | `draw_calls` | `raster_ns` | `total_ns` | `gpu_scene_ns` |
+    | --- | --- | --- | --- | --- | --- |
+    | `shader` | 32 | 35 → **4** | 1.06 → 0.87 | 1.11 → 0.92 | 0.156 → 0.143 |
+    | `shader` | 1024 | 1027 → **4** | 2.94 → 2.19 | 3.46 → 2.76 | 0.175 → 0.170 |
+    | `shader` | 2048 | 2051 → **4** | 6.04 → 4.49 | 7.32 → **5.86** | 0.353 → 0.310 |
+    | `plain` | 2048 | 2051 → **4** | 5.88 → 4.78 | 7.16 → **6.43** | — |
+
+    `frame.triangles` is **identical before and after at every rung** (4 102 at 2 048), which is the
+    shape of the win: the same picture, submitted four times instead of two thousand. The GPU charge
+    does not go up — it goes slightly *down*, because 2 048 submissions are themselves work in the
+    queue. Two corrections to what this file had assumed: `fill=` puts a stage in `surface`, so
+    `material_density.plain`'s box is instanceable too and is **not** a rect quad; and the two arms
+    are 35 → 4 rather than N+3 → 1 because three draws are the page's own background and glyphs.
+  - **The per-draw term is gone; the per-*element* term is what is left, and it is not staging.**
+    With four draws, `raster_ns` still climbed 0.64 → 4.78 ms between 32 and 2 048 boxes of `plain`,
+    ~2.0 µs per element. Taking it apart with a `plan_ns` probe (measured 2026-12-24, `shader` arm,
+    2 048 boxes) says where it was *not*: staging is inside `encode_submit_cpu_ns` (1.23 ms, ~0.6 µs
+    an element for geometry, payload and the two ring copies), and the largest single term in
+    `frame.raster_ns` was **the plan, at 1.6 ms** — 47 % of the raster stage and 35 % of the frame,
+    inside which the per-op loop was 0.88 ms and the run flush 0.44.
+    - Fixed, the reservation: `reserve_material_rings` called `compose` — the pipeline cache's whole
+      signature hash — once per *placement*, so a batch hashed one 330-byte stage body two thousand
+      times to reserve a ring it could compute once. `raster_ns` 4.49 → 3.37 ms, frame 5.86 → 4.57.
+    - Fixed, the flush: it sorted the `Item`s (an `Op` each, ~140 bytes) instead of a permutation of
+      them. `flush_ns` 0.44 → 0.17 ms.
+    - Measured, not fixed: the lane's structural key hashes the pass bodies per op (0.2 ms of the
+      1.6), the per-op loop's remaining 0.58 ms is `RunIndex`'s tile map and its per-cell `Vec`, and
+      the flush's remaining 0.17 ms is the `(u64) -> placements` map. All three are per *op*, and the
+      op count is the thing that is wrong: a frame of one style emits 2 048 ops that the plan then
+      spends 1.4 ms proving are four draws. The structural fix is to emit the batch, not to make its
+      proof cheaper — see the item below.
+  - The op count itself, the one cost the batching left in place, is promoted to its own p1
+    item: *Emit the batch instead of one op per element*.
+  - What is *not* backwards, and this is why the framing is a decision and not a rule: blur, backdrop
+    and glass genuinely cost GPU, and text shaping is amortised outside the frame. The claim is
+    bounded — fill scales with resolution and with the number of effect passes, and this was measured
+    at one window size on one device. What it says is that for plain UI geometry the CPU is the
+    scarce resource by a wide margin, so a trade that spends GPU to save CPU is very likely right and
+    one that spends CPU to save GPU is very likely wrong — which is the opposite of what four of the
+    current decisions assume.
+  - Gate: each of the four measured in counts before and after — `frame.spatial_ns` on `type_tail`,
+    `frame.passes`/`frame.raster_ns` on `proportion.opacity`, `frame.replayed_vertices` on
+    `cold_arm.warm`, `frame.draw_calls` on `material_density.plain` — with `frame.gpu_scene_ns` staying
+    under 1 ms on every rung they touch.
+  - **Where the growing CPU actually is, split by whether the GPU could take it.** Two workloads
+    answer that cleanly, because one scales the document and the other scales the draw count:
+    `edit_latency.type_tail` holds `frame.raster_ns` at **0.90 / 0.94 / 0.95 / 1.00 ms** while its
+    document goes 1 000 → 8 000 rows and the frame goes 2.07 → 6.87 ms. The *backend* is already
+    proportional — viewport-bound, not document-bound — and every millisecond of growth is the core's
+    own tree walks (`compile` 2.60 + damage `spatial` 3.21 at the top rung = **77 % of the frame**).
+    `material_density.plain` is the other shape: `frame.raster_ns` 0.60 → 5.79 ms with the draw count,
+    i.e. **~2.5 µs per draw**, against a GPU that takes 0.07 → 0.19 ms for the same frames. So only
+    *this* term is GPU-shaped work the CPU is doing instead. A reactive tree walk has no GPU analogue:
+    no fragment shader can decide which node changed. The honest reading, then, is not "move it to the
+    GPU" but three separate statements — the per-draw term should be instanced, the per-node terms
+    should walk less, and the four precision trades above are spending the wrong resource.
+  - Two things tested rather than assumed. Uploads are not re-uploaded: `frame.uploaded_bytes` is
+    **0** at every rung of `material_density`, so the shadow diff in `buffers/dirty.rs` is doing its
+    job and per-frame vertex traffic is not an inversion. And the encode census is not the floor: a
+    ladder run with `RIODE_CENSUS=0` measured 8.31 ms at 2 048 boxes against 7.94 / 7.07 with it on,
+    so copying its 288-byte record per increment costs less than the host's own noise.
+  - **Measured 2026-12-25, `stress.scenario.nest` — the shape that puts a floor under all of it.**
+    A chain of concentric boxes one point apart, every level its own colour and its own 1px `stroke=`,
+    so nothing in the frame is a quad a lane may fold. p50 over each rung's frames, 1 024×760 window:
+
+    | depth | `scene_ops` | `draw_calls` | `passes` | `compile_ns` | `raster_ns` | `gpu_scene_ns` | `total_ns` |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | 128 | 772 | 772 | 1 | 0.28 | 3.11 | 1.11 | 3.43 |
+    | 256 | 1 540 | 1 540 | 1 | 0.63 | 6.44 | 1.82 | 7.09 |
+    | 512 | 3 076 | 3 076 | 1 | 1.37 | 9.74 | 4.82 | 11.17 |
+    | 1 024 | 4 560 | 4 552 | 1 | 2.40 | 14.66 | 5.03 | 17.23 |
+
+    Three readings, and one of them corrects this file. **Depth itself is free per frame**: `layout_ns`
+    is 0.7 µs at 512, because once laid out nothing reflows — the chain costs what its *ops* cost, at a
+    flat 3.2-4.8 µs of raster per op, with no quadratic term in depth anywhere in the counters. The
+    "deep nesting is expensive to walk" intuition is wrong at this scale; the walks are linear and the
+    per-op price is the same one `material_density` charges. **`draw_calls` equals `scene_ops` on every
+    rung** — one draw per element — which is what a per-element paint *should* produce and is the
+    afternoon's counterexample to the four-draw win: batching is a property of a shared appearance, not
+    of the framework. And **this is the one arm where the GPU climbs**, 1.11 → 4.82 ms, because 512
+    semi-transparent full-window boxes blend over each other: at 512 the ratio is 2:1 against the CPU
+    rather than the 40:1 `material_density` shows, so "the GPU is idle" is a statement about *plain UI
+    geometry*, not about a page that actually paints a lot. The 1 024 rung is from a `ulimit -s
+    unlimited` run; see the recursion ceiling in p3 for why it does not reach that depth on a default
+    stack.
 
 - [ ] 🧱 **Chunk at the boundaries a change cannot cross [L]** — A page compiles to **one** scene
   chunk, so a change anywhere re-emits and re-merges every node in it: 8 000 rows cost 2.5 ms of
@@ -206,36 +225,20 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     subtree can be skipped by measurement, the static proof is a guess at the same fact and should
     retire with it, or the two will disagree about the same node.
 
-- [x] ⚡ **Compare the bound field instead of cloning the style [S]** — `NodeBindings::update_layout`
-  deep-clones the whole `NodeStyle` **per bound dimension** (`tree/binding.rs:204`,
-  `let before = style.clone()`) and then diffs the whole style to decide whether anything changed
-  (`binding.rs:206`, `changed |= before != *style`). The answer is one field: `apply_sizing` can
-  only write the target dimension.
-  - The pattern for the fix is a few lines below in the same file: `update_group_layout` compares
-    the field it is about to write (`if *target.margin != fresh`, `binding.rs:218-224`). Capture the
-    target's value, apply, compare that value — no clone, no whole-style diff, and no change in
-    semantics, because the verdict only decides whether `MEASURE`/`LAYOUT` is scheduled.
-  - Why it is worth a line item at all: this is a mechanism behind the 3.0 µs per binding the audit
-    item measured, and it is the half of that cost with no design question attached. It is also a
-    false-negative hazard in the making — a per-field compare that forgets a field is a box that
-    never moves — so `update_presence` and the primitive `update_bindings` paths want the same audit
-    while the shape is fresh.
-  - [x] Landed: `apply_sizing` now answers whether any of the three fields it can reach moved, and
-    `update_layout` folds that answer instead of cloning and diffing. The comparison lives in
-    `apply_sizing` because that is the one place that knows a `Sizing` reaches the target axis's
-    size and its two bounds, and because a bound the sizing does not declare is not written at all —
-    so the honest test is not `sizing != before` either. The same audit found no other clone-to-diff
-    in the drain: `update_presence`, `update_content`, `update_paint`, `update_transform`,
-    `update_visible` and `update_z` all already compare the field they are about to write. The one
-    remaining whole-style clone, `surface.rs:265`, is a *reconcile-time* capture of the base a rule
-    is built from, not a per-frame diff, so it is not this item's shape.
-  - Gate: `frame.drain_ns` at `proportion`'s top rung falls with `frame.reactive_bindings` unchanged,
-    and the layout arms keep their frontiers (a missed field shows up as a stale box, not as a slow
-    frame). Unmeasured: the change landed after the last ladder run, so the delta is owed to the next
-    one.
-  - Where: `tree/binding.rs` (`update_layout`, and the same clone-to-diff shape wherever it appears),
-    `dsl/prop.rs` (`apply_sizing`).
-
+- [ ] ⚡ **Emit the batch instead of one op per element [M]** — a page of one style emits an op
+  per element and pays for it in four places at ~0.4-0.8 µs each: scene build 0.79 ms, plan 1.4,
+  encode 1.09, at 2 048 boxes. Every one of them is O(ops) for a frame that draws four.
+  - Why: the four lanes that fold these ops together (vertex-range merge, instance lane) all run
+    *after* the op stream exists, and the instance lane in particular can only fire on a run whose
+    disjointness the plan has already proved. So the plan pays O(n log n) and O(n) to discover what
+    the emitter could have known: one paint, one program, disjoint boxes.
+  - Where: `command/{sink,batch}.rs` (where `material()` pushes one `SurfaceDirect` per element),
+    `command/batch/plan.rs` and its `run_index.rs`, `pipeline/compile/emit.rs`.
+  - Gate: `frame.scene_ops` on `material_density` stops tracking the box count, with `draw_calls`,
+    `triangles` and `frame.gpu_scene_ns` unchanged and `frame.plan_ns` proportional to ops rather
+    than to elements. The risk to respect is the run proof: emitting a batch early means proving
+    its members disjoint at emission, where the banker's rounding of `padded()` bounds is the only
+    thing standing between two touching boxes and a reorder.
 - [ ] ⚡ **Fold a one-pass composite into its parent [M]** — `opacity=` costs a full offscreen layer
   per node, at any value: `bench/proportion` opacity arm at 100 rows reports `frame.passes` 201
   (1 root + a layer pass and a composite pass per row), `frame.draw_calls` 243, `frame.raster_ns`
@@ -361,24 +364,155 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - The driver is not in the frame: `frame.acquire_cpu_ns` is 0.02-0.04 ms and `frame.submit_cpu_ns`
     0.04-0.37 ms across every rung of both workloads, against frames of 2.5-30 ms. What is left is ours.
 
-- [x] 🐛 **Prove unavailable-surface retry [S]** — The no-formats branch in `WgpuBackend::present`
-  now returns `Deferred` instead of reporting a false presentation. Pin that outcome and the runner's
-  redraw scheduling through the unavailable→available surface lifecycle.
-  - Why: an unpresented frame must not count as displayed or depend on an unrelated future redraw.
-  - Where: `crates/engines/riode-engine-wgpu/src/backend.rs`, `renderer/presenting.rs`,
-    `crates/core/riode-core/src/app/runner/{frame_flow,slot}.rs`.
-  - Gate: a backend/host regression test simulates unavailable formats followed by a mapped surface;
-    the first attempt defers and schedules a retry, then exactly one successful presentation is recorded.
-  - [x] Landed at the seam that can be driven without a device, which is the one the wgpu branch
-    feeds: `app/runner/deferred_present_tests.rs` runs a backend that answers `Deferred` once and then
-    presents, through `present_one` — the same frame path winit uses. It pins all three claims: the
-    deferred frame reports `presented: false` through the extension seam, so nothing counts as
-    displayed; `Engine::present_deferred` is set, which is the flag a self-pacing host loops on; and
-    exactly one presentation is recorded, from the retry rather than from the deferral. A second test
-    pins the debt as the whole viewport rather than the frame's own damage, which is what a backend
-    that gave up mid-frame makes unsafe to narrow. What stays unproven is the wgpu `ensure_swapchain`
-    answer itself: it needs a real surface with no formats, so the test covers everything downstream
-    of that return and nothing inside it.
+- [ ] 📊 **Name the backend's fixed per-frame cost [S]** — `frame.raster_ns` is **0.60 ms for a
+  35-draw frame** and **0.90 ms for a 77-op one**, and `frame.total_ns` for a 32-box frame is 0.64 ms —
+  so on this host the renderer costs **~0.6 ms before it draws anything**, which is 94 % of the smallest
+  frame and larger than the entire GPU charge for a 2 048-box one. Of that, `scene_build_ns` is 0.02,
+  `acquire_cpu_ns` 0.02 and `encode_submit_cpu_ns` 0.19 at 35 draws, leaving **~0.37 ms per frame with
+  no name** — encoder and pass setup, the present call, view creation, `pipeline_cache.flush`, damage
+  selection, or the plan. Not a scaling problem: a floor under every UI, and one nobody has measured
+  because every workload in the suite grows something.
+  - Gate: the residual is either attributed to a stage or shown to be `wgpu` call overhead, by timing
+    the backend's own phases on a workload that draws nothing (`material_density` at its cheapest rung
+    is already that frame).
+
+- [ ] 📊 **Audit work proportionality [M]** — Measure which stages and how many nodes run for opacity,
+  color, translation, text, dimensions and handler changes, including fixed-size containment.
+  - Re-ranked 2026-12-25: no longer first. The two terms it was opened to find now have their own
+    items with unit prices (the compile walk at 0.29 µs per node per frame, the damage walk at
+    400 ns per node), and what is left here is the other dirty categories plus the shaping and paint
+    counts. It stays in p1 because it is the item that owns "what does this change cost", not
+    because the headline number is still unexplained.
+  - Why: `tree/flags.rs` already defines dirty categories and `runtime/boundary.rs` finds layout
+    boundaries; the remaining question is propagation and actual work, not adding another flags type.
+    It was opened on a reading of 42-46 ms of `frame.reactivity_ns` for 32 changed rows in 2 000, and
+    the instrument's first job was to say where that time went: 87 ms of it, at 4 000 rows, was the
+    notification walk going quadratic, and another 16 ms was a host wake per subscriber. Both are
+    fixed below. What the number was never going to be is "21 µs for an integer comparison" — the
+    probe reads a per-frame signal from every row, so the tree it dirties every frame is the whole
+    tree by construction. What it produced is a set of unit prices, which is what the items below
+    are ranked by.
+  - [x] The counters the gate names, landed: `frame.reactive_bindings`, `frame.paint_bindings`,
+    `frame.dirtied_nodes`, `frame.damage_nodes`, `frame.layout_visits`, and the frame as a partition
+    (`frame.input_ns`, `motion_ns`, `drain_ns`, `post_layout_ns`, `overlay_ns`, `unattributed_ns`).
+    `frame.reactivity_ns` is now the ticker advance alone and `frame.layout_ns` excludes the drain;
+    `runtime/frame_counters_tests.rs` pins every counter in both directions.
+  - Measured the same day, and it changed two claims. `frame.unattributed_ns` is 3-12 µs on frames
+    from 1.3 ms to 37 ms: the 134 ms hole is closed. But `frame.dirtied_nodes` **equals the row count
+    on every rung of every arm** — each row reads `use_frame_steps()`, so a per-frame signal dirties
+    the whole tree by construction and `frame.reactive_bindings` is N too. "O(tree) where the change
+    is 32 rows" was half the probe's shape; what the framework owes is the unit cost left over:
+    1.1-3.6 µs per binding, 468 of which per frame change nothing.
+  - [x] Fixed, `invalidate_roots`: the queued-observer dedupe was a linear scan of a `SmallVec`, so
+    one write to a signal N rows read cost N²/2 comparisons. 4 000 rows: 120.3 ms frame → 39.1 ms.
+  - [x] Fixed, `notify_subscriber`: `on_dirty` (the host waker, a queued event per call) fired per
+    subscriber, so 4 000 dirty rows enqueued 4 000 wakes before drawing. One wake per idle→dirty
+    transition: tick advance at 4 000 rows 16.7 ms → 0.86 ms, frame 39.1 → 20.0 ms. The requeue path
+    wakes too, since it fills a set the transition cannot see — `a_write_wakes_the_host_once_however_
+    many_subscribers_it_dirties` pins all three transitions.
+  - Neither fix moved `colour` or `opacity`: their frontier is raster-bound. These are walk fixes and
+    only the walk-bound arm moved — the honest shape of the win.
+  - What is left at the top rung, in order: `frame.drain_ns` 12.1 ms of 20.0 ms (3.0 µs per binding,
+    still rising with N), `frame.layout_ns` 3.0 ms, `frame.compile_ns` 1.2 ms. So the next target is
+    the binding application itself — a binding whose value did not change should be cheaper than
+    3 µs, and 468 of every 500 change nothing. Two leads are already cleared so nobody re-derives
+    them: `enter_node`'s ancestor walk allocates only when a node actually has providers (so it is
+    not the cost), and `NodeBindings` is one `Rc` (so its per-evaluation clone is a refcount bump).
+    What remains is the evaluation chain — `Computed::get` takes three separate `RefCell` borrows and
+    a downcast per read, `ensure_fresh` re-borrows by construction — and the cache behaviour of
+    walking four thousand scattered nodes. The structural fix is value-gated propagation (an
+    unchanged computed does not queue its subscribers), which is the [L] item below and wants the
+    eager-recompute price measured first.
+  - [x] Fixed, the binding clone: the largest identifiable share of the 3 µs per binding was located
+    and it was not the reactive graph. `update_layout` deep-cloned the whole `NodeStyle` **per bound
+    dimension** (`tree/binding.rs:204`, `let before = style.clone()`) and then diffed the whole style
+    to decide `changed` (`binding.rs:206`) — the same shape the four `NodeStyle` clones in the
+    compile path had. `dsl::prop::apply_sizing` now writes the three fields a `Sizing` reaches and
+    answers `changed` itself, so the drain path clones nothing. The other half of the finding is a
+    policy question, not a defect, and is still open: value-gated propagation contradicts a policy
+    this tree states out loud: `reactive/memo.rs:14-21` promises "there is no equality filter … that
+    keeps `T: PartialEq` off the signature", and `memo_tests.rs:142,169` pin it, so a derivation over
+    a type without `PartialEq` is legal today. Gating on value is therefore an opt-in surface
+    (`Signal<T> where T: PartialEq`), not a default, and it also cannot see a binding whose
+    dependency is a *flag* (`DirtyFlags::INTERACTION`, `scheduler.rs:202`) or a compute closure with
+    side effects — skipping the recompute would drop its writes.
+  - [x] Fixed, fixed-size containment: boundary selection demanded *both* axes stated
+    (`is_layout_boundary`), so a keystroke inside a `w="fill" h=260` card relaid the whole document.
+    Boundary selection now asks the question propagation already asks — does this box's size read its
+    content — and `runtime/boundary_tests.rs` pins both directions. `edit_latency.type_tail`, 8 000
+    rows: `frame.layout_visits` 8 002 → **1**, `frame.layout_ns` 5.59 → 0.50 ms (now flat in list
+    size), frame 12.68 → 7.62 ms.
+  - [x] `edit_latency` and `scale_ladder` now demand the traversal counters, which is what made the
+    above legible in one run: a keystroke dirties 2 nodes and evaluates 2 bindings at every list size
+    (0.03 ms of drain), so the reactive layer is proportional when the change is.
+  - [x] `edit_latency`'s `control` arm could not run at all: it demanded the `TextCache` probe while
+    its body is a constant string, and a demanded probe that never fires makes a run unavailable — so
+    the *baseline* of a three-arm delta was missing. It has its own `baseline` profile now.
+  - Next, and it is the biggest per-frame cost left: `frame.compile_ns` is **the whole tree's cost,
+    every frame**, whatever changed. The control arm proves it — 1 node dirtied, 3 damage visits, no
+    layout, `frame.scene_ops` flat at 77, and `compile_ns` still runs 0.19 → 2.77 ms over 1 000 →
+    8 000 rows, 67 % of a 4.14 ms frame. Measured cause, not guessed: 200 plain rows compile to *one*
+    stacking context and *one* chunk (so the retained partition's `place` is O(1) and is not it), and
+    `resolve_replay` gates a chunk's reuse on `!dirty.contains(SUBTREE_DIRTY)` — a flag
+    `mark_node_dirty` sets on **every ancestor up to the root** for any mark. So one changed node
+    forces every ancestor chunk to re-walk its whole subtree and compare, which is where the
+    ~0.35 µs per node goes. The fix is a design decision, not a patch: that flag carries two
+    meanings (damage needs the ancestor chain; this subtree's content changed) and the compile gate
+    needs the second. A per-subtree content generation, bumped where a descendant actually re-emits,
+    is the cheap version to price first.
+  - [x] `NodeStyle` was deep-cloned per node in four hot paths — `emit_node_content` (per leaf per
+    compile), `refit_leaf_to_width`, `measure_min_size` and `intrinsic_for` — every time only to dodge
+    a borrow the call did not need (`PaintCall` and the refit take the style and the state as separate
+    borrows). Disjoint field borrows instead: `compile_ns` 2.77 → 2.48 ms at 8 000 rows, and the
+    layout arms unchanged within noise. Small, and that is the finding: the copies were not the cost,
+    so what follows is a design question, not a leak to chase.
+  - `frame.damage_nodes` is 8 004 for the same two-node change, for the same reason at the other end:
+    a frame that laid out at all walks damage from the root.
+  - [x] The probe's own shape is now separable from the framework's. `bench/proportion` gained a
+    fourth arm, `pinned`: the same 32 changed rows, in a tree where only they read the frame clock —
+    every other row is a static box that reads nothing — so `frame.dirtied_nodes` is 32 at every tree
+    size instead of the row count, and what grows with the tree is the framework's own walk (compile,
+    damage, per-frame passes). Its `probe_shape` report groups by tree size, because a growth *within*
+    one arm is now the question and a delta *between* arms was the only one the old three could
+    answer. **Measured 2026-12-23:** `frame.dirtied_nodes` is **32 at 500, 1 000, 2 000, 4 000 and
+    8 000 rows**, `frame.scene_ops` and `frame.draw_calls` are flat at 66, and the frame grows from
+    2.52 to 12.49 ms. So the frontier is **8 000 rows** for a 32-row change, and everything it pays for
+    above the change itself is one term: `frame.compile_ns` 0.12 → 2.54 ms over that sweep, i.e.
+    **~0.3 µs per node, per frame, whatever changed** — 20 % of the frame at 8 000 rows and structurally
+    O(document). That is the chunk item's number, measured apart from the probe's shape for the first
+    time, and it says the item is worth its [L].
+  - Still owed before the audit can be called answered, and these are the two stages with **no unit
+    price anywhere in the suite**. First, the same counts for shaping and paint at the command level
+    (a row whose text is re-shaped is not a binding evaluation): no `defs.ron` under `bench/` demands
+    a shaping metric at all, so a text-only frame reports its shaping inside `compile_ns`. Second, a
+    *layout*-bound rung: every workload in the suite that lays out reports `frame.layout_visits` 1 and
+    a flat `frame.layout_ns`, so layout has a measured floor and no measured ceiling — the deep-resize
+    and reordering arms move poses and sizes, not documents.
+  - Where: `tree/{flags,invalidation,router,cache}.rs`, `runtime/{scheduler,boundary,diagnostics}.rs`,
+    layout and compile pipeline. `DirtyFlags` has MEASURE/LAYOUT/PAINT/INTERACTION/SCROLL plus
+    SUBTREE_DIRTY; `mark_node_dirty` propagates measurement to ancestors until a boundary or
+    non-content-fitting parent. COMPOSITE and STYLE are not currently flags.
+  - Gate: reproducible small-change/large-tree workloads compare visited nodes, layout, shaping, paint,
+    damage and hit testing; flag avoidable work without weakening correctness. First entry is the
+    2 000-row / 32-row-touch workload in `bench/proportion/`, which must report bindings and nodes
+    per pass and leave no stage unattributed.
+
+- [ ] 📊 **Measure input and presentation latency [L]** — Correlate input, frame generation, submission and
+  actual presentation using platform feedback where available.
+  - Why: a `present` call is not a displayed frame.
+  - Where: `app/runner/{slot,pacing}.rs`, `runtime/frame_trace.rs`, `renderer/presenting.rs`,
+    platform surface/event adapters and bench recorder. Platform presentation feedback is the main
+    uncertainty, not timestamp arithmetic.
+  - Gate: submission-to-display and input-to-display report clock domains and correlation; unsupported
+    platforms say unavailable rather than infer display time.
+  - Carried from a closed item, because it is the one part of that path nothing can drive
+    headless: the wgpu `ensure_swapchain` no-formats branch itself is unproven. Everything
+    downstream of its `Deferred` answer is pinned by `deferred_present_tests.rs` (a deferred frame
+    is not counted as presented, the retry presents exactly once, and the debt is the whole
+    viewport), so a run that reports a frame as displayed while the surface had no formats would be
+    the branch's own bug.
+
+## p2
 
 - [ ] 📊 **Instrument CPU frame operations [M]** — Measure swapchain acquisition wait, pipeline compile
   duration and synchronous fallback count/reason, command encoding and CPU queue submission time.
@@ -413,15 +547,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     `runtime/diagnostics.rs`; `GpuPassTimes` already reports delayed per-phase timestamps.
   - Gate: known GPU workloads yield asynchronous samples without same-frame blocking readback, with
     capability and instrumentation overhead reported.
-
-- [ ] 📊 **Measure input and presentation latency [L]** — Correlate input, frame generation, submission and
-  actual presentation using platform feedback where available.
-  - Why: a `present` call is not a displayed frame.
-  - Where: `app/runner/{slot,pacing}.rs`, `runtime/frame_trace.rs`, `renderer/presenting.rs`,
-    platform surface/event adapters and bench recorder. Platform presentation feedback is the main
-    uncertainty, not timestamp arithmetic.
-  - Gate: submission-to-display and input-to-display report clock domains and correlation; unsupported
-    platforms say unavailable rather than infer display time.
 
 - [ ] 📊 **Improve benchmark usability and load coverage [M]** — Review configuration ergonomics,
   discoverable metrics and presets; exercise scrolling, resize, costly updates, cold/warm pipelines,
@@ -585,163 +710,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Gate: a metric inventory specifies availability and overhead; correlate input, snapshot, frame and
     presentation IDs where supported, with skipped snapshots, queue depth, retained hit rate, dirty area
     and pipeline-cache/fallback counts where measurable. Do not add overlapping CPU/GPU times together.
-
-- [ ] ⚡ **Spend the GPU's headroom instead of the CPU's [M]** — the suite now measures both halves of
-  every frame, and they are not close: at 2 048 boxes covering a full window the GPU takes **0.19 ms**
-  (`plain`) to **0.35 ms** (`shader`, a 64-iteration dependent fragment chain) while the frame costs
-  **7.94–8.09 ms** of CPU. That is a ratio of roughly **40:1 against the GPU**, and it reframes four
-  decisions this file has been carrying one at a time, because in each of them the CPU is spending
-  work to economise the resource that is idle.
-  - **Damage precision.** `edit_latency.type_tail` at 8 000 rows: the damage walk (`frame.spatial_ns`)
-    costs **3.21 ms** and visits **8 004 nodes** to keep the repaint small, while `frame.scene_ops` is
-    **77** and the raster it protects is **1.24 ms**. Precise damage buys *pixels*, and pixels are the
-    thing there are forty of. Over-damaging is always safe (the unsound direction is pruning), so
-    "walk unless the walk would exceed K nodes, then damage the viewport" looks like a cheap policy
-    this data supports — and it is a smaller change than the rect epoch the item below carries.
-    - **Checked, and it is not cheap: the walk is not only accumulating damage.** `resolve_spatial_
-      and_damage` (`pipeline/damage.rs:540`) writes three memos per node it enters —
-      `last_painted_bounds`, `last_painted_flow`, `subtree_bounds` (`damage.rs:641-645`) — and the
-      first two are what the *paint-only* path diffs on the next frame while the third is the chunk
-      bound the scene build culls against. Bailing out mid-walk therefore buys nothing: the memos
-      still have to be written or the next frame damages from a stale position and culls with a stale
-      bound, which is the unsound direction. Over-damaging is safe; *under-maintaining* is not. The
-      cap is only reachable once memo maintenance stops being a full walk — the moved-subtree witness
-      (a rect epoch) the item below already asks for, which is what makes the two findings one item
-      rather than two.
-  - **Isolation for alpha.** An `opacity=` layer is two CPU passes and an effect draw per box at ~0.1 ms
-    of raster each (`fading`: raster 1.31 → 9.37 → 20.24 ms at 64 → 128 → 256 boxes), to express a
-    multiply the fragment stage does for nothing. Fold 2 is therefore not only a pass saving; it is
-    moving arithmetic from the expensive side to the free one.
-  - **Replay copies.** A retained chunk replays by copying its vertices into the live buffers
-    (`frame.replayed_vertices` is a **constant 36 408 per frame** in `cold_arm.warm` at every rung)
-    and rebuilding every op with rebased ranges — CPU work to reproduce geometry the GPU already holds,
-    re-drawable from the same buffer with a translated uniform.
-  - [x] **Draw submission**, the cause found and fixed: ~**2.6 µs of CPU per draw** (`material_density`,
-    1 024 → 2 048 boxes: raster 2.67 → 5.79 ms) for quads the GPU submits in 0.19 ms. This is
-    `canvas.md`'s batching audit, and its `frame.instance_blocked` of 0 said the lane was not
-    refusing draws — never seeing them. The reason was the lane's key: it hashed the five `Arc`
-    addresses of the paint's chains, and `Chain::collect` allocates a fresh chain per element, so a
-    page of one `fill=` handed every box its own paint and no two boxes ever shared a key. The key is
-    now `material_pipeline::batched_surface_key` — the pipeline cache's own composition signature at
-    the batched lane, i.e. the *program*: pass code of both phases of the surface, the mask as code,
-    the lane. `op_key` keeps the address key, where being too fine costs nothing and never changes a
-    pixel; `command/batch/plan/instance_tests.rs` pins both directions (alike paints merge, a pass
-    whose body differs does not).
-  - **Measured 2026-12-24, the reading this item owed.** `material_density`, mean over each rung's
-    frames, commit `33ea0354`:
-
-    | arm | boxes | `draw_calls` | `raster_ns` | `total_ns` | `gpu_scene_ns` |
-    | --- | --- | --- | --- | --- | --- |
-    | `shader` | 32 | 35 → **4** | 1.06 → 0.87 | 1.11 → 0.92 | 0.156 → 0.143 |
-    | `shader` | 1024 | 1027 → **4** | 2.94 → 2.19 | 3.46 → 2.76 | 0.175 → 0.170 |
-    | `shader` | 2048 | 2051 → **4** | 6.04 → 4.49 | 7.32 → **5.86** | 0.353 → 0.310 |
-    | `plain` | 2048 | 2051 → **4** | 5.88 → 4.78 | 7.16 → **6.43** | — |
-
-    `frame.triangles` is **identical before and after at every rung** (4 102 at 2 048), which is the
-    shape of the win: the same picture, submitted four times instead of two thousand. The GPU charge
-    does not go up — it goes slightly *down*, because 2 048 submissions are themselves work in the
-    queue. Two corrections to what this file had assumed: `fill=` puts a stage in `surface`, so
-    `material_density.plain`'s box is instanceable too and is **not** a rect quad; and the two arms
-    are 35 → 4 rather than N+3 → 1 because three draws are the page's own background and glyphs.
-  - **The per-draw term is gone; the per-*element* term is what is left, and it is not staging.**
-    With four draws, `raster_ns` still climbed 0.64 → 4.78 ms between 32 and 2 048 boxes of `plain`,
-    ~2.0 µs per element. Taking it apart with a `plan_ns` probe (measured 2026-12-24, `shader` arm,
-    2 048 boxes) says where it was *not*: staging is inside `encode_submit_cpu_ns` (1.23 ms, ~0.6 µs
-    an element for geometry, payload and the two ring copies), and the largest single term in
-    `frame.raster_ns` was **the plan, at 1.6 ms** — 47 % of the raster stage and 35 % of the frame,
-    inside which the per-op loop was 0.88 ms and the run flush 0.44.
-    - Fixed, the reservation: `reserve_material_rings` called `compose` — the pipeline cache's whole
-      signature hash — once per *placement*, so a batch hashed one 330-byte stage body two thousand
-      times to reserve a ring it could compute once. `raster_ns` 4.49 → 3.37 ms, frame 5.86 → 4.57.
-    - Fixed, the flush: it sorted the `Item`s (an `Op` each, ~140 bytes) instead of a permutation of
-      them. `flush_ns` 0.44 → 0.17 ms.
-    - Measured, not fixed: the lane's structural key hashes the pass bodies per op (0.2 ms of the
-      1.6), the per-op loop's remaining 0.58 ms is `RunIndex`'s tile map and its per-cell `Vec`, and
-      the flush's remaining 0.17 ms is the `(u64) -> placements` map. All three are per *op*, and the
-      op count is the thing that is wrong: a frame of one style emits 2 048 ops that the plan then
-      spends 1.4 ms proving are four draws. The structural fix is to emit the batch, not to make its
-      proof cheaper — see the item below.
-  - **One op per element is the cost the batching left behind [M]** — a page of one style emits an op
-    per element and pays for it in four places at ~0.4-0.8 µs each: scene build 0.79 ms, plan 1.4,
-    encode 1.09, at 2 048 boxes. Every one of them is O(ops) for a frame that draws four.
-    - Why: the four lanes that fold these ops together (vertex-range merge, instance lane) all run
-      *after* the op stream exists, and the instance lane in particular can only fire on a run whose
-      disjointness the plan has already proved. So the plan pays O(n log n) and O(n) to discover what
-      the emitter could have known: one paint, one program, disjoint boxes.
-    - Where: `command/{sink,batch}.rs` (where `material()` pushes one `SurfaceDirect` per element),
-      `command/batch/plan.rs` and its `run_index.rs`, `pipeline/compile/emit.rs`.
-    - Gate: `frame.scene_ops` on `material_density` stops tracking the box count, with `draw_calls`,
-      `triangles` and `frame.gpu_scene_ns` unchanged and `frame.plan_ns` proportional to ops rather
-      than to elements. The risk to respect is the run proof: emitting a batch early means proving
-      its members disjoint at emission, where the banker's rounding of `padded()` bounds is the only
-      thing standing between two touching boxes and a reorder.
-
-  - What is *not* backwards, and this is why the framing is a decision and not a rule: blur, backdrop
-    and glass genuinely cost GPU, and text shaping is amortised outside the frame. The claim is
-    bounded — fill scales with resolution and with the number of effect passes, and this was measured
-    at one window size on one device. What it says is that for plain UI geometry the CPU is the
-    scarce resource by a wide margin, so a trade that spends GPU to save CPU is very likely right and
-    one that spends CPU to save GPU is very likely wrong — which is the opposite of what four of the
-    current decisions assume.
-  - Gate: each of the four measured in counts before and after — `frame.spatial_ns` on `type_tail`,
-    `frame.passes`/`frame.raster_ns` on `proportion.opacity`, `frame.replayed_vertices` on
-    `cold_arm.warm`, `frame.draw_calls` on `material_density.plain` — with `frame.gpu_scene_ns` staying
-    under 1 ms on every rung they touch.
-  - **Where the growing CPU actually is, split by whether the GPU could take it.** Two workloads
-    answer that cleanly, because one scales the document and the other scales the draw count:
-    `edit_latency.type_tail` holds `frame.raster_ns` at **0.90 / 0.94 / 0.95 / 1.00 ms** while its
-    document goes 1 000 → 8 000 rows and the frame goes 2.07 → 6.87 ms. The *backend* is already
-    proportional — viewport-bound, not document-bound — and every millisecond of growth is the core's
-    own tree walks (`compile` 2.60 + damage `spatial` 3.21 at the top rung = **77 % of the frame**).
-    `material_density.plain` is the other shape: `frame.raster_ns` 0.60 → 5.79 ms with the draw count,
-    i.e. **~2.5 µs per draw**, against a GPU that takes 0.07 → 0.19 ms for the same frames. So only
-    *this* term is GPU-shaped work the CPU is doing instead. A reactive tree walk has no GPU analogue:
-    no fragment shader can decide which node changed. The honest reading, then, is not "move it to the
-    GPU" but three separate statements — the per-draw term should be instanced, the per-node terms
-    should walk less, and the four precision trades above are spending the wrong resource.
-  - Two things tested rather than assumed. Uploads are not re-uploaded: `frame.uploaded_bytes` is
-    **0** at every rung of `material_density`, so the shadow diff in `buffers/dirty.rs` is doing its
-    job and per-frame vertex traffic is not an inversion. And the encode census is not the floor: a
-    ladder run with `RIODE_CENSUS=0` measured 8.31 ms at 2 048 boxes against 7.94 / 7.07 with it on,
-    so copying its 288-byte record per increment costs less than the host's own noise.
-  - **Measured 2026-12-25, `stress.scenario.nest` — the shape that puts a floor under all of it.**
-    A chain of concentric boxes one point apart, every level its own colour and its own 1px `stroke=`,
-    so nothing in the frame is a quad a lane may fold. p50 over each rung's frames, 1 024×760 window:
-
-    | depth | `scene_ops` | `draw_calls` | `passes` | `compile_ns` | `raster_ns` | `gpu_scene_ns` | `total_ns` |
-    | --- | --- | --- | --- | --- | --- | --- | --- |
-    | 128 | 772 | 772 | 1 | 0.28 | 3.11 | 1.11 | 3.43 |
-    | 256 | 1 540 | 1 540 | 1 | 0.63 | 6.44 | 1.82 | 7.09 |
-    | 512 | 3 076 | 3 076 | 1 | 1.37 | 9.74 | 4.82 | 11.17 |
-    | 1 024 | 4 560 | 4 552 | 1 | 2.40 | 14.66 | 5.03 | 17.23 |
-
-    Three readings, and one of them corrects this file. **Depth itself is free per frame**: `layout_ns`
-    is 0.7 µs at 512, because once laid out nothing reflows — the chain costs what its *ops* cost, at a
-    flat 3.2-4.8 µs of raster per op, with no quadratic term in depth anywhere in the counters. The
-    "deep nesting is expensive to walk" intuition is wrong at this scale; the walks are linear and the
-    per-op price is the same one `material_density` charges. **`draw_calls` equals `scene_ops` on every
-    rung** — one draw per element — which is what a per-element paint *should* produce and is the
-    afternoon's counterexample to the four-draw win: batching is a property of a shared appearance, not
-    of the framework. And **this is the one arm where the GPU climbs**, 1.11 → 4.82 ms, because 512
-    semi-transparent full-window boxes blend over each other: at 512 the ratio is 2:1 against the CPU
-    rather than the 40:1 `material_density` shows, so "the GPU is idle" is a statement about *plain UI
-    geometry*, not about a page that actually paints a lot. The 1 024 rung is from a `ulimit -s
-    unlimited` run; see the recursion ceiling in p3 for why it does not reach that depth on a default
-    stack.
-
-- [ ] 📊 **Name the backend's fixed per-frame cost [S]** — `frame.raster_ns` is **0.60 ms for a
-  35-draw frame** and **0.90 ms for a 77-op one**, and `frame.total_ns` for a 32-box frame is 0.64 ms —
-  so on this host the renderer costs **~0.6 ms before it draws anything**, which is 94 % of the smallest
-  frame and larger than the entire GPU charge for a 2 048-box one. Of that, `scene_build_ns` is 0.02,
-  `acquire_cpu_ns` 0.02 and `encode_submit_cpu_ns` 0.19 at 35 draws, leaving **~0.37 ms per frame with
-  no name** — encoder and pass setup, the present call, view creation, `pipeline_cache.flush`, damage
-  selection, or the plan. Not a scaling problem: a floor under every UI, and one nobody has measured
-  because every workload in the suite grows something.
-  - Gate: the residual is either attributed to a stage or shown to be `wgpu` call overhead, by timing
-    the backend's own phases on a workload that draws nothing (`material_density` at its cheapest rung
-    is already that frame).
-
-## p2
 
 - [ ] 🔬 **Design latest-state rendering and bounded queues [L]** — Evaluate immutable snapshots and a
   one-slot latest-wins mailbox against ownership and allocation costs; bound GPU frames in flight
