@@ -169,6 +169,12 @@ pub(super) fn instance_lane(op: &Op) -> Option<(u64, Placement)> {
     }
     let mut h = FxHasher::default();
     8u8.hash(&mut h);
+    // The one per-element uniform that is *not* the program and *not* the box. Every element's
+    // geometry frame carries `paint.boundary`, read off the op's paint — the batch stamps the first
+    // member's — so two boxes declaring different boundaries must stay apart even though nothing in
+    // their shader differs. Nothing hashed it before because the lane could only ever see one paint;
+    // the composition signature is the program, and this is the value beside it.
+    paint.boundary.id().to_bits().hash(&mut h);
     // The program, not the paint's address: the two are equal only for the same program, and only
     // the second is equal for two boxes the engine built separately from one `fill=`.
     crate::material_pipeline::batched_surface_key(paint).hash(&mut h);

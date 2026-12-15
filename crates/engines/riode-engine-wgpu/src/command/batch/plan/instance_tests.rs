@@ -210,6 +210,28 @@ fn a_box_straddling_its_clip_is_not_in_the_batch() {
 }
 
 #[test]
+fn a_different_boundary_policy_is_not_in_the_batch() {
+    // The boundary is a per-element uniform read off the op's paint — not part of the program — and a
+    // batch stamps the first member's value for every element. So two boxes whose shaders are
+    // identical but whose out-of-capture reads mean different things are two draws. Nothing hashed
+    // this before, because an address-wide key could only ever see one paint.
+    let mut batch = Batch::new();
+    push_surface(&mut batch, 10.0, &solid());
+    let mut transparent = solid();
+    transparent.boundary = riode_core::foundation::Boundary::Transparent;
+    push_surface(&mut batch, 50.0, &transparent);
+    let stats = batch.plan();
+    assert_eq!(
+        stats.draws_after, 2,
+        "two boundary policies planned to one op"
+    );
+    assert_eq!(
+        stats.instance_blocked, 0,
+        "a different boundary policy was counted as a folded box"
+    );
+}
+
+#[test]
 fn a_surface_that_reads_its_content_is_not_instanceable() {
     let mut batch = Batch::new();
     let paint = paint_with(Box::new(NeedsContent));
