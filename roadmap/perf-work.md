@@ -54,12 +54,13 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     walking four thousand scattered nodes. The structural fix is value-gated propagation (an
     unchanged computed does not queue its subscribers), which is the [L] item below and wants the
     eager-recompute price measured first.
-  - The largest identifiable share of the 3 µs per binding is located, and it is not the reactive
-    graph. `update_layout` deep-clones the whole `NodeStyle` **per bound dimension**
-    (`tree/binding.rs:204`, `let before = style.clone()`) and then compares the whole style to decide
-    `changed` (`binding.rs:206`); the same pattern the four `NodeStyle` clones in the compile path
-    had. That comparison is a diff of the one field the binding can write — a per-target compare
-    needs no clone and changes no semantics. Separately, value-gated propagation contradicts a policy
+  - [x] Fixed, the binding clone: the largest identifiable share of the 3 µs per binding was located
+    and it was not the reactive graph. `update_layout` deep-cloned the whole `NodeStyle` **per bound
+    dimension** (`tree/binding.rs:204`, `let before = style.clone()`) and then diffed the whole style
+    to decide `changed` (`binding.rs:206`) — the same shape the four `NodeStyle` clones in the
+    compile path had. `dsl::prop::apply_sizing` now writes the three fields a `Sizing` reaches and
+    answers `changed` itself, so the drain path clones nothing. The other half of the finding is a
+    policy question, not a defect, and is still open: value-gated propagation contradicts a policy
     this tree states out loud: `reactive/memo.rs:14-21` promises "there is no equality filter … that
     keeps `T: PartialEq` off the signature", and `memo_tests.rs:142,169` pin it, so a derivation over
     a type without `PartialEq` is legal today. Gating on value is therefore an opt-in surface
@@ -595,8 +596,18 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     costs **3.21 ms** and visits **8 004 nodes** to keep the repaint small, while `frame.scene_ops` is
     **77** and the raster it protects is **1.24 ms**. Precise damage buys *pixels*, and pixels are the
     thing there are forty of. Over-damaging is always safe (the unsound direction is pruning), so
-    "walk unless the walk would exceed K nodes, then damage the viewport" is a cheap policy this data
-    supports — and it is a smaller change than the rect epoch the item below carries.
+    "walk unless the walk would exceed K nodes, then damage the viewport" looks like a cheap policy
+    this data supports — and it is a smaller change than the rect epoch the item below carries.
+    - **Checked, and it is not cheap: the walk is not only accumulating damage.** `resolve_spatial_
+      and_damage` (`pipeline/damage.rs:540`) writes three memos per node it enters —
+      `last_painted_bounds`, `last_painted_flow`, `subtree_bounds` (`damage.rs:641-645`) — and the
+      first two are what the *paint-only* path diffs on the next frame while the third is the chunk
+      bound the scene build culls against. Bailing out mid-walk therefore buys nothing: the memos
+      still have to be written or the next frame damages from a stale position and culls with a stale
+      bound, which is the unsound direction. Over-damaging is safe; *under-maintaining* is not. The
+      cap is only reachable once memo maintenance stops being a full walk — the moved-subtree witness
+      (a rect epoch) the item below already asks for, which is what makes the two findings one item
+      rather than two.
   - **Isolation for alpha.** An `opacity=` layer is two CPU passes and an effect draw per box at ~0.1 ms
     of raster each (`fading`: raster 1.31 → 9.37 → 20.24 ms at 64 → 128 → 256 boxes), to express a
     multiply the fragment stage does for nothing. Fold 2 is therefore not only a pass saving; it is
@@ -605,9 +616,20 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     (`frame.replayed_vertices` is a **constant 36 408 per frame** in `cold_arm.warm` at every rung)
     and rebuilding every op with rebased ranges — CPU work to reproduce geometry the GPU already holds,
     re-drawable from the same buffer with a translated uniform.
-  - **Draw submission.** ~**2.6 µs of CPU per draw** (`material_density`, 1 024 → 2 048 boxes: raster
-    2.67 → 5.79 ms) for quads the GPU submits in 0.19 ms. This is `canvas.md`'s batching audit, and its
-    `frame.instance_blocked` of 0 says the lane is not refusing draws but never seeing them.
+  - [x] **Draw submission**, the cause found and fixed: ~**2.6 µs of CPU per draw** (`material_density`,
+    1 024 → 2 048 boxes: raster 2.67 → 5.79 ms) for quads the GPU submits in 0.19 ms. This is
+    `canvas.md`'s batching audit, and its `frame.instance_blocked` of 0 said the lane was not
+    refusing draws — never seeing them. The reason was the lane's key: it hashed the five `Arc`
+    addresses of the paint's chains, and `Chain::collect` allocates a fresh chain per element, so a
+    page of one `fill=` handed every box its own paint and no two boxes ever shared a key. The key is
+    now `material_pipeline::batched_surface_key` — the pipeline cache's own composition signature at
+    the batched lane, i.e. the *program*: pass code of both phases of the surface, the mask as code,
+    the lane. `op_key` keeps the address key, where being too fine costs nothing and never changes a
+    pixel; `command/batch/plan/instance_tests.rs` pins both directions (alike paints merge, a pass
+    whose body differs does not). What is *not* yet done is the reading: the counter to watch is
+    `frame.draw_calls` on `material_density.plain` collapsing from N+3 toward the handful of distinct
+    programs, with `frame.gpu_scene_ns` staying under 1 ms.
+
   - What is *not* backwards, and this is why the framing is a decision and not a rule: blur, backdrop
     and glass genuinely cost GPU, and text shaping is amortised outside the frame. The claim is
     bounded — fill scales with resolution and with the number of effect passes, and this was measured

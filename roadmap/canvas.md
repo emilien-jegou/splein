@@ -112,15 +112,24 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
   - **Measured 2026-12-23** (`bench/material_density`, which exists for this audit): a disjoint grid
     of boxes — the planner's best case, one-pixel-padded bounds that never overlap — reports
     `frame.merged_draws` **0** and `frame.draw_calls` **N + 3** at every rung from 32 to 2 048, in
-    both arms that are eligible for the instance lane. Nothing merges, ever. The mechanism is in
-    `command/batch/plan/key.rs::paint_key`, which hashes the five `Arc` **pointers** of a paint's
+    both arms that are eligible for the instance lane. Nothing merges, ever. The mechanism was
+    `command/batch/plan/key.rs::paint_key`, which hashed the five `Arc` **pointers** of a paint's
     pass lists: `Chain::collect` allocates a fresh `Arc` per element, so two boxes built from the
-    same `fill=` in the same `for` loop have different keys, and a key is what a run groups on. The
-    doc comment there already says a persistent cache "would need a content id instead" — the
+    same `fill=` in the same `for` loop had different keys, and a key is what a run groups on. The
+    doc comment there already said a persistent cache "would need a content id instead" — the
     finding is that the *same* frame needs one, because every repeated component in every app
     allocates its paint per instance. `proportion` and `overload` report the same `N + k` shape,
     which is why the draw-call cost in `perf-work.md` measured 44 k → 142 k instructions per draw
     as the tree grew instead of staying flat.
+  - **Fixed**: the lane keys on the *program* now. `material_pipeline::batched_surface_key` is the
+    pipeline cache's own composition signature at the batched lane — pass code of both phases of the
+    surface, the mask as code, the lane — so two boxes of one `fill=` share it however many times
+    the paint was allocated, and the paint a batch stamps is the first member's while every element
+    stages its own geometry and payload from its own box. `op_key` keeps the address key: there
+    being too fine costs nothing and never changes a pixel. `plan/instance_tests.rs` pins both
+    directions — alike paints plan to one op carrying both boxes, a pass whose body differs does not.
+    The reading this item owes is still owed: `frame.draw_calls` on `material_density.plain`, which
+    is `N + 3` in the table above.
   - **Measured, the other half**: `frame.gpu_scene_ns` never exceeds 0.33 ms on any rung of any arm
     while the frame reaches 7.7 ms, so at these counts the frame is CPU submission, not shading.
     A 64-iteration dependent fragment stage costs +0.06 ms of GPU at 32 boxes and +0.16 ms at 2 048,
@@ -133,7 +142,8 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
     one and the GPU charge for doing so is nil. `frame.instance_blocked` reads **0** on every rung,
     which is the sharper finding: the planner is not refusing these draws, it never considers them,
     so the counter that was built to argue for the lane is reporting that the *key* never groups
-    anything to begin with.
+    anything to begin with — which is what the fix above changes, and why this counter is the one to
+    read after it.
   - Gate: before/after candidate counts, actual draw/pass counts, upload bytes and CPU/GPU timings on
     disjoint, overlapping and mixed-material scenes; retain image-equivalent painter order.
 
