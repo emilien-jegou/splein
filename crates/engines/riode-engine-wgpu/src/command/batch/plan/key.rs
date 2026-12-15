@@ -118,23 +118,44 @@ pub(super) fn op_key(op: &Op) -> u64 {
     h.finish()
 }
 
-/// Whether a surface paint is one program's single pass that reads nothing but its own uniforms.
+/// Whether a surface paint is a group that reads nothing but its own uniforms.
 ///
-/// This is the whole predicate the lane needs, and every fact in it is already on the trait rather
-/// than declared for it: the program is [`Pass::body`] (a `&'static str`, so identical text is
-/// identical program), the payload is `param_lanes()`, and `needs()` is the entire vocabulary a
-/// pass has for reading anything but numbers. A pass that samples its content or a capture needs a
-/// target of its own per element, which is what an array of slots cannot carry.
+/// Every fact in this is already on the trait rather than declared for it: the program is
+/// [`Pass::body`] (a `&'static str`, so identical text is identical program), the payload is
+/// `param_lanes()`, and `needs()` is the entire vocabulary a pass has for reading anything but
+/// numbers. A pass that samples its content or a capture needs a target of its own per element,
+/// which is what an array of slots cannot carry — so the rule is *no pass of the surface phase
+/// reads anything*, not *the chain is one pass*.
+///
+/// It used to be the latter, and that refused the case the lane exists for: `fill=` puts a stage in
+/// `surface`, so a box with a `fill` and a stage of its own has **two** passes there, and the
+/// planner answered `None` for every one of them while the two fused into the one group a batch
+/// stamps. Measured, `material_density.scenario.shader` at 2 048 boxes: `frame.draw_calls` 2051,
+/// `frame.instance_blocked` 0.
 ///
 /// An underlay is refused for a smaller reason: it is a *second phase*, drawn with its own staged
 /// geometry, and a batch stamps one phase's group. `draw_bundle` resolves that geometry from the
 /// node's box once per bundle, so a batched underlay would hand every element but the first the
 /// wrong one.
 fn instanceable(paint: &LayerPaint) -> bool {
-    paint.underlay.is_none()
-        && paint.surface.as_ref().is_some_and(|chain| {
-            matches!(chain.passes(), [pass] if pass.needs() == riode_core::foundation::Needs::NONE)
-        })
+    if paint.underlay.is_some() {
+        return false;
+    }
+    // A paint with no `surface` chain is not a material surface at all; it emits rect quads and
+    // belongs to the vertex-range merge.
+    let Some(surface) = paint.surface.as_ref().filter(|chain| !chain.is_empty()) else {
+        return false;
+    };
+    let shape_bare = paint
+        .shape
+        .as_ref()
+        .is_none_or(|shape| shape.passes().iter().all(|pass| reads_nothing(&**pass)));
+    shape_bare && surface.passes().iter().all(|pass| reads_nothing(&**pass))
+}
+
+/// Whether a pass reads nothing outside its own uniforms.
+fn reads_nothing(pass: &dyn riode_core::foundation::Pass) -> bool {
+    pass.needs() == riode_core::foundation::Needs::NONE
 }
 
 /// The lane key of a material surface, and where it sits, when the planner could put it in a
