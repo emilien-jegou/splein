@@ -619,6 +619,35 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     `frame.passes`/`frame.raster_ns` on `proportion.opacity`, `frame.replayed_vertices` on
     `cold_arm.warm`, `frame.draw_calls` on `material_density.plain` — with `frame.gpu_scene_ns` staying
     under 1 ms on every rung they touch.
+  - **Where the growing CPU actually is, split by whether the GPU could take it.** Two workloads
+    answer that cleanly, because one scales the document and the other scales the draw count:
+    `edit_latency.type_tail` holds `frame.raster_ns` at **0.90 / 0.94 / 0.95 / 1.00 ms** while its
+    document goes 1 000 → 8 000 rows and the frame goes 2.07 → 6.87 ms. The *backend* is already
+    proportional — viewport-bound, not document-bound — and every millisecond of growth is the core's
+    own tree walks (`compile` 2.60 + damage `spatial` 3.21 at the top rung = **77 % of the frame**).
+    `material_density.plain` is the other shape: `frame.raster_ns` 0.60 → 5.79 ms with the draw count,
+    i.e. **~2.5 µs per draw**, against a GPU that takes 0.07 → 0.19 ms for the same frames. So only
+    *this* term is GPU-shaped work the CPU is doing instead. A reactive tree walk has no GPU analogue:
+    no fragment shader can decide which node changed. The honest reading, then, is not "move it to the
+    GPU" but three separate statements — the per-draw term should be instanced, the per-node terms
+    should walk less, and the four precision trades above are spending the wrong resource.
+  - Two things tested rather than assumed. Uploads are not re-uploaded: `frame.uploaded_bytes` is
+    **0** at every rung of `material_density`, so the shadow diff in `buffers/dirty.rs` is doing its
+    job and per-frame vertex traffic is not an inversion. And the encode census is not the floor: a
+    ladder run with `RIODE_CENSUS=0` measured 8.31 ms at 2 048 boxes against 7.94 / 7.07 with it on,
+    so copying its 288-byte record per increment costs less than the host's own noise.
+
+- [ ] 📊 **Name the backend's fixed per-frame cost [S]** — `frame.raster_ns` is **0.60 ms for a
+  35-draw frame** and **0.90 ms for a 77-op one**, and `frame.total_ns` for a 32-box frame is 0.64 ms —
+  so on this host the renderer costs **~0.6 ms before it draws anything**, which is 94 % of the smallest
+  frame and larger than the entire GPU charge for a 2 048-box one. Of that, `scene_build_ns` is 0.02,
+  `acquire_cpu_ns` 0.02 and `encode_submit_cpu_ns` 0.19 at 35 draws, leaving **~0.37 ms per frame with
+  no name** — encoder and pass setup, the present call, view creation, `pipeline_cache.flush`, damage
+  selection, or the plan. Not a scaling problem: a floor under every UI, and one nobody has measured
+  because every workload in the suite grows something.
+  - Gate: the residual is either attributed to a stage or shown to be `wgpu` call overhead, by timing
+    the backend's own phases on a workload that draws nothing (`material_density` at its cheapest rung
+    is already that frame).
 
 ## p2
 
