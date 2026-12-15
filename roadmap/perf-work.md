@@ -315,7 +315,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     flat is fill rate. The fold's before/after is therefore a ladder frontier plus the
     `frame.passes` / `frame.draw_calls` / `frame.merged_draws` triple, not a single comparison.
 
-- [ ] 🐛 **Prove unavailable-surface retry [S]** — The no-formats branch in `WgpuBackend::present`
+- [x] 🐛 **Prove unavailable-surface retry [S]** — The no-formats branch in `WgpuBackend::present`
   now returns `Deferred` instead of reporting a false presentation. Pin that outcome and the runner's
   redraw scheduling through the unavailable→available surface lifecycle.
   - Why: an unpresented frame must not count as displayed or depend on an unrelated future redraw.
@@ -323,6 +323,16 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     `crates/core/riode-core/src/app/runner/{frame_flow,slot}.rs`.
   - Gate: a backend/host regression test simulates unavailable formats followed by a mapped surface;
     the first attempt defers and schedules a retry, then exactly one successful presentation is recorded.
+  - [x] Landed at the seam that can be driven without a device, which is the one the wgpu branch
+    feeds: `app/runner/deferred_present_tests.rs` runs a backend that answers `Deferred` once and then
+    presents, through `present_one` — the same frame path winit uses. It pins all three claims: the
+    deferred frame reports `presented: false` through the extension seam, so nothing counts as
+    displayed; `Engine::present_deferred` is set, which is the flag a self-pacing host loops on; and
+    exactly one presentation is recorded, from the retry rather than from the deferral. A second test
+    pins the debt as the whole viewport rather than the frame's own damage, which is what a backend
+    that gave up mid-frame makes unsafe to narrow. What stays unproven is the wgpu `ensure_swapchain`
+    answer itself: it needs a real surface with no formats, so the test covers everything downstream
+    of that return and nothing inside it.
 
 - [ ] 📊 **Instrument CPU frame operations [M]** — Measure swapchain acquisition wait, pipeline compile
   duration and synchronous fallback count/reason, command encoding and CPU queue submission time.
