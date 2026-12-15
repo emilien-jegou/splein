@@ -451,11 +451,13 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     measurement it exists to take. The cheap half of this family is already counted instead:
     `frame.merged_draws`, `frame.culled_draws` and `frame.replayed_vertices` are recorded, so a
     change to batching or replay is attributable without any device counter at all. The one number
-    the planner computes and never reports is `PlanStats::instance_blocked`
+    the planner computes and never reported was `PlanStats::instance_blocked`
     (`command/batch/plan/run.rs:11`, pinned by `plan/instance_tests.rs`): how many material draws a
-    bindless lane would have merged. Surfacing it as `frame.instance_blocked` costs one field in
-    `renderer/report.rs` and one arm in `recorder.rs`, and it is the difference between "the instance
-    lane fired" and "the lane was refused, N times".
+    bindless lane would have merged. [x] Now reported, with its texture twin:
+    `frame.instance_blocked` and `frame.texture_blocked` carry the census's two counterfactuals
+    through `RendererCounters` into the frame record, so a report can say not only what the batching
+    merged but how many draws each missing lane would have taken. That is the difference between "the
+    instance lane fired" and "the lane was refused, N times", and it is `canvas.md`'s argument.
 
 - [ ] 🔬 **Evaluate build-time pipeline preparation [M]** — Inventory fixed and dynamically composed WGSL,
   signatures, target formats, devices and cache keys; compare build-time validation and pre-generated
