@@ -626,12 +626,30 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     the batched lane, i.e. the *program*: pass code of both phases of the surface, the mask as code,
     the lane. `op_key` keeps the address key, where being too fine costs nothing and never changes a
     pixel; `command/batch/plan/instance_tests.rs` pins both directions (alike paints merge, a pass
-    whose body differs does not). What is *not* yet done is the reading, and where to take it is
-    precise: `material_density.scenario.shader`, not `plain`. `plain`'s box has a `fill` and no
-    `surface` chain, so it emits rect quads and belongs to the vertex-range merge; `shader`'s is one
-    `Needs::NONE` pass in `surface`, which is exactly the lane's predicate, so `frame.draw_calls`
-    there should fall from N+3 toward the handful of distinct programs with `frame.gpu_scene_ns`
-    staying under 1 ms.
+    whose body differs does not).
+  - **Measured 2026-12-24, the reading this item owed.** `material_density`, mean over each rung's
+    frames, commit `33ea0354`:
+
+    | arm | boxes | `draw_calls` | `raster_ns` | `total_ns` | `gpu_scene_ns` |
+    | --- | --- | --- | --- | --- | --- |
+    | `shader` | 32 | 35 → **4** | 1.06 → 0.87 | 1.11 → 0.92 | 0.156 → 0.143 |
+    | `shader` | 1024 | 1027 → **4** | 2.94 → 2.19 | 3.46 → 2.76 | 0.175 → 0.170 |
+    | `shader` | 2048 | 2051 → **4** | 6.04 → 4.49 | 7.32 → **5.86** | 0.353 → 0.310 |
+    | `plain` | 2048 | 2051 → **4** | 5.88 → 4.78 | 7.16 → **6.43** | — |
+
+    `frame.triangles` is **identical before and after at every rung** (4 102 at 2 048), which is the
+    shape of the win: the same picture, submitted four times instead of two thousand. The GPU charge
+    does not go up — it goes slightly *down*, because 2 048 submissions are themselves work in the
+    queue. Two corrections to what this file had assumed: `fill=` puts a stage in `surface`, so
+    `material_density.plain`'s box is instanceable too and is **not** a rect quad; and the two arms
+    are 35 → 4 rather than N+3 → 1 because three draws are the page's own background and glyphs.
+  - **The per-draw term is gone; the per-*element* term is what is left, and it is the next item.**
+    With four draws, `raster_ns` still climbs 0.64 → 4.78 ms between 32 and 2 048 boxes of `plain`:
+    **~2.0 µs per element** to build and copy its `ElementGeo` and payload, once the draw it used to
+    justify (2.6 µs) is no longer there. That is now invisible in `draw_calls` by construction — it is
+    a staging loop in `material_runner/surface.rs::stage` plus `payload`'s per-element `vec!` and
+    closure chain (`write_group_uniforms`). Anything that draws tens of thousands of elements pays it
+    per element, so it belongs beside the chunk/damage items as a CPU term with no GPU analogue.
 
   - What is *not* backwards, and this is why the framing is a decision and not a rule: blur, backdrop
     and glass genuinely cost GPU, and text shaping is amortised outside the frame. The claim is

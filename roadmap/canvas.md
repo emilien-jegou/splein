@@ -131,8 +131,16 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
     stages its own geometry and payload from its own box. `op_key` keeps the address key: there
     being too fine costs nothing and never changes a pixel. `plan/instance_tests.rs` pins both
     directions — alike paints plan to one op carrying both boxes, a pass whose body differs does not.
-    The reading this item owes is still owed: `frame.draw_calls` on `material_density.plain`, which
-    is `N + 3` in the table above.
+    The reading it owed is taken, and the answer corrected two things this file had written down.
+    `material_density`, 2 048 boxes: `frame.draw_calls` **2051 → 4** in both arms, `frame.raster_ns`
+    5.88 → 4.78 ms (`plain`) and 6.04 → 4.49 ms (`shader`), `frame.total_ns` 7.16 → 6.43 and 7.32 →
+    5.86 ms, with `frame.triangles` identical at every rung and `frame.gpu_scene_ns` slightly *lower*
+    (2 048 submissions are themselves work). The corrections: `fill=` is a stage in `surface`, so the
+    `plain` arm is instanceable and was never a rect quad; and a batch needed four more fixes than
+    the key — a `surface` chain of two fused passes was refused by a one-pass predicate, the rings
+    were `UNIFORM`-only at birth, the slot array's `min_binding_size` named `ElementGeo` instead of
+    the slot, and neither array could use a dynamic offset at all, so the base slot travels in a
+    header. All four were unreachable while no batch had ever been drawn.
   - **Checked, and the scissor rule is right as it stands.** The lane admits a surface only when its
     scissor is its own region or nothing, which reads like a rule that refuses clipped content. It
     does not: `material()` scissors a surface to `clip ∩ region`, so a box the ancestor clip does not
