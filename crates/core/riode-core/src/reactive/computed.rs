@@ -5,6 +5,7 @@ use crate::reactive::observer::Observer;
 use crate::reactive::readable::Readable;
 use crate::reactive::runtime::{ObserverGuard, ReactiveRuntime};
 use rustc_hash::FxHashSet;
+use smallvec::SmallVec;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -39,34 +40,23 @@ pub struct Computed<T: 'static> {
 /// chain is. Each flag is claimed before its recompute runs, so a cyclic
 /// graph reads a stale value and terminates instead of looping forever.
 fn ensure_fresh(runtime: &Rc<RefCell<ReactiveRuntime>>, id: SignalId) {
-    let order = {
+    // Ask first whether anything *below* the derivation needs evaluating. The common shape is a
+    // derivation over plain signals and fresh derivations — `Signal::map` over the frame clock, which
+    // every bound row reads every frame — and for that shape the ordered walk has nothing to order,
+    // yet it built a visited set, a stack and an order list per read to establish it. A page of 1 000
+    // bound rows paid 3 000 allocations a frame to learn that a one-source derivation has one step.
+    let order: SmallVec<[SignalId; 4]> = {
         let rt = runtime.borrow();
-        let mut visited = FxHashSet::default();
-        let mut order = Vec::new();
-        let mut stack = vec![(id, false)];
-        visited.insert(id);
-        while let Some((cur, expanded)) = stack.pop() {
-            if expanded {
-                order.push(cur);
-                continue;
-            }
-            stack.push((cur, true));
-            if let Some(srcs) = rt.computed_sources.get(&cur) {
-                for src in srcs {
-                    if !visited.insert(*src) {
-                        continue;
-                    }
-                    // Only live, dirty derivations need evaluation; plain
-                    // signals and fresh derivations are read as-is.
-                    let needs_eval =
-                        rt.computed_recompute.contains_key(src) && rt.computed_dirty.contains(src);
-                    if needs_eval {
-                        stack.push((*src, false));
-                    }
-                }
-            }
+        let nested = rt.computed_sources.get(&id).is_some_and(|sources| {
+            sources.iter().any(|source| {
+                rt.computed_recompute.contains_key(source) && rt.computed_dirty.contains(source)
+            })
+        });
+        if nested {
+            evaluation_order(&rt, id)
+        } else {
+            smallvec::smallvec![id]
         }
-        order
     };
 
     // No runtime borrow is held across `recompute()` (arbitrary user code).
@@ -114,6 +104,41 @@ fn ensure_fresh(runtime: &Rc<RefCell<ReactiveRuntime>>, id: SignalId) {
             }
         }
     }
+}
+
+/// The derivations one read has to evaluate, dependencies first: `id` last.
+///
+/// Only live, dirty derivations are evaluated — a plain signal and a fresh derivation are read as-is,
+/// so neither is in the order. The walk is depth-first from `id` and pushes an entry twice (once to
+/// descend, once to emit), which is what makes the result topological without a sort.
+fn evaluation_order(rt: &ReactiveRuntime, id: SignalId) -> SmallVec<[SignalId; 4]> {
+    let mut visited = FxHashSet::default();
+    let mut order: SmallVec<[SignalId; 4]> = SmallVec::new();
+    let mut stack: SmallVec<[(SignalId, bool); 8]> = smallvec::smallvec![(id, false)];
+    visited.insert(id);
+    while let Some((cur, expanded)) = stack.pop() {
+        if expanded {
+            order.push(cur);
+            continue;
+        }
+        if order.contains(&cur) {
+            continue;
+        }
+        stack.push((cur, true));
+        if let Some(srcs) = rt.computed_sources.get(&cur) {
+            for src in srcs {
+                if !visited.insert(*src) {
+                    continue;
+                }
+                let needs_eval =
+                    rt.computed_recompute.contains_key(src) && rt.computed_dirty.contains(src);
+                if needs_eval {
+                    stack.push((*src, false));
+                }
+            }
+        }
+    }
+    order
 }
 
 /// Puts a derivation's dirty flag back when its recompute unwinds.
@@ -168,10 +193,21 @@ impl<T: Clone + 'static> Computed<T> {
     }
 
     pub fn get(&self) -> T {
-        self.runtime.borrow_mut().track_read(self.id);
-        if self.runtime.borrow().computed_dirty.contains(&self.id) {
-            ensure_fresh(&self.runtime, self.id);
+        // One borrow for the fresh path, which is every read whose source did not just move: the read
+        // used to take four — track, test, and two more to fetch — to do one job. A page of 1 000
+        // bound rows takes 1 000 of these a frame before it does anything with them.
+        {
+            let mut state = self.runtime.borrow_mut();
+            state.track_read(self.id);
+            if !state.computed_dirty.contains(&self.id) {
+                return state
+                    .read_signal::<Option<T>>(self.id)
+                    .as_ref()
+                    .unwrap()
+                    .clone();
+            }
         }
+        ensure_fresh(&self.runtime, self.id);
         self.runtime
             .borrow()
             .read_signal::<Option<T>>(self.id)

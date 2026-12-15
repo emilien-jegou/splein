@@ -59,10 +59,16 @@ the shape to suspect before a fill-rate one.
     reproduces. 23 ms of that 29.4 ms frame belongs to no demanded metric at all (see the benchmark
     item: `proportion` does not demand `frame.present_ns`), so this item's number is real but its
     ranking has to be re-derived once that frame names its stages.
-  - Candidate one, and it is the cheap one: the evaluation chain. `Computed::get` takes three separate
-    `RefCell` borrows and a `downcast` per read, and `ensure_fresh` re-borrows by construction. Two of
-    the three borrows and the downcast are removable without touching a single semantic — the same
-    shape of win the `NodeStyle` clone was.
+  - Candidate one, landed and **worth 6.5 %, which is the finding**: the ordered walk in `ensure_fresh`
+    built a visited set, a stack and an order list per dirty read, and `Computed::get` took four
+    `RefCell` borrows where one would do. Both are gone (a one-source derivation has one step, and the
+    fresh path is one borrow), and the unit went **2.3 → 2.14 µs per binding**, 500 rows 1.07 → 0.92 ms.
+    So the drain is *not* allocation-bound, and the next reader should not re-derive that: what is left
+    is per-read hash traffic — `track_read` takes a `subscribers` entry per read — and the write half,
+    where each binding that lands goes through `edit_style`, which owes the shape watch a `note_touch`
+    entry plus the epoch comparison it feeds. Both are proportional to *reads and writes*, not to bytes
+    copied, which is why the only lever left that changes the shape of the number is doing fewer of
+    them: candidate two.
   - Candidate two, and it is a policy change: value-gated propagation, i.e. an unchanged computed does
     not queue its subscribers. It contradicts a promise this tree makes out loud —
     `reactive/memo.rs:14-21` says "there is no equality filter … that keeps `T: PartialEq` off the
