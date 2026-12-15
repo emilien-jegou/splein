@@ -116,23 +116,24 @@ export default function Appendix({
     [peak]
   );
 
-  const enter = (event: PointerEvent<HTMLElement>) => {
+  const enterBars = (event: PointerEvent<HTMLElement>) => {
     if (!hoverCapable.current) return;
     hovering.current = true;
     setExpanded(true);
-    const link = (event.target as HTMLElement).closest<HTMLElement>("[data-group]");
-    setHoveredGroup(link ? Number(link.dataset.group) : -1);
     pointAt(event.clientY);
   };
 
-  const move = (event: PointerEvent<HTMLElement>) => {
+  const moveOnAppendix = (event: PointerEvent<HTMLElement>) => {
     if (!hovering.current) return;
-    const link = (event.target as HTMLElement).closest<HTMLElement>("[data-group]");
+    const link = document.elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>("[data-group]");
     setHoveredGroup(link ? Number(link.dataset.group) : -1);
     pointAt(event.clientY);
   };
 
-  const leave = () => {
+  const leaveRegion = (event: PointerEvent<HTMLElement>) => {
+    const next = event.relatedTarget;
+    if (next instanceof Node && navRef.current?.contains(next)) return;
     if (!hovering.current) return;
     hovering.current = false;
     setHoveredGroup(-1);
@@ -190,9 +191,10 @@ export default function Appendix({
       aria-label="On this page"
       data-appendix
       data-expanded={expanded ? "true" : "false"}
-      onPointerEnter={enter}
-      onPointerMove={move}
-      onPointerLeave={leave}
+      onPointerMove={(event) => {
+        if (event.target === event.currentTarget) return;
+        moveOnAppendix(event);
+      }}
       onFocus={focus}
       onBlur={blur}
       style={{
@@ -202,12 +204,18 @@ export default function Appendix({
       } as unknown as MotionStyle}
       className="pointer-events-none fixed left-0 top-1/2 z-40 w-53.75 -translate-y-1/2 antialiased [font-synthesis:none] [--t:0] [--peak:0] [--min:0.3] [--col:56px] [--gap:8px] [@media(max-width:900px)]:hidden"
     >
-      {/* 1. Hit area. Retracted: just the tick column. Expanded: the full
-             footprint plus blur padding, so moving toward a label never
-             collapses it. */}
+      {/* 1. The collapsed trigger is strictly the bar column plus 10px.
+             Once expanded, this separate region keeps visible labels hovered. */}
       <div
         data-hit
-        className="pointer-events-auto absolute left-0 w-14 -inset-y-2 in-data-[expanded=true]:-left-12 in-data-[expanded=true]:w-[calc(100%+6rem)] in-data-[expanded=true]:-inset-y-8"
+        onPointerEnter={enterBars}
+        onPointerLeave={leaveRegion}
+        className="pointer-events-auto absolute left-[-10px] -top-[10px] h-[calc(100%+20px)] w-[calc(var(--col)+20px)] in-data-[expanded=true]:pointer-events-none"
+      />
+      <div
+        data-expanded-hit
+        onPointerLeave={leaveRegion}
+        className="pointer-events-none absolute -left-12 -top-8 h-[calc(100%+4rem)] w-[calc(100%+6rem)] in-data-[expanded=true]:pointer-events-auto"
       />
 
       {/* 2. Blur + tint. Padding is the falloff zone; the mask removes every
@@ -232,8 +240,14 @@ export default function Appendix({
               href={`#${group.id}`}
               data-group={index}
               aria-current={index === activeIndex ? "location" : undefined}
-              onClick={(event) => jump(event, index)}
-              className="pointer-events-auto relative block"
+              onClick={(event) => {
+                if (!expanded) {
+                  event.preventDefault();
+                  return;
+                }
+                jump(event, index);
+              }}
+              className="pointer-events-none relative block"
             >
               <span
                 aria-hidden="true"
@@ -253,7 +267,7 @@ export default function Appendix({
                      It never contributes to layout; --lt staggers the reveal. */}
               <span
                 data-label
-                className="absolute top-0 left-[calc(var(--col)_+_8px)] flex h-px items-center in-data-[expanded=false]:pointer-events-none [--lt:clamp(0,_calc(var(--t)_*_1.4_-_var(--i)_*_var(--sg)),_1)] opacity-(--lt) translate-x-[calc((1_-_var(--lt))_*_-8px)] motion-reduce:translate-x-0"
+                className="pointer-events-none absolute top-0 left-[calc(var(--col)_+_8px)] flex h-px items-center [--lt:clamp(0,_calc(var(--t)_*_1.4_-_var(--i)_*_var(--sg)),_1)] opacity-(--lt) translate-x-[calc((1_-_var(--lt))_*_-8px)] motion-reduce:translate-x-0"
                 style={{ "--n": group.firstTick } as CSSVars}
               >
                 <span className="label-curve block max-w-[calc(215px_-_var(--col)_-_8px)] truncate whitespace-nowrap font-sans [font-size:var(--label-size)] leading-[23.8px] tracking-[-0.176px]">

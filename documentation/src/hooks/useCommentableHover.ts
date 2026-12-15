@@ -5,7 +5,7 @@ import { makeAnchorForElement } from "@/lib/comment-store";
 import { rememberPointerPoint } from "../lib/comment-pointer";
 
 const COMMENTABLE_BLOCKS =
-  "[data-comment-text], p, li, blockquote, h1, h2, h3, h4, h5, h6, pre, td, th";
+  "[data-comment-text], p, li, blockquote, h1, h2, h3, h4, h5, h6, pre, table, thead, tr, td, th";
 const HOVER_EXIT_DELAY_MS = 600;
 
 function isWithinBlockWidth(article: HTMLElement, block: HTMLElement, x: number, y: number) {
@@ -20,14 +20,14 @@ function findBlockAtPoint(article: HTMLElement, event: PointerEvent) {
   if (
     direct
     && article.contains(direct)
-    && !direct.closest("table")
+    && isCommentableTableTarget(direct)
     && direct.textContent?.trim()
     && isWithinBlockWidth(article, direct, event.clientX, event.clientY)
   ) return direct;
 
   return Array.from(article.querySelectorAll<HTMLElement>(COMMENTABLE_BLOCKS))
     .filter((block) =>
-      !block.closest("table")
+      isCommentableTableTarget(block)
       && !!block.textContent?.trim()
       && isWithinBlockWidth(article, block, event.clientX, event.clientY)
     )
@@ -40,13 +40,18 @@ function findBlockAtPoint(article: HTMLElement, event: PointerEvent) {
 
 function findNearbyBlockStart(article: HTMLElement, x: number, y: number) {
   return Array.from(article.querySelectorAll<HTMLElement>(COMMENTABLE_BLOCKS))
-    .filter((block) => !block.closest("table") && !!block.textContent?.trim())
+    .filter((block) => isCommentableTableTarget(block) && !!block.textContent?.trim())
     .map((block) => {
       const bounds = block.getBoundingClientRect();
       return { block, distance: Math.hypot(x - bounds.left, y - bounds.top) };
     })
     .filter(({ distance }) => distance <= 100)
     .sort((left, right) => left.distance - right.distance)[0]?.block ?? null;
+}
+
+function isCommentableTableTarget(block: HTMLElement) {
+  const table = block.closest("table");
+  return !table || block.matches("table, tr, thead, td, th");
 }
 
 function isNearTarget(target: HTMLElement, x: number, y: number) {

@@ -1,5 +1,7 @@
 import SectionShell from "../layout/SectionShell"
 
+export const description = "How is control flow structured in riode? Use if, match and for to show or hide views and render reactive lists, and use conditional props to change a box in place."
+
 export const code = `use riode::prelude::*;
 
 #[component]
@@ -9,7 +11,7 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         <col gap=12 fill="#101014">
-            // Rust's chain, between children: the branch's children mount and unmount with it
+            // ordinary Rust if: the branch's children appear and disappear with it
             if open() {
                 <g p=12 rounded=8 fill="#1C1C22">"now you see me"</g>
             } else if pending() {
@@ -22,161 +24,109 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="Two ways to change what is on screen: add and remove a subtree, or flip a value on a box that stays. if, match and for are the first; props are the second."
+  description={description}
   code={code}
 >
 
-## Two ways, and when each one applies
+## `if`
 
-There are only two ways a screen changes:
+Inside a view, `if` is ordinary Rust. The condition decides which children appear, and the
+branch body is an ordinary list of children: several elements, text beside elements, another
+branch, or nothing.
 
-1. **A subtree appears or disappears.** A dialog opens, a row is deleted, a route is
-   entered. The children mount, and their signals, effects and animations mount with
-   them. When it goes, they go.
-2. **A value on a box that stays flips.** A button darkens because the pointer is over
-   it, a width grows, a colour changes. Nothing mounts.
-
-This page is the first. The second is a *prop switch*, and it looks like this:
-
-```rust
-// norun: a fragment: one box, two looks
-<g fill="#2563EB" if @hovered { fill="#3B82F6" } />
-```
-
-`if @hovered` inside an opening tag sets a prop. `if open()` between children builds
-and removes a branch. The `@` is the only thing telling them apart.
-
-Reach for a branch when the subtree is genuinely different — different children, different
-state to keep. Reach for a switch when the box is the same box in both states; a switch
-never unmounts anything, so it never restarts a signal or an animation, and it is
-cheaper.
-
-## `if` — a branch of the tree
-
-You write Rust's chain, and you write it between children:
-
-```rust
-// norun: a fragment: it continues the code above
+```rust,norun
 view! {
     <col gap=8>
-        if open() {
-            <g w="fill" h=40 />
-            <text fs=13>"two siblings — a body is a child list"</text>
+        if let Some(row) = selected() {
+            <text fs=13>{row.title.clone()}</text>
+            <text fs=12 color="#9CA3AF">"selected"</text>
         } else {
-            <text fs=13>"nothing open"</text>
+            <text fs=13 color="#9CA3AF">"nothing selected"</text>
         }
     </col>
 }
 ```
 
-The condition is an ordinary Rust condition: a call, a block, or a `let` that must match
-before the branch runs.
+When the condition changes, the children in the old branch leave the tree and the children in
+the new branch can appear. Each branch has its own state: a component that mounts inside a branch
+starts with fresh signals.
 
-```rust
-// norun: a fragment: it continues the code above
-if let Some(row) = selected() {
-    <text fs=13>{row.title.clone()}</text>
-}
-```
+## `match` — pattern matching
 
-A body is a child list like any other: several elements, text beside elements, another
-branch, or nothing.
+`match` picks one of several subtrees from a value. The arms are Rust patterns, so bindings,
+guards, `|` alternatives and exhaustiveness all work the way the compiler taught you.
 
-One consequence is worth stating early: **each branch has its own state.** A
-component inside the `if` that mounts again gets fresh signals — the branch is part of
-the tree's identity, so a different branch is a different subtree, built fresh.
-
-## `match` — several subtrees, one value
-
-Arms are Rust's patterns. Bindings, guards, `|` alternatives and exhaustiveness are all
-the compiler's:
-
-```rust
-// norun: a fragment: it continues the code above
-match status() {
-    Status::Loading => { <g w=40.0 h=40.0 rounded=20.0 fill="#3B82F6" /> }
-    Status::Ready if retries() > 0 => {
-        <text fs=13>"retrying"</text>
-        <text fs=12 color="#9CA3AF">{format!("retries: {}", retries())}</text>
-    }
-    Status::Ready | Status::Failed => { <text fs=13>"settled"</text> }
-    _ => { }
-}
-```
-
-An arm's body is a child list, an empty arm is `{ }`, and there is no `default` to
-forget: the compiler tells you when you have not covered a case.
-
-## `for` — a list that keeps identity
-
-`for` is not a Rust loop over an iterator. It is the **keyed list**: the body is one
-row, and `key` is how the framework recognises a row again after the list changes.
-
-```rust
-// norun: a fragment: it continues the code above
-for (index, row) in rows key={|row: &Row| row.id} {
-    <text fs=13>{format!("{index}: {}", row.title)}</text>
-}
-```
-
-`key` takes three shapes: a field projection `key={.id}`, an expression
-`key={|row: &Row| row.id}`, or `key=_` for position. The closure form needs its
-parameter type written, because rustc checks the closure before it knows the item type —
-that is rustc's rule, not riode's.
-
-The items expression is read again on every flatten, so the loop takes the **handle**:
-`for row in rows` over a `Signal<Vec<Row>>` re-reads it when a row arrives or leaves, while
-`rows()` hands the loop one `Vec` captured at build — the same snapshot-versus-producer rule a
-child follows.
-
-What the key buys: a row that moves keeps its component state, its scroll offset and its
-animations, because the framework moves it instead of rebuilding it. Without a key the
-diff falls back to position, so state follows the *slot* rather than the *item* — the
-classic symptom is a text input that jumps to the wrong row after a delete.
-
-Filtering and sorting are the same win: the key is stable, so the rows that survive a
-filter keep their state, and a sort reorders the mounted rows instead of rebuilding
-them.
-
-[Deeper: keyed lists](/docs/keyed-for)
-
-## The one that bites
-
-**A `.map()` over a `Vec` in the component body is not reactive.** It builds its children
-once, at mount, and splicing the `Vec` later adds nothing to the screen:
-
-```rust
-// norun: the mistake
-let items = use_signal(vec!["a", "b"]);
+```rust,norun
 view! {
-    <col>
-        {items().iter().map(|s| view! { <text fs=13>{s}</text> }).collect::<Vec<_>>()}
+    <col gap=8>
+        match status() {
+            Status::Loading => { <g w=40.0 h=40.0 rounded=20.0 fill="#3B82F6" /> }
+            Status::Ready if retries() > 0 => {
+                <text fs=13>"retrying"</text>
+                <text fs=12 color="#9CA3AF">{format!("retries: {}", retries())}</text>
+            }
+            Status::Ready | Status::Failed => { <text fs=13>"settled"</text> }
+            _ => { }
+        }
     </col>
 }
 ```
 
-It compiles, it renders at mount, and then it sits there. If the list can change, `for`
-is the spelling — and it is shorter.
+An arm's body is a child list and an empty arm is `{ }`. There is no `default` to forget: the
+compiler tells you when a case is missing.
 
-The second bite is the missing `key`: the list renders correctly, and then reorders
-under the user's hands in a way that feels like a bug in the framework.
+## `for`
 
-The third is the braces. A braced child `{ … }` is a **value**, built once when the body runs, so
-a braced `if`, `match` or `for` between children is a compile error rather than a branch that never
-updates. The message names the two live spellings: the same `if` without braces, which is a flow
-node and re-evaluates, or a closure inside a `<text>`, which the run reads on every frame.
+`for` renders a list. In its simplest form you write a normal Rust loop over the items:
 
-## There is no tag
-
-`<if>`, `<match>`, `<for>` and `<case>` are not tags, and the compiler refuses them by
-name, quoting the Rust form that replaced each:
-
-```rust
-// norun: the refusal this page is about — the compiler says
-// `view!: `<if>` is not a tag — control flow is written as `if cond { … }` …`
-<if {open()}> "x" </if>
+```rust,norun
+view! {
+    <col gap=6>
+        for row in rows {
+            <text fs=13>{row.title}</text>
+        }
+    </col>
+}
 ```
 
-One spelling for one idea, and no second door to keep in your head.
+Children made by a plain `for` are keyed by their position by default. If a list can reorder or
+lose an item, give each row a stable `key` so the framework can recognise it again:
+
+```rust,norun
+view! {
+    <col gap=6>
+        for row in rows key={|row: &Row| row.id} {
+            <text fs=13>{row.title}</text>
+        }
+    </col>
+}
+```
+
+The key keeps identity attached to the item rather than the slot. A row that moves keeps its
+component state, its scroll offset and its animations; without a key they follow the position
+instead. A text input moving to the wrong row after a delete is the usual sign that a key is
+missing. Read [Keyed lists](/docs/keyed-for) for the full rules.
+
+## Conditional props
+
+There is a second way to change what a box looks like: switch one of its props while the box
+stays in place. Write `if` inside the opening tag:
+
+```rust,norun
+view! {
+    <g fill="#2563EB" if @hovered { fill="#3B82F6" } p=12 rounded=8>
+        "Hover me"
+    </g>
+}
+```
+
+Here the box is the same box in both states. The fill changes while the pointer is over it, and
+nothing leaves or enters the tree, so no signal or animation restarts. That makes a prop switch
+cheaper when only a value changes. Reach for `if`, `match` or `for` between children when the
+children themselves are different.
+
+`@hovered` is an **axis**: a live piece of state that a box publishes about itself. The native
+boxes also carry `@pressed`, `@focused` and `@disabled`, and components can declare their own.
+[Axes](/docs/axes) explains where they come from and how to use them.
 
 </SectionShell>

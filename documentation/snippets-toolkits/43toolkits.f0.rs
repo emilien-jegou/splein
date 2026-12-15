@@ -15,5 +15,5 @@ pub fn Pg43_F0_Page() -> impl IntoElement {
     // 1. declare the hook in the component body
     let data = use_query("profile").fetch(Pg43_F0_fetch_profile).call();
     // 2. read it in the view — the hook re-runs the view when the data lands
-    view! { <text>{data.data.get().unwrap_or_default()}</text> }
+    view! { <text>{(data.data)().unwrap_or_default()}</text> }
 }

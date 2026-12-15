@@ -1,0 +1,88 @@
+import SectionShell from "../layout/SectionShell"
+
+export const description = "Custom layout in riode: an Arranger receives measured children and returns the rect for each one, so boxes can place children in a circle, a tree or any computed arrangement."
+
+<SectionShell
+  description={description}
+>
+
+A leaf draws. Sometimes the thing you are arranging is other elements: a radial menu, a tree, a
+diagram, or a canvas with a handful of real buttons on it. Drawing that as one leaf would mean
+re-implementing text, hit-testing, focus and accessibility for its children. Instead, the box asks
+your rule where its children go.
+
+```rust,norun
+use riode::foundation::{Arranger, ChildBox, ResolvedRect, Room};
+use riode::prelude::*;
+
+/// Three slots around a circle.
+struct Circle {
+    radius: f32,
+}
+
+impl Arranger for Circle {
+    fn name(&self) -> &'static str {
+        "circle"
+    }
+
+    fn arrange(&self, room: Room, children: &[ChildBox]) -> Vec<ResolvedRect> {
+        let (cx, cy) = (room.width * 0.5, room.height * 0.5);
+        let step = std::f32::consts::TAU / children.len().max(1) as f32;
+
+        children
+            .iter()
+            .enumerate()
+            .map(|(index, child)| {
+                let angle = -std::f32::consts::FRAC_PI_2 + index as f32 * step;
+                let outer = child.outer();
+                ResolvedRect::new(
+                    cx + self.radius * angle.cos() - outer.width * 0.5,
+                    cy + self.radius * angle.sin() - outer.height * 0.5,
+                    outer.width,
+                    outer.height,
+                )
+            })
+            .collect()
+    }
+}
+```
+
+Then state it on a box:
+
+```rust,norun
+view! {
+    <g w=300.0 h=300.0 arrange={Circle { radius: 100.0 }}>
+        <Button>"Cut"</Button>
+        <Button>"Copy"</Button>
+        <Button>"Paste"</Button>
+    </g>
+}
+```
+
+## What to know
+
+- **The rule sees measured children.** `ChildBox` carries the size each child measured to and the
+  margins it declared. A layout that depends on its content therefore works without measuring
+  anything yourself.
+- **Your rects are what gets drawn.** The engine places each child at the rect you return, applies
+  its own `w`/`h`, lays it out inside that slot, and keeps hit-testing, the accessibility tree and
+  damage tracking. A child you leave out of the list is placed empty, which is useful when a rule
+  shows only a subset.
+- **`arrange=` replaces the flow on that box.** `gap`, `justify`, `items`, `cols`, `rows` and
+  `pack` stop applying once the box has an arranger. Sizing, padding, clipping, scrolling and every
+  paint prop still work.
+- **Optional fit measurement.** Implementing `measure(&self, room, children) -> Room` lets the
+  container report the size its arrangement needs when no `w`/`h` is stated. Without it, the
+  container defaults to the bounding box of its children.
+- **Compared by identity.** A different rule value is a different arrangement, so a box whose rule
+  changed is laid out again. The pattern is a plain value rather than a signal because the frame
+  does not re-read it.
+
+Reach for an arranger when the relationship between children is the picture: angles, a graph,
+absolute coordinates. When it is a line, a column, a grid or a wrap, the shipped containers
+already say it. See [Flow layout](/docs/flow).
+
+The full compile-checked example, including a custom `measure`, is
+`crates/riode/tests/custom_layout_probe.rs`.
+
+</SectionShell>

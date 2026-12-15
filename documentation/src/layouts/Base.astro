@@ -4,8 +4,11 @@ import "@fontsource-variable/inter/opsz.css";
 import "@fontsource/commit-mono";
 import { ClientRouter } from "astro:transitions";
 
-interface Props { title?: string }
-const { title = "riode" } = Astro.props;
+interface Props { title?: string; description?: string }
+const {
+  title = "riode",
+  description = "Documentation for the riode reactive native UI framework for Rust.",
+} = Astro.props;
 ---
 
 <!doctype html>
@@ -13,7 +16,7 @@ const { title = "riode" } = Astro.props;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Documentation for the riode UI engine." />
+    <meta name="description" content={description} />
     <title>{title}</title>
     <ClientRouter />
   </head>

@@ -1,158 +1,228 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `use riode::prelude::*;
-
-#[component]
-pub fn Page() -> impl IntoElement {
-    let count = use_signal(0);
-
-    view! {
-        <col gap=10 p=16 fill="#101014">
-            <text fs=14 color="#FFFFFF">"{count} in the cart"</text>
-            <row gap=8>
-                <g p=8 rounded=8 fill="#2563EB" text:fs=13 text:color="#FFFFFF"
-                   on:click={move |_| count.increment()}>"add"</g>
-                <g p=8 rounded=8 fill="#2A2A32" text:fs=13 text:color="#FFFFFF"
-                   on:click={move |_| count.set(0)}>"clear"</g>
-            </row>
-        </col>
-    }
-}`
+export const description = "Learn how state and signals work in riode: reactive values that a Rust UI reads in the view, updates from handlers, and changes only the parts of the screen that use them."
 
 <SectionShell
-  description="A signal is a value that lives outside the component body: the view reads it, handlers write it, and the frame rewrites only the spots that read it."
-  code={code}
+  description={description}
 >
 
-## Why not just a `let mut`
+## When a plain `let` is enough
 
-A component body runs **once**, when the component mounts. So this cannot work:
+A component body runs once, when the component mounts, and builds its view from the current
+values. Any value that does not need to change can be an ordinary Rust `let`:
 
-```rust
-// norun: this is the mistake, not the code
-let mut count = 0;                          // created once, never seen again
-count += 1;                                 // changes a local that the view already copied
-```
+```rust,norun
+#[component]
+pub fn Header() -> impl IntoElement {
+    let title = "Settings";
+    let gap = 12;
 
-The view does not re-run, so nothing would ever notice. State has to live somewhere that
-outlives the body — that is a signal.
-
-```rust
-// norun: the first line of the page's component
-let count = use_signal(0);
-```
-
-`use_signal(value)` allocates a cell for this mount and hands you a handle to it. The
-value moves out of the body into that cell; the handle is what you keep.
-
-To change the screen, you change the cell, and the engine rewrites the places that read it.
-Nothing else in the component runs again.
-
-## Reading: three places, three spellings
-
-Where you read decides how you write it.
-
-**In a string, as a hole.** Anything `Display` goes in:
-
-```rust
-// norun: fragments
-"{count} in the cart"
-"{width} by {height} is {area}"              // several holes, one string
-```
-
-**As a value, with `.map()`.** A prop or a child that is not a string takes a derived
-value. `.map` runs your closure whenever the signal moves, and produces something the
-element can hold:
-
-```rust
-// norun: fragments
-<g w={count.map(|n| n * 10)} />              // a width that follows the count
-{count.map(|n| n.to_string())}               // a child computed from the count
-<Card count=count.map(|n| n * 2) />          // an argument, live at the call site
-```
-
-**Outside the view, with the call.** In a handler, in an effect, in ordinary Rust:
-
-```rust
-// norun: fragments
-let now = count();                       // a plain i32, read once
-if count() > 9 { count.set(0); }
-```
-
-A call in a handler is a snapshot — the value as of the moment it ran. That is what
-you want in a handler and almost never what you want in the body — the third section
-of this page is about exactly that.
-
-## Writing
-
-| call | does |
-| :--- | :--- |
-| `count.set(v)` | replaces the value |
-| `count.update(|n| *n += 1)` | edits in place |
-| `count.increment()` / `count.decrement()` | the two that come up constantly |
-| `count.toggle()` / `set_true()` / `set_false()` | a `Signal<bool>` |
-| `count.set_if_changed(v)` | skips the frame if the value is already equal |
-
-A write is not synchronous painting: it marks the readers dirty and schedules a frame. In
-a test, drive the frame; in an app, the next frame lands within 16 ms.
-
-## Deriving
-
-`.map` is the everyday tool. When a value comes from two sources, `combine` takes both,
-and re-derives when either moves:
-
-```rust
-// norun: two counters, one derived total
-let width = use_signal(3);
-let height = use_signal(4);
-let area = width.combine(height, |w, h| w * h);
-```
-
-Each link is one derivation, recomputed only when a value it actually read changed. There
-is no dependency array to maintain — the dependency is the read. `use_memo` is the same idea
-owned by a component instance, for one derivation that several readers share
-([hooks](/docs/hooks)).
-
-## Sharing
-
-`Signal<T>` is `Copy`. You do not clone it, wrap it in `Rc`, or pass a closure that
-re-reads it: you hand the handle to a child, to a component, to a handler, to three of
-them at once.
-
-```rust
-// norun: a child and a handler share one handle
-let count = use_signal(0);
-view! {
-    <Counter count />                                   // a component that takes Signal<i32>
-    <g on:click={move |_| count.increment()}>"add"</g>  // the same handle, in a closure
+    view! {
+        <col gap=gap>
+            <text fs=20 fw=600>{title}</text>
+        </col>
+    }
 }
 ```
 
-The cell lives until the component that created it unmounts. A signal handed to a child
-that outlives its parent is still valid — that is why the handle is a handle and not a
-reference.
+This is the simplest way to write a component. The value is computed, used in the view, and never
+needs to trigger anything.
 
-For a large list or table the same rule scales: keep each slice of state near the thing
-that reads it — one signal per row's worth of change, not one giant `Vec` nobody owns —
-and virtualize what is off-screen (see [Scrolling](/docs/scroll)), so a change invalidates
-one visible row instead of a list the size of the data.
+## Why that stops working
+
+The same approach breaks down when the screen has to reflect a change. A handler runs later,
+after the component body has finished, and the view has already taken its copy of the value:
+
+```rust,norun
+let mut count = 0;
+
+view! {
+    <col gap=8>
+        <text fs=16>"{count}"</text>
+        <g p=8 rounded=8 fill="#2563EB"
+           on:click={move |_| count += 1}>
+            "add one"
+        </g>
+    </col>
+}
+```
+
+Clicking the box updates the local number, but the text stays at `0`. The body does not run again,
+so nothing asks the view to show the new value. State needs to live somewhere that outlives the
+body and can tell the view when it changes. That is what a signal does.
+
+## Meet signals
+
+A signal stores one value in a **cell**: a small slot that the runtime keeps alive for the
+component's **mount**, the live instance sitting in the tree. `use_signal(0)` creates the cell
+and returns a handle to it. The handle is named, not the value: reading it gives the current
+value, and writing to it updates the cell and marks the parts of the view that read it.
+
+```text
+use_signal(0) ──▶ ┌─────────┐ ◀── count.increment()
+                  │    0    │
+                  └─────────┘
+                       │
+                       ▼
+                 the text that read it is rewritten
+```
+
+Only the views that read the signal update. The rest of the tree stays untouched. The
+[glossary](/docs/glossary) gives the exact definitions of cell and mount if you want the deeper
+vocabulary.
+
+## Creating and using a signal
+
+Call `use_signal` with the starting value, then read and write the handle:
+
+```rust,norun
+use riode::prelude::*;
+
+#[component]
+pub fn Counter() -> impl IntoElement {
+    let count = use_signal(0);
+
+    view! {
+        <col gap=8>
+            <text fs=16>"{count} items"</text>
+            <g p=8 rounded=8 fill="#2563EB"
+               on:click={move |_| count.increment()}>
+                "add one"
+            </g>
+        </col>
+    }
+}
+```
+
+`"{count} items"` puts the signal inside a string hole. Because the hole names a signal, the text
+is rewritten when the signal changes. `count.increment()` runs in the click handler and updates
+the stored value. The signal handle is small and copyable, so the closure can capture it without
+borrowing the component.
+
+## Reading: three places, three spellings
+
+Where you read a signal decides how you write it.
+
+**In a string, as a hole.** Anything that can be printed as text works inside a string:
+
+```rust,norun
+"{count} in the cart"
+"{width} by {height} is {area}"
+```
+
+**As a value, with `.map()`.** A prop or a child that is not a string takes a derived value.
+`.map` builds a value that follows the signal:
+
+```rust,norun
+<g w={count.map(|n| n * 10)} />
+{count.map(|n| n.to_string())}
+<Card count=count.map(|n| n * 2) />
+```
+
+**Outside the view, with the call.** In a handler, an effect or any ordinary Rust function,
+calling `count()` reads a snapshot of the value:
+
+```rust,norun
+let now = count();
+if count() > 9 {
+    count.set(0);
+}
+```
+
+A call in a handler gives you the value at that moment. That is what a handler wants; a value
+computed in the component body is read only at mount, as [The one that bites](#the-one-that-bites)
+explains.
+
+## Writing
+
+Every signal has the generic helpers:
+
+| Call | Does |
+| :--- | :--- |
+| `signal.set(value)` | replaces the value |
+| `signal.update(\|value\| *value += 1)` | edits the value in place |
+| `signal.set_if_changed(value)` | writes only when the value differs |
+
+Some types add convenient methods:
+
+| Call | Works on | Does |
+| :--- | :--- | :--- |
+| `signal.increment()` / `signal.decrement()` | numbers | adds or subtracts one |
+| `signal.toggle()` | `Signal<bool>` | flips true and false |
+| `signal.set_true()` / `signal.set_false()` | `Signal<bool>` | writes true or false |
+
+The distinction matters when the stored value is not a number:
+
+```rust,norun
+let name = use_signal(String::from("Ada"));
+
+name.set(String::from("Grace"));     // generic: any signal
+name.update(|n| n.push('!'));        // generic: any signal
+```
+
+A write does not repaint the screen immediately. It marks the readers dirty and schedules a
+frame. In an app the next frame lands within a few milliseconds; in a test, drive the frame
+yourself.
+
+## Deriving: composing signals
+
+A derived signal is a new read-only signal built from other signals. `.map` derives from one
+source. `combine` derives from two and recomputes when either one changes:
+
+```rust,norun
+let width = use_signal(3);
+let height = use_signal(4);
+let area: Computed<i32> = width.combine(height, |w, h| w * h);
+```
+
+Here `width` and `height` are writable `Signal<i32>` handles, and `area` is a read-only
+`Computed<i32>`. Read it the same way you read any signal: `{area}` in a view, `area()` in
+Rust. Each link is one derivation, recomputed only when a value it actually read changed. There
+is no dependency array to maintain because the dependency is the read itself. `use_memo` is the
+same idea owned by a component instance, for one derivation that several readers share; see
+[Hooks](/docs/hooks).
+
+## Sharing
+
+`Signal<T>` is `Copy`. You do not clone it, wrap it in `Rc`, or pass a closure that re-reads it:
+you hand the handle to a child, to a component, to a handler, to three of them at once.
+
+```rust,norun
+let count = use_signal(0);
+
+view! {
+    <Counter count />
+    <g on:click={move |_| count.increment()}>"add"</g>
+}
+```
+
+The cell lives for as long as the component that created it stays mounted. A signal handed to a
+child that outlives its parent is still valid: the handle keeps the cell reachable.
+
+For a large list or table the same rule scales. Keep each slice of state near the thing that
+reads it, with one signal per row's worth of change rather than one giant `Vec` nobody owns, and
+virtualise what is off-screen (see [Scrolling](/docs/scroll)) so a change updates one visible row
+instead of a list the size of the data.
 
 ## The one that bites
 
-**`count()` in the body is a snapshot.** It reads the value at mount time and the
-component never runs again, so the screen freezes at that number while the handler keeps
-updating it:
+**`count()` in the component body is a snapshot.** It reads the value when the component mounts,
+and the body never runs again, so the screen keeps showing that first number:
 
-```rust
-// norun: the mistake
-let label = count().to_string();        // read once, at mount
-view! { <text>"{label}"</text> }            // never changes again
+```rust,norun
+let count = use_signal(0);
+let label: String = count().to_string();
+
+view! {
+    <text fs=16>"{label}"</text>
+}
 ```
 
-The fix is to move the read into the view: `{count.map(|n| n.to_string())}`, or write the
-hole directly: `"{count}"`.
+`label` is a `String` holding `"0"`. It is not tied to the signal, so even though the handler
+updates `count`, the text does not move. The fix is to keep the read inside the view:
+`{count.map(|n| n.to_string())}`, or write the hole directly as `"{count}"`.
 
-The subtler version of the same mistake is a `let` that calls a helper which reads a
-signal. If the value should follow changes, it belongs in the `view!`, not above it.
+The subtler version of the same mistake is a `let` that calls a helper which reads a signal. If
+the value should follow changes, it belongs in the `view!`, not above it.
 
 </SectionShell>

@@ -1,0 +1,106 @@
+import SectionShell from "../layout/SectionShell"
+
+export const description = "Define your own leaf primitive in riode: measure a shape, paint it with scene commands, and place it in a layout like any other element."
+
+<SectionShell
+  description={description}
+>
+
+A **leaf** is a primitive that draws without children: `<text>`, `<img>`, `<svg>`, `<video>` and
+`<vec>` are the leaves the vocabulary ships. An app can define its own. A custom leaf decides how
+much space it asks for, paints whatever the scene can draw, and then takes its place in a layout
+like any other box.
+
+```rust,norun
+use riode::prelude::*;
+use riode::dsl::primitive_def::PrimitiveDef;
+use riode::tree::{MeasureCtx, NodeState, NodeStyle, PaintCall};
+
+/// What the leaf keeps between frames.
+#[derive(Clone, PartialEq)]
+struct SparkConfig {
+    bars: Vec<f32>,
+    gap: f32,
+}
+
+/// The code. A shape with no state of its own is the shape of every custom leaf.
+struct SparkShape;
+
+impl PrimitiveShape for SparkShape {
+    type Config = SparkConfig;
+
+    fn measure(
+        &self,
+        config: &Self::Config,
+        _style: &NodeStyle,
+        _state: &mut NodeState,
+        _ctx: &MeasureCtx,
+    ) -> IntrinsicSize {
+        let bars = config.bars.len() as f32;
+        let width = bars * 8.0 + (bars - 1.0).max(0.0) * config.gap;
+        IntrinsicSize::of(Px::saturating(width), Px::saturating(40.0))
+    }
+
+    fn paint(&self, config: &Self::Config, input: PaintCall<'_, '_, '_, '_>) {
+        // Draw inside `input.bounds`, the box the solver gave the leaf.
+        let _ = (config, input);
+    }
+}
+```
+
+The element type declares its props and ties the shape to the config:
+
+```rust,norun
+#[derive(Clone, LeafElement)]
+#[leaf_element(core = riode)]
+struct SparkElement {
+    props: PrimitiveProps,
+    #[prop(default = Vec::new(), setter)]
+    bars: Vec<f32>,
+    #[prop(default = 2.0, setter)]
+    gap: f32,
+}
+
+impl SparkElement {
+    fn into_leaf(self) -> PrimitiveDef {
+        let config = SparkConfig {
+            bars: self.bars,
+            gap: self.gap,
+        };
+        let mut def = PrimitiveDef::new(PrimitiveAdapter::new(SparkShape, config));
+        def.props = self.props;
+        def
+    }
+}
+```
+
+Place it as a value in a view:
+
+```rust,norun
+view! {
+    <row>{ SparkElement::build() }</row>
+}
+```
+
+## What to know before writing one
+
+- **`#[leaf_element(core = riode)]`** makes the generated code refer to this crate's public
+  paths. Without it the derive names an internal path and only compiles inside the framework
+  crates.
+- **`build()` is an associated function**, so one module can hold as many leaves as you like.
+  A field marked `#[prop(default = …, setter)]` gets the fluent setter a shipped tag has:
+  `SparkElement::build().bars(data).gap(4.0)` configures it.
+- **Measure and paint.** `measure` answers the intrinsic size when the layout gives no explicit
+  `w` or `h`. `paint` receives the box the solver assigned, and should draw inside
+  `input.bounds` rather than its own intrinsic size.
+- **A leaf has no children.** It draws; it does not lay other elements out. To place child
+  elements at coordinates you compute, write an [arranger](/docs/custom-layout) instead.
+- **A tag is opt-in.** An element is interpolated as a value by default. If the leaf needs its
+  own tag, add `tag` to the derive: `#[leaf_element(core = riode, tag)]`, and write the setters
+  each attribute needs. A tag is reached by its module path, which is why two leaves in one
+  module cannot share a bare tag name.
+
+The full compile-checked example is
+`crates/riode/tests/custom_leaf_probe.rs`.
+
+</SectionShell>

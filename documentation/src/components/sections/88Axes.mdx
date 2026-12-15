@@ -1,0 +1,87 @@
+import SectionShell from "../layout/SectionShell"
+
+export const description = "Axes are live states a box publishes upward: @hovered, @pressed, @focused and @disabled on native boxes, or custom axes a component declares."
+
+<SectionShell
+  description={description}
+>
+
+A prop passes a value down from a caller to a component. An **axis** travels the other way: it is
+a live state that a box or component publishes about itself, so a caller can react to it without
+the component receiving a separate `hovered` prop and keeping it in sync.
+
+Native boxes declare the interaction axes the engine already knows:
+
+- `@hovered` — the pointer is over the box
+- `@pressed` — the pointer is held down on the box
+- `@focused` — the box or one of its children holds keyboard focus
+- `@disabled` — the box is marked disabled
+
+Read one with `if @name` on an element, or inside its prop list to switch a prop while the box
+stays in place:
+
+```rust,norun
+view! {
+    <g p=12 rounded=8 fill="#2563EB"
+       if @hovered { fill="#3B82F6" }
+       if @pressed { fill="#1D4ED8" }>
+        "Press me"
+    </g>
+}
+```
+
+## Declaring axes on a component
+
+A component declares its own axes once, with the `#[axes]` attribute. The fields name the states
+callers can read, and their types decide what a condition compares against.
+
+```rust,norun
+#[axes]
+pub struct PanelAxes {
+    open: bool,
+}
+
+#[component]
+pub fn Panel(#[axe(group)] axes: PanelAxes) -> impl IntoElement {
+    let open = use_signal(false);
+    expose!(open = open);
+
+    view! {
+        <col @=axes p=16>
+            "Panel content"
+        </col>
+    }
+}
+```
+
+`#[axe(group)]` takes the group of axes as a component argument. `@=axes` attaches the group to a
+node, which is where the engine publishes the interaction state. `expose!` publishes a state the
+component body owns, such as the `open` signal above. The caller then writes conditions against
+it like any native axis:
+
+```rust,norun
+view! {
+    <Panel if @open { fill="#27272A" } />
+}
+```
+
+The `@name` in a condition is a typed read of the declaration, so `if @progress >= 0.8` works when
+the axis is an `f32` and needs no cast. A caller can also state an axis directly with
+`@name={value}`, which is useful in tests or when forcing a state.
+
+## Defaults and precedence
+
+A declaration can give an axis a fallback value with `#[axe(default = false)]` on the field. The
+resolved value follows one order: a live source published by the component, then a value the
+caller wrote with `@name={…}`, then the declared default. An axis with neither a source nor a
+default is refused by name instead of silently reading `false`.
+
+Keep axes and props as separate facts. If an axis reads a state and a prop arm writes that same
+state, the frame can chase its own change forever. The runtime stops after 16 passes and reports
+the unstable nodes, but the right fix is in the declaration: let an axis report state and let a
+prop configure the component.
+
+For the full rules, the deeper examples and the compiler mechanics, read
+[Components in depth](/docs/components#axes-state-a-child-publishes-upward).
+
+</SectionShell>

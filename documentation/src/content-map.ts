@@ -10,6 +10,7 @@ export const CONTENT: Record<string, string> = {
   "lifecycle": "../../components/sections/75Lifecycle.mdx",
   // Basics
   "components": "../../components/sections/38Components.mdx",
+  "axes": "../../components/sections/88Axes.mdx",
   "view-macro": "../../components/sections/01ViewMacro.mdx",
   "units": "../../components/sections/84Units.mdx",
   "events": "../../components/sections/76Events.mdx",
@@ -49,6 +50,9 @@ export const CONTENT: Record<string, string> = {
   "auto-grid": "../../components/sections/21AutoGrid.mdx",
   "light-environment": "../../components/sections/27LightEnvironment.mdx",
   // Advanced
+  "flow": "../../components/sections/89Flow.mdx",
+  "custom-leaf": "../../components/sections/90CustomLeaf.mdx",
+  "custom-layout": "../../components/sections/91CustomLayout.mdx",
   "dynamic-prop": "../../components/sections/33DynamicProp.mdx",
   "element-ref": "../../components/sections/32ElementRef.mdx",
   "portal": "../../components/sections/51Portal.mdx",

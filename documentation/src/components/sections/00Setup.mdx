@@ -1,6 +1,139 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `// my_app/main.rs — the binary: engine configuration, nothing else
+export const description = "Create a Riode application in 3 steps: install the prerequisites, create your project with the CLI or manually, and run your first window on Linux."
+
+<SectionShell
+  description={description}
+>
+
+## 1. Prerequisites
+
+You need Rust and a graphics driver. A current stable Rust toolchain is the only build tool.
+
+riode renders through Vulkan. Most desktop Linux systems already have a driver for it; if the
+window fails to start with a message about a missing adapter, install the Vulkan driver for your
+GPU. That is the same piece a browser uses for WebGPU.
+
+- **Mesa systems (Intel, AMD and software rendering):** install `mesa-vulkan-drivers`, or your
+  distribution's Mesa Vulkan package.
+- **NVIDIA:** install your vendor's Vulkan driver alongside the NVIDIA driver.
+- **GStreamer:** needed only when the app uses `<video>`. The base and good plugin sets cover the
+  common formats. Install them on the system, or include them in your Flatpak runtime.
+
+### Linux packages
+
+Pick the command for your system and copy it.
+
+```bash
+# NixOS / Nix shell
+nix-shell -p rustup cargo pkg-config vulkan-loader mesa gstreamer gst-plugins-base gst-plugins-good
+```
+
+```bash
+# Ubuntu / Debian
+sudo apt install build-essential pkg-config libvulkan1 mesa-vulkan-drivers \
+  libgstreamer1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+```
+
+```bash
+# Arch Linux
+sudo pacman -S base-devel pkg-config vulkan-icd-loader mesa gstreamer \
+  gst-plugins-base gst-plugins-good
+```
+
+The Vulkan loader is required for any app. The GStreamer packages can be skipped if you are not
+using video.
+
+## 2. Create a project
+
+Choose how you want to set up the app. Both paths produce the same layout: a binary that opens
+the window, and a library that holds your view.
+
+### Via CLI
+
+Initialize a new app in an empty directory, or add riode to an existing Cargo package:
+
+```bash
+riode init my_app
+```
+
+`riode init` detects the package or workspace, creates the files and updates `Cargo.toml`. It
+scaffolds an empty directory, and in an existing project it preserves your source.
+
+The generated project has a manifest and three Rust files:
+
+```text
+my_app/
+  Cargo.toml
+  src/main.rs        the window and engine configuration
+  src/lib.rs         exports the view to the hot-reload host
+  src/view.rs        your interface
+```
+
+### Manual
+
+#### Update `Cargo.toml`
+
+Create a package with both a library and a binary, and add the three crates:
+
+```toml
+[package]
+name = "my_app"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "my_app"
+path = "src/main.rs"
+
+[dependencies]
+riode = { package = "riode-devkit", version = "0.2" }
+riode-engine-wgpu = "0.2"
+```
+
+The library and binary split is what lets development reload your view inside the running window.
+The `riode` dependency points at the `riode-devkit` package, the shared copy of the engine both
+sides link, and renames it on import so your code can write `use riode::prelude::*`.
+
+#### Create the files
+
+Create a `src/` directory, then write `src/lib.rs`, `src/view.rs` and `src/main.rs` inside it.
+
+```rust
+// src/lib.rs — export the root component to the reload host
+pub mod view;
+
+pub use view::Page;
+
+riode::define_hot_ui!(Page);
+```
+
+```rust
+// src/view.rs — the interface you will edit
+use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let count = use_signal(0);
+
+    view! {
+        <col justify="center" items="center" w="fill" h="fill" gap=12
+             text:fs=28 text:fw=600 fill="#101014" text:color="#FFFFFF">
+            {count}
+            <g p=12 rounded=8 fill="#2563EB" text:fs=14 text:color="#FFFFFF"
+               on:click={move |_| count.increment()}>
+                "increment"
+            </g>
+        </col>
+    }
+}
+```
+
+```rust
+// src/main.rs — open the window and run the root component
 use riode::prelude::*;
 
 fn main() {
@@ -11,157 +144,23 @@ fn main() {
         .backend_factory(riode_engine_wgpu::create_backend)
         .parse_cli()
         .hot_reload(true)
-        .run(|| my_app_ui::Page());
-}`
-
-<SectionShell
-  description="A project that opens a window, runs a view, and reloads that view when you save. Two crates, three files."
-  code={code}
->
-
-## Two crates, and why
-
-A riode app is one package with a **binary** and a **library**.
-
-- The binary opens the window and configures the engine. It runs once, at startup.
-- The library holds the view. It is compiled on its own and can be swapped into the
-  running process, which is what hot reload does.
-
-That split is not ceremony. Because the view is a separate shared library, a code edit
-replaces the view *inside the live process*: your window stays open, your counters keep
-their values, and only the drawing changes.
-
-```text
-my_app/
-  Cargo.toml
-  src/main.rs        <- the binary: App::config() and nothing else
-  src/lib.rs         <- define_hot_ui! exports the hot entry point
-  src/view.rs        <- the tree; this file is what hot reload swaps
-```
-
-## Cargo.toml
-
-```toml
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[dependencies]
-riode = { package = "riode-devkit", version = "0.2" }
-riode-primitives = "0.2"
-riode-engine-wgpu = "0.2"
-```
-
-`crate-type` is the line hot reload needs: `cdylib` makes the crate loadable, `rlib`
-keeps it usable as a normal library so tests and `--no-hot` builds still work.
-
-Both `cdylib` and `rlib` are ordinary Cargo. The part worth understanding is why the
-dependency is called `riode-devkit` and imported as `riode`: the devkit is the one
-shared copy of the engine that the binary and the swappable library both link, so
-signals, hooks and the runtime exist exactly once in the process. Renaming it on import
-means your code says `use riode::prelude::*` and never has to know.
-
-## lib.rs — three lines
-
-```rust
-pub mod view;
-
-pub use view::Page;
-
-riode::define_hot_ui!(Page);
-```
-
-`define_hot_ui!` exports the entry point the watcher calls after each rebuild, bound to
-your root component. Everything else in a riode app is ordinary Rust.
-
-## view.rs — what you actually write
-
-```rust
-use riode::prelude::*;
-
-#[component]
-pub fn Page() -> impl IntoElement {
-    let count = use_signal(0);
-
-    view! {
-        <col justify="center" items="center" w="fill" h="fill" gap=12 text:fs=28 text:fw=600>
-            {count.map(|n| n.to_string())}
-            <g p=12 rounded=8 fill="#2563eb" text:fs=14 text:color="#FFFFFF"
-               on:click={move |_| count.increment()}>
-                "increment"
-            </g>
-        </col>
-    }
+        .run(|| my_app::Page());
 }
 ```
 
-That is `view.rs`, and it is the file you will spend your time in. The binary —
-the code at the top of this page — is six calls:
+The `.run(|| my_app::Page())` call names the library target. Use your package name with
+underscores if you chose a different one.
 
-| call | what it decides | does hot reload change it? |
-| :--- | :--- | :--- |
-| `title`, `size`, `background` | the window | no — restart needed |
-| `backend_factory` | the rasterizer (`riode_engine_wgpu::create_backend`) | no |
-| `parse_cli` | reads `--width`, `--height`, `--fps`, `--uncapped` | no |
-| `hot_reload(true)` | whether saves are applied live | no |
-| `run(|| my_app_ui::Page())` | the root component | the *component* does |
+## 3. Run the app
 
-## What the machine needs
-
-Rust (a current stable toolchain) is the only toolchain. Two system pieces decide what
-happens at runtime, and both fail with a message rather than a blank window:
-
-- **A Vulkan driver.** The engine renders through Vulkan; startup stops and names the
-  missing adapter if no capable GPU or driver is found. On most desktop Linux installs
-  this is `mesa-vulkan-drivers` (or your vendor's driver) — the same package a browser
-  needs for WebGPU.
-- **GStreamer, for `<video>`.** The video tag runs playback in a sandboxed GStreamer
-  process. An app that uses no `<video>` never touches it; one that does needs the
-  GStreamer library and the plugins for the formats it plays (the base and good sets
-  cover the common ones) on the system or in the Flatpak runtime.
-
-## Run it
+From the project directory, start it with Cargo:
 
 ```bash
 cargo run
 ```
 
-The window opens showing 0. Press the box: it increments. Notice that `Page` is not
-running again — the text node that read `count` is rewritten, and nothing else is
-touched.
-
-## Hot reload
-
-With `hot_reload(true)`, the engine watches the UI library, rebuilds it when a file
-changes, and swaps it into the live process. Change the colour, the label or the layout
-in `view.rs`, save, and the open window shows the new tree.
-
-State survives the swap because only the library was replaced: `count` still holds its
-value, the scroll position is still where you left it, the window never closed.
-
-The examples in this repository run the same way:
-
-```bash
-./scripts/example.sh demo1        # hot-reload mode (default)
-./scripts/example.sh demo1 --no-hot
-```
-
-`--no-hot` runs the same app statically, which is the mode you ship.
-
-## The one that bites
-
-**Configuration is frozen at startup; only the view reloads.** Changing `size`, the
-background or the backend in `main.rs` shows no effect until you restart the process.
-That is the trade for keeping your state: the binary is not the part that is swapped.
-
-The second one: if a change to `view.rs` does *nothing at all*, check that the file is
-actually in the library the watcher builds — a new module needs a `pub mod` line in
-`lib.rs`.
-
-## About this site
-
-Every page is searchable: press `/` to jump to the sidebar's filter, or use the search
-button to open the command palette, which searches every page's title and text. Code on
-a page is not decoration — each page's opening example is compiled against the framework
-in CI, so a snippet you copy is a snippet that built.
+The window opens showing `0`. Press the box and the number increments. While it runs, save a
+change to `src/view.rs` and the window updates in place. [Hot reload](/docs/hot-reload) explains
+how that works and what survives a swap.
 
 </SectionShell>

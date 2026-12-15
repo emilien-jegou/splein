@@ -1,0 +1,157 @@
+import SectionShell from "../layout/SectionShell"
+
+export const description = "Flow layout in riode covers flex-style rows and columns, grids, track lists, wrapping, alignment and packing such as masonry."
+
+<SectionShell
+  description={description}
+>
+
+`<col>` and `<row>` are the two flow containers. Both use the same vocabulary; the tag chooses
+the main axis: a `<row>` places children left to right, and a `<col>` places them top to bottom.
+
+```rust,norun
+view! {
+    <col gap=12 w=320>
+        <row justify="between" items="start" gap=8>
+            <text fs=14>"Title"</text>
+            <text fs=12 color="#9CA3AF">"Subtitle"</text>
+        </row>
+    </col>
+}
+```
+
+## Spacing and alignment
+
+`gap` is the space between children. `gap-x` and `gap-y` set the two physical directions
+separately.
+
+`justify` distributes children along the main axis: `start`, `center`, `end`, `between`, `around`
+and `evenly`. `items` aligns them across the axis: `start`, `center`, `end`, `stretch`, `baseline`
+and `baseline(last)`. `place` sets both axes with one value; `place="center"` centres a single
+child in both directions.
+
+For a child that needs to claim leftover space on its own, write `self-justify` or `self-align` on
+that child:
+
+```rust,norun
+view! {
+    <row w="fill" gap=8 px=16 h=56>
+        <text fs=14>"Cart"</text>
+        <g px=10 py=6 rounded=6 self-justify="end">"Checkout"</g>
+    </row>
+}
+```
+
+`self-justify="end"` gives that child the remaining space and places it at the end. Its siblings
+stay where they were. See [Aligning children](/docs/alignment) for the full alignment vocabulary
+and baseline details.
+
+## Grids and tracks
+
+`cols` on a `<row>` (or `rows` on a `<col>`) divides the container into tracks. A plain number is
+a count, so `cols=3` makes three equal columns. A string is a track list in points or other
+lengths.
+
+```rust,norun
+view! {
+    <col gap=12 w="fill">
+        // three equal columns
+        <row cols=3 gap=12>
+            <g h=80 rounded=8 fill="#1C1C22" />
+            <g h=80 rounded=8 fill="#1C1C22" />
+            <g h=80 rounded=8 fill="#1C1C22" />
+        </row>
+
+        // one fixed sidebar and a main area that takes the rest
+        <row cols="200pt | fill" gap=12>
+            <g h=200 rounded=8 fill="#1C1C22" />
+            <g h=200 rounded=8 fill="#18181D" />
+        </row>
+    </col>
+}
+```
+
+A track list accepts several kinds of entries:
+
+- `fill` takes an equal share of the free space; `fill(2)` takes two shares.
+- `fit`, `fit(min)` and `fit(max)` size a track to its content in three different ways.
+- `clamp(180pt, fill, 320pt)` gives a track a floor and a ceiling.
+- `min(25%, 280pt)` and `max(200pt, 30%)` choose the smaller or larger of two lengths.
+- `repeat(3, fill | 200pt)` repeats a pattern a fixed number of times.
+- `repeat(auto, 180pt)` adds as many tracks as fit and wraps the rest onto new lines.
+
+For example, a grid of cards whose column count follows the window width:
+
+```rust,norun
+view! {
+    <row cols="repeat(auto, 180pt)" gap=12 w="fill">
+        for card in cards {
+            <Card card />
+        }
+    </row>
+}
+```
+
+The count is recalculated on every layout pass, so resizing the window reflows the grid without
+any breakpoint or observer. Read [Auto grid](/docs/auto-grid) for the full track-list reference.
+
+## Wrapping
+
+A container can wrap without a fixed column count:
+
+```rust,norun
+view! {
+    <row wrap="auto" gap=8>
+        for tag in tags {
+            <g px=8 py=4 rounded=6 fill="#1C1C22" text:fs=12 text:color="#D4D4D8">
+                {tag}
+            </g>
+        }
+    </row>
+}
+```
+
+`wrap="auto"` starts a new line whenever the next child does not fit. Use `cols` when you want a
+known column structure and `wrap` when the children decide the line membership. Wrapping and a
+track list are two answers to different questions, so the same axis does not state both.
+
+## Packing and masonry
+
+`pack` changes where children land in the grid without changing the grid itself. `pack="dense"`
+fills earlier gaps when a child does not fit, and `pack="masonry"` drops each child into the
+shortest lane and lets lanes keep their own heights.
+
+```rust,norun
+view! {
+    <row cols=3 gap=12 pack="masonry" w="fill">
+        for card in cards {
+            <Card card />
+        }
+    </row>
+}
+```
+
+Masonry gives columns of equal width with independent vertical rhythm, the layout image grids use
+and browsers still do not offer as a stable CSS feature. Because `dense` and `masonry` move
+children away from the order they were written in, check keyboard focus order when you use them.
+
+## A row can share row heights
+
+When sibling cards hold different amounts of text, their inner rows no longer line up. Name the
+group on each sibling with `share-rows`, and the parent container resolves the shared extents:
+
+```rust,norun
+view! {
+    <row cols=3 gap=12>
+        <col share-rows="product" gap=8 p=12><Card /></col>
+        <col share-rows="product" gap=8 p=12><Card /></col>
+        <col share-rows="product" gap=8 p=12><Card /></col>
+    </row>
+}
+```
+
+The group is as long as its longest member, and shorter members simply contribute nothing to rows
+they do not have. Shared extents make the rows agree in size; each card still keeps its own
+padding and placement.
+
+</SectionShell>

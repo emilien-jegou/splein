@@ -68,7 +68,7 @@ export const DocStore = defineStore(DocComment, {
 function locatorFor(node: Node): string {
   const parent = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement;
   const block = parent?.closest<HTMLElement>(
-    "[data-comment-text], p, li, blockquote, h1, h2, h3, h4, h5, h6, pre, td, th",
+    "[data-comment-text], p, li, blockquote, h1, h2, h3, h4, h5, h6, pre, table, thead, tr, td, th",
   );
   return block?.id ? `#${CSS.escape(block.id)}` : "";
 }
@@ -97,10 +97,15 @@ export function makeAnchor(selection: Selection): CommentAnchor | null {
   };
 }
 
+const COMMENTABLE_ANCHORS =
+  "[data-comment-text], p, li, blockquote, h1, h2, h3, h4, h5, h6, pre, table, thead, tr, td, th";
+
 export function makeAnchorForElement(element: HTMLElement): CommentAnchor | null {
   const root = element.closest<HTMLElement>("[data-comment-content]");
   if (!root || !root.contains(element)) return null;
-  const quote = element.textContent?.trim() ?? "";
+  const quote = element instanceof HTMLTableElement
+    ? tableQuote(element)
+    : element.textContent?.trim() ?? "";
   if (!quote) return null;
   const before = document.createRange();
   before.selectNodeContents(root);
@@ -112,7 +117,7 @@ export function makeAnchorForElement(element: HTMLElement): CommentAnchor | null
     quote,
     prefix: before.toString().slice(-80),
     suffix: after.toString().slice(0, 80),
-    locator: locatorFor(element),
+    locator: element.id ? `#${CSS.escape(element.id)}` : "",
     kind: "section",
   };
 }
@@ -120,9 +125,13 @@ export function makeAnchorForElement(element: HTMLElement): CommentAnchor | null
 export function findAnchor(anchor: CommentAnchor, root: ParentNode = document): HTMLElement | null {
   const candidates = Array.from(
     root.querySelectorAll<HTMLElement>(
-      "[data-comment-text], p, li, blockquote, h1, h2, h3, h4, h5, h6, pre, td, th",
+      COMMENTABLE_ANCHORS,
     ),
   ).filter((candidate) => !candidate.closest("[data-comment-mark]"));
+  const exactLocatorMatch = anchor.locator
+    ? candidates.find((candidate) => candidate.matches(anchor.locator))
+    : undefined;
+  if (exactLocatorMatch) return exactLocatorMatch;
   const scores = new Map(candidates.map((candidate) => [
     candidate,
     contextScore(candidate.textContent ?? "", anchor),
@@ -143,6 +152,12 @@ export function findAnchor(anchor: CommentAnchor, root: ParentNode = document): 
   if (best.length === 1) return best[0].candidate;
   const located = best.filter(({ locatorMatch }) => locatorMatch);
   return located.length === 1 ? located[0].candidate : null;
+}
+
+function tableQuote(table: HTMLTableElement) {
+  return Array.from(table.rows, (row) =>
+    Array.from(row.cells, (cell) => cell.textContent?.trim() ?? "").join(" | ")
+  ).join("\n");
 }
 
 function contextScore(text: string, anchor: CommentAnchor): number {

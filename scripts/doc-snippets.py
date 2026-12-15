@@ -42,9 +42,10 @@ HERO = re.compile(r"export const code = `(.*?)`\n", re.S)
 # marker, so the comma is part of the pattern on purpose.
 FENCE = re.compile(r"```([^\s`]*)", re.S)
 
-# A fence that cannot stand alone says so, in its first line: `// norun: <why>`.
-# It is still hashed, so it cannot drift from what the site teaches — it is only the
-# compile that is waived, with the reason sitting next to the code it is about.
+# A fence that cannot stand alone says so in its info string: `rust,norun`. The
+# marker is invisible to the reader and still hashed, so it cannot drift from what
+# the site teaches — it is only the compile that is waived. The older first-line
+# `// norun: <why>` form is still recognised.
 NORUN = re.compile(r"^\s*//\s*norun:", re.M)
 
 # A tag opening in a line: `<g`, `</col`, `<Button`. Not a `<` in a comparison — followed by a
@@ -376,7 +377,7 @@ def main():
         fences = body_fences(page)
         compiled_fences = []
         for index, (info, text) in enumerate(fences):
-            if NORUN.match(text):
+            if NORUN.match(text) or "norun" in [t.strip() for t in info.split(",")[1:]]:
                 # The fence says why in its own first line: it is a continuation of the
                 # page's earlier code, or a shape rather than a program. Recorded on the
                 # page instead of in a table here, so the reason cannot go stale silently.

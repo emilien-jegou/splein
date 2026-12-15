@@ -10,7 +10,7 @@ pub fn Pg36_Page() -> impl IntoElement {
 
     view! {
         <col gap=12 fill="#101014">
-            // Rust's chain, between children: the branch's children mount and unmount with it
+            // ordinary Rust if: the branch's children appear and disappear with it
             if open() {
                 <g p=12 rounded=8 fill="#1C1C22">"now you see me"</g>
             } else if pending() {

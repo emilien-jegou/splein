@@ -648,14 +648,6 @@ mod snippet_71overview {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/71overview.rs"));
 }
 
-mod snippet_72primitives {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/72primitives.rs"));
-}
-
-mod snippet_73state {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/73state.rs"));
-}
-
 mod snippet_74styling {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/74styling.rs"));
 }

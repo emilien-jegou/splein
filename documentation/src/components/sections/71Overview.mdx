@@ -1,5 +1,7 @@
 import SectionShell from "../layout/SectionShell"
 
+export const description = "riode is a reactive, native UI framework for Rust. Build composable Linux and Wayland apps with XML-like views, familiar CSS-style styling and GPU rendering, with signal-based state and no stylesheet cascade."
+
 export const code = `use riode::prelude::*;
 
 #[component]
@@ -18,117 +20,39 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="What riode is, and the one idea it is built on: a component runs once, a signal moves a value, and only the piece that read it changes. Start here."
+  description={description}
   code={code}
 >
 
 ## What riode is
 
-riode is a UI framework for Rust. You describe a screen with a JSX-shaped macro called
-`view!`, and an engine keeps that screen alive: it measures, paints, and repaints only
-the pieces that changed. Windows, GPU, event loop, fonts and hot reload are part of the
-framework, so a riode app is one binary you run.
+riode is a reactive native UI framework for Rust. You describe a screen with views that read
+like XML, style them with familiar CSS conventions, and the framework renders the result on the
+GPU. It runs on Linux and targets Wayland.
 
-## The one idea
+Its design borrows from React, SolidJS and Dioxus: views are built from small composable pieces,
+and state lives in signals. A signal is a value that both your interface and your handlers can
+use. When it changes, the parts of the view that read it update, and the rest of the screen stays
+as it was.
 
-A component **runs once**, when it mounts. It returns a tree of live objects: boxes,
-text runs, pictures. Nothing runs again. What changes is the values inside those
-objects, and the way you change them is a signal.
+## Why riode exists
 
-```text
-build once → rewrite the piece that reads a signal
-```
+riode aims to be the most intuitive way to write a user interface in Rust. Views use familiar
+XML-like nodes. Styling follows common CSS conventions for the most part, so much of what you
+already know about spacing, colour, alignment and type carries over.
 
-That single idea explains almost everything else on this site. The screen is never
-re-described and diffed; the framework knows exactly which values each piece of the view
-read, and when one of them moves, it rewrites that piece and nothing else. It is closer
-to a spreadsheet than to a page of markup: change a cell, and only the formulas that
-mention it recalculate.
+Where it differs is ownership. A stylesheet tree lets rules from anywhere reach into a component:
+a class, a descendant selector or an inherited value can change styling from outside the place
+that defined it. riode reverses that ownership. There is no cascade and no inheritance. Styling
+is composition: a component writes the look of its own boxes, and nothing outside its definition
+changes them. That limits side effects and makes interface code easier to read, change and trust.
 
-The analogy stops where you *do* want to rebuild — a different route, a replaced list
-row — and that is what control flow is for: `if`, `match` and `for` add and remove
-branches of the tree.
+## How it compares
 
-## The five words you will need
-
-| Word | What it is |
-| :--- | :--- |
-| `view! { … }` | the markup macro; it lowers to typed builder calls at compile time |
-| `#[component] fn Card() -> impl IntoElement` | a function that builds one piece of the tree, once, at mount |
-| `use_signal(0)` | a value that lives outside the body and can change |
-| typed function arguments | a component's inputs, checked by the compiler at every call site |
-| attributes on the box | every visual decision — `w=200 p=12 gap=8 fill="#2563EB"` |
-
-The one that surprises people first: **there is no stylesheet**. No cascade, no
-inheritance, no class names. Every value is written on the box it applies to, in a
-kebab-cased attribute. That sounds verbose and is, in fact, the thing people stop
-missing first — you can read one tag and know exactly what it looks like.
-
-## The example, piece by piece
-
-```rust
-// norun: the `Page` component above, with the parts named
-let count = use_signal(0);            // 1. state: created once, lives until unmount
-```
-
-`use_signal` allocates a cell that belongs to this mount. It survives every change to
-the screen, and is dropped when the component goes away.
-
-```rust
-// norun: continued
-<text fs=40 fw=600 color="#FFFFFF">"{count}"</text>   // 2. a read
-```
-
-A text child is a string, and `{count}` is a hole in it, filled from whatever is in
-scope. Because the hole names a signal, the text is rewritten whenever the signal moves.
-This is the whole of riode's reactivity: *a read in the view is a subscription*.
-
-```rust
-// norun: continued
-on:click={move |_| count.increment()}                 // 3. a write
-```
-
-`on:click` takes a closure. Writing to the signal does not re-run `Page`; it marks the
-one text node that read `count` as dirty, and the next frame rewrites it.
-
-## Running it
-
-A riode app is two crates: a **library** that holds the view, and a **binary** that
-opens the window and runs it. The split exists so the dev loop can swap the library
-while the process keeps running — that is hot reload, and it means your window, your
-scroll position and your state survive a code edit.
-
-```rust
-// norun: the whole binary
-use riode::prelude::*;
-
-fn main() {
-    App::config()
-        .title("My App")
-        .size(900, 700)
-        .backend_factory(riode_engine_wgpu::create_backend)
-        .hot_reload(true)
-        .run(|| my_app_ui::Page());
-}
-```
-
-[Install and run](/docs/setup) walks the project setup; you do not have to understand
-the binary yet.
-
-## What to read next
-
-The Get started pages are a path, in this order:
-
-1. [Install and run](/docs/setup) — a project that opens a window.
-2. [The primitives](/docs/primitives) — the six tags every screen is made of.
-3. [State](/docs/state) — signals, properly.
-4. [Control flow](/docs/control-flow) — how branches and lists appear and disappear.
-5. [Styling](/docs/styling) — size, space, colour, and what replaces CSS.
-6. [Lifecycle](/docs/lifecycle) — what happens when a component arrives and leaves.
-
-Then Basics takes the parts that need a chapter: [components in depth](/docs/components),
-[events](/docs/events), [hooks](/docs/hooks), [context](/docs/context),
-[routing](/docs/routing) and [fetching data](/docs/data). The words this page used
-loosely — element, mount, placement — are defined exactly in the [glossary](/docs/glossary).
+riode is built to be measured alongside other GPU-rendered Rust frameworks. The
+[benchmark page](/bench) records the comparison setup and tracks the results; its current figures
+are placeholders until the harness is wired up, so treat them as a preview of the layout rather
+than finished measurements. For a design comparison with gpui and Dioxus, read
+[Compared to gpui and Dioxus](/docs/framework-comparison).
 
 </SectionShell>

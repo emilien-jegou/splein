@@ -2,7 +2,7 @@
 
 // Responsibility: Anchors and manages the open Markdown comment composer.
 
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import {
   arrow,
   autoPlacement,
@@ -181,6 +181,7 @@ export default function CommentComposer({
     const handleOutsidePointerDown = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) return;
       if (composerRef.current?.contains(event.target) || openerRef.current?.contains(event.target)) return;
+      if (event.target instanceof Element && event.target.closest(".comment-type-dropdown")) return;
       dismiss.current();
     };
     document.addEventListener("pointerdown", handleOutsidePointerDown, true);
@@ -228,7 +229,7 @@ export default function CommentComposer({
           filter: "drop-shadow(0 0 1px var(--border))",
         }}
       />
-      <div className="relative flex min-h-[88px] w-[320px] min-w-0 max-h-full max-w-full flex-col gap-1.5 overflow-hidden rounded-2xl bg-card p-1.5 text-xs/4 [font-synthesis:none] wrap-anywhere antialiased">
+      <div className="relative flex min-h-[88px] w-[480px] min-w-0 max-h-full max-w-full flex-col gap-1.5 overflow-hidden rounded-2xl bg-card p-1.5 text-xs/4 [font-synthesis:none] wrap-anywhere antialiased">
         {sectionComments.length > 0 && (
           <div ref={sectionTabRowRef} className="flex min-w-0 items-center gap-1 px-1 pt-1">
             {sectionComments.length > 1 && (
@@ -275,7 +276,7 @@ export default function CommentComposer({
               variant="ghost"
               size="icon-compact"
               aria-label="Add another comment to this section"
-              className="size-7 shrink-0 rounded-lg text-fg-muted hover:text-fg-body"
+              className="ml-auto size-7 shrink-0 rounded-lg text-fg-muted hover:text-fg-body"
               onClick={(event) => {
                 const anchor = sectionComments[0]?.anchor;
                 if (anchor) onAddSectionComment(anchor, event.currentTarget);
@@ -285,7 +286,8 @@ export default function CommentComposer({
             </Button>
           </div>
         )}
-        <div className="flex items-start gap-1 p-1">
+        <div className="min-w-0 p-1">
+          <div className="comment-composer-tag-float float-left mr-1 mb-0">
           <DropdownMenu>
             <DropdownTrigger
               render={
@@ -296,7 +298,7 @@ export default function CommentComposer({
                   aria-label={COMMENT_TYPE_PRESENTATION[type].label
                     ? `Comment type: ${COMMENT_TYPE_PRESENTATION[type].label}`
                     : "Add comment type"}
-                  className={`h-6 min-w-6 rounded-[7px] px-1.5 text-[11px] ${COMMENT_TYPE_PRESENTATION[type].trigger}`}
+                  className={`h-6 min-w-6 shrink-0 self-start rounded-[7px] px-1.5 text-[11px] ${COMMENT_TYPE_PRESENTATION[type].trigger}`}
                 >
                   {!COMMENT_TYPE_PRESENTATION[type].label
                     ? <HugeiconsIcon icon={PlusIcon} size={13} strokeWidth={1.8} aria-hidden="true" />
@@ -304,7 +306,11 @@ export default function CommentComposer({
                 </Button>
               }
             />
-            <DropdownContent checkedIndex={COMMENT_TYPES.indexOf(type)} side="bottom">
+            <DropdownContent
+              checkedIndex={COMMENT_TYPES.indexOf(type)}
+              side="bottom"
+              popupClassName="comment-type-dropdown w-40 min-w-40"
+            >
               {COMMENT_TYPES.map((option, index) => (
                 <MenuItem
                   key={option}
@@ -316,7 +322,8 @@ export default function CommentComposer({
               ))}
             </DropdownContent>
           </DropdownMenu>
-          <div className="min-w-0 flex-1" style={{ height: editorHeight }}>
+          </div>
+          <div className="min-w-0 overflow-visible" style={{ height: editorHeight }}>
             <Suspense fallback={<div className="h-full w-full" />}>
               <MarkdownCommentEditor value={body} onChange={onBodyChange} />
             </Suspense>
@@ -334,7 +341,7 @@ export default function CommentComposer({
             </svg>
             <span className="inline-block w-max shrink-0">{status.label}</span>
           </div>
-          <div className="flex items-start gap-2 p-1.5">
+          <div className="flex shrink-0 items-start justify-end gap-2 p-1.5">
             <button
               type="button"
               onClick={onCancel}

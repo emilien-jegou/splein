@@ -26,6 +26,13 @@ Hot reload is on by default in debug builds; `.hot_reload(false)` or `--no-hot` 
 dev example demo1        # nu scripts/toolbox.nu example demo1
 ```
 
+The repository's examples also run through the shell script, with the same default:
+
+```bash
+./scripts/example.sh demo1          # hot-reload mode
+./scripts/example.sh demo1 --no-hot # static build, like a release app
+```
+
 The loop is one incremental `cargo` build of the example crate, and how long it takes is dominated by whatever else in the crate graph changed: edit one string and it is quick, touch a crate three levels down and it is a full build.
 
 ## What survives the swap
@@ -56,6 +63,10 @@ Click a few times, change the sentence, save: the count is still there and the w
 The reloaded library is checked against the host by an ABI fingerprint before it activates: a mismatch — a struct layout that changed shape across the boundary — is refused, not applied. A swap that fails to load keeps the **previous version active**, with the reason on the dev console, and the app never shows a half-applied rebuild. So view code, props, handlers and component bodies reload freely; changing ABI-relevant types is a restart.
 
 ## The one that bites
+
+**Configuration is frozen at startup; only the view reloads.** Changing `size`, the background or the backend in `main.rs` shows no effect until you restart the process. That is the trade for keeping your state: the binary is not the part that is swapped.
+
+**A new module needs a line in `lib.rs`.** If a change to `view.rs` does nothing at all, check that the file is actually in the library the watcher builds. A module the root does not include with `pub mod` is not compiled into the library and never reaches the swap.
 
 **Hot reload is a debug-build feature.** Release builds have no watcher and no swap path, so anything that assumes a reload is coming — a global you re-initialise by editing, a panic you plan to fix live — is not there when you ship.
 

@@ -420,6 +420,7 @@ type LitBy = "open" | "pointer" | "keyboard";
 interface DropdownContentProps {
   children: ReactNode;
   className?: string;
+  popupClassName?: string;
   /** Index of the checked item. Drives the animated selected background and
    *  the radio-group value announced to assistive tech. */
   checkedIndex?: number;
@@ -443,6 +444,7 @@ const DropdownContent = forwardRef<HTMLDivElement, DropdownContentProps>(
   (
     {
       className,
+      popupClassName,
       children,
       checkedIndex,
       checkedIndices,
@@ -639,7 +641,7 @@ const DropdownContent = forwardRef<HTMLDivElement, DropdownContentProps>(
           className="z-[var(--z-popover,60)] outline-none"
         >
           <motion.div
-            className={popupMotionClass}
+            className={cn(popupMotionClass, popupClassName)}
             initial={{ opacity: 0, y: "var(--popup-enter-y)", scaleY: 0.96 }}
             animate={
               open

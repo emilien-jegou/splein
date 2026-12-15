@@ -19,7 +19,12 @@ const entry = group.topics.find(({ slug }) => slug === topic)!;
 const title = SECTIONS[entry.section]?.title ?? entry.section;
 
 const modules = import.meta.glob("../../components/sections/**/*.mdx", { eager: true });
-const Content = modules[CONTENT[topic]].default;
+const page = modules[CONTENT[topic]] as {
+  default: any;
+  description?: string;
+};
+const Content = page.default;
+const description = page.description ?? entry.blurb;
 
 const all = TOPICS.flatMap((t) => t.topics);
 const at = all.findIndex((t) => t.slug === topic);
@@ -29,7 +34,7 @@ const withTitle = (t: (typeof all)[number]) => ({
 });
 ---
 
-<Base title={`${title} — riode`}>
+<Base title={`${title} — riode`} description={description}>
   <Shell pathname={`/docs/${topic}`}>
     <Toc client:load />
     <div class="w-full max-w-[780px] min-w-0 pb-[72px] mx-auto">

@@ -34,7 +34,7 @@ export function useCommentEditor(pathname: string, commands: CommentCommands) {
     const anchor = findAnchor(comment.anchor, article ?? document)
       ?? (article?.contains(source)
         ? source.closest<HTMLElement>(
-          "[data-comment-text], p, li, blockquote, h1, h2, h3, h4, h5, h6, pre, td, th",
+          "[data-comment-text], p, li, blockquote, h1, h2, h3, h4, h5, h6, pre, table, thead, tr, td, th",
         ) ?? source
         : source);
     editorFocusTarget.current = anchor;
