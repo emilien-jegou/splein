@@ -126,6 +126,14 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
     A 64-iteration dependent fragment stage costs +0.06 ms of GPU at 32 boxes and +0.16 ms at 2 048,
     and no wall-clock difference outside noise in either case. Whatever the batching work buys, it
     buys it in `frame.draw_calls` and CPU instructions.
+  - **What a draw costs on this CPU, which is the price the lane is worth**: `frame.raster_ns` goes
+    2.67 → 5.79 ms between 1 024 and 2 048 boxes, so a draw costs about **2.6 µs of CPU** — against a
+    GPU that submits all 2 051 of them in **0.19 ms**. At 2 048 boxes the frame is 8 ms and 5.8 ms of
+    it is handing quads to the driver one at a time; an instanced lane turns those 2 048 draws into
+    one and the GPU charge for doing so is nil. `frame.instance_blocked` reads **0** on every rung,
+    which is the sharper finding: the planner is not refusing these draws, it never considers them,
+    so the counter that was built to argue for the lane is reporting that the *key* never groups
+    anything to begin with.
   - Gate: before/after candidate counts, actual draw/pass counts, upload bytes and CPU/GPU timings on
     disjoint, overlapping and mixed-material scenes; retain image-equivalent painter order.
 

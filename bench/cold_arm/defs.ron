@@ -19,7 +19,9 @@
                 "frame.total_ns", "frame.compile_ns", "frame.raster_ns", "frame.encode_submit_cpu_ns",
                 "frame.passes", "frame.draw_calls", "frame.scene_ops", "frame.triangles",
                 "frame.uploaded_bytes", "frame.compositions", "frame.present_interval_ns",
-                "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices"],
+                "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices",
+            // The device half: what the CPU saving above did or did not move onto the GPU.
+            "frame.gpu_scene_ns"],
             markers: [LayoutResolve, RasterBatch, GpuUpload],
             // The hardware counters: retired instructions and friends, per frame, counted by
             // the kernel. They are the numbers that survive a loaded host, which is what makes a

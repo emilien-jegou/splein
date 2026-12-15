@@ -585,6 +585,41 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     presentation IDs where supported, with skipped snapshots, queue depth, retained hit rate, dirty area
     and pipeline-cache/fallback counts where measurable. Do not add overlapping CPU/GPU times together.
 
+- [ ] ⚡ **Spend the GPU's headroom instead of the CPU's [M]** — the suite now measures both halves of
+  every frame, and they are not close: at 2 048 boxes covering a full window the GPU takes **0.19 ms**
+  (`plain`) to **0.35 ms** (`shader`, a 64-iteration dependent fragment chain) while the frame costs
+  **7.94–8.09 ms** of CPU. That is a ratio of roughly **40:1 against the GPU**, and it reframes four
+  decisions this file has been carrying one at a time, because in each of them the CPU is spending
+  work to economise the resource that is idle.
+  - **Damage precision.** `edit_latency.type_tail` at 8 000 rows: the damage walk (`frame.spatial_ns`)
+    costs **3.21 ms** and visits **8 004 nodes** to keep the repaint small, while `frame.scene_ops` is
+    **77** and the raster it protects is **1.24 ms**. Precise damage buys *pixels*, and pixels are the
+    thing there are forty of. Over-damaging is always safe (the unsound direction is pruning), so
+    "walk unless the walk would exceed K nodes, then damage the viewport" is a cheap policy this data
+    supports — and it is a smaller change than the rect epoch the item below carries.
+  - **Isolation for alpha.** An `opacity=` layer is two CPU passes and an effect draw per box at ~0.1 ms
+    of raster each (`fading`: raster 1.31 → 9.37 → 20.24 ms at 64 → 128 → 256 boxes), to express a
+    multiply the fragment stage does for nothing. Fold 2 is therefore not only a pass saving; it is
+    moving arithmetic from the expensive side to the free one.
+  - **Replay copies.** A retained chunk replays by copying its vertices into the live buffers
+    (`frame.replayed_vertices` is a **constant 36 408 per frame** in `cold_arm.warm` at every rung)
+    and rebuilding every op with rebased ranges — CPU work to reproduce geometry the GPU already holds,
+    re-drawable from the same buffer with a translated uniform.
+  - **Draw submission.** ~**2.6 µs of CPU per draw** (`material_density`, 1 024 → 2 048 boxes: raster
+    2.67 → 5.79 ms) for quads the GPU submits in 0.19 ms. This is `canvas.md`'s batching audit, and its
+    `frame.instance_blocked` of 0 says the lane is not refusing draws but never seeing them.
+  - What is *not* backwards, and this is why the framing is a decision and not a rule: blur, backdrop
+    and glass genuinely cost GPU, and text shaping is amortised outside the frame. The claim is
+    bounded — fill scales with resolution and with the number of effect passes, and this was measured
+    at one window size on one device. What it says is that for plain UI geometry the CPU is the
+    scarce resource by a wide margin, so a trade that spends GPU to save CPU is very likely right and
+    one that spends CPU to save GPU is very likely wrong — which is the opposite of what four of the
+    current decisions assume.
+  - Gate: each of the four measured in counts before and after — `frame.spatial_ns` on `type_tail`,
+    `frame.passes`/`frame.raster_ns` on `proportion.opacity`, `frame.replayed_vertices` on
+    `cold_arm.warm`, `frame.draw_calls` on `material_density.plain` — with `frame.gpu_scene_ns` staying
+    under 1 ms on every rung they touch.
+
 ## p2
 
 - [ ] 🔬 **Design latest-state rendering and bounded queues [L]** — Evaluate immutable snapshots and a

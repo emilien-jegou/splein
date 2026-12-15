@@ -35,6 +35,9 @@
                 // belong to the driver rather than to us.
                 "frame.instance_blocked", "frame.texture_blocked",
                 "frame.submit_cpu_ns", "frame.acquire_cpu_ns",
+                // The other half of every frame, so a before/after can say whether a CPU saving
+                // moved work onto the device or removed it.
+                "frame.gpu_scene_ns",
                 // What this workload exists to measure, in counts: how many nodes the change
                 // dirtied, how many bindings the drains walked to find that out, and how much of
                 // the tree the damage walk and layout then visited. Counts do not move with the
