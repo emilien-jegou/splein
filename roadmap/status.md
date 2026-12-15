@@ -206,7 +206,19 @@ layer up from where it was planned: a layer whose only job is a pointwise compos
 cannot overlap itself is dropped at the head of `Batch::plan` and its stage appended to each member's
 own surface, so `opacity=` stops costing a target and a 55 µs effect draw per box — the six facts it
 refuses on are the six ways that fold could change a pixel, and the ten tests are one accepted case
-and nine refusals |
+and nine refusals. The reverification of those four landed terms found three defects and closed them:
+a `then_some` that evaluated `group - 1` for the first group (an underflow panic the moment a phase
+chain split into two fusion groups), the emitter fold being baked into the chunk cache without the
+placements it was still holding — live frame right, every replay of that bake short one or more boxes,
+now `Batch::seal_fold` before the snapshot — and the composite fold dropping the layer's *own* bundle,
+which `begin_layer` stamps into the target before the body runs. Two of those were the fold's own
+failure shape arriving on schedule; the third was older and worse: the instanced lane hashed the
+program and not the payload, so a batch of differently-coloured `fill=`s painted every box in the
+first one's colour — `scene_fuzz` could not see it because both renders were wrong the same way, and it
+only surfaced once the emitter fold started forming the batches. `key::hash_payload` hashes each pass's
+lanes through `Pass::params`, which corrects the planner's lane too, and
+`tests/batched_surface_payload.rs` pins both halves of the claim — each one was verified by disabling
+its fix |
 | P2 | `canvas.md` | large-scene canvas representation and rendering | 9 | 0 | 0 | establish shared scaling baselines, canvas ownership and coordinate/index constraints before representation work; likely files are mapped per item. The batching audit's first defect is fixed: the instance lane keyed on `Arc` addresses, so repeated components never grouped and every box was its own draw; it now keys on the composed program. The reading is taken: `frame.draw_calls` 2051 → 4 at 2 048 boxes in both arms, `frame.total_ns` 7.16 → 6.43 ms (`plain`) and 7.32 → 5.86 ms (`shader`), with `frame.triangles` identical and `frame.gpu_scene_ns` slightly lower — the same picture, submitted four times instead of two thousand. Getting there found four more defects nobody could reach while no batch had ever been drawn (a one-pass predicate, `UNIFORM`-only rings at birth, a slot array bound at `ElementGeo`'s size, and no way to give an unbounded array a dynamic offset), and it leaves one measurement behind as the next CPU term. Taking that term apart found it was not staging at all: the plan was 1.6 ms of a 4.5 ms frame at 2 048 boxes, proving 2 048 ops are four draws. Two of its costs were copies of work already done — `reserve_material_rings` called `compose` (a full signature hash over the pass bodies) once per *placement*, and the run flush sorted 140-byte items to order 16-byte keys — and both are fixed: `frame.raster_ns` 4.49 → 3.28 ms, `frame.total_ns` 5.86 → 4.55, `draw_calls` still 4, triangles still 4 102. What is left is the op count itself, now filed as its own [M] item: a page of one style emits an op per element and pays ~0.4-0.8 µs for each in scene build, plan and encode |
 | P1 | `glass-renderer.md` | the effect execution model — capture, the ordered pass chain, damage | 28 | 4 | 5 | the plan and the executor still disagree in a dozen places, and the picture is the only witness; plus the atlas and ring paths |
 | P1 | `layout-dsl.md` | the flexbox/grid/masonry vocabulary on `row`/`col` | 0 | 0 | 1 | the vocabulary is complete (`fit(min)`/`fit(max)` landed 2026-12-20 on both axes). The stated-size question was answered 2026-12-21: a stated pixel size is a **basis**, not a guarantee — CSS's own rule for a `width` on a flex item — so nothing shrinks *past* its floor and `min-w` is how a box refuses. `02Group.mdx` teaches it; `distribute_shrink` already said so in code. One `[PENDING]` left: named regions |

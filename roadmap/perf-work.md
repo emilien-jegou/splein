@@ -316,6 +316,28 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     core's own `SceneCommand` per box (`pipeline/compile/emit.rs`), which every stage above walks before
     the sink sees it. Folding there is the same rule one layer up, and it needs the disjointness proof
     in a pass that does not have bounds yet.
+  - **Two corrections the reverification found, both landed 2026-12-25 in the same item.** The rule
+    above says "the program and its payload"; the code hashed the program. That is unsound, and the
+    fuzz scene said so: `renderer/material_runner/surface.rs::payload` writes every element's payload
+    block from the **op's single paint** and resolves only the *geometry* per placement, so a batch of
+    two `fill=`s of different colours paints both in the first one's colour. `key::hash_payload` now
+    hashes each pass's lanes through `Pass::params` — the function the renderer stages with, against a
+    canonical `Geo` — so two payloads are two draws. It sits in `surface_lane_key`, which means the
+    planner's lane is corrected by the same change; the bug predates this item (the lane landed with
+    the program-only key) and the `scene_fuzz` self-consistency check could not see it because both
+    renders were wrong the same way.
+  - The second is a cache bake, and it is this item's own: `scene_build/cache_chunk.rs` copies
+    `batch.ops` right after emission, while the fold is still holding the placements it has not yet
+    written onto the op — `Batch::plan` writes them, afterwards. So the live frame drew every box and
+    **every replay of that bake drew one**: first frame right, all later frames short one or more
+    boxes. `Batch::seal_fold` closes the run before the snapshot. This is the shape of bug the item
+    invites, and the reason the fold's state has to be materialised at every door out of the batch, not
+    only at `plan`.
+  - Both are pinned by `tests/batched_surface_payload.rs`: four boxes of one paint are one draw and
+    land at their own boxes (the lane's geometry half), a replay of that frame is pixel-identical, and
+    four boxes of four colours are four draws with each box its own colour. Each half was checked by
+    disabling its fix — the replay one fails with the second box at the base colour, the payload one
+    with four colours folded into one draw.
 
 - [ ] ⚡ **Fold a one-pass composite into its parent [M]** — `opacity=` costs a full offscreen layer
   per node, at any value: `bench/proportion` opacity arm at 100 rows reports `frame.passes` 201
@@ -369,6 +391,16 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - The risk this item always carried is unchanged and is why the gate list above is long: group alpha
     is not per-leaf alpha wherever a subtree overlaps itself, so the fold's failure mode is a wrong
     picture rather than a slow frame.
+  - **A seventh fact, added 2026-12-25 by the reverification.** The layer's *own* bundle is content too:
+    `begin_layer` stamps `paint`'s phases into the target before the body runs (`scene_pass/mod.rs`,
+    `draw_bundle` under `scissor: Some(region)`), so the composite multiplies that stamp as well. The
+    fold dropped it, and `region_layer_origin::region_effect_layer_rebases_composite_sampling` failed —
+    a layer that both fills and composites lost its fill. It is now one more member, pushed first, with
+    the composite appended and its box inserted in the disjointness index; because that box *is* the
+    layer's own region, any body at all overlaps it and the fold refuses. That is the right answer, not
+    an artefact: a group whose own paint sits under its content overlaps itself, which is the one
+    question isolation answers. The remaining case — a layer whose own paint is all it paints — folds to
+    one draw carrying both stages, and both halves are pinned in `composite_tests.rs`.
 
 - [ ] 📊 **Name the backend's fixed per-frame cost [S]** — `frame.raster_ns` is **0.60 ms for a
   35-draw frame** and **0.90 ms for a 77-op one**, and `frame.total_ns` for a 32-box frame is 0.64 ms —
