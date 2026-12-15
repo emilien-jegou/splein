@@ -138,7 +138,7 @@ pub struct ReactiveRuntime {
     pub(crate) values: Vec<SignalSlot>,
     /// Indices of free slots; popped (LIFO) by `create_signal`.
     free_slots: Vec<usize>,
-    pub(crate) subscribers: FxHashMap<SignalId, smallvec::SmallVec<[Observer; 4]>>,
+    pub(crate) subscribers: FxHashMap<SignalId, crate::reactive::subscriptions::SubscriberList>,
     /// Global input observers, notified by the engine's input pump after
     /// per-node routing (see `input::GlobalObserver`).
     pub(crate) global_observers: Vec<crate::input::event::GlobalObserver>,
@@ -1401,7 +1401,11 @@ impl ReactiveRuntime {
             effects: self.effects.len(),
             listeners: self.listeners.len(),
             computed: self.computed_recompute.len(),
-            observer_links: self.subscribers.values().map(smallvec::SmallVec::len).sum(),
+            observer_links: self
+                .subscribers
+                .values()
+                .map(crate::reactive::subscriptions::SubscriberList::len)
+                .sum(),
             computed_links: self.computed_sources.values().map(|sources| sources.len()).sum(),
             effect_links: self.effect_sources.values().map(|sources| sources.len()).sum(),
             hook_instances: self.hook_instance_count(),
@@ -1946,10 +1950,11 @@ impl ReactiveRuntime {
             return;
         }
         if let Some(current) = self.observer_stack.last() {
-            let subs = self.subscribers.entry(id).or_default();
-            if !subs.contains(&current) {
-                subs.push(current);
-            }
+            // The list refuses its own repeats, and it is written unconditionally below rather than
+            // only on the fresh answer: the reverse index is what disposal walks, and healing a
+            // missing entry there costs one lookup, where skipping the heal would leave an observer
+            // the list notifies and the index cannot unlink.
+            self.subscribers.entry(id).or_default().insert(current);
             match current {
                 Observer::Computed(d) => {
                     self.computed_sources.entry(d).or_default().insert(id);
@@ -2005,7 +2010,7 @@ impl ReactiveRuntime {
         }
         while let Some(id) = stack.pop() {
             if let Some(subs) = self.subscribers.get(&id) {
-                for ob in subs.iter().copied() {
+                for ob in subs.iter() {
                     match ob {
                         Observer::Computed(dep) => {
                             if visited.insert(dep) {

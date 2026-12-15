@@ -96,6 +96,7 @@ pub mod service;
 pub(crate) mod scope_identity;
 pub mod signal;
 pub(crate) mod slot;
+pub(crate) mod subscriptions;
 pub mod use_hook;
 pub mod task;
 pub mod ticker;
@@ -139,6 +140,9 @@ mod prop_read_tests;
 #[cfg(test)]
 #[path = "runtime_tests.rs"]
 mod runtime_tests;
+#[cfg(test)]
+#[path = "subscription_tests.rs"]
+mod subscription_tests;
 #[cfg(test)]
 #[path = "effect_deps_tests.rs"]
 mod effect_deps_tests;

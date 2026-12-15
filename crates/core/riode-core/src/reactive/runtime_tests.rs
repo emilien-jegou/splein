@@ -181,12 +181,12 @@ fn fallback_observer_disposal_removes_empty_signal_buckets() {
             .subscribers
             .entry(signal_id)
             .or_default()
-            .push(Observer::Effect(effect));
+            .insert(Observer::Effect(effect));
         runtime
             .subscribers
             .entry(signal_id)
             .or_default()
-            .push(Observer::Subscriber(subscriber));
+            .insert(Observer::Subscriber(subscriber));
         runtime.dispose_effect(effect);
         assert!(runtime.subscribers.contains_key(&signal_id));
         runtime.dispose_subscriber(subscriber);
@@ -345,4 +345,28 @@ fn a_write_wakes_the_host_once_however_many_subscribers_it_dirties() {
     // or a subscriber sits in a set nobody was woken for.
     runtime.borrow_mut().requeue_dirty_subscribers(drained);
     assert_eq!(wakes.get(), 3, "a requeued batch asks for the frame it still owes");
+}
+
+/// The edge a shared source holds is one per reader, however many times the reader reads it.
+///
+/// Registration used to answer "already here?" by walking the readers already registered, so a page
+/// of N bound rows reading one clock paid N²/2 comparisons in the drain every frame — the one
+/// structure in the drain that grows with the reader count, and the growth `frame.drain_ns` showed.
+/// This pins both halves of the answer: one edge per reader, and a repeat within one evaluation is
+/// not a second edge.
+#[test]
+fn a_shared_signal_holds_one_edge_per_reader_and_no_more() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let clock = Signal::new(Rc::clone(&runtime), 7i32);
+    for index in 0..64 {
+        let _guard = ObserverGuard::push(&runtime, Observer::Subscriber(super::id::SubscriberId(index)));
+        runtime.borrow_mut().track_read(clock.id());
+        runtime.borrow_mut().track_read(clock.id());
+    }
+    let census = runtime.borrow().census();
+    assert_eq!(census.observer_links, 64);
+    assert_eq!(
+        census.effect_links, 64,
+        "the reverse index disposal walks holds the same edges"
+    );
 }
