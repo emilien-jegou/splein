@@ -147,7 +147,7 @@ impl Batch {
             }
             index.insert(bounds);
             let key = op_key(&op);
-            let key_without_texture = op_key_without_texture(&op);
+            let key_without_texture = op_key_without_texture(&op, key);
             let instance = instance_lane(&op);
             run.push(Item {
                 op,

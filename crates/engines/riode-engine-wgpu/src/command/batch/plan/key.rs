@@ -59,7 +59,7 @@ pub(super) fn paint_key(paint: &LayerPaint) -> u64 {
 /// key answers the counterfactual ("would they merge if the texture were a lane?"), and the
 /// planner reports how many draws that difference costs per frame. It is a measurement, not a
 /// plan: nothing merges on it.
-pub(super) fn op_key_without_texture(op: &Op) -> u64 {
+pub(super) fn op_key_without_texture(op: &Op, key: u64) -> u64 {
     let mut h = FxHasher::default();
     match op {
         Op::Glyphs {
@@ -73,8 +73,9 @@ pub(super) fn op_key_without_texture(op: &Op) -> u64 {
             3u8.hash(&mut h);
             hash_scissor(scissor, &mut h);
         }
-        // Every other kind already keys on what it reads, so the two keys agree.
-        other => return op_key(other),
+        // Every other kind already keys on what it reads, so the two keys agree — and the caller
+        // has just computed that key, so it is handed over rather than hashed a second time.
+        _ => return key,
     }
     h.finish()
 }

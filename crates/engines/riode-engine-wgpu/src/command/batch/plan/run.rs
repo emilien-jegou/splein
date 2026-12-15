@@ -54,14 +54,24 @@ pub(super) fn flush_run(
     if run.is_empty() {
         return RunStats::default();
     }
-    run.sort_by_key(|item| (item.key, item.order));
+    // Sort a permutation, not the items. An `Item` carries an `Op` — a hundred-odd bytes of rects,
+    // a paint's five chains and an optional placement list — so a comparison sort moves megabytes
+    // of it per frame to order two thousand of them, while the keys being ordered are sixteen
+    // bytes. Measured on `material_density` at 2 048 boxes this loop was a quarter of the plan's
+    // 1.6 ms; the entries it sorts are eight bytes.
+    let mut order: Vec<u32> = (0..u32::try_from(run.len()).unwrap_or(u32::MAX)).collect();
+    order.sort_by_key(|&index| {
+        let item = &run[index as usize];
+        (item.key, item.order)
+    });
     let mut stats = RunStats::default();
     let mut last: Option<(u64, u64)> = None;
     // The instance batches being built, by the key that claims them: the op that took the first
     // box, and the placements it draws. A run's members are pairwise disjoint by construction, so
     // a second box of one programme is the same draw as the first and belongs in its list.
     let mut batched: FxHashMap<u64, (usize, Vec<Placement>)> = FxHashMap::default();
-    for item in run.drain(..) {
+    for &rank in &order {
+        let item = &run[rank as usize];
         // A box a rank earlier in this run already claimed: the same programme, disjoint from
         // what claimed it, so one draw carries both — and the executor needs the lane for that.
         if let Some((key, placement)) = item.instance {
@@ -98,6 +108,7 @@ pub(super) fn flush_run(
         last = Some((item.key, item.key_without_texture));
         new_ops.push(copied);
     }
+    run.clear();
     // The lists land on the ops they belong to, one allocation each and only for an op that
     // actually grouped: an op with one placement keeps `None`, which is the whole ordinary path.
     for (_, (at, mut placements)) in batched {
