@@ -117,6 +117,12 @@ change inside it rebuilds that chunk while its container replays untouched. So t
 tracks the box it edited, not the length of the document — a page of eight thousand rows compiles a
 keystroke in 0.2 ms, and a style that changes everything is what actually costs everything.
 
+**And a signal many rows read costs the same per row.** Registering a read is constant work whatever
+the number of readers already registered on that signal, so a page of eight thousand rows bound to one
+clock pays eight thousand registrations, not eight thousand squared. Scoping is still the lever, but it
+is the lever for *invalidation*: a signal every row reads dirties every row by construction, and that is
+the part no framework can undo for you.
+
 ## The one that bites
 
 **The re-layout is per frame, not per write.** A signal that changes every frame under a

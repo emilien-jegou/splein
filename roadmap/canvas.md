@@ -153,14 +153,22 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
     measurement says the 2 051-op loop costs 1.06 ms to decide it cannot merge anything, against a
     GPU that draws the four survivors in 0.17 ms. `frame.plan_ns` is a real metric now, measured every
     frame in `renderer/scene.rs`, so a batching change is judged on it rather than on a trace.
+    - **Two of that loop's costs were duplication, and are gone (2026-12-26).** It measured each op's
+      boxes twice — once to prove the newcomer disjoint from the run, once to register it — and
+      `RunIndex` tiled from the first draw, so a run of one member paid a cell computation and two
+      hash inserts to narrow a candidate set of one. `op_boxes` writes the boxes into the loop's
+      buffer and both halves read it, and the index scans instead of tiling while a run holds eight
+      members or fewer. What is left is one bounds query, one key and one registration per op: the
+      op count itself, which is what the next paragraph is about.
     - Read with it, on the other axis: **placement**. The same page is 2 050 chunk roots (every box
       clips), so `Partition::place` costs **0.42 ms a frame** — 207 ns per root — and `cull` 0.025.
       That is the retained partition's floor for a page of self-contained boxes, and the reason the
       material arm's compile (1.16 ms) is not the whole story: `compile.split` reports
-      `place_ns=424 499` against `fresh_ns=18 520` with 2 049 chunks replayed. Two of those
-    costs were copies of work already done and are fixed (a `compose` per *placement* to size a ring,
-    and sorting 140-byte items to order 16-byte keys); the rest is the op count itself, which
-    `perf-work.md` now carries as "one op per element". This is the number that decides whether
+      `place_ns=424 499` against `fresh_ns=18 520` with 2 049 chunks replayed. Three of those
+      costs were copies of work already done and are fixed (a `compose` per *placement* to size a ring,
+      sorting 140-byte items to order 16-byte keys, and six arrays plus a hundred-byte context move
+      per root — the last one 2026-12-26); the rest is the op count itself, which
+      `perf-work.md` now carries as "one op per element". This is the number that decides whether
     GPU-resident scene data is worth building: its value is measured by `frame.scene_ops` and
     `frame.plan_ns`, not by GPU time, which is 0.3 ms and idle.
   - **Checked, and the scissor rule is right as it stands.** The lane admits a surface only when its

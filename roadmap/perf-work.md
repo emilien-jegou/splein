@@ -18,28 +18,35 @@ the two calls `wgpu` cannot avoid (`create_view` + `present`) are 0.086 ms — 1
 off the CPU half is cheaper *here* than work saved on the GPU side, and a per-node or per-op cost is
 the shape to suspect before a fill-rate one.
 
-- [ ] 🧱 **Cut the binding drain's per-evaluation cost [L]** — Measured 2026-12-24, and this is now the
+- [ ] 🧱 **Cut the binding drain's per-evaluation cost [L]** — Measured 2026-12-24, and this is the
   **biggest stage of a frame that changes everything**: `frame.drain_ns` is **2.23 ms at 1 000 bound
   rows, 6.31 at 2 000 and 17.02 at 4 000** — of frames of 4.98, 10.35 and 23.37 ms. Every row of that
-  arm reads `use_frame_steps()`, so the count is the document and the unit is the only lever: **2.2 µs
-  per binding, then 3.2, then 4.3**. The unit grows with the number of bindings, which no per-read
-  optimisation explains, so the first job here is to find which shared structure the reads contend on
-  before touching the read path again.
+  arm reads `use_frame_steps()`, so the count is the document, and the unit was the lever: **2.2 µs
+  per binding, then 3.2, then 4.3**.
+  - Found, 2026-12-26, and it was the one shared structure the reads contend on: **registering a read
+    asked the signal whether this observer was already a reader by scanning the readers it already
+    had.** The nth row of a page therefore paid n comparisons to register its own read and the frame
+    paid n²/2, which is why the unit grew with the document and why no per-read optimisation could
+    explain it. `ReactiveRuntime::subscribers` now holds a `SubscriberList` — the registration order
+    the notification walk notifies in, plus a membership index that appears only past the length where
+    a scan stops being cheaper than a hash, both behind one type so they cannot describe different
+    sets. **The reading this item still owes is the unit**: `frame.drain_ns` per binding on
+    `proportion.scenario.colour` has to come down to a number that does not grow with the row count,
+    and that number decides whether candidate two below is worth its policy change at all.
   - What is measured, and what that rules out. The style clone left this path already (`apply_sizing`
     diffs in place instead of cloning the whole `NodeStyle` per dimension), and the ordinal walk inside
     `Computed::get` left it in the last pass — 6.5 % of the unit, which is the finding that the drain is
-    not allocation-bound. What is left is per-read hash traffic (`track_read` takes a `subscribers` entry
-    per read) and the write half (`edit_style` owes the shape watch a `touch` for every value it lands).
-    Neither of those has a reason to grow with the binding count, so the superlinearity is the item's
-    first question, not its optimisation.
+    not allocation-bound. The per-read hash traffic (`track_read` takes a `subscribers` entry per read)
+    is O(1) now, since that entry no longer scans its own reader list; what is left is the write half
+    (`edit_style` owes the shape watch a `touch` for every value it lands), which is linear and is
+    measured against `frame.dirtied_nodes`.
   - Candidate one, landed and **worth 6.5 %, which is the finding**: the ordered walk in `ensure_fresh`
     built a visited set, a stack and an order list per dirty read, and `Computed::get` took four
     `RefCell` borrows where one would do. Both are gone (a one-source derivation has one step, and the
     fresh path is one borrow), and the unit went **2.3 → 2.14 µs per binding**, 500 rows 1.07 → 0.92 ms.
     So the drain is *not* allocation-bound, and the next reader should not re-derive that: what is left
-    is per-read hash traffic — `track_read` takes a `subscribers` entry per read — and the write half,
-    where each binding that lands goes through `edit_style`, which owes the shape watch a `note_touch`
-    entry plus the epoch comparison it feeds. Both are proportional to *reads and writes*, not to bytes
+    is the write half, where each binding that lands goes through `edit_style`, which owes the shape
+    watch a `note_touch` entry plus the epoch comparison it feeds. Both are proportional to *reads and writes*, not to bytes
     copied, which is why the only lever left that changes the shape of the number is doing fewer of
     them: candidate two.
   - Candidate two, and it is a policy change: value-gated propagation, i.e. an unchanged computed does
@@ -161,23 +168,38 @@ the shape to suspect before a fill-rate one.
     everything it paid for above the change itself was one term: `frame.compile_ns` 0.12 → 2.54 ms over
     that sweep, i.e. **~0.3 µs per node, per frame, whatever changed**. Content-level invalidation has
     since taken that term apart (2026-12-24: 0.038 → 0.193 ms over 1 000 → 8 000 rows, **24 ns per row**,
-    frames 0.54 → 0.80 ms), so what the audit still owes is not the compile walk but the two stages with
-    no unit price (*Still owed*, below) and the damage walk's own price, which the colour arm now
-    reports: **0.42 µs per visited node** — 0.031 ms at 1 000 rows and 0.273 at 8 000 in the control
+    frames 0.54 → 0.80 ms), so what the audit still owed was not the compile walk but the two stages
+    with no unit price — both of which have one now, below — and the damage walk's own price, which the
+    colour arm reports: **0.42 µs per visited node** — 0.031 ms at 1 000 rows and 0.273 at 8 000 in the control
     arm, 3.36 ms at 4 000 rows in the colour arm.
-  - Still owed before the audit can be called answered, and these are the two stages with **no unit
-    price anywhere in the suite**. First, the same counts for shaping and paint at the command level
-    (a row whose text is re-shaped is not a binding evaluation): no `defs.ron` under `bench/` demands
-    a shaping metric at all, so a text-only frame reports its shaping inside `compile_ns`. The funnel
-    is single and already probed — `TextContext::shape`
-    (`crates/primitives/src/text/context.rs:115`) is the only place a layout is shaped, and it already
-    carries the `marker.text_cache` probe — so a duration is a small change: an accumulator in the
-    core runtime beside the marker, read into `RendererCounters`. What it needs first is a decision
-    the code cannot make: cold shapes only (the work, and zero on a cached frame) or every call (the
-    lookup cost, and never zero on a text page). Second, a
-    *layout*-bound rung: every workload in the suite that lays out reports `frame.layout_visits` 1 and
-    a flat `frame.layout_ns`, so layout has a measured floor and no measured ceiling — the deep-resize
-    and reordering arms move poses and sizes, not documents.
+  - **Shaping has a price now, as a pair** (2026-12-26). `marker.text_cache` already spanned the
+    shaping funnel — `TextContext::shape` is the only place a layout is shaped — and the open question
+    was a choice the code could not make: cold shapes only (the work, zero on a cached frame) or every
+    call (the lookup, never zero on a text page). The answer is both: `marker.text_shape` spans
+    `ParleyEngine::shape` alone, so the difference is what asking costs and the second number is what a
+    page pays to be right. Demanded by `edit_latency`'s edit profile, the one arm whose text re-flows
+    inside the measured window; `scale_ladder`'s text arm deliberately does not demand it, because it
+    shapes while mounting its rung and a probe demanded but never fired inside the window is a refused
+    run. **The reading is what is owed**: `marker.text_cache` minus `marker.text_shape` on
+    `edit_latency.type_tail`, against its `marker.text_cache.calls`.
+  - **Layout has a denominator now.** `frame.layout_visits` was never a node count: it sums the
+    *regions* the box report keeps — outermost recomputed boxes plus cache hits — so a nested page
+    reports one visit for a subtree that evaluated hundreds of nodes, and dividing `frame.layout_ns`
+    by it read a price per region. `frame.layout_nodes` (`LayoutDiagnostics::total_nodes`, one per node
+    evaluated below the root) is demanded by the four workloads that ask layout questions. Read it
+    against `frame.layout_ns` on `stress.scenario.swarm`, the one arm that lays a document out every
+    frame: 33 ms there was the largest single stage in the suite and this is the unit it never had.
+  - The report that keeps those regions was also quadratic inside the pass it reports on: it asked "is
+    this box contained" against every rect kept so far in the frame, so a page of flat recomputed
+    siblings paid a scan of the page per row. `LayoutResult::subtree_mark` bounds the eviction to what
+    a node placed. One documented difference: a rect recorded before the subtree began and
+    geometrically inside it — an absolutely placed sibling overlapping this box — is kept rather than
+    evicted, which is the more useful report.
+  - What the audit still owes, and it is now only readings: the shaping pair above, the paint side at
+    the command level (`frame.scene_ops` / `frame.draw_calls` / `frame.compile_ns` exist and are
+    demanded, so paint and shaping are both attributable for the first time), and the per-*change* cost
+    for the dirty categories the probe does not move — translation, text, dimensions and handler
+    writes, rather than the colour and opacity arms it was built on.
   - Where: `tree/{flags,invalidation,router,cache}.rs`, `runtime/{scheduler,boundary,diagnostics}.rs`,
     layout and compile pipeline. `DirtyFlags` has MEASURE/LAYOUT/PAINT/INTERACTION/SCROLL plus
     SUBTREE_DIRTY; `mark_node_dirty` propagates measurement to ancestors until a boundary or
