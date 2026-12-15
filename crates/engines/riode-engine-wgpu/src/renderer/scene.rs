@@ -121,6 +121,11 @@ impl WgpuRenderer {
             frame_px: coverage.frame_px,
             first_defect: coverage.first_defect,
         };
+        // Timed only when the trace is on: the plan is a per-op loop and a per-frame `Instant` pair
+        // is a rounding error on it, but the shipped path pays nothing for a number that exists to
+        // answer one question — how much of `frame.raster_ns` the plan is, once the draws it plans
+        // are four instead of two thousand.
+        let plan_started = riode_core::runtime::frame_trace::enabled().then(std::time::Instant::now);
         let plan = self.batch.plan();
         // After the plan, not after the chunk loop: `plan` rebuilds the vertex arrays from the
         // ops that reference them, so a quad no op points at is discarded there. The overlay's
@@ -136,12 +141,13 @@ impl WgpuRenderer {
         riode_core::runtime::frame_trace::event(
             "raster.plan",
             format_args!(
-                "draws_before={} draws_after={} merged={} texture_blocked={} instance_blocked={}",
+                "draws_before={} draws_after={} merged={} texture_blocked={} instance_blocked={} plan_ns={}",
                 plan.draws_before,
                 plan.draws_after,
                 plan.merged,
                 plan.texture_blocked,
-                plan.instance_blocked
+                plan.instance_blocked,
+                plan_started.map_or(0, |started| started.elapsed().as_nanos() as u64),
             ),
         );
         let (upload_bytes, upload_cpu_ns) = self.flush_uploads(measure_renderer_timing);

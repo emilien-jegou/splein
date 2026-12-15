@@ -125,7 +125,14 @@ impl Batch {
         let mut order = 0usize;
         let mut stats = RunStats::default();
 
+        // Two timers, gated on the trace like the caller's: the per-op loop and the run flush are
+        // the only two halves of this function, and a plan that costs half a frame (it does, on a
+        // two-thousand-element batch) has to say which half.
+        let traced = riode_core::runtime::frame_trace::enabled();
+        let mut loop_ns = 0u64;
+        let mut flush_ns = 0u64;
         for op in ops {
+            let started = traced.then(std::time::Instant::now);
             let barrier = matches!(op, Op::BeginLayer { .. } | Op::EndLayer { .. });
             if barrier {
                 stats.absorb(flush_run(&mut run, self, &mut out, &mut new_ops));
@@ -150,8 +157,15 @@ impl Batch {
                 order,
             });
             order += 1;
+            if let Some(started) = started {
+                loop_ns += started.elapsed().as_nanos() as u64;
+            }
         }
+        let flush_started = traced.then(std::time::Instant::now);
         stats.absorb(flush_run(&mut run, self, &mut out, &mut new_ops));
+        if let Some(started) = flush_started {
+            flush_ns += started.elapsed().as_nanos() as u64;
+        }
 
         self.rect_verts = out.rect;
         self.glyph_verts = out.glyph;
@@ -167,6 +181,12 @@ impl Batch {
             .iter()
             .map(|op| op_bounds(op, &self.verts()))
             .collect();
+        if traced {
+            riode_core::runtime::frame_trace::event(
+                "raster.plan.split",
+                format_args!("ops_ns={loop_ns} flush_ns={flush_ns}"),
+            );
+        }
         PlanStats {
             draws_before: before,
             draws_after: self.ops.len(),
