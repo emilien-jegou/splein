@@ -13,6 +13,16 @@ mod dirty;
 
 pub(crate) use dirty::{write_dirty, write_prefix};
 
+/// The usage both material rings are created with, here and when they grow.
+///
+/// One constant because the two call sites drifted: the grown buffer declared `STORAGE` and the
+/// initial one did not, so whether an instanced draw could bind its slots as an array depended on
+/// whether some earlier frame had made the rings grow. It fails at bind-group creation, not at the
+/// draw, so the symptom is a panic in a frame that did nothing unusual.
+pub(crate) const MATERIAL_RING_USAGE: wgpu::BufferUsages = wgpu::BufferUsages::UNIFORM
+    .union(wgpu::BufferUsages::STORAGE)
+    .union(wgpu::BufferUsages::COPY_DST);
+
 pub(crate) use uniforms::{RingFull, UniformSlot};
 
 #[path = "buffers/grow.rs"]
@@ -122,17 +132,21 @@ impl StagingBuffers {
             image_cap * size_of::<ImageVertex>() as u64,
             wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         );
+        // Both rings are `STORAGE` as well as `UNIFORM` from birth: an instanced draw reads its
+        // slots as arrays, and the grown buffers below always declared it — so a frame that batched
+        // before its rings had ever grown was binding a UNIFORM-only buffer as storage, which wgpu
+        // rejects at bind-group creation rather than at draw.
         let material_geo_buf = make_buffer(
             device,
             "riode-wgpu-material-geo-ring",
             material_geo_cap,
-            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            MATERIAL_RING_USAGE,
         );
         let material_uniform_buf = make_buffer(
             device,
             "riode-wgpu-material-uniform-ring",
             material_uniform_cap,
-            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            MATERIAL_RING_USAGE,
         );
 
         Self {
