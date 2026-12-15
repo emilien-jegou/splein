@@ -238,11 +238,31 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     the grid has the same size, paint and target and the key is (layout, src, dst, uniform_size).
     N identical bind groups per frame is a defect on its face. The remaining ~47 µs is in
     `upload_effect_data` and the three `set_*` calls, which carry no timer.
-  - Where to go next, in this order. (1) Find why the bind-group key differs per layer — that is the
-    cheapest 7.6 µs and it may be the whole story. (2) Split `material_sink` into upload / bind /
-    draw so the other 47 µs gets a name. (3) Only then the fold, which is still the right fix — a
-    folded box never enters `draw_effect` at all — but it removes one cheap pass pair and one very
-    expensive draw, not two expensive passes.
+  - **The bind-group lead is answered, and negatively: caching cannot fix it.** `BindGroupKey::pair`
+    (`material_pipeline/bind_groups.rs:33-47`) holds `layout`, `first`, `second` and `uniform_size`,
+    and the two views are the ones the composite reads and writes — `src_view` is the layer slot's
+    own `view` (`scene_pass/layer_ops/end/sources.rs:26`) and `dst_view` is its capture, which is
+    that same slot's view when the layer holds no backdrop. A layer owns a slot's texture and view
+    (`renderer/layers/slot.rs:7-12`), so N boxes with `opacity=` are N distinct sources: the miss is
+    not a broken key, it is one view per node. No cache size, key or eviction policy changes that;
+    only not creating the layer does. This is why the fold below moves to first rather than third,
+    and why `MAX_BIND_GROUPS` (128, exactly a frame's demand at 128 boxes, half of it at 256) is a
+    cache whose only two states are "saturated" and "thrashing" — its `evict_oldest` is also a linear
+    scan per build on that path, which is a separate small thing to take when the cap is next
+    touched.
+  - The instrument is no longer blind here. `frame_setup.rs::trace_census` now prints
+    `bind_group_hits` beside `bind_groups` (the ratio is the question, and a zero hit count is the
+    expected answer above rather than a bug), and `materials_ns` is partitioned into
+    `effect_setup_ns` (compose + pipeline lookup), `effect_upload_ns` (`upload_effect_data`) and
+    `effect_issue_ns` (pipeline, vertex buffer, ortho group, draw — which *contains*
+    `bind_groups_ns`, so the three sum to the total instead of overlapping it). The ~47 µs that had
+    no name has one on the next run, and a draw that bails out early records the same total as one
+    that draws, so the partition holds per entered draw.
+  - Where to go next, in this order. (1) The fold — a folded box never enters `draw_effect` at all,
+    and the negative result above says nothing else can reach the 55 µs. It removes one cheap pass
+    pair and one very expensive draw. (2) Read the new upload/issue split off the next ladder run:
+    if the anonymous time is upload, the fix is a shared quad/uniform write, not the fold. (3) Then
+    the cliff, which is the 7× between 128 and 256 boxes and the largest single number in the arm.
   - The cliff between 64 and 128 boxes is now named, and it is not the composite: at 64 boxes the
     frame runs 65 passes with `layer_passes=0` and `composite_passes=64`, meaning the layer's content
     is drawn in the parent pass and only its composite is a pass of its own; at 128 it runs 237 passes
