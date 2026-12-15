@@ -31,10 +31,14 @@ fn a_batched_surface_card_validates() {
         "@builtin(instance_index)",
         "array<GeoSlot>",
         "array<ParamSlot>",
-        "inst_params[instance].data[",
+        // Both arrays are addressed from the batch's header rather than from a dynamic offset:
+        // a storage binding that covers the ring cannot also be offset (wgpu checks
+        // `offset + dynamic + size <= buffer size`), so which slot a batch starts at is a value.
+        "struct BatchBase",
+        "inst_params[batch.params + instance].data[",
         // The fragment stage's half: it cannot read `instance_index`, so the index and the box
         // both arrive through the flat varying it was handed.
-        "geo = inst_geo[instance].geometry;",
+        "geo = inst_geo[batch.base + in.instance].geometry;",
     ] {
         assert!(
             batched.wgsl.contains(needle),

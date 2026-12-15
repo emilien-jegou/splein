@@ -73,10 +73,17 @@ fn geo_slot_struct() -> String {
     )
 }
 
-/// The instance lane's geometry: the slots array, and the private `geo` both stages fill from it.
+/// The instance lane's geometry: the slots array, the base the batch begins at, and the private
+/// `geo` both stages fill from it.
+///
+/// The base is a *value*, not a dynamic offset, because wgpu will not allow one: a storage binding
+/// is checked as `offset + dynamic + size <= buffer size`, so a binding that covers the whole ring
+/// — which an unbounded array must — has no room to be offset at all ("maximum the binding can be
+/// offset is 0 bytes"). The first slot of a batch's run is therefore a header holding the index of
+/// the slots that follow it, and binding 0's offset names the header.
 fn instanced_geo() -> String {
     format!(
-        "{}\n@group(0) @binding(1) var<storage, read> inst_geo: array<GeoSlot>;\n\n// Which slot this invocation belongs to: the vertex stage reads it from `instance_index`, the\n// fragment stage from the flat varying, because a fragment shader cannot read a vertex builtin.\nvar<private> instance: u32;\n\n// Filled per invocation, from that slot: every pass body and helper in the module reads the\n// element's box by this name, so neither had to learn about instancing.\nvar<private> geo: ElementGeo;\n",
+        "{}\n/// One batch's header: the slot its elements start at, and the one its payloads start at — two\n/// rings, two indices, one header. Padded to 16 bytes because a struct is read from the uniform\n/// address space, where its size is rounded to its alignment.\nstruct BatchBase {{\n    base: u32,\n    params: u32,\n    pad: vec2<u32>,\n}}\n\n@group(0) @binding(0) var<uniform> batch: BatchBase;\n@group(0) @binding(1) var<storage, read> inst_geo: array<GeoSlot>;\n\n// Which slot this invocation belongs to: the vertex stage reads it from `instance_index`, the\n// fragment stage from the flat varying, because a fragment shader cannot read a vertex builtin.\nvar<private> instance: u32;\n\n// Filled per invocation, from that slot: every pass body and helper in the module reads the\n// element's box by this name, so neither had to learn about instancing.\nvar<private> geo: ElementGeo;\n",
         geo_slot_struct()
     )
 }
@@ -92,7 +99,7 @@ pub(crate) fn surface_vertex(lane: Lane) -> String {
             "\n@group(0) @binding(0) var<uniform> geo: ElementGeo;\n\n{VERTEX_OUTPUT_ONE}\n@vertex\nfn vs_main(@builtin(vertex_index) ix: u32) -> VertexOutput {{{SURFACE_QUAD}    return out;\n}}\n"
         ),
         Lane::Instances => format!(
-            "{}\n{VERTEX_OUTPUT_INSTANCES}\n@vertex\nfn vs_main(@builtin(vertex_index) ix: u32, @builtin(instance_index) instance: u32) -> VertexOutput {{\n    let geo = inst_geo[instance].geometry;{SURFACE_QUAD}    out.instance = instance;\n    return out;\n}}\n",
+            "{}\n{VERTEX_OUTPUT_INSTANCES}\n@vertex\nfn vs_main(@builtin(vertex_index) ix: u32, @builtin(instance_index) instance: u32) -> VertexOutput {{\n    let geo = inst_geo[batch.base + instance].geometry;{SURFACE_QUAD}    out.instance = instance;\n    return out;\n}}\n",
             instanced_geo()
         ),
     }
@@ -137,7 +144,7 @@ fn fragment_instance(lane: Lane) -> String {
     match lane {
         Lane::One => String::new(),
         Lane::Instances => {
-            "    instance = in.instance;\n    geo = inst_geo[instance].geometry;\n".to_owned()
+            "    instance = in.instance;\n    geo = inst_geo[batch.base + in.instance].geometry;\n".to_owned()
         }
     }
 }

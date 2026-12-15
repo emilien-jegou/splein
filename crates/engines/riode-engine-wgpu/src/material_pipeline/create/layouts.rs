@@ -27,15 +27,26 @@ pub(super) fn geo_layout(device: &wgpu::Device, lane: Lane) -> wgpu::BindGroupLa
         },
         count: None,
     };
-    // The instance lane reads the same ring as an array of slots, at the same base offset: the
-    // dynamic offset is the batch's first slot either way, so both bindings take it.
+    // The instance lane reads the same ring as an array of slots — the whole ring, and *without* a
+    // dynamic offset. A dynamic offset is checked as `offset + dynamic + size <= buffer size`, so a
+    // binding that covers the ring has no room to be offset at all; the base slot travels in
+    // binding 0 instead, as a value (`BatchBase`).
+    //
+    // The bound is the **slot**, not `ElementGeo`: an array's element is a `GeoSlot`, the struct
+    // padded out to the ring's 256-byte stride, and wgpu compares `min_binding_size` against that
+    // element's size. Declared at 80 bytes it read as "the binding is smaller than the array
+    // element it starts" and the pipeline failed to build ("Buffer structure size 256 … greater
+    // than the given `min_binding_size`, which is 80"), which is what the lane reported the first
+    // time it actually drew a batch.
     let slots = wgpu::BindGroupLayoutEntry {
         visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
         binding: 1,
         ty: wgpu::BindingType::Buffer {
             ty: wgpu::BufferBindingType::Storage { read_only: true },
-            has_dynamic_offset: true,
-            min_binding_size: wgpu::BufferSize::new(element_geo_bytes()),
+            has_dynamic_offset: false,
+            min_binding_size: wgpu::BufferSize::new(u64::from(
+                super::super::super::compose::GEO_SLOT_BYTES as u32,
+            )),
         },
         count: None,
     };
@@ -56,12 +67,21 @@ pub(super) fn uniform_layout(
 ) -> wgpu::BindGroupLayout {
     // An instance's payload slot is the ring's stride, not the block's size: the shader's
     // `ParamSlot` is padded out to exactly this, and the two cannot be read independently.
-    let (ty, min_binding_size) = match lane {
-        Lane::One => (wgpu::BufferBindingType::Uniform, binding_size(uniform_size)),
+    //
+    // The batch's payload is an array over the whole ring, so — for the reason `stage` gives — it
+    // takes no dynamic offset either: which slot the elements start at arrives in the header that
+    // group 0's offset names.
+    let (ty, min_binding_size, dynamic) = match lane {
+        Lane::One => (
+            wgpu::BufferBindingType::Uniform,
+            binding_size(uniform_size),
+            true,
+        ),
         Lane::Instances => (
             wgpu::BufferBindingType::Storage { read_only: true },
             u64::try_from(super::super::super::compose::param_slot_bytes(uniform_size))
                 .unwrap_or(u64::MAX),
+            false,
         ),
     };
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -71,7 +91,7 @@ pub(super) fn uniform_layout(
             binding: 0,
             ty: wgpu::BindingType::Buffer {
                 ty,
-                has_dynamic_offset: true,
+                has_dynamic_offset: dynamic,
                 min_binding_size: wgpu::BufferSize::new(min_binding_size),
             },
             count: None,

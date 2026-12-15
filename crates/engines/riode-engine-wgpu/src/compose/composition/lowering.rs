@@ -95,7 +95,7 @@ pub(super) fn push_uniform_declaration(
                 "\n@group(1) @binding({binding}) var<storage, read> inst_params: array<ParamSlot>;\n"
             ));
             wgsl.push_str(
-                "\nfn param(i: u32) -> vec4<f32> {\n    return inst_params[instance].data[i];\n}\n",
+                "\nfn param(i: u32) -> vec4<f32> {\n    return inst_params[batch.params + instance].data[i];\n}\n",
             );
         }
     }

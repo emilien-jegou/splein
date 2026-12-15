@@ -207,14 +207,6 @@ pub(crate) struct MaterialPipelineEntry {
     pub accumulated_layout: Option<wgpu::BindGroupLayout>,
 }
 
-impl MaterialPipelineEntry {
-    /// Whether this pipeline's module reads its blocks as arrays of ring slots, so its geo group
-    /// carries the slots array beside the uniform.
-    pub(crate) fn uses_instance_lane(&self) -> bool {
-        self.lane.is_instanced()
-    }
-}
-
 pub(crate) struct EffectPipelineEntry {
     pub pipeline: wgpu::RenderPipeline,
     pub geo_bind_group: wgpu::BindGroup,

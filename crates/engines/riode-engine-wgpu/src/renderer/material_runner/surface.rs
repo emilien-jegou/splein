@@ -98,8 +98,13 @@ impl<'a> MaterialRunner<'a> {
     ///
     /// Consecutive is the whole trick. The geometry ring hands out 256-byte slots and the payload
     /// ring the shader's own padding, so a batch is one reservation per ring and one write per
-    /// element into it — and the shader's array elements are then exactly its slots, addressed
-    /// from the base the bind passes as a dynamic offset.
+    /// element into it — and the shader's array elements are then exactly its slots.
+    ///
+    /// A batch reserves **one slot more than it has elements**: the first is a header naming the
+    /// slot the elements start at. That is not decoration. A storage binding that covers the ring
+    /// (which an unbounded array must) cannot also take a dynamic offset — wgpu checks
+    /// `offset + dynamic + size <= buffer size`, and there is no headroom — so the array's base has
+    /// to arrive as a value, and binding 0 already names the header.
     fn stage(
         &self,
         draw: &SurfaceDraw<'_>,
@@ -109,7 +114,7 @@ impl<'a> MaterialRunner<'a> {
     ) -> Option<Staged> {
         let instanced = count > 1;
         let geo = if instanced {
-            self.buffers.alloc_geo_slots(count)?
+            self.buffers.alloc_geo_slots(count.checked_add(1)?)?
         } else {
             self.buffers.alloc_geo_offset()?
         };
@@ -127,13 +132,28 @@ impl<'a> MaterialRunner<'a> {
         };
         // One slot's width, as the ring counts it: the same number the shader's `GeoSlot` pads to.
         let slot = u32::try_from(GEO_SLOT_BYTES).ok()?;
+        // The header, as slot indices because that is what the shader indexes the arrays with: the
+        // geometry's first element, and the payload's first slot. Both rings' offsets are multiples
+        // of their stride, so the division is exact.
+        let elements = if instanced {
+            let stride = u32::try_from(stride).ok()?.max(1);
+            let geo_base = geo / slot + 1;
+            let params_base = uniforms.unwrap_or(0) / stride;
+            self.buffers.stage_geo(
+                geo,
+                bytemuck::cast_slice(&[geo_base, params_base, 0, 0]),
+            );
+            geo + slot
+        } else {
+            geo
+        };
         let content = draw.content_region.unwrap_or(draw.region);
         for (index, placement) in Op::placements(draw.region, content, Some(draw.rest)).enumerate()
         {
             let index = u32::try_from(index).ok()?;
             let geo_data = self.geo_frame(draw, &placement);
             self.buffers
-                .stage_geo(geo + index * slot, bytemuck::cast_slice(&geo_data));
+                .stage_geo(elements + index * slot, bytemuck::cast_slice(&geo_data));
             if let Some(base) = uniforms {
                 let lanes = self.payload(draw, &placement, composed, instanced);
                 self.buffers.stage_uniform(
@@ -248,17 +268,19 @@ impl<'a> MaterialRunner<'a> {
             accumulated,
         } = binding;
         pass.set_pipeline(&entry.pipeline);
-        // Two dynamic offsets for a batch: the uniform shadow of the first slot, and the array's
-        // base for the instance lane. They are the same offset — one ring, two views.
-        if entry.uses_instance_lane() {
-            pass.set_bind_group(0, &entry.geo_bind_group, &[geo, geo]);
-        } else {
-            pass.set_bind_group(0, &entry.geo_bind_group, &[geo]);
-        }
+        // One dynamic offset, both lanes: for a single element it is the box, and for a batch it is
+        // the header whose `base` names the elements — the slot array itself is bound whole and
+        // carries no offset (`stage` says why).
+        pass.set_bind_group(0, &entry.geo_bind_group, &[geo]);
 
+        // The payload: one dynamic offset for a single element's block, none for a batch — its
+        // first slot is in the header, for the same reason the geometry's is.
         if let Some(u_offset) = uniforms {
             if let Some(ref u_bg) = entry.uniform_bind_group {
-                pass.set_bind_group(1, u_bg, &[u_offset]);
+                match entry.lane {
+                    Lane::One => pass.set_bind_group(1, u_bg, &[u_offset]),
+                    Lane::Instances => pass.set_bind_group(1, u_bg, &[]),
+                }
             }
         }
 
