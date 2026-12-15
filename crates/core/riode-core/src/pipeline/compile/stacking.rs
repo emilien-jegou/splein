@@ -98,7 +98,7 @@ pub(crate) fn build_stacking_tree(
     let isolate = arena.get(parent_id).style.isolate_children;
     let kids: smallvec::SmallVec<[NodeId; 8]> = arena.each_child(parent_id).collect();
     let content_chunks = super::chunk_rule::content_chunk_children(arena, parent_id, &kids, band);
-    for &child_id in &kids {
+    for (index, &child_id) in kids.iter().enumerate() {
         let child = arena.get(child_id);
         let painted = child.resolved_rect;
         let child_tx = parent_tx.multiply(&Transform::from_translation(painted.x, painted.y));
@@ -112,7 +112,10 @@ pub(crate) fn build_stacking_tree(
         // (the thumb-behind-rows regression). A subtree root per sibling
         // keeps painter's order exactly: tree order, stable sort below.
         let own_window = child.owns_paint_window();
-        if child.creates_stacking_context() || isolate || own_window || content_chunks.contains(&child_id)
+        if child.creates_stacking_context()
+            || isolate
+            || own_window
+            || content_chunks.is_boundary(index)
         {
             *walk.count += 1;
             // The chunk origin is the child's rendered box origin, before its own transform.

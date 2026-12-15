@@ -14,6 +14,36 @@ struct ReplayState {
     complete: bool,
 }
 
+impl ReplayState {
+    /// Whether retention had a chunk this frame could have used, before the viewport question.
+    ///
+    /// The four flags on their own: a chunk that passes all of them and still did not replay was
+    /// culled for being outside the window, which is a different fact from being unusable.
+    fn cached(&self) -> bool {
+        self.clean && self.clips_match && !self.stale && self.complete
+    }
+
+    /// Books this context against one of the counters, first refusal reason first.
+    ///
+    /// The order is the order `resolve_replay` tests them, so the counter a page reports is the
+    /// reason the first check that refused it names, not the last one it happened to survive.
+    fn account(&self, counters: &mut CompileCounters) {
+        if self.replay.is_some() {
+            counters.chunks_replayed += 1;
+        } else if self.cached() {
+            counters.culled_chunks += 1;
+        } else if !self.clean {
+            counters.denied_dirty += 1;
+        } else if !self.clips_match {
+            counters.denied_clips += 1;
+        } else if self.stale {
+            counters.denied_stale += 1;
+        } else {
+            counters.denied_incomplete += 1;
+        }
+    }
+}
+
 fn resolve_replay(arena: &TreeArena, ctx: &StackingContext, viewport: ResolvedRect) -> ReplayState {
     let node_state = &arena.get(ctx.node_id).state;
     let clean = !node_state.core.dirty.contains(DirtyFlags::SUBTREE_DIRTY);
@@ -73,6 +103,7 @@ pub(crate) fn compile_stacking_context(
     counters: &mut CompileCounters,
 ) {
     let replay_state = resolve_replay(arena, ctx, viewport);
+    replay_state.account(counters);
     trace_context(arena, ctx, &replay_state);
     let replay = replay_state.replay;
 
@@ -90,19 +121,25 @@ pub(crate) fn compile_stacking_context(
 
     match replay {
         Some(replay) => {
+            let t = std::time::Instant::now();
             scene.push_chunk(replay);
             scratch.cached_chunks += 1;
+            counters.replay_ns += t.elapsed().as_nanos() as u64;
         }
-        None => compile_fresh_chunk(
-            arena,
-            ctx,
-            scene,
-            viewport,
-            scratch,
-            resize_window,
-            density,
-            counters,
-        ),
+        None => {
+            let t = std::time::Instant::now();
+            compile_fresh_chunk(
+                arena,
+                ctx,
+                scene,
+                viewport,
+                scratch,
+                resize_window,
+                density,
+                counters,
+            );
+            counters.fresh_ns += t.elapsed().as_nanos() as u64;
+        }
     }
 
     compile_contexts(
@@ -239,5 +276,7 @@ fn compile_fresh_chunk(
     scratch.retention.publish(arena, ctx.node_id, chunk.clone());
     if chunk.bounds.overlaps(&viewport) {
         scene.push_chunk(chunk);
+    } else {
+        counters.culled_chunks += 1;
     }
 }

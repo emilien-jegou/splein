@@ -273,3 +273,105 @@ fn a_page_of_cards_partitions_at_the_cards() {
     );
     assert_agrees(&mut arena, root, &mut partition, "cards");
 }
+
+/// A row of the shape the content boundary recognises (`w="fill" h=20`), placed at `y`, with the
+/// paint bounds the damage walk would have written for it.
+fn row(arena: &mut TreeArena, y: f32) -> NodeId {
+    use crate::foundation::Size;
+
+    let mut node = LayoutNode::default();
+    node.style.width = Size::Fill { weight: 1 };
+    node.style.height = Size::Fixed(20.0);
+    node.resolved_rect = ResolvedRect::builder()
+        .x(0.0)
+        .y(y)
+        .width(100.0)
+        .height(20.0)
+        .build();
+    let id = arena.insert(node);
+    let text = arena.insert(LayoutNode::default());
+    arena.set_children(id, vec![text]);
+    let rect = arena.get(id).resolved_rect;
+    arena.get_mut(id).state.paint.subtree_bounds = rect;
+    id
+}
+
+/// The window these tests place against: `x=0 y=0 w=100 h=100`, so `y=0` is on screen and `y=900`
+/// is not.
+fn viewport() -> ResolvedRect {
+    ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(100.0)
+        .height(100.0)
+        .build()
+}
+
+/// A root the viewport cannot see is not placed, so nothing below it is compiled. That is the whole
+/// win: a page of 8 000 rows costs the rows on screen.
+#[test]
+fn a_root_the_viewport_cannot_see_is_not_placed() {
+    use super::super::retention::RetentionLog;
+
+    let mut arena = TreeArena::new();
+    let root = arena.insert(LayoutNode::default());
+    let visible = row(&mut arena, 0.0);
+    let hidden = row(&mut arena, 900.0);
+    arena.set_children(root, vec![visible, hidden]);
+
+    let mut partition = Partition::default();
+    partition.resolve(&mut arena, root);
+    let mut retention = RetentionLog::default();
+    assert_eq!(
+        partition.cull(&mut arena, viewport(), &mut retention),
+        1,
+        "the row at y=900 is outside the window"
+    );
+
+    let (ctx, _, count) = placed(&mut partition, &mut arena, root);
+    assert_eq!(count, 1, "one root placed, so one context walked");
+    assert_eq!(
+        ctx.positive_z.first().map(|child| child.node_id),
+        Some(visible),
+        "the root left standing is the one on screen"
+    );
+}
+
+/// The release that goes with the cull, and why it is not tidiness: `SUBTREE_DIRTY` is cleared by the
+/// frames in between, so a node that changed while hidden would replay its old chunk the moment the
+/// viewport reached it again. An unchanged node keeps its chunk and replays.
+#[test]
+fn a_culled_root_loses_its_chunk_only_if_it_changed() {
+    use super::super::retention::RetentionLog;
+
+    let mut arena = TreeArena::new();
+    let root = arena.insert(LayoutNode::default());
+    let settled = row(&mut arena, 900.0);
+    let changed = row(&mut arena, 1_000.0);
+    arena.set_children(root, vec![settled, changed]);
+    for id in [settled, changed] {
+        let bounds = arena.get(id).resolved_rect;
+        let chunk = SceneChunk::new(bounds, Point::ZERO);
+        arena.get_mut(id).state.scene.retained_chunk = Some(chunk);
+    }
+    arena
+        .get_mut(changed)
+        .state
+        .core
+        .dirty
+        .insert(DirtyFlags::PAINT);
+
+    let mut partition = Partition::default();
+    partition.resolve(&mut arena, root);
+    let mut retention = RetentionLog::default();
+    assert_eq!(partition.cull(&mut arena, viewport(), &mut retention), 2);
+
+    assert!(
+        arena.get(settled).state.scene.retained_chunk.is_some(),
+        "an unchanged hidden chunk is what a reveal replays"
+    );
+    assert!(
+        arena.get(changed).state.scene.retained_chunk.is_none(),
+        "a hidden chunk from before the change must not survive to be replayed"
+    );
+}

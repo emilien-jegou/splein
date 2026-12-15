@@ -187,7 +187,17 @@ fn fill_scene(
     // The structural half of the walk is retained: `resolve` rebuilds it only when the tree's shape
     // changes, and `place` derives this frame's origins, bounds and clips from it. See
     // `partition.rs` for why the cache is keyed on a signature rather than on a dirty flag.
+    let t_partition = std::time::Instant::now();
     partition.resolve(arena, root);
+    let resolve_ns = t_partition.elapsed().as_nanos();
+    // Before placement, not after the bake: a root the viewport cannot see is not worth a chunk, and
+    // an offscreen bake is not replayable (`content_complete`), so paying for it every frame buys
+    // nothing at all. This is the difference between a page costing its visible rows and costing
+    // every row it has.
+    let t_cull = std::time::Instant::now();
+    let hidden = partition.cull(arena, viewport, &mut scratch.retention);
+    let cull_ns = t_cull.elapsed().as_nanos();
+    let t_place = std::time::Instant::now();
     partition.place(
         arena,
         &mut root_stack,
@@ -201,6 +211,9 @@ fn fill_scene(
         },
     );
 
+    let partition_ns = t_partition.elapsed().as_nanos();
+    let place_ns = t_place.elapsed().as_nanos();
+    let t_walk = std::time::Instant::now();
     compile_stacking_context(
         arena,
         &root_stack,
@@ -211,6 +224,33 @@ fn fill_scene(
         resize_window,
         density,
         &mut counters,
+    );
+    // The split a whole-tree compile hides: the retained partition's placement is O(roots) and the
+    // chunk walk is O(commands), so a page that pays 28 ms in a stage that used to cost 2 ms has to
+    // say which of the two grew. Read with `chunks`, because that is the unit both are priced in.
+    crate::runtime::frame_trace::event(
+        "compile.split",
+        format_args!(
+            "partition_ns={} resolve_ns={} cull_ns={} place_ns={} walk_ns={} replay_ns={} \
+             fresh_ns={} chunks={} contexts={} hidden={} replayed={} culled={} \
+             denied=dirty:{} clips:{} stale:{} incomplete:{}",
+            partition_ns,
+            resolve_ns,
+            cull_ns,
+            place_ns,
+            t_walk.elapsed().as_nanos(),
+            counters.replay_ns,
+            counters.fresh_ns,
+            scene.len(),
+            stacking_contexts,
+            hidden,
+            counters.chunks_replayed,
+            counters.culled_chunks,
+            counters.denied_dirty,
+            counters.denied_clips,
+            counters.denied_stale,
+            counters.denied_incomplete,
+        ),
     );
     // Per-frame compile ground truth: what re-emitted vs replayed, and what
     // surface the renderer will be handed. Paired with the damage-plan

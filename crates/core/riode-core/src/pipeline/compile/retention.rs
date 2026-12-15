@@ -23,6 +23,21 @@ impl RetentionLog {
         self.writes.push((node, previous));
     }
 
+    /// Drops `node`'s retained chunk, remembering what it held.
+    ///
+    /// The counterpart of [`Self::publish`] for a node whose chunk this frame refuses: a root the
+    /// viewport culled, or one whose bake the cull truncated. Both leave a chunk that describes
+    /// content the node no longer has, and a chunk nobody will refresh until the node is visible
+    /// again — so it goes, and the frame that can see the node pays one cold bake.
+    pub(crate) fn release(&mut self, arena: &mut TreeArena, node: NodeId) {
+        let slot = &mut arena.get_mut(node).state.scene.retained_chunk;
+        if slot.is_none() {
+            return;
+        }
+        let previous = slot.take();
+        self.writes.push((node, previous));
+    }
+
     /// Keeps the writes: the frame that made them is the one on screen.
     pub(crate) fn commit(&mut self) {
         self.writes.clear();

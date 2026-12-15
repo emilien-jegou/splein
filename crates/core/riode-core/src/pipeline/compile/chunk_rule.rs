@@ -32,6 +32,45 @@ use smallvec::SmallVec;
 
 use super::imports::*;
 
+/// Which of a parent's children may open a content chunk, indexed like the child list they were
+/// asked about.
+///
+/// A list of ids would be the obvious return, and every caller would then ask it once per child —
+/// which is O(children) per child, i.e. quadratic on exactly the page this rule exists for: 8 000
+/// rows under one column cost 10 ms a frame to answer "is this child a boundary", which is more than
+/// emitting all eight thousand of them did before the rule existed. Indexed flags make that question
+/// an array read.
+///
+/// The indices are only meaningful against the `children` slice the rule was handed, in that order.
+/// Every caller walks its child list in tree order already, so this costs them a counter.
+pub(crate) struct ChunkBoundaries {
+    /// One flag per child, in the order the caller passed them.
+    flags: SmallVec<[bool; 8]>,
+}
+
+impl ChunkBoundaries {
+    fn none(children: usize) -> Self {
+        Self {
+            flags: smallvec::smallvec![false; children],
+        }
+    }
+
+    /// Whether the child at `index` of the list the rule was asked about is a boundary.
+    #[inline(always)]
+    pub(crate) fn is_boundary(&self, index: usize) -> bool {
+        self.flags.get(index).copied().unwrap_or(false)
+    }
+
+    /// How many boundaries the parent has.
+    pub(crate) fn count(&self) -> usize {
+        self.flags.iter().filter(|flag| **flag).count()
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        !self.flags.iter().any(|flag| *flag)
+    }
+}
+
 /// The children of `parent` that may open a content chunk, in tree order.
 ///
 /// `children` is the parent's child list, which every caller already holds: collecting it again per
@@ -45,8 +84,8 @@ pub(crate) fn content_chunk_children(
     parent: NodeId,
     children: &[NodeId],
     band_above: bool,
-) -> SmallVec<[NodeId; 8]> {
-    let mut picked = SmallVec::new();
+) -> ChunkBoundaries {
+    let mut picked = ChunkBoundaries::none(children.len());
     if band_above || children.is_empty() || band_in_pass(arena, parent) {
         return picked;
     }
@@ -54,19 +93,18 @@ pub(crate) fn content_chunk_children(
     // Backwards, because condition 1 is about what comes *after*: a candidate is refused the moment a
     // later sibling paints inline, and that refusal poisons every earlier candidate too.
     let mut all_later_are_roots = true;
-    for &child in children.iter().rev() {
+    for (index, &child) in children.iter().enumerate().rev() {
         let node = arena.get(child);
         if node.creates_stacking_context() || isolate || node.owns_paint_window() {
             continue;
         }
         let candidate = node.splits_content_chunk() && !arena.children(child).is_empty();
         if candidate && all_later_are_roots {
-            picked.push(child);
+            picked.flags[index] = true;
         } else {
             all_later_are_roots = false;
         }
     }
-    picked.reverse();
     picked
 }
 

@@ -232,7 +232,11 @@ pub(crate) fn compile_node_hierarchy(
         let child = arena.get(child_id);
         let creates_context = child.creates_stacking_context();
         let own_window = child.owns_paint_window();
-        if !creates_context && !isolates && !own_window && !content_chunks.contains(&child_id) {
+        if !creates_context
+            && !isolates
+            && !own_window
+            && !content_chunks.is_boundary(i)
+        {
             compile_node_hierarchy(
                 arena,
                 child_id,

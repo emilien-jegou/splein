@@ -5,6 +5,7 @@ use smallvec::SmallVec;
 
 use super::imports::*;
 use super::chunk_rule;
+use super::retention::RetentionLog;
 use super::stacking::{clips_imposed_by, StackFrame, StackWalk, StackingContext};
 
 /// The tree's chunk-root partition, retained across frames.
@@ -29,12 +30,16 @@ use super::stacking::{clips_imposed_by, StackFrame, StackWalk, StackingContext};
 #[derive(Default)]
 pub(crate) struct Partition {
     /// The shape signature this partition was built from, kept so a debug build can still prove the
-    /// epoch right. Release builds never read it.
+    /// epoch right. Release builds never read it, and never pay to compute it.
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     signature: Option<u64>,
     /// The shape epoch this partition was built against: the tree's own count of structural and
     /// shape-bearing style changes, so a frame that changed nothing rebuilds nothing.
     epoch: Option<u64>,
     roots: Vec<Root>,
+    /// Which roots this frame's viewport can see, filled by [`Partition::cull`]. Empty means nobody
+    /// asked, and every root is placed.
+    visible: Vec<bool>,
 }
 
 /// One chunk root, as the structure sees it.
@@ -79,8 +84,65 @@ impl Partition {
             &mut self.roots,
             false,
         );
-        self.signature = Some(crate::tree::shape_watch::shape_signature(arena, root));
+        // Debug only: nothing in a release build reads it, and it is a hash over every node in the
+        // tree — so computing it there charged a full-tree pass to every frame whose shape moved.
+        #[cfg(debug_assertions)]
+        {
+            self.signature = Some(crate::tree::shape_watch::shape_signature(arena, root));
+        }
         self.epoch = Some(epoch);
+    }
+
+    /// Marks the roots the viewport can see, and drops the retained chunk of any root it cannot
+    /// that has changed since that chunk was baked.
+    ///
+    /// A hidden root is not placed, so nothing below it is compiled: the frame pays one bounds test
+    /// per root instead of a bake per node, and a page of 8 000 rows costs its visible rows rather
+    /// than all of them. This is not a new predicate. `resolve_replay` already filters a retained
+    /// chunk by `subtree_bounds ∩ viewport` and `compile_fresh_chunk` already declines to push a
+    /// chunk outside it, so a hidden root contributes nothing to the frame either way; the rule,
+    /// stated once, is that a root the viewport cannot see is not worth placing.
+    ///
+    /// Visibility is monotone down the tree — a child's subtree bounds are inside its parent's — so
+    /// hiding a root hides the roots below it, and the parent test is what keeps the context tree
+    /// from orphaning a child whose parent was skipped.
+    ///
+    /// The release is half of the correctness argument. A culled node keeps whatever chunk it was
+    /// last baked with, `SUBTREE_DIRTY` is cleared by the frames in between, and the frame that
+    /// brings it back would replay a chunk from before the change — so a changed node's chunk goes
+    /// as it is culled, and the frame that can see it pays one cold bake.
+    ///
+    /// Returns how many roots the viewport hid.
+    pub(crate) fn cull(
+        &mut self,
+        arena: &mut TreeArena,
+        viewport: ResolvedRect,
+        retention: &mut RetentionLog,
+    ) -> usize {
+        self.visible.clear();
+        let mut hidden = 0;
+        for slot in 0..self.roots.len() {
+            let node = self.roots[slot].node;
+            let parent_seen = self.roots[slot]
+                .parent
+                .is_none_or(|parent| self.visible[parent]);
+            let seen =
+                parent_seen && arena.get(node).state.paint.subtree_bounds.overlaps(&viewport);
+            if !seen {
+                hidden += 1;
+                if !arena.get(node).state.core.dirty.is_empty() {
+                    retention.release(arena, node);
+                }
+            }
+            self.visible.push(seen);
+        }
+        hidden
+    }
+
+    /// Whether this frame's cull left `slot` standing.
+    #[inline(always)]
+    fn seen(&self, slot: usize) -> bool {
+        self.visible.get(slot).copied().unwrap_or(true)
     }
 
     /// Places the partition for one frame: origins, bounds and inherited clips.
@@ -105,6 +167,9 @@ impl Partition {
         let mut children: Vec<SmallVec<[usize; 4]>> = vec![SmallVec::new(); self.roots.len()];
         let mut top: SmallVec<[usize; 8]> = SmallVec::new();
         for (slot, root) in self.roots.iter().enumerate() {
+            if !self.seen(slot) {
+                continue;
+            }
             match root.parent {
                 Some(parent) => children[parent].push(slot),
                 None => top.push(slot),
@@ -112,10 +177,16 @@ impl Partition {
         }
 
         // Per-root state in pre-order: `roots` is stored pre-order, so a parent's entry is always
-        // complete before a child asks for it.
+        // complete before a child asks for it. A culled slot keeps its place — `state` is indexed by
+        // slot, and a shifted index would place a subtree under its sibling's clips.
         let mut state: Vec<(Transform, InheritedClips)> = Vec::with_capacity(self.roots.len());
         let mut built: Vec<Option<StackingContext>> = Vec::with_capacity(self.roots.len());
-        for root in &self.roots {
+        for (slot, root) in self.roots.iter().enumerate() {
+            if !self.seen(slot) {
+                state.push((Transform::IDENTITY, InheritedClips::new()));
+                built.push(None);
+                continue;
+            }
             let (mut tx, mut clips) = match root.parent {
                 Some(parent) => state[parent].clone(),
                 None => (root_tx, root_clips.clone()),
@@ -186,10 +257,13 @@ fn collect(
     let isolate = arena.get(parent).style.isolate_children;
     let children: SmallVec<[NodeId; 8]> = arena.each_child(parent).collect();
     let content_chunks = chunk_rule::content_chunk_children(arena, parent, &children, band);
-    for &child in &children {
+    for (index, &child) in children.iter().enumerate() {
         let node = arena.get(child);
         let own_window = node.owns_paint_window();
-        if node.creates_stacking_context() || isolate || own_window || content_chunks.contains(&child)
+        if node.creates_stacking_context()
+            || isolate
+            || own_window
+            || content_chunks.is_boundary(index)
         {
             let layer = node.paint_layer();
             let slot = out.len();

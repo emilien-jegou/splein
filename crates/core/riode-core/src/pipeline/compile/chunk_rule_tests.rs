@@ -52,9 +52,8 @@ fn a_stated_size_box_with_children_is_a_boundary() {
     let parent = parent_of(&mut arena, &[boxed]);
 
     let picked = content_chunk_children(&arena, parent, &kids_of(&arena, parent), false);
-    assert_eq!(
-        picked.as_slice(),
-        &[boxed],
+    assert!(
+        picked.is_boundary(0),
         "a stated-size box with children is the boundary the item is about"
     );
 }
@@ -69,9 +68,8 @@ fn an_inline_sibling_before_a_boundary_is_left_alone() {
     let boxed = stated(&mut arena, &[inner]);
     let parent = parent_of(&mut arena, &[text, boxed]);
 
-    assert_eq!(
-        content_chunk_children(&arena, parent, &kids_of(&arena, parent), false).as_slice(),
-        &[boxed],
+    assert!(
+        content_chunk_children(&arena, parent, &kids_of(&arena, parent), false).is_boundary(1),
         "an inline sibling that paints first does not endanger the boundary"
     );
 }
@@ -128,9 +126,8 @@ fn a_run_of_boundaries_at_the_end_of_a_parent_is_allowed() {
     let parent = parent_of(&mut arena, &[first, second]);
 
     let picked = content_chunk_children(&arena, parent, &kids_of(&arena, parent), false);
-    assert_eq!(
-        picked.as_slice(),
-        &[first, second],
+    assert!(
+        picked.is_boundary(0) && picked.is_boundary(1) && picked.count() == 2,
         "siblings that are all boundaries keep tree order among themselves"
     );
 }
@@ -177,7 +174,7 @@ fn a_band_that_opens_a_layer_does_not_forbid_boundaries() {
         "a windowed child forces the band into a layer, where it is a stage over everything below"
     );
     assert_eq!(
-        content_chunk_children(&arena, parent, &kids_of(&arena, parent), false).len(),
+        content_chunk_children(&arena, parent, &kids_of(&arena, parent), false).count(),
         1,
         "with the band in a layer the boundary is sound again"
     );
@@ -192,7 +189,10 @@ fn an_inherited_band_forbids_a_boundary_below_it() {
     let boxed = stated(&mut arena, &[inner]);
     let parent = parent_of(&mut arena, &[boxed]);
 
-    assert_eq!(content_chunk_children(&arena, parent, &kids_of(&arena, parent), false).len(), 1);
+    assert_eq!(
+        content_chunk_children(&arena, parent, &kids_of(&arena, parent), false).count(),
+        1
+    );
     assert!(
         content_chunk_children(&arena, parent, &kids_of(&arena, parent), true).is_empty(),
         "an ancestor's in-pass band reaches this boundary too"
