@@ -55,6 +55,19 @@ fn random_tree(dice: &mut Dice, count: usize) -> (TreeArena, NodeId) {
         if dice.chance(9) {
             node.style.position = crate::foundation::Position::Absolute;
         }
+        // The content-chunk boundary's shape: a size the box does not read from its content, which is
+        // what makes a subtree bakeable on its own. Without this the agreement test would only ever
+        // exercise the window boundaries, and the rule this file exists to hold would go uncovered.
+        if dice.chance(3) {
+            node.style.width = crate::foundation::Size::Fill { weight: 1 };
+        }
+        if dice.chance(4) {
+            node.style.height = crate::foundation::Size::Fixed(10.0 + dice.below(40) as f32);
+        }
+        // A band over the children, which forbids a boundary beneath it while it stays in-pass.
+        if dice.chance(11) {
+            node.style.paint.after_children = Some(crate::foundation::Chain::default());
+        }
         if dice.chance(5) {
             node.transform = Transform::from_translation(
                 dice.below(20) as f32 - 10.0,
@@ -129,6 +142,7 @@ fn walked(arena: &TreeArena, root: NodeId) -> (StackingContext, Vec<ResolvedRect
             count: &mut count,
             bounds: &mut bounds,
         },
+        false,
     );
     (ctx, bounds, count)
 }
@@ -227,4 +241,35 @@ fn the_retained_partition_matches_the_walk() {
             assert_agrees(&mut arena, root, &mut partition, "removed");
         }
     }
+}
+
+/// A page of plain cards is more than one chunk now, and the partition says so the same way the walk
+/// does. Before the content boundary this page was **one** chunk: a change in one card re-emitted
+/// every card.
+#[test]
+fn a_page_of_cards_partitions_at_the_cards() {
+    use crate::foundation::Size;
+
+    let mut arena = TreeArena::new();
+    let root = arena.insert(LayoutNode::default());
+    let mut cards = Vec::new();
+    for _ in 0..2 {
+        let mut card = LayoutNode::default();
+        // `w="fill" h=260`: the shape the layout boundary already recognises.
+        card.style.width = Size::Fill { weight: 1 };
+        card.style.height = Size::Fixed(260.0);
+        let card = arena.insert(card);
+        let label = arena.insert(LayoutNode::default());
+        arena.set_children(card, vec![label]);
+        cards.push(card);
+    }
+    arena.set_children(root, cards.clone());
+
+    let mut partition = Partition::default();
+    let (_, _, count) = placed(&mut partition, &mut arena, root);
+    assert_eq!(
+        count, 2,
+        "each card is its own chunk root, so a change in one card cannot re-walk the other"
+    );
+    assert_agrees(&mut arena, root, &mut partition, "cards");
 }

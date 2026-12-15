@@ -180,8 +180,9 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     (`chunk.rs:96-104`), and paint order across chunks is the traversal order of
     `compile_stacking_context` (`context.rs:75-120`), so a chunk boundary that is not also a
     stacking boundary reorders paint and hit testing.
-  - **Tried and reverted 2026-12-25: the fourth reason is unsound on its own, and the proof is in the
-    emit order.** Implemented exactly as the gate above describes — `LayoutNode::splits_content_chunk`
+  - **Landed 2026-12-25, as an emission rule rather than a predicate** — and the fourth reason was
+    tried first and reverted within the hour, which is why the rule has two conditions. Implemented
+    exactly as the gate above describes — `LayoutNode::splits_content_chunk`
     (`!position.is_absolute() && !bounds_content() && contributes_paint()`, and the caller requiring at
     least one child), `Partition::collect` taking it as a fourth root, and the two new facts packed
     into `shape_facts` (`tree/shape_watch.rs`) so the epoch watch and the debug cross-check cover them.
@@ -207,6 +208,25 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - `Needs` (revised): the interleaved-segment emission above, and a policy for a parent that carries
     `after_children` paint — segment interleaving has to place the band after the last segment, or the
     boundary must not be taken under such a parent.
+  - **What landed.** The rule lives in one file, `compile/chunk_rule.rs`, and every walk that decides
+    chunk membership calls it — `Partition::collect`, `compile_node_hierarchy` and the reference
+    `build_stacking_tree` — so the four answers cannot drift. A boundary is taken when the box's size
+    does not read its content (`LayoutNode::splits_content_chunk`), it holds children, **every sibling
+    after it is a chunk root too** (or the later inline sibling paints under it), and **no in-pass
+    `after_children` band sits above it** (`chunk_rule::band_in_pass`; where the band opens a layer the
+    order is safe again and the boundary is allowed). The two facts the rule reads are packed into
+    `shape_facts` (`tree/shape_watch.rs`), so the partition's epoch watch and its debug cross-check
+    cover a boundary appearing or disappearing.
+  - Landed with eleven tests: nine on the rule itself (each condition in both directions, a leaf, a
+    measuring box, a band that opens a layer, an inherited band), one end-to-end
+    (`a_page_of_cards_partitions_at_the_cards`: two `w="fill" h="260"` cards are two roots where the
+    page used to be one), and the random-tree agreement test now also generates stated sizes and
+    bands — without that it would only ever have exercised the window boundaries and the new rule
+    would have gone uncovered.
+  - Reading owed, and it is the whole gate: `edit_latency.control` at 8 000 rows must report
+    `frame.compile_ns` under 0.5 ms with `frame.scene_ops` unchanged, and `frame.passes` /
+    `frame.draw_calls` must not rise — the split is compile-side and the renderer still plans over the
+    whole frame, but per-chunk replay and retention overhead is exactly what that counter pair catches.
   - The damage side of the same frame is a separate item, below: pruning that walk needs a witness
     the tree does not keep yet, and the two changes must not be conflated — this one keeps a change
     from re-walking a chunk, that one keeps it from re-walking the tree.

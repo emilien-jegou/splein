@@ -16,6 +16,7 @@ mod imports {
     pub(super) use crate::tree::{DirtyFlags, LayoutNode, NodeId, TreeArena};
 }
 
+pub(crate) mod chunk_rule;
 pub(crate) mod context;
 pub(crate) mod counters;
 pub(crate) mod emit;

@@ -1,5 +1,6 @@
 // Single responsibility: Node tree visual bounds evaluation, framing, and command emission.
 
+use super::chunk_rule;
 use super::counters::CompileCounters;
 use super::emit::{emit_node_content, enter_node_frame, exit_node_frame, NodeLayer};
 use super::imports::*;
@@ -100,6 +101,7 @@ pub(crate) fn compile_node_hierarchy(
     resize_window: bool,
     density: f32,
     counters: &mut CompileCounters,
+    band: bool,
 ) {
     let _component_compile_span =
         component_work_span(arena.get(id).component_owner.as_ref(), "scene_emit");
@@ -219,17 +221,18 @@ pub(crate) fn compile_node_hierarchy(
     // Hoisted single copy: per-index `children()` calls rebuild the whole
     // child list N+1 times per node per frame.
     let child_count = kids.len();
-    // Children that live in their own chunks — real stacking contexts,
-    // clip/absolute siblings (their own paint window), or isolated children
-    // of an `isolate_children` parent — are compiled by the context loops,
-    // never inline here. Emitting both would double-paint. This must mirror
-    // `build_stacking_tree`'s chunk-root rule exactly.
+    // Children that live in their own chunks — real stacking contexts, clip/absolute siblings (their
+    // own paint window), isolated children of an `isolate_children` parent, and the content boundaries
+    // `chunk_rule` proves sound — are compiled by the context loops, never inline here. Emitting both
+    // would double-paint. `chunk_rule::content_chunk_children` is the single source of that rule, so
+    // this loop and the partition cannot answer the question differently.
+    let content_chunks = chunk_rule::content_chunk_children(arena, id, &kids, band);
     for i in 0..child_count {
         let child_id = kids[i];
         let child = arena.get(child_id);
         let creates_context = child.creates_stacking_context();
         let own_window = child.owns_paint_window();
-        if !creates_context && !isolates && !own_window {
+        if !creates_context && !isolates && !own_window && !content_chunks.contains(&child_id) {
             compile_node_hierarchy(
                 arena,
                 child_id,
@@ -240,6 +243,7 @@ pub(crate) fn compile_node_hierarchy(
                 resize_window,
                 density,
                 counters,
+                chunk_rule::band_into_inline(arena, band, child_id),
             );
         }
     }

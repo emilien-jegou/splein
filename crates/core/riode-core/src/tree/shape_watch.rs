@@ -1,8 +1,9 @@
 // Responsibility: The epoch that says whether the tree's *shape* moved, so the partition rebuilds only when it did.
 //
-// The partition is a function of two things: the tree's structure, and five style facts per node
+// The partition is a function of two things: the tree's structure, and seven style facts per node
 // (their paint level, whether they are an overlay, whether they isolate their children, whether they
-// clip, whether they are absolutely placed). It used to re-prove that by hashing every node of the
+// clip, whether they are absolutely placed, whether their size reads their content, and whether they
+// paint a stage over their children). It used to re-prove that by hashing every node of the
 // tree, every frame — O(total structure) work on frames where nothing had changed, which is what
 // "incremental" is not.
 //
@@ -37,6 +38,13 @@ pub(crate) fn shape_facts(node: &LayoutNode) -> u64 {
     facts |= u64::from(style.isolate_children) << 33;
     facts |= u64::from(style.clip.any()) << 34;
     facts |= u64::from(style.position.is_absolute()) << 35;
+    // The content-chunk boundary (`compile::chunk_rule`) reads two more. A box whose size does not read
+    // its content may own a retained chunk of its own, and one that paints over its children may not
+    // have a boundary beneath it while that band stays in-pass. A boundary that flipped without the
+    // epoch moving is a stale partition — wrong pixels, not slow pixels — so they are watched for the
+    // same reason the five above are.
+    facts |= u64::from(!node.bounds_content()) << 36;
+    facts |= u64::from(node.paints_over_children()) << 37;
     facts
 }
 

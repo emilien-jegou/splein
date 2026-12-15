@@ -77,6 +77,7 @@ pub(crate) fn build_stacking_tree(
     current_ctx: &mut StackingContext,
     frame: StackFrame<'_>,
     walk: &mut StackWalk<'_>,
+    band: bool,
 ) {
     let StackFrame {
         parent_tx,
@@ -95,7 +96,9 @@ pub(crate) fn build_stacking_tree(
     // stable sort below. (compile_node_hierarchy skips these children for
     // the same reason it skips real stacking contexts.)
     let isolate = arena.get(parent_id).style.isolate_children;
-    for child_id in arena.each_child(parent_id) {
+    let kids: smallvec::SmallVec<[NodeId; 8]> = arena.each_child(parent_id).collect();
+    let content_chunks = super::chunk_rule::content_chunk_children(arena, parent_id, &kids, band);
+    for &child_id in &kids {
         let child = arena.get(child_id);
         let painted = child.resolved_rect;
         let child_tx = parent_tx.multiply(&Transform::from_translation(painted.x, painted.y));
@@ -109,7 +112,8 @@ pub(crate) fn build_stacking_tree(
         // (the thumb-behind-rows regression). A subtree root per sibling
         // keeps painter's order exactly: tree order, stable sort below.
         let own_window = child.owns_paint_window();
-        if child.creates_stacking_context() || isolate || own_window {
+        if child.creates_stacking_context() || isolate || own_window || content_chunks.contains(&child_id)
+        {
             *walk.count += 1;
             // The chunk origin is the child's rendered box origin, before its own transform.
             let child_origin = child_tx.transform_point(Point::ZERO);
@@ -140,6 +144,7 @@ pub(crate) fn build_stacking_tree(
                     inherited: &child_clips,
                 },
                 walk,
+                super::chunk_rule::band_into_root(arena, child_id),
             );
 
             if child.paint_layer() == PaintLayer::Below(effective_z) {
@@ -163,6 +168,7 @@ pub(crate) fn build_stacking_tree(
                     inherited: &child_inherited,
                 },
                 walk,
+                super::chunk_rule::band_into_inline(arena, band, child_id),
             );
         }
     }

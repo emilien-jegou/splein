@@ -230,6 +230,29 @@ impl LayoutNode {
         !self.style.z_index.is_auto() || self.style.is_overlay
     }
 
+    /// Whether this node can be baked and replayed on its own even though it paints no window.
+    ///
+    /// The boundary the tree already knows from layout (`runtime/boundary.rs`): a box whose own size
+    /// is resolved *without reading its content* cannot be moved by anything beneath it, so what is
+    /// under it can be retained and replayed while a sibling changes. A `w="fill" h=260` card is the
+    /// shape; a text leaf, which measures its content, is not.
+    ///
+    /// Whether a boundary is *sound* at a given place is not this predicate's question — a chunk root
+    /// and an inline sibling stop interleaving, and an in-pass `stroke=` band would land under it. Both
+    /// conditions live in one place, `pipeline/compile/chunk_rule.rs`, which every walk that decides
+    /// chunk membership calls.
+    #[inline(always)]
+    pub fn splits_content_chunk(&self) -> bool {
+        !self.style.position.is_absolute() && !self.bounds_content() && self.contributes_paint()
+    }
+
+    /// Whether this node paints a stage over its own children, which only matters for paint order when
+    /// that stage stays inside the node's own chunk (`compile::chunk_rule::band_in_pass`).
+    #[inline(always)]
+    pub fn paints_over_children(&self) -> bool {
+        self.style.paint.after_children.is_some()
+    }
+
     /// Whether this node paints in a window of its own — its own chunk — rather than inline into its
     /// parent's stream.
     ///

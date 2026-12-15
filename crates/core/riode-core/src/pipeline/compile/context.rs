@@ -210,6 +210,9 @@ fn compile_fresh_chunk(
         resize_window,
         density,
         counters,
+        // Nothing above this root: it owns its chunk, and a band in its parent is emitted in the
+        // parent's chunk, which paints before this one.
+        false,
     );
 
     // Rebase to chunk-local: the root offset becomes (0,0), placement travels

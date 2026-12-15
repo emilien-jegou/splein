@@ -4,6 +4,7 @@
 use smallvec::SmallVec;
 
 use super::imports::*;
+use super::chunk_rule;
 use super::stacking::{clips_imposed_by, StackFrame, StackWalk, StackingContext};
 
 /// The tree's chunk-root partition, retained across frames.
@@ -70,7 +71,14 @@ impl Partition {
             return;
         }
         self.roots.clear();
-        collect(arena, root, None, &mut SmallVec::new(), &mut self.roots);
+        collect(
+            arena,
+            root,
+            None,
+            &mut SmallVec::new(),
+            &mut self.roots,
+            false,
+        );
         self.signature = Some(crate::tree::shape_watch::shape_signature(arena, root));
         self.epoch = Some(epoch);
     }
@@ -162,18 +170,27 @@ impl Partition {
 }
 
 /// Walks the tree once and records every chunk root with the plain chain that leads to it.
+///
+/// `band` is the paint-over-children flag the content-chunk rule reads: whether an ancestor *within
+/// this chunk* paints a stage over the subtree, which forbids a boundary beneath it. A fake descent
+/// into a root of its own starts the flag over — that root's chunk is emitted after its parent's, so a
+/// band in the parent cannot sit above anything inside it.
 fn collect(
     arena: &TreeArena,
     parent: NodeId,
     parent_root: Option<usize>,
     chain: &mut SmallVec<[NodeId; 4]>,
     out: &mut Vec<Root>,
+    band: bool,
 ) {
     let isolate = arena.get(parent).style.isolate_children;
-    for child in arena.each_child(parent) {
+    let children: SmallVec<[NodeId; 8]> = arena.each_child(parent).collect();
+    let content_chunks = chunk_rule::content_chunk_children(arena, parent, &children, band);
+    for &child in &children {
         let node = arena.get(child);
         let own_window = node.owns_paint_window();
-        if node.creates_stacking_context() || isolate || own_window {
+        if node.creates_stacking_context() || isolate || own_window || content_chunks.contains(&child)
+        {
             let layer = node.paint_layer();
             let slot = out.len();
             out.push(Root {
@@ -183,10 +200,24 @@ fn collect(
                 below: matches!(layer, PaintLayer::Below(_)),
                 chain: chain.clone(),
             });
-            collect(arena, child, Some(slot), &mut SmallVec::new(), out);
+            collect(
+                arena,
+                child,
+                Some(slot),
+                &mut SmallVec::new(),
+                out,
+                chunk_rule::band_into_root(arena, child),
+            );
         } else {
             chain.push(child);
-            collect(arena, child, parent_root, chain, out);
+            collect(
+                arena,
+                child,
+                parent_root,
+                chain,
+                out,
+                chunk_rule::band_into_inline(arena, band, child),
+            );
             chain.pop();
         }
     }
