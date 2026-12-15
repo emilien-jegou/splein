@@ -52,7 +52,12 @@ naming the arm and the metric that would answer it, and added the two workloads 
 Four instruments came with them: `frame.missed_deadline`, whose *mean* is the fraction of presents that
 missed rather than one frame's bad p99; `frame.input_events`; `frame.reconcile_depth`, which turns the
 reconciler's abort into a number on the rung below it; and `frame.allocations`, from an allocator the
-harness installs.
+harness installs. All seven scenarios were then run rather than assumed, which is what found the three
+defects the demos shipped with — an arm that mounted its own default and timed out, two that demanded a
+marker they never fired, and one that measured a still page and reported almost nothing. The first
+readings are on the items; three of them move a ranking: input delivery at 151 µs per event (33 % of a
+frame at 32 events), a whole-state frame that is 68 % reactive drain at 19.6 µs per changed row, and a
+scroll jump that costs 6.5 ms more than a stride at an identical node count.
 The long per-row history this table used to carry is `git log -p roadmap/status.md` — a ledger that
 argues with the code is the thing this pass existed to remove.
 
