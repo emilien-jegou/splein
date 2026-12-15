@@ -178,7 +178,9 @@ impl<'a> ScenePassExecutor<'a> {
                 &draw,
                 GroupDraw {
                     group: usize::from(group),
-                    accumulated: (group > 0).then_some((depth, usize::from((group - 1) % 2))),
+                    // `then_some` would evaluate `group - 1` for the first group too, where it
+                    // underflows: the closure is what keeps the subtraction behind the test.
+                    accumulated: (group > 0).then(|| (depth, usize::from((group - 1) % 2))),
                     replace: !last,
                 },
             );
