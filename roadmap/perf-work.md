@@ -343,6 +343,17 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `renderer/presenting.rs` (`acquire`), `renderer/scene.rs` (`encode_submit_cpu_ns`),
     `material_pipeline/{lookup,prewarm}.rs` and bench metric registration/reporting. Scene timing
     already combines encode and submit, and the question now needs them apart.
+  - [x] Two of the four are measured, unconditionally, at two `Instant::now` pairs a frame:
+    `acquire_cpu_ns` — the wait in `get_current_texture`, retries included, which is the one stage that
+    is neither our work nor the GPU's — and `submit_cpu_ns`, the `queue.submit` arm on its own, with
+    `encode_submit_cpu_ns` kept as the sum so an old report still reads. Both are frame metrics
+    (`frame.acquire_cpu_ns`, `frame.submit_cpu_ns`). What that buys is the split the item exists for: a
+    frame that is expensive in submit or in acquire is a driver or compositor story, and one that is
+    expensive before either is ours.
+  - Still owed: the **synchronous pipeline fallback** count and reason. `frame.compositions` and
+    `compose_cpu_ns` say a module was built and how long it took, not whether it was built inline
+    because deferral was off or because dispatch failed — and that is the difference between a cold
+    frame and a frame that stalled on a compile the worker should have done.
   - Gate: controlled probes exercise each operation, with frame/surface attribution and missing samples
     distinguished from zero.
 
