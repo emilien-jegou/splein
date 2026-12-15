@@ -855,6 +855,8 @@ facts were already in the tree.
 
 ## Queued from features
 
+- [ ] **Document the `riode` CLI workflow** — explain project initialization, linting, benchmarks, dev and release runs, LSP setup, and Flatpak packaging once the command behavior and manifest schema land. **Source:** `cli.md`.
+
 ## The last three feature pages, 2026-12-20
 
 The queue is empty for the first time: every item `Queued from features` ever held has been written.

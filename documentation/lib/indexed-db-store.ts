@@ -1,6 +1,6 @@
 // Responsibility: Provides schema-derived IndexedDB stores and a shared validated database handle.
 
-import { Effect, Schema } from "effect";
+import { Schema } from "effect";
 import { requestResult, runTransaction } from "./indexed-db-transaction";
 
 const DATABASE_NAME = "riode-doc-comments";
@@ -52,7 +52,7 @@ export type ReadyStore<Model extends StoreModel, Options extends GeneratedOption
 };
 
 export function createDb(): Promise<ReadyDatabase> {
-  return Effect.runPromise(Effect.tryPromise(() => new Promise<ReadyDatabase>((resolve, reject) => {
+  return new Promise<ReadyDatabase>((resolve, reject) => {
     const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
     let blocked = false;
     request.onupgradeneeded = (event) => migrateDatabase(request, (event as IDBVersionChangeEvent).oldVersion);
@@ -76,7 +76,7 @@ export function createDb(): Promise<ReadyDatabase> {
       blocked = true;
       reject(new Error("Opening the local comment database is blocked by another tab."));
     };
-  })));
+  });
 }
 
 function migrateDatabase(request: IDBOpenDBRequest, previousVersion: number) {

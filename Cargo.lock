@@ -794,6 +794,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cold-arm-bench"
+version = "0.1.0"
+dependencies = [
+ "riode-bench",
+ "riode-devkit",
+ "riode-engine-wgpu",
+]
+
+[[package]]
 name = "color_quant"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1272,6 +1281,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "24ce75530893d834dcfe3bb67ce0e7dec489484e7cb4423ca31618af4bab24fe"
 dependencies = [
  "nom 3.2.1",
+]
+
+[[package]]
+name = "edit-latency-bench"
+version = "0.1.0"
+dependencies = [
+ "riode-bench",
+ "riode-devkit",
+ "riode-engine-wgpu",
 ]
 
 [[package]]
@@ -3182,6 +3200,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "material-density-bench"
+version = "0.1.0"
+dependencies = [
+ "riode-bench",
+ "riode-devkit",
+ "riode-engine-wgpu",
+]
+
+[[package]]
 name = "maybe-rayon"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3845,6 +3872,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "overload-bench"
+version = "0.1.0"
+dependencies = [
+ "riode-bench",
+ "riode-devkit",
+ "riode-engine-wgpu",
+]
+
+[[package]]
+name = "pacing-bench"
+version = "0.1.0"
+dependencies = [
+ "riode-bench",
+ "riode-devkit",
+ "riode-engine-wgpu",
+]
+
+[[package]]
 name = "parking"
 version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4172,6 +4217,15 @@ checksum = "4488a4a36b9a4ba6b9334a32a39971f77c1436ec82c38707bce707699cc3bbcb"
 dependencies = [
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "proportion-bench"
+version = "0.1.0"
+dependencies = [
+ "riode-bench",
+ "riode-devkit",
+ "riode-engine-wgpu",
 ]
 
 [[package]]
@@ -5256,6 +5310,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "scale-ladder-bench"
+version = "0.1.0"
+dependencies = [
+ "riode-bench",
+ "riode-devkit",
+ "riode-engine-wgpu",
 ]
 
 [[package]]

@@ -29,6 +29,19 @@ the day they joined — `memo.md`, `reactive-call-reads.md`, `custom-hooks.md`,
 their gates, so those files owed nothing — the last one as a research record, now
 `docs/research/application-state.md`, whose verdict files the one piece of work it found
 unbuilt as a row in `toolkit-system.md`.
+Re-counted when `dsl.md` gained its one p1 item — the file moves from `—` to P1, the
+priority ladder takes it first and renumbers behind it, and the open total goes 171 → 172. The
+same pass landed the container sweep, which closed one item and opened two in its place — the media
+leaves, whose blocker is named, and the table column that tells an editor what the probe knows — so
+the total goes 172 → 173 and `dsl.md` reads 2 open, then 174 when `perf-work.md` gained the GPU half
+of the counter story.
+Re-summed 2026-12-23 from this table's own columns, which is what the numbers above are defined to
+be: it is **40 feature rows — 153 open, 7 unverified, 93 deferred**, and the sentence that read
+31 rows / 132 / 8 / 32 had drifted by nine files and eighty-one countable items. The sum is
+arithmetic over the rows; the rows themselves were *not* re-read against their files in this pass,
+which is the separate job this ledger keeps owing. `perf-work.md` moved 25 → 28 here: one item for
+the `opacity=` composite fold, one for the damage walk's rect epoch, and one for the bound-field
+compare that replaces a whole-style clone.
 The long per-row history this table used to carry is `git log -p roadmap/status.md` — a ledger that
 argues with the code is the thing this pass existed to remove.
 
@@ -84,15 +97,24 @@ The four tiers, in the order they are decided:
 
 ### P1 — wrong today
 
-1. **`glass-renderer.md`** — the effect execution model. Every glass, blur, shadow and layer card
+**`cli.md`** — high-priority app-author surface: bring project setup, lint, benchmarks, development/release runs, LSP launch and Flatpak packaging behind one CLI; define the project manifest and builder/update behavior.
+
+1. **`dsl.md`** — the value channel, and it is first because an author meets it in the first prop
+   they write: `fill=0x…` painted and the signal of the same colour did not. The setter sweep is in
+   — every container prop, the viewport's five, a run's `z`, the replacement leaves' `src`/`fit`/`tint`
+   and a `<vec>` path — and `prop_channel_probe.rs` holds it. What remains is `dash`, a write onto
+   `stroke` rather than a slot of its own. p1 by the file's own definition — a capability that is
+   expected and absent.
+
+2. **`glass-renderer.md`** — the effect execution model. Every glass, blur, shadow and layer card
    runs through it, and the item list is mostly "the plan and the executor disagree, and only the
    picture shows it". Start here because a capture or damage defect is wrong pixels in the shipped
    engine, not in a lab.
-2. **`layout-dsl.md`** — nothing open, two `[PENDING]`, and the first is the biggest open question in
+3. **`layout-dsl.md`** — nothing open, two `[PENDING]`, and the first is the biggest open question in
    the DSL: whether a stated pixel size is a guarantee or a suggestion. Today `layout/min_size.rs`
    says a `Fixed` size is the flex *basis*, so `w=200` yields under pressure — which decides `min-w`,
    every layout written after the answer, and what `fit(min)` reads off a box that states a size.
-3. **`windows.md`** — a second window and the popup loop landed, `xdg_popup` and per-window
+4. **`windows.md`** — a second window and the popup loop landed, `xdg_popup` and per-window
    extensions did not. The registry
    is real (`WindowSlot` per declaration, events routed by surface), a view asks with
    `use_window().show(key)`, each window owns a runtime, and windows open lazily because `winit` hands
@@ -101,67 +123,68 @@ The four tiers, in the order they are decided:
    `fixed` overlay with the grab written as a full-window box a press outside lands on. Left:
    `xdg_popup` — the one thing that would let a menu cross the window's edge — and extensions that
    know which window they run for (p3, which is also why a code swap reaches one window at a time).
-4. **`documentation.md`** — nothing queued from `wayland-outputs.md`: the layer-shell host has its page
+5. **`documentation.md`** — nothing queued from `wayland-outputs.md`: the layer-shell host has its page
    ("A dock, not a window", `81LayerShell.mdx`), which says what a layer surface is, the two surface
    policies, `ExclusiveZone` and its three answers, one surface per output, and the two limits (one GPU
    device per surface, no output chosen by name). Eight page items closed in two sessions (the track
    vocabulary with `fit(min)`/`fit(max)`, the child-side alignment props and the sharing groups,
    `#[prop(...)]`, the viewport's bar/keys/wheel, one-draw batching, what publishes the a11y tree). The
    site is the front door; it now says what the tree does.
-5. **`frame-integrity.md`** — nothing open as of 2026-12-20: the `fixed` box inside a scrolled clip is
+6. **`frame-integrity.md`** — nothing open as of 2026-12-20: the `fixed` box inside a scrolled clip is
    now repainted by right, and `damage_tests.rs` is the two-frame proof.
-6. **`wayland-outputs.md`** — the layer-shell host keeps one session per output now, so a bar covers
+7. **`wayland-outputs.md`** — the layer-shell host keeps one session per output now, so a bar covers
    every screen and a hotplugged one joins on its own. What is left is cost and choice: one `wgpu`
    device per surface, and no way to name the output a shell wants.
 
 ### P2 — the instrument, or a decision the rest waits on
 
-7. **`glass.md`** — the harness first. `reach_calibration`'s own `Tap` control is blind and two of
+8. **`glass.md`** — the harness first. `reach_calibration`'s own `Tap` control is blind and two of
    the six ports are outside it, so *no* declared reach in the lab is verified. G1/G3 (the appearance
    flag and the mode selector) come next because they gate the rest of the audit; the fifteen
    per-shader findings are mechanical once the harness can tell a short reach from a generous one.
-8. **`presence.md`** — two of five landed on 2026-12-20: `use_enter` closes the asymmetry the exit hook
+9. **`presence.md`** — two of five landed on 2026-12-20: `use_enter` closes the asymmetry the exit hook
    had, and a pending removal is now a fact the inspector states (`leaving 0.12s · clock · blocks the
    swap`) rather than something only the trace log knew. Three `[PENDING]` remain, all one subject:
    what the exit contract is allowed to wait for. They are cheap to answer and expensive to leave,
    because every removal in every app obeys whichever answer is current.
-9. **`architecture-text.md`** — the capability table (Phase 7) is the open code; the platform's fonts
+10. **`architecture-text.md`** — the capability table (Phase 7) is the open code; the platform's fonts
    are the default now (2026-12-21), which closed the parked fallback item — a script the bundled face
    does not cover reaches the machine's own face, and the emoji-in-prose limitation went with it. One
    `[PENDING]`: the hinting threshold and the moving-Y phase are product policy, and only an eye on a
    real display can settle them. Two `[?]` want a read of a written policy, not code.
-10. **`render-contract.md`** — two of three landed 2026-12-20: the paint ABI lost its only value type
+11. **`render-contract.md`** — two of three landed 2026-12-20: the paint ABI lost its only value type
     (`Pass: Any` + `concrete::<T>`), and the composer no longer enumerates the shipped paints — it reads
     `riode_primitives::ships()`. One item left: a glyph shadow that should be a pass, not a payload.
 
 ### P3 — fidelity and coverage, cost known
 
-11. **`caveats.md`** — twelve accepted gaps. The counts and the doc-gate numbers were corrected on
+12. **`caveats.md`** — twelve accepted gaps. The counts and the doc-gate numbers were corrected on
     2026-12-19 and are cheap; the 63 baselined files are a campaign.
-12. **`animation-engine.md`** — two measurements before any code: one release mid-drag phase line,
+13. **`animation-engine.md`** — two measurements before any code: one release mid-drag phase line,
     and the scope the culling costing already produced (>100-draw subtrees).
-13. **`toolkit-system.md`** — the whole `wayland` crate and a real per-channel pipewire peak backend.
-14. **`scroll.md`** — nothing open as of 2026-12-20: a click reads the bar it landed on (the bottom
+14. **`toolkit-system.md`** — the whole `wayland` crate and a real per-channel pipewire peak backend.
+15. **`scroll.md`** — nothing open as of 2026-12-20: a click reads the bar it landed on (the bottom
     bar no longer pages `y`), `track-click="page|spot"` states the two platform behaviours, and
     Option inverts whichever is configured. The file keeps the decisions.
-15. **`never-crash.md`** — nothing open as of 2026-12-20: the dev console's sixteen locks, the callback
+16. **`never-crash.md`** — nothing open as of 2026-12-20: the dev console's sixteen locks, the callback
     budget's warning list, the toolkit's `Backlog` and the runner's wake handle all moved to
     `parking_lot`, so the poison spellings are gone from every non-test file. The file keeps the policy.
 
 ### P4 — blocked on a person
 
-16. **`justify.md`** — no flags at all and genuinely undone: `word-align` does not exist, and
+17. **`justify.md`** — no flags at all and genuinely undone: `word-align` does not exist, and
     `TextAlign::Justify` still only redistributes slack. The file is the plan and the research.
-17. **`crate.md`** — one `[PENDING]`: two repository directories are unclassified.
-18. **`dsl-control-flow.md`** — four items: the eye on the refusals, the `{expr}`-child gap, the lost presence *mode*, and the children lowering owing the lint gate (file-length on `component_expr.rs`, `needless_borrow`, `too_many_arguments`). First item: run the demo and confirm the parser's
+18. **`crate.md`** — one `[PENDING]`: two repository directories are unclassified.
+19. **`dsl-control-flow.md`** — four items: the eye on the refusals, the `{expr}`-child gap, the lost presence *mode*, and the children lowering owing the lint gate (file-length on `component_expr.rs`, `needless_borrow`, `too_many_arguments`). First item: run the demo and confirm the parser's
     refusals read right where an author meets them.
 
 ## Status
 
 | P | File | What it is | Open | `[?]` | `[!]` | Now |
 | :-: | :--- | :--- | --: | --: | --: | :--- |
+| P1 | `cli.md` | one app-author CLI for setup, development, checks, LSP and packaging | 1 | 0 | 0 | settle the Cargo-conventional `new`/`init` split, safe context-aware planning, package-local config, builder/update behavior, and packaging commands before implementing the installable CLI |
 | P1 | `render-architecture.md` | shared scene publication, generations, correctness and resource budgets | 7 | 0 | 0 | define publication/damage contracts and differential probes before temporal or spatial decoupling; likely files are mapped per item |
-| P2 | `perf-work.md` | frame responsiveness under load | 23 | 0 | 0 | prove the unavailable-surface retry, then instrument and audit existing paths before renderer optimization; likely files are mapped per item |
+| P2 | `perf-work.md` | frame responsiveness under load | 28 | 0 | 0 | audit work proportionality, and it now has its counters: the frame is a partition of itself (`unattributed` measures 3-12 µs on frames from 1.3 to 37 ms) and every pass reports what it walked. First findings, 2026-12-15: a per-frame signal read by every row costs a full binding evaluation per row (1.1-3.6 µs each). Two walk defects are fixed and measured — the queued-observer dedupe was quadratic (4 000 rows: 87 ms of tick advance, now 0.86 ms) and the host waker fired once per subscriber (4 000 queued wakes per frame). The walk-bound arm's frame went 120.3 → 20.0 ms; what is left is the binding application itself, at 3.0 µs each when 468 of 500 change nothing. Then the CPU frame instruments before renderer optimization; the CPU half of the stable counters is measured (in-process `perf_event_open`, per frame) and the GPU stage timings are metrics, while the GPU half (invocations, primitives) stays an open decision demoted by data — no measured rung was GPU-bound. A verification pass over the four candidate wins opened one item — `opacity=` isolates a node into its own layer at any value, `opacity=1.0` included — and wrote down, with file:line, why the cheap form of each of the other three is either unsound (`place_child` translates a child without marking it, so the damage walk cannot prune on `SUBTREE_DIRTY`) or a stated policy change (memos carry no equality filter by contract). The instrument for the follow-up is a seventh workload, `bench/material_density`: a grid of shader-bearing boxes climbed at a fixed covered area, in three arms one axis apart — no material, an instanced single-pass stage, and the same stage behind a composite — so that a cost rising with the box count is per-box overhead and a cost that stays flat is fill rate |
 | P2 | `canvas.md` | large-scene canvas representation and rendering | 9 | 0 | 0 | establish shared scaling baselines, canvas ownership and coordinate/index constraints before representation work; likely files are mapped per item |
 | P1 | `glass-renderer.md` | the effect execution model — capture, the ordered pass chain, damage | 28 | 4 | 5 | the plan and the executor still disagree in a dozen places, and the picture is the only witness; plus the atlas and ring paths |
 | P1 | `layout-dsl.md` | the flexbox/grid/masonry vocabulary on `row`/`col` | 0 | 0 | 1 | the vocabulary is complete (`fit(min)`/`fit(max)` landed 2026-12-20 on both axes). The stated-size question was answered 2026-12-21: a stated pixel size is a **basis**, not a guarantee — CSS's own rule for a `width` on a flex item — so nothing shrinks *past* its floor and `min-w` is how a box refuses. `02Group.mdx` teaches it; `distribute_shrink` already said so in code. One `[PENDING]` left: named regions |
@@ -200,10 +223,10 @@ The four tiers, in the order they are decided:
 | — | `audit.md` | domain isolation — capability surfaces, gates, re-exports | 0 | 0 | 2 | nothing open |
 | — | `seams.md` | the child-value boundary, doc pins, verification debt | 0 | 0 | 3 | nothing open |
 | — | `signatures.md` | what a call site may look like — arity, flags, chains | 0 | 0 | 2 | nothing open |
-| — | `dsl.md` | the view macro, prop grammar and inventory | 0 | 0 | 2 | nothing open |
+| P1 | `dsl.md` | the view macro, prop grammar and the value channel | 2 | 0 | 2 | every prop whose value is a value takes a signal now: the `Signal`/`Computed`/`Prop` twins are macro-generated beside each static door, the container set (clip, disabled, selected, scrollable, cursor, hit-test, role/label/tab-index, the four bounds), the viewport's five, a run's `z`, the replacement leaves' `src`/`fit`/`tint` and a `<vec>` path are `Prop`s, and `prop_channel_probe.rs` holds seven of them with a signal in hand and a read-back. `fit`/`tint` needed `ImageShape` to grow the paint drain `VectorShape` had; `src` and `d` needed nothing, because a source and a path are identity and are read at build — the rule `morph`/`reveal` already followed. What is left is `dash`, which is a write onto `stroke` rather than a slot, and the table flag that would let an editor answer what the probe answers. The two deferred grammars keep their value-typed slots |
 | — | `axes.md` | a component's reactive output — the axes DSL | 0 | 0 | 1 | nothing open |
 | — | `gestures.md` | the named gesture — pinch, swipe, cancel, press-and-hold | 0 | 0 | 1 | nothing open |
-| | **50 files** | | **171** | **7** | **89** | |
+| | **50 files** | | **174** | **7** | **89** | |
 
 ## The lint debt, recorded 2026-12-21
 

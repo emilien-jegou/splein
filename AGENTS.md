@@ -42,16 +42,19 @@ Rules either way:
 - If a build still fails with a linker/env error, stop and report it — a
   mismatched invocation poisons `target/` for the user.
 
-### Builds are the developer's, not the agent's
+### Builds: the agent may run them
 
-`target/debug` is a 21 GB warm tree. Do not create a second one, and do not
-treat the agent as the thing that compiles this project.
+`cargo check` is a normal working tool — run it to find out whether a patch
+compiles instead of handing over a guess. `cargo build`, `cargo test` and
+`cargo run` are fine when the task needs them (proving a test passes, running a
+benchmark). Use the narrowest command that answers the question
+(`cargo check -p <crate>`, `cargo test -p <crate>`, never `--workspace`, never
+`--all-targets`), prefer `check` while iterating, and do not start one while a
+`cargo`/`rustc` of the developer's is already running.
 
-Default: **do not run cargo at all.** Read, patch, and hand the developer the
-command to run. Verify with `cargo build`/`cargo test` only when the developer
-explicitly asks for it, in their tree, with the narrowest command
-(`cargo test -p <crate>`, never `--workspace`, never `--all-targets`), and
-never while a `cargo`/`rustc` of theirs is running.
+`target/debug` is a 21 GB warm tree shared with the developer. Do not create a
+second one: no duplicate `CARGO_TARGET_DIR`, no separate profile, and never
+"prune" what is there — every unit dir is a build artifact.
 
 `cargo lint` is a commit-time gate. Run it when the developer is about to
 commit and asked for it; it is not an iteration tool.

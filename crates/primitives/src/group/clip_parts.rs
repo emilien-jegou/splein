@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use riode_core::foundation::ClipAxes;
-use riode_core::reactive::prop::Prop;
+use riode_core::reactive::prop::{IntoProp, Prop};
 
 /// Which axes one statement is about.
 #[derive(Clone, Copy, PartialEq)]
@@ -25,10 +25,24 @@ pub(crate) struct ClipParts {
 
 impl ClipParts {
     /// Records one statement, composing the arm when a condition is in force.
-    pub(crate) fn push(&mut self, axis: ClipAxis, gate: &Option<Rc<dyn Fn() -> bool>>, value: bool) {
+    ///
+    /// The value is a prop rather than a `bool`, so `clip={scrolled}` follows a signal and an arm
+    /// (`if @open { clip=true }`) composes with it — an inert arm states nothing about its axis, which
+    /// is why the stored prop is `Option<bool>` and not `bool`.
+    pub(crate) fn push(
+        &mut self,
+        axis: ClipAxis,
+        gate: &Option<Rc<dyn Fn() -> bool>>,
+        value: impl IntoProp<bool>,
+    ) {
+        let value = value.into_prop();
+        // No arm and a constant value is the statement it always was, kept static so an unchanging
+        // clip costs no evaluation per frame.
+        let constant = !value.is_dynamic();
         let stated = match gate.clone() {
-            None => Prop::Static(Some(value)),
-            Some(condition) => Prop::dynamic(move || condition().then_some(value)),
+            None if constant => Prop::Static(Some(value.evaluate())),
+            None => Prop::dynamic(move || Some(value.evaluate())),
+            Some(condition) => Prop::dynamic(move || condition().then(|| value.evaluate())),
         };
         self.parts.push((axis, stated));
     }

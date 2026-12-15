@@ -7,9 +7,14 @@ use riode_core::reactive::prop::IntoProp;
 use riode_core::scene::glyph_shadow::GlyphShadow;
 
 impl TextElement {
+    /// The node's stacking level, literal or live: `z=2` and `z={@depth}` are one setter.
+    ///
+    /// Kept as a prop rather than written straight onto `props.core.z`, because a run's depth is
+    /// restated on a drain like any other node fact — writing it eagerly would paint the level the
+    /// run was built with and never hear about the next write.
     #[inline(always)]
-    pub fn z(mut self, z: i32) -> Self {
-        self.props.core.z = z;
+    pub fn z(mut self, z: impl IntoProp<i32>) -> Self {
+        self.live_z = Some(z.into_prop());
         self
     }
 

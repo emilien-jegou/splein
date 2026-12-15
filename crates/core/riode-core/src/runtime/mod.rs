@@ -113,6 +113,12 @@ mod engine_teardown_tests;
 #[cfg(test)]
 #[path = "session_isolation_tests.rs"]
 mod session_isolation_tests;
+#[cfg(test)]
+#[path = "frame_counters_tests.rs"]
+mod frame_counters_tests;
+#[cfg(test)]
+#[path = "boundary_tests.rs"]
+mod boundary_tests;
 pub mod frame;
 pub mod frame_profile;
 pub mod frame_trace;

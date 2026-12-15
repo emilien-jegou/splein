@@ -4,7 +4,9 @@ use riode_core::foundation::{
     Bound, Color, Constraints, Direction, ImageCut, ImageFit, IntrinsicSize, Px, ResolvedRect,
 };
 use riode_core::scene::context::PaintContext;
-use riode_core::tree::{MeasureCtx, NodeState, NodeStyle, PaintCall, PrimitiveShape};
+use riode_core::tree::{
+    MeasureCtx, NodeBindings, NodeState, NodeStyle, PaintCall, PrimitiveDirt, PrimitiveShape,
+};
 
 /// Declarative image leaf data: source pixels and object-fit policy.
 #[derive(Clone, Debug, PartialEq)]
@@ -154,5 +156,19 @@ impl PrimitiveShape for ImageShape {
 
     fn paint(&self, config: &Self::Config, input: PaintCall<'_, '_, '_, '_>) {
         config.paint(input.style, input.ctx, input.bounds);
+    }
+
+    /// The paint drain: a live `tint` or `fit` is restated into the config.
+    ///
+    /// The twin of [`VectorShape`](crate::vector)'s, and it is what makes a live `tint` a feature
+    /// rather than a lie: the setter only says where the value is kept, this is the half that reads
+    /// it again. A static image installs no binding, so `update_primitive_paint` returns `None` and
+    /// costs the frame nothing.
+    fn update_paint_bindings(
+        &self,
+        config: &mut Self::Config,
+        bindings: &NodeBindings,
+    ) -> PrimitiveDirt {
+        bindings.update_primitive_paint(config)
     }
 }

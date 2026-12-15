@@ -104,6 +104,28 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
   - Where: `crates/engines/riode-engine-wgpu/src/command/batch/plan/`,
     `renderer/{buffers,upload,scene,encode_census}.rs`, `renderer/material_runner/surface.rs`.
   - Likely files: `crates/engines/riode-engine-wgpu/src/{command/batch/plan.rs,command/batch/plan/run_index.rs,renderer/buffers/{grow.rs,staging.rs},renderer/upload.rs,renderer/scene.rs,renderer/encode_census.rs,renderer/material_runner/surface.rs}`; compact hot-scene representation only if measured.
+  - The instrument behind all of the below: the encode census, which had no reader outside the tests
+    until 2026-12-23. `RIODE_TRACE_FRAME=1` now prints one `encode.census` line per frame — the pass
+    split (`layer_passes`/`composite_passes`), the draw, merge, bind-group and instance-blocked
+    counts, and the timings taken where the work happens
+    (`renderer/scene/frame_setup.rs::trace_census`).
+  - **Measured 2026-12-23** (`bench/material_density`, which exists for this audit): a disjoint grid
+    of boxes — the planner's best case, one-pixel-padded bounds that never overlap — reports
+    `frame.merged_draws` **0** and `frame.draw_calls` **N + 3** at every rung from 32 to 2 048, in
+    both arms that are eligible for the instance lane. Nothing merges, ever. The mechanism is in
+    `command/batch/plan/key.rs::paint_key`, which hashes the five `Arc` **pointers** of a paint's
+    pass lists: `Chain::collect` allocates a fresh `Arc` per element, so two boxes built from the
+    same `fill=` in the same `for` loop have different keys, and a key is what a run groups on. The
+    doc comment there already says a persistent cache "would need a content id instead" — the
+    finding is that the *same* frame needs one, because every repeated component in every app
+    allocates its paint per instance. `proportion` and `overload` report the same `N + k` shape,
+    which is why the draw-call cost in `perf-work.md` measured 44 k → 142 k instructions per draw
+    as the tree grew instead of staying flat.
+  - **Measured, the other half**: `frame.gpu_scene_ns` never exceeds 0.33 ms on any rung of any arm
+    while the frame reaches 7.7 ms, so at these counts the frame is CPU submission, not shading.
+    A 64-iteration dependent fragment stage costs +0.06 ms of GPU at 32 boxes and +0.16 ms at 2 048,
+    and no wall-clock difference outside noise in either case. Whatever the batching work buys, it
+    buys it in `frame.draw_calls` and CPU instructions.
   - Gate: before/after candidate counts, actual draw/pass counts, upload bytes and CPU/GPU timings on
     disjoint, overlapping and mixed-material scenes; retain image-equivalent painter order.
 

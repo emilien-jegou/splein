@@ -38,9 +38,18 @@ pub fn collect_layout_boundaries(
 }
 
 /// Ascends ancestors to find the nearest independent 2D layout boundary.
+///
+/// A boundary is a box the layout can be rerun *on its own*: it needs a size it did not read from
+/// its content, so that nothing beneath it can move it. `is_layout_boundary` is the strict form of
+/// that (both axes stated), and it is what a fixed-size containment test asserts; the weaker form
+/// here — no axis measures content — is what a box resolved from its parent also satisfies, and
+/// without it a single keystroke inside a `w="fill" h=260` card relaid the entire document: 8 000
+/// rows, 5.6 ms, for a change no row below the card could feel.
 pub fn find_layout_boundary(arena: &TreeArena, root: NodeId, mut current: NodeId) -> NodeId {
     while current != root {
-        if arena.get(current).is_layout_boundary() {
+        let node = arena.get(current);
+        if node.is_layout_boundary() || (!node.style.position.is_absolute() && !node.bounds_content())
+        {
             return current;
         }
         match arena.parent(current) {

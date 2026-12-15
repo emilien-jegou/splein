@@ -119,18 +119,20 @@ pub struct VectorElement {
 }
 
 impl VectorElement {
-    /// The SVG `d` grammar, parsed now. A malformed string is refused by
-    /// name in debug (the same policy `Shadow::from` lacks) and degrades to
-    /// an empty path in release — a typo must not kill a build, but it must
-    /// be seen.
-    pub fn d(self, d: &str) -> Self {
-        match PathData::parse(d) {
-            Ok(path) => self.path(path),
-            Err(error) => {
-                debug_assert!(false, "vec d= parse error: {error}");
-                self
-            }
-        }
+    /// The SVG `d` grammar, or a path that follows a signal.
+    ///
+    /// The string spelling parses in the door (`IntoProp<PathData> for &'static str`), so one setter
+    /// takes a literal, a `PathData`, a signal of either and a closure returning one. A malformed
+    /// string is refused by name in debug and degrades to an empty path in release — a typo must not
+    /// kill a build, but it must be seen.
+    ///
+    /// A *live* path is evaluated here, at build, and not on a paint drain: new geometry is a
+    /// re-stamp of the vertex data, not a colour refresh. That is the same rule
+    /// [`morph`](Self::morph) and [`reveal`](Self::reveal) follow — the read is tracked, so the view
+    /// re-runs and the leaf is rebuilt — and it is why a path needs no `writes` entry.
+    pub fn d(mut self, d: impl IntoProp<PathData>) -> Self {
+        self.path = Some(Arc::new(d.into_prop().evaluate()));
+        self
     }
 
     /// A path value, for a `d` built in code (morphing, codegen).

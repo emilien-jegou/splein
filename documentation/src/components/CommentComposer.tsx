@@ -15,24 +15,59 @@ import {
   type VirtualElement,
 } from "@floating-ui/react";
 import { motion, useReducedMotion } from "motion/react";
+import {
+  COMMENT_TYPE_PRESENTATION,
+  COMMENT_TYPES,
+  type CommentType,
+} from "@/lib/comment-type";
+import { DropdownMenu, DropdownTrigger, DropdownContent } from "@/components/ui/dropdown";
+import { MenuItem } from "@/components/ui/menu-item";
+import { Button } from "@/components/ui/button";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { PlusIcon } from "@hugeicons/core-free-icons";
+import { Tabs, TabsItem } from "@/components/ui/tabs";
+import type { DocComment } from "@/lib/comment-store";
 
 const loadMarkdownEditor = () => import("./MarkdownCommentEditor");
 const MarkdownCommentEditor = lazy(loadMarkdownEditor);
+
+function commentPreview(body: string, index: number) {
+  const text = body
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/!\[([^\]]*)\]\([^)]*\)|\[([^\]]+)\]\([^)]*\)/g, "$1$2")
+    .replace(/[*_~>#]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text ? text.slice(0, 40) : `Comment ${index + 1}`;
+}
 
 export default function CommentComposer({
   reference,
   opener,
   body,
+  type,
+  sectionComments,
+  activeCommentId,
   saveState,
   onBodyChange,
+  onTypeChange,
+  onSelectSectionComment,
+  onAddSectionComment,
   onCancel,
   onDismiss,
 }: {
   reference: Element | VirtualElement;
   opener: HTMLElement | null;
   body: string;
+  type: CommentType;
+  sectionComments: DocComment[];
+  activeCommentId: string;
   saveState: "idle" | "saving" | "saved" | "error";
   onBodyChange: (body: string) => void;
+  onTypeChange: (type: CommentType) => void;
+  onSelectSectionComment: (comment: DocComment) => void;
+  onAddSectionComment: (anchor: DocComment["anchor"], source: HTMLElement) => void;
   onCancel: () => void;
   onDismiss: () => void;
 }) {
@@ -43,6 +78,8 @@ export default function CommentComposer({
   const reduceMotion = useReducedMotion();
   const arrowRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
+  const sectionTabRowRef = useRef<HTMLDivElement>(null);
+  const [compactSectionTabs, setCompactSectionTabs] = useState(false);
   const [positionedReference, setPositionedReference] = useState<Element | VirtualElement | null>(null);
   const {
     refs: { setFloating, setPositionReference },
@@ -83,6 +120,10 @@ export default function CommentComposer({
     0,
   ));
   const editorHeight = Math.min(160, rows * 18);
+  const selectedSectionTab = Math.max(
+    0,
+    sectionComments.findIndex((comment) => comment.id === activeCommentId),
+  );
   const status = saveState === "error"
     ? { label: "Not saved", color: "#FF7369" }
     : saveState === "saving"
@@ -104,6 +145,32 @@ export default function CommentComposer({
   useEffect(() => {
     void loadMarkdownEditor();
   }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.style.getPropertyValue("--z-popover");
+    root.style.setProperty("--z-popover", "90");
+    return () => {
+      if (previous) root.style.setProperty("--z-popover", previous);
+      else root.style.removeProperty("--z-popover");
+    };
+  }, []);
+
+  useEffect(() => {
+    const row = sectionTabRowRef.current;
+    if (!row || sectionComments.length < 2 || typeof ResizeObserver === "undefined") {
+      setCompactSectionTabs(false);
+      return;
+    }
+    const measure = () => {
+      const tabWidth = Math.max(0, row.clientWidth - 36) / sectionComments.length;
+      setCompactSectionTabs(tabWidth < 76);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    measure();
+    return () => observer.disconnect();
+  }, [sectionComments.length]);
 
   const setComposerElement = useCallback((element: HTMLDivElement | null) => {
     composerRef.current = element;
@@ -162,10 +229,93 @@ export default function CommentComposer({
         }}
       />
       <div className="relative flex min-h-[88px] w-[320px] min-w-0 max-h-full max-w-full flex-col gap-1.5 overflow-hidden rounded-2xl bg-card p-1.5 text-xs/4 [font-synthesis:none] wrap-anywhere antialiased">
+        {sectionComments.length > 0 && (
+          <div ref={sectionTabRowRef} className="flex min-w-0 items-center gap-1 px-1 pt-1">
+            {sectionComments.length > 1 && (
+              <Tabs
+                idPrefix={`comment-thread-${sectionComments[0].id}`}
+                selectedIndex={selectedSectionTab}
+                onSelect={(index) => {
+                  const comment = sectionComments[index];
+                  if (comment) onSelectSectionComment(comment);
+                }}
+                size="compact"
+                className="min-w-0 flex-1"
+              >
+                {sectionComments.map((comment, index) => {
+                  const TabTypeDot = ({ size = 8 }: { size?: number }) => (
+                    <span
+                      aria-hidden="true"
+                      className="grid shrink-0 place-items-center rounded-full text-[8px] leading-none text-[#101011]"
+                      style={{
+                        width: size,
+                        height: size,
+                        backgroundColor: COMMENT_TYPE_PRESENTATION[comment.type].color,
+                      }}
+                    >
+                      {sectionComments.length > 3 ? index + 1 : ""}
+                    </span>
+                  );
+                  return (
+                    <TabsItem
+                      key={comment.id}
+                      index={index}
+                      icon={TabTypeDot}
+                      label={compactSectionTabs ? "" : commentPreview(comment.body, index)}
+                      aria-label={commentPreview(comment.body, index)}
+                      title={comment.body || `Comment ${index + 1}`}
+                      className="max-w-28 overflow-hidden px-1.5 text-[10px] [&>span]:min-w-0 [&>span]:text-[10px] [&>span>span]:text-[10px] [&>span>span]:truncate"
+                    />
+                  );
+                })}
+              </Tabs>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-compact"
+              aria-label="Add another comment to this section"
+              className="size-7 shrink-0 rounded-lg text-fg-muted hover:text-fg-body"
+              onClick={(event) => {
+                const anchor = sectionComments[0]?.anchor;
+                if (anchor) onAddSectionComment(anchor, event.currentTarget);
+              }}
+            >
+              <HugeiconsIcon icon={PlusIcon} size={14} strokeWidth={1.8} aria-hidden="true" />
+            </Button>
+          </div>
+        )}
         <div className="flex items-start gap-1 p-1">
-          <span className="inline-flex shrink-0 items-center gap-[3.75px] rounded-[7px] border border-solid border-[#FB795303] bg-[#FB795312] py-px pl-[4.5px] pr-1.5 text-[12px] leading-[140%] text-[#FE6D42]">
-            Issue
-          </span>
+          <DropdownMenu>
+            <DropdownTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="compact"
+                  aria-label={COMMENT_TYPE_PRESENTATION[type].label
+                    ? `Comment type: ${COMMENT_TYPE_PRESENTATION[type].label}`
+                    : "Add comment type"}
+                  className={`h-6 min-w-6 rounded-[7px] px-1.5 text-[11px] ${COMMENT_TYPE_PRESENTATION[type].trigger}`}
+                >
+                  {!COMMENT_TYPE_PRESENTATION[type].label
+                    ? <HugeiconsIcon icon={PlusIcon} size={13} strokeWidth={1.8} aria-hidden="true" />
+                    : COMMENT_TYPE_PRESENTATION[type].label}
+                </Button>
+              }
+            />
+            <DropdownContent checkedIndex={COMMENT_TYPES.indexOf(type)} side="bottom">
+              {COMMENT_TYPES.map((option, index) => (
+                <MenuItem
+                  key={option}
+                  index={index}
+                  label={COMMENT_TYPE_PRESENTATION[option].label ?? "No tag"}
+                  checked={type === option}
+                  onSelect={() => onTypeChange(option)}
+                />
+              ))}
+            </DropdownContent>
+          </DropdownMenu>
           <div className="min-w-0 flex-1" style={{ height: editorHeight }}>
             <Suspense fallback={<div className="h-full w-full" />}>
               <MarkdownCommentEditor value={body} onChange={onBodyChange} />

@@ -3,7 +3,10 @@
 use clap::Parser;
 mod cli;
 use cli::{Cli, Command};
-use riode_bench::{BenchStore, BenchValue, EventRecord, FrameRecord, TreatmentActionSeries};
+use riode_bench::{
+    frame_metric_is_optional, frame_triangles, BenchStore, BenchValue, EventRecord, FrameRecord,
+    TreatmentActionSeries,
+};
 mod config;
 mod event_validation;
 mod report;
@@ -158,6 +161,12 @@ fn run() -> Result<(), String> {
                 runner::record_target(&manifest, &manifest_file, &target, output)?;
             }
         }
+        Command::Climb { scenario } => {
+            let output = session.root().to_path_buf();
+            let outcome = runner::climb_scenario(&manifest, &manifest_file, &scenario, output)?;
+            print_climb(&outcome)?;
+        }
+        Command::Climbs => print_climbs(&session)?,
         Command::Validate { run } => validate_run(&session, &run)?,
         Command::Compare {
             runs,
@@ -294,6 +303,90 @@ fn print_runs(session: &StoreSession) -> Result<(), String> {
         println!(
             "{run_id} [{status}] {}",
             metadata["target_id"].as_str().unwrap_or("unknown target")
+        );
+    }
+    Ok(())
+}
+
+/// Print a finished ladder: every rung, then the frontier it exists to report.
+///
+/// A rung that could not run at all is shown with its error rather than dropped, because a ladder
+/// that stopped on a crash and one that stopped on a slow frame are different findings.
+fn print_climb(outcome: &runner::ClimbOutcome) -> Result<(), String> {
+    let budget = format!(
+        "{} {} ≤ {}",
+        outcome.budget_metric,
+        outcome.budget_statistic,
+        if outcome.budget_metric.ends_with("_ns") {
+            format_auto_duration_ns(outcome.budget_max)
+        } else {
+            format!("{:.2}", outcome.budget_max)
+        }
+    );
+    println!(
+        "Climbing {} on {} against {budget}",
+        outcome.scenario, outcome.parameter
+    );
+    for step in &outcome.steps {
+        let measured = match step.value {
+            Some(value) if outcome.budget_metric.ends_with("_ns") => format_auto_duration_ns(value),
+            Some(value) => format!("{value:.2}"),
+            None => "-".to_owned(),
+        };
+        println!(
+            "  {:>10}  {:>10}  {}  {}",
+            step.load,
+            measured,
+            if step.passed { "pass" } else { "FAIL" },
+            step.error.as_deref().unwrap_or("")
+        );
+    }
+    // A ladder that never passed is a measurement — "this build cannot drive the cheapest rung" —
+    // and not a command failure, so it reports a frontier of none and says why in its own line.
+    let Some(frontier) = outcome.max_passing_load else {
+        let first = outcome.steps.first();
+        let why = match (
+            first.and_then(|step| step.error.as_deref()),
+            first.and_then(|step| step.value),
+        ) {
+            (Some(error), _) => format!("its cheapest rung could not run: {error}"),
+            (None, Some(value)) => format!("its cheapest rung measured {value}"),
+            (None, None) => "its cheapest rung recorded nothing".to_owned(),
+        };
+        println!("Load pass count: 0 rungs, frontier none (climb {})", outcome.climb_id);
+        println!("  {why}");
+        return Ok(());
+    };
+    let ladder = outcome
+        .steps
+        .iter()
+        .filter(|step| step.passed)
+        .count();
+    println!(
+        "Load pass count: {ladder} rungs, frontier {frontier} {} (climb {})",
+        outcome.parameter, outcome.climb_id
+    );
+    Ok(())
+}
+
+/// Print every stored ladder's frontier: the level each build stopped coping at.
+fn print_climbs(session: &StoreSession) -> Result<(), String> {
+    let store = session.store()?;
+    let climb_ids = store.list_climbs()?;
+    if climb_ids.is_empty() {
+        println!("No load climbs in this store.");
+        return Ok(());
+    }
+    for climb_id in climb_ids {
+        let record: serde_json::Value = serde_json::from_slice(&store.climb(&climb_id)?)
+            .map_err(|error| format!("climb {climb_id} is not valid JSON: {error}"))?;
+        println!(
+            "{climb_id}  {}  {} frontier {}",
+            record["scenario"].as_str().unwrap_or("?"),
+            record["parameter"].as_str().unwrap_or("?"),
+            record["max_passing_load"]
+                .as_u64()
+                .map_or_else(|| "none".to_owned(), |load| load.to_string()),
         );
     }
     Ok(())
@@ -839,10 +932,29 @@ fn show_suite_overview(overview: SuiteOverview<'_>) -> Result<(), String> {
     Ok(())
 }
 
+/// The runs a stored ladder cites.
+///
+/// A climb's rungs are ordinary complete runs, so pruning would remove them like any other and leave
+/// a frontier whose evidence is gone. They are the record's whole support, so they are not candidates.
+fn climb_cited_runs(store: &BenchStore) -> Result<std::collections::BTreeSet<String>, String> {
+    let mut cited = std::collections::BTreeSet::new();
+    for climb_id in store.list_climbs()? {
+        let record: serde_json::Value = serde_json::from_slice(&store.climb(&climb_id)?)
+            .map_err(|error| format!("climb {climb_id} is not valid JSON: {error}"))?;
+        for step in record["steps"].as_array().into_iter().flatten() {
+            if let Some(run_id) = step["run_id"].as_str() {
+                cited.insert(run_id.to_owned());
+            }
+        }
+    }
+    Ok(cited)
+}
+
 fn prune_candidates(store: &BenchStore, keep: usize) -> Result<Vec<String>, String> {
+    let cited = climb_cited_runs(store)?;
     let mut completed = Vec::new();
     for run_id in store.list_runs()? {
-        if store.status(&run_id)? != "complete" {
+        if store.status(&run_id)? != "complete" || cited.contains(&run_id) {
             continue;
         }
         let metadata: serde_json::Value = serde_json::from_slice(&store.metadata(&run_id)?)
@@ -1561,11 +1673,12 @@ fn collect_suite_overview(
             };
             let store = session.store()?;
             let first = load_run(session, &run_ids[0])?;
-            let sample_frames = first.metadata["sample_frames"].as_u64().unwrap_or_default();
             let pacing_hz = first.metadata["pacing_hz"].as_u64().unwrap_or_default();
-            report.total_frames = report
-                .total_frames
-                .saturating_add(run_ids.len() as u64 * sample_frames);
+            for run_id in run_ids.iter() {
+                report.total_frames = report
+                    .total_frames
+                    .saturating_add(recorded_frames(session, run_id)?);
+            }
             report.workload_tiers += 1;
             report.evaluated_scenarios.insert(scenario.id.clone());
             report.revisions.insert(
@@ -1757,7 +1870,6 @@ fn print_vsync_section(
     session: &StoreSession,
     store: &BenchStore,
     run_ids: &[String],
-    sampled_frames: u64,
     budget: f64,
 ) -> Result<(), String> {
     let mut intervals = Vec::new();
@@ -1778,15 +1890,20 @@ fn print_vsync_section(
         .iter()
         .filter(|value| **value > hard_limit)
         .count();
+    // The denominator is the intervals, not the measured frames: a frame that presented nothing
+    // contributes no interval, and a percentage over two populations understates itself.
+    let interval_count = intervals.len() as f64;
     println!(
-        "Missed V-Sync (> {:.2} ms): {missed} frames ({:.2}%)",
+        "Missed V-Sync (> {:.2} ms): {missed} frames ({:.2}% of {} presents)",
         budget / 1_000_000.0,
-        missed as f64 * 100.0 / sampled_frames.max(1) as f64
+        missed as f64 * 100.0 / interval_count,
+        intervals.len()
     );
     println!(
-        "Hard Jank (> {:.2} ms): {hard_jank} frames ({:.2}%)",
+        "Hard Jank (> {:.2} ms): {hard_jank} frames ({:.2}% of {} presents)",
         hard_limit / 1_000_000.0,
-        hard_jank as f64 * 100.0 / sampled_frames.max(1) as f64
+        hard_jank as f64 * 100.0 / interval_count,
+        intervals.len()
     );
     Ok(())
 }
@@ -1851,6 +1968,10 @@ const SYSTEM_METRICS: &[&str] = &[
     "system.process_cpu_system_ns",
     "system.process_cpu_utilization_pct",
     "system.gpu_utilization_pct",
+    "system.pmu_instructions_per_frame",
+    "system.pmu_branches_per_frame",
+    "system.pmu_cycles_per_frame",
+    "system.pmu_cache_misses_per_frame",
 ];
 
 /// Peak RSS, peak PSS, and end USS across runs.
@@ -1866,11 +1987,18 @@ fn collect_memory_series(store: &BenchStore, run_ids: &[String]) -> Result<Memor
         if let Some(value) = summary["process_memory"]["peak_bytes"].as_u64() {
             peak_rss.push(value as f64);
         }
+        // Zero is not a measurement here: a kernel that reports no PSS/USS writes zero bytes, and
+        // a zero pushed into the series becomes "Peak PSS Memory 0.0 MiB" — a claim about a
+        // process's memory that no kernel ever made. A real reading is never zero bytes.
         if let Some(value) = summary["process_memory"]["proportional_peak_bytes"].as_u64() {
-            peak_pss.push(value as f64);
+            if value > 0 {
+                peak_pss.push(value as f64);
+            }
         }
         if let Some(value) = summary["process_memory"]["unique_end_bytes"].as_u64() {
-            end_uss.push(value as f64);
+            if value > 0 {
+                end_uss.push(value as f64);
+            }
         }
     }
     Ok((peak_rss, peak_pss, end_uss))
@@ -1929,6 +2057,16 @@ fn print_hardware_footprint(system_values: &BTreeMap<String, Vec<f64>>, memory: 
             "system.gpu_utilization_pct",
             "GPU utilization (device-wide)",
         ),
+        (
+            "system.pmu_instructions_per_frame",
+            "CPU instructions / frame",
+        ),
+        ("system.pmu_branches_per_frame", "CPU branches / frame"),
+        ("system.pmu_cycles_per_frame", "CPU cycles / frame"),
+        (
+            "system.pmu_cache_misses_per_frame",
+            "CPU cache misses / frame",
+        ),
     ] {
         let Some(values) = system_values.get(metric) else {
             continue;
@@ -1938,6 +2076,10 @@ fn print_hardware_footprint(system_values: &BTreeMap<String, Vec<f64>>, memory: 
             "%"
         } else if metric.ends_with("_bytes") {
             "B"
+        } else if metric.contains(".pmu_") {
+            // The hardware counters are counts of work, not durations: the suffix says so, and a
+            // `count` that was formatted as milliseconds would read as a very fast frame.
+            "count"
         } else {
             "ms"
         };
@@ -1945,6 +2087,8 @@ fn print_hardware_footprint(system_values: &BTreeMap<String, Vec<f64>>, memory: 
             format!("{:.2}%", stats.p50)
         } else if unit == "B" {
             format!("{:.1} MiB", stats.p50 / 1_048_576.0)
+        } else if unit == "count" {
+            format!("{:.0}", stats.p50)
         } else {
             format!("{:.2} ms", stats.p50 / 1_000_000.0)
         };
@@ -1955,12 +2099,16 @@ fn print_hardware_footprint(system_values: &BTreeMap<String, Vec<f64>>, memory: 
             "Peak PSS Memory                  {:.1} MiB",
             distribution(peak_pss).p50 / 1_048_576.0
         );
+    } else {
+        println!("Peak PSS Memory                  unavailable: the kernel reported no PSS/USS");
     }
     if !end_uss.is_empty() {
         println!(
             "End USS Memory                   {:.1} MiB",
             distribution(end_uss).p50 / 1_048_576.0
         );
+    } else {
+        println!("End USS Memory                   unavailable: the kernel reported no PSS/USS");
     }
     if !peak_rss.is_empty() {
         let stats = distribution(peak_rss);
@@ -1993,9 +2141,11 @@ fn print_scenario_stats(report: ScenarioReport<'_>) -> Result<(), String> {
         }
     }
     let repetitions = ordered_run_ids.len();
-    let sample_frames = first.metadata["sample_frames"].as_u64().unwrap_or_default();
     let pacing_hz = first.metadata["pacing_hz"].as_u64().unwrap_or_default();
-    let sampled_frames = repetitions as u64 * sample_frames;
+    let mut sampled_frames: u64 = 0;
+    for run_id in &ordered_run_ids {
+        sampled_frames = sampled_frames.saturating_add(recorded_frames(session, run_id)?);
+    }
     let vsync_budget_ns = (pacing_hz > 0).then(|| 1_000_000_000.0 / pacing_hz as f64);
     print_scenario_header(&ScenarioHeader {
         scenario,
@@ -2030,7 +2180,7 @@ fn print_scenario_stats(report: ScenarioReport<'_>) -> Result<(), String> {
         )?;
     }
     if let Some(budget) = vsync_budget_ns {
-        print_vsync_section(session, &store, &ordered_run_ids, sampled_frames, budget)?;
+        print_vsync_section(session, &store, &ordered_run_ids, budget)?;
     }
 
     let markers = select_markers(requested_metrics, &first.metadata, metrics_were_selected);
@@ -3007,7 +3157,18 @@ fn comparison_metric_name(metric: &str) -> String {
     match metric {
         "frame.total_ns" => "Frame total".into(),
         "frame.reactivity_ns" => "Frame reactivity".into(),
+        "frame.motion_ns" => "Frame layout motion".into(),
+        "frame.drain_ns" => "Frame reactive drain".into(),
+        "frame.input_ns" => "Frame input delivery".into(),
+        "frame.overlay_ns" => "Frame overlay injection".into(),
+        "frame.unattributed_ns" => "Frame unattributed".into(),
+        "frame.dirtied_nodes" => "Nodes dirtied".into(),
+        "frame.reactive_bindings" => "Reactive bindings".into(),
+        "frame.paint_bindings" => "Paint bindings".into(),
+        "frame.damage_nodes" => "Damage walk nodes".into(),
+        "frame.layout_visits" => "Layout decisions".into(),
         "frame.layout_ns" => "Frame layout".into(),
+        "frame.post_layout_ns" => "Frame post-layout callbacks".into(),
         "frame.spatial_ns" => "Frame spatial".into(),
         "frame.compile_ns" => "Frame compile".into(),
         "frame.raster_ns" => "Frame raster".into(),
@@ -3016,6 +3177,17 @@ fn comparison_metric_name(metric: &str) -> String {
         "frame.scene_build_ns" => "Renderer scene build CPU".into(),
         "frame.upload_cpu_ns" => "Renderer upload CPU".into(),
         "frame.encode_submit_cpu_ns" => "Renderer encode/submit CPU".into(),
+        // The work counters: counted, not timed, and labelled as work for that reason.
+        "frame.passes" => "Render passes".into(),
+        "frame.draw_calls" => "Draw calls".into(),
+        "frame.scene_ops" => "Scene ops".into(),
+        "frame.triangles" => "Triangles submitted".into(),
+        "frame.uploaded_bytes" => "Bytes uploaded".into(),
+        "frame.compositions" => "Pipelines built".into(),
+        // The attribution half: what stopped doing the work the counts above report.
+        "frame.merged_draws" => "Draws merged".into(),
+        "frame.culled_draws" => "Draws culled".into(),
+        "frame.replayed_vertices" => "Vertices replayed".into(),
         "frame.gpu_scene_ns" => "GPU Scene pass".into(),
         "frame.gpu_layer_ns" => "GPU Layer pass".into(),
         "frame.gpu_chain_ns" => "GPU Chain pass".into(),
@@ -3191,7 +3363,18 @@ fn frame_timing_ns(frame: &FrameRecord, metric: &str) -> Option<f64> {
     Some(match metric {
         "frame.total_ns" => frame.total_ns as f64,
         "frame.reactivity_ns" => frame.reactivity_ns as f64,
+        "frame.motion_ns" => frame.motion_ns as f64,
+        "frame.drain_ns" => frame.drain_ns as f64,
+        "frame.input_ns" => frame.input_ns as f64,
+        "frame.overlay_ns" => frame.overlay_ns as f64,
+        "frame.unattributed_ns" => frame.unattributed_ns as f64,
+        "frame.dirtied_nodes" => frame.dirtied_nodes as f64,
+        "frame.reactive_bindings" => frame.reactive_bindings as f64,
+        "frame.paint_bindings" => frame.paint_bindings as f64,
+        "frame.damage_nodes" => frame.damage_nodes as f64,
+        "frame.layout_visits" => frame.layout_visits as f64,
         "frame.layout_ns" => frame.layout_ns as f64,
+        "frame.post_layout_ns" => frame.post_layout_ns as f64,
         "frame.spatial_ns" => frame.spatial_ns as f64,
         "frame.compile_ns" => frame.compile_ns as f64,
         "frame.raster_ns" => frame.raster_ns as f64,
@@ -3200,6 +3383,18 @@ fn frame_timing_ns(frame: &FrameRecord, metric: &str) -> Option<f64> {
         "frame.upload_cpu_ns" => frame.upload_cpu_ns? as f64,
         "frame.encode_submit_cpu_ns" => frame.encode_submit_cpu_ns? as f64,
         "frame.compose_cpu_ns" => frame.compose_cpu_ns? as f64,
+        // A count, not a duration: the geometry workload read out of the three vertex counters.
+        "frame.triangles" => frame_triangles(frame)? as f64,
+        // The work counters: what the frame did, counted. These read the same on a busy host as an
+        // idle one, which is the whole reason they exist beside the timings.
+        "frame.passes" => frame.renderer_passes? as f64,
+        "frame.draw_calls" => frame.renderer_draw_calls? as f64,
+        "frame.scene_ops" => frame.renderer_scene_ops? as f64,
+        "frame.uploaded_bytes" => frame.renderer_uploaded_bytes? as f64,
+        "frame.compositions" => frame.renderer_compositions? as f64,
+        "frame.merged_draws" => frame.renderer_merged_draws? as f64,
+        "frame.culled_draws" => frame.renderer_culled_draws? as f64,
+        "frame.replayed_vertices" => frame.renderer_replayed_vertices? as f64,
         "frame.gpu_scene_ns" => frame.gpu_scene_ns? as f64,
         "frame.gpu_layer_ns" => frame.gpu_layer_ns? as f64,
         "frame.gpu_chain_ns" => frame.gpu_chain_ns? as f64,
@@ -3628,7 +3823,8 @@ fn comparison_compatibility_mismatches(
         ("pacing_hz", "frame pacing"),
         ("timeout_seconds", "timeout"),
         ("warmup_frames", "warmup"),
-        ("sample_frames", "sample length"),
+        ("sample_frames", "sample cap"),
+        ("sample_seconds", "sample window"),
         ("scenario_parameters", "scenario workload parameters"),
         ("tags", "scenario tags"),
         ("repetitions", "repetition count"),
@@ -4422,6 +4618,7 @@ fn record_reference_runs(runs: ReferenceRuns<'_>) -> Result<(Vec<String>, Vec<St
             scenario: reference_scenario,
             scenario_parameters: scenario_parameters.clone(),
             repetition_index: repetition,
+            repetitions: current_scenario.repetitions,
             run_group_id: reference_group.clone(),
             store_root: store_root.to_path_buf(),
             working_directory: worktree,
@@ -4439,6 +4636,7 @@ fn record_reference_runs(runs: ReferenceRuns<'_>) -> Result<(Vec<String>, Vec<St
             scenario: current_scenario,
             scenario_parameters: scenario_parameters.clone(),
             repetition_index: repetition,
+            repetitions: current_scenario.repetitions,
             run_group_id: candidate_group.clone(),
             store_root: store_root.to_path_buf(),
             working_directory: current_directory,
@@ -4900,6 +5098,7 @@ fn check_scale_compatibility(compat: ScaleCompat<'_>) -> Result<(), String> {
             "pacing_hz",
             "warmup_frames",
             "sample_frames",
+            "sample_seconds",
             "repetitions",
         ]
         .into_iter()
@@ -5330,6 +5529,15 @@ struct LoadedRun {
     metadata: serde_json::Value,
 }
 
+/// The frames a run actually recorded.
+///
+/// Not `sample_frames` from its metadata: that is the window's cap, and a window that closed on its
+/// duration recorded fewer. Reading the summary is the only way to report a total that is true, and
+/// it is the same number the store validated the frames against.
+fn recorded_frames(session: &StoreSession, run_id: &str) -> Result<u64, String> {
+    Ok(u64::try_from(session.summary(run_id)?.frame_count).unwrap_or(u64::MAX))
+}
+
 fn load_run(session: &StoreSession, run_id: &str) -> Result<LoadedRun, String> {
     Ok(LoadedRun {
         metadata: session.metadata_value(run_id)?.as_ref().clone(),
@@ -5428,7 +5636,13 @@ fn legacy_run_data(
             for metric in [
                 "frame.total_ns",
                 "frame.reactivity_ns",
+                "frame.motion_ns",
+                "frame.drain_ns",
+                "frame.input_ns",
+                "frame.overlay_ns",
+                "frame.unattributed_ns",
                 "frame.layout_ns",
+                "frame.post_layout_ns",
                 "frame.spatial_ns",
                 "frame.compile_ns",
                 "frame.raster_ns",
@@ -5455,9 +5669,18 @@ fn legacy_run_data(
         }
         Ok(())
     })?;
+    // Keyed by metric id, like the summary path: these samples are read back by the id a scenario
+    // demands (`frame.draw_calls`), and the frame column they were collected from is spelled
+    // `renderer_draw_calls`. Without the aliasing, every work counter of a legacy run reads as
+    // missing while the numbers sit in the chunk beside it.
     let mut values = frames
         .into_iter()
-        .map(|(name, values)| (format!("frame.{name}"), values))
+        .map(|(name, values)| {
+            (
+                format!("frame.{}", riode_bench::metric_id_name(name)),
+                values,
+            )
+        })
         .collect::<BTreeMap<_, _>>();
     let mut counters = BTreeMap::<String, Vec<f64>>::new();
     let mut process_rss = Vec::new();
@@ -5533,6 +5756,19 @@ fn session_metric_unavailable_reason(
     metric: &str,
 ) -> Result<Option<String>, String> {
     if metric.starts_with("system.") {
+        // The counters answer to two keys: `pmu_measurement` is what happened in the window that
+        // produced (or failed to produce) the number, and `pmu_status` is whether the host allows a
+        // measurement at all. A report shows the window's sentence when there is one, because "the
+        // kernel refused the attach" and "this window got nothing back" are different repairs.
+        if metric.starts_with("system.pmu_") {
+            let summary = session.summary(run_id)?;
+            for key in ["pmu_measurement", "pmu_status"] {
+                if let Some(BenchValue::String(reason)) = summary.metadata.get(key) {
+                    return Ok(Some(reason.clone()));
+                }
+            }
+            return Ok(None);
+        }
         let key = if metric == "system.gpu_utilization_pct" {
             "gpu_telemetry_status"
         } else if metric == "system.process_start_to_first_render_ns" {
@@ -5606,6 +5842,15 @@ fn collect_frame_samples(frame: &FrameRecord, samples: &mut BTreeMap<&'static st
     collect_optional!(renderer_rect_vertices);
     collect_optional!(renderer_glyph_vertices);
     collect_optional!(renderer_image_vertices);
+    // The geometry workload in the unit the GPU processes, projected where the frame is read: no
+    // backend counts triangles, so it comes from the three vertex counters above — which also means
+    // it exists for runs recorded before it did.
+    if let Some(triangles) = frame_triangles(frame) {
+        samples
+            .entry("renderer_triangles")
+            .or_default()
+            .push(triangles as f64);
+    }
     collect_optional!(renderer_compositions);
     collect_optional!(compose_cpu_ns);
     collect_optional!(gpu_scene_ns);
@@ -5781,7 +6026,10 @@ fn validate_run_in_store(
     if scenarios.is_empty() {
         return Err("run metadata declares no scenarios".into());
     }
-    let expected_frames = metadata["sample_frames"]
+    // The declared count is a cap, not a promise: a window can also close on its duration, so what
+    // the frames have to respect is the cap, and what the summary has to agree with is the frames
+    // that were actually recorded.
+    let frame_cap = metadata["sample_frames"]
         .as_u64()
         .filter(|count| *count > 0)
         .ok_or("run metadata has no positive sample_frames count")?;
@@ -5798,8 +6046,10 @@ fn validate_run_in_store(
     if metadata["warmup_frames"].as_u64().is_none() {
         return Err("run metadata has no warmup_frames count".into());
     }
-    if metadata["pacing_hz"].as_u64().is_none_or(|hz| hz == 0) {
-        return Err("run metadata has no positive pacing_hz".into());
+    // Zero is uncapped, which is a declared mode and not a missing number: a run that asked for no
+    // cap has no deadline to compare against, and that is what the field says.
+    if metadata["pacing_hz"].as_u64().is_none() {
+        return Err("run metadata has no pacing_hz (0 is uncapped)".into());
     }
     if metadata["timeout_seconds"]
         .as_u64()
@@ -5860,9 +6110,9 @@ fn validate_run_in_store(
     if frame_count == 0 {
         return Err("run contains no frame records".into());
     }
-    if frame_count as u64 != expected_frames {
+    if frame_count as u64 > frame_cap {
         return Err(format!(
-            "run contains {frame_count} frames; expected {expected_frames}"
+            "run contains {frame_count} frames; the declared window cap is {frame_cap}"
         ));
     }
 
@@ -5961,16 +6211,21 @@ fn validate_summary_header(
     if summary["schema_version"].as_u64() != Some(2) {
         return Err("bounded-timeseries run requires summary schema 2".into());
     }
-    let expected_frames = metadata["sample_frames"]
+    let frame_cap = metadata["sample_frames"]
         .as_u64()
         .filter(|count| *count > 0)
         .ok_or("run metadata has no positive sample_frames count")?;
-    if summary["frame_count"].as_u64() != Some(expected_frames) {
-        return Err(format!(
-            "summary has {} sampled frames; expected {expected_frames}",
-            summary["frame_count"]
-        ));
-    }
+    // A window closes on its frame cap or on its duration, so the count it reports is its own; what
+    // has to hold is that it is a window at all and that it stayed inside the cap.
+    let expected_frames = summary["frame_count"]
+        .as_u64()
+        .filter(|count| *count > 0 && *count <= frame_cap)
+        .ok_or_else(|| {
+            format!(
+                "summary reports {} sampled frames; the declared window cap is {frame_cap}",
+                summary["frame_count"]
+            )
+        })?;
     if summary["dropped_records"].as_u64() != Some(0) {
         return Err("run is incomplete: summary reports dropped records".into());
     }
@@ -6141,12 +6396,26 @@ fn validate_summary_markers_metrics(
                     "gpu_telemetry_status"
                 } else if metric == "system.process_start_to_first_render_ns" {
                     "process_startup_status"
+                } else if metric.starts_with("system.pmu_") {
+                    // A counter the kernel refuses has no measurement, only the window's answer and
+                    // the host's. Reading `process_cpu_status` here instead is how a host with
+                    // `perf_event_paranoid=3` came to have every PMU-demanding run rejected while
+                    // the refusal sentence sat in the store beside it.
+                    "pmu_measurement"
                 } else {
                     "process_cpu_status"
                 };
-                let status = summary["metadata"][status_key]["String"]
-                    .as_str()
-                    .or_else(|| summary["metadata"][status_key].as_str());
+                let read = |key: &str| {
+                    summary["metadata"][key]["String"]
+                        .as_str()
+                        .or_else(|| summary["metadata"][key].as_str())
+                };
+                let status = read(status_key).or_else(|| {
+                    metric
+                        .starts_with("system.pmu_")
+                        .then(|| read("pmu_status"))
+                        .flatten()
+                });
                 if status.is_some_and(|value| {
                     value.starts_with("unavailable:") || value.starts_with("interrupted:")
                 }) {
@@ -6155,6 +6424,15 @@ fn validate_summary_markers_metrics(
                 return Err(format!(
                     "run is missing demanded system metric {metric:?} without an unavailable status ({status_key})"
                 ));
+            }
+            // A demanded frame metric that can be absent is a demand to *record* it, not a promise
+            // that the work happens: a workload that never built a pipeline, never merged a draw or
+            // never re-shaped a glyph is telling the truth when the key is not there. The timeseries
+            // path already accepts fewer points than frames for exactly these (see
+            // `frame_metric_is_optional`); the demand check refusing them anyway is how a truthful
+            // run at a cheap rung was rejected as invalid.
+            if frame_metric_is_optional(metric) {
+                continue;
             }
             return Err(format!("run is missing demanded metric {metric:?}"));
         }
@@ -6283,20 +6561,17 @@ fn validate_declared_timeseries(
         let expected_count =
             usize::try_from(expected_count.min(u64::try_from(max_points).unwrap_or(u64::MAX)))
                 .unwrap_or(usize::MAX);
-        // WGPU skips presents when a frame has no damage, so present intervals
-        // can be absent at any measured sample, not only the first one.
-        let sparse_present_intervals = metric == "frame.present_interval_ns" && every_frames == 1;
-        let valid_count = points.len() == expected_count
-            || (sparse_present_intervals && points.len() < expected_count);
+        // An `Option`-backed frame metric is absent on every frame that did no such work — no
+        // damage means no present, an unchanged frame submits no encode — so the window holds
+        // fewer points than it sampled frames, at any sample and not only the first one.
+        let sparse = frame_metric_is_optional(metric);
+        let valid_count =
+            points.len() == expected_count || (sparse && points.len() < expected_count);
         if !valid_count {
             return Err(format!(
                 "stored timeseries {metric:?} has {} points; expected {expected_count}{} for its sampling resolution",
                 points.len(),
-                if sparse_present_intervals {
-                    " or fewer".to_owned()
-                } else {
-                    String::new()
-                },
+                if sparse { " or fewer".to_owned() } else { String::new() },
             ));
         }
         let mut previous_frame_id = None;
@@ -6307,8 +6582,13 @@ fn validate_declared_timeseries(
             let sample_index = point["sample_index"]
                 .as_u64()
                 .ok_or_else(|| format!("timeseries {metric:?} has invalid sample_index"))?;
-            let valid_sample_index = if sparse_present_intervals {
-                (1..=expected_count as u64).contains(&sample_index)
+            // `sample_index` is the frame the point came from, so a sparse metric's points are any
+            // multiples of the resolution inside the window — not the point ordinal, which is what
+            // the dense branch computes.
+            let valid_sample_index = if sparse {
+                sample_index > 0
+                    && sample_index <= sampled
+                    && sample_index.is_multiple_of(every_frames)
             } else {
                 sample_index == (index as u64 + 1) * every_frames
             };
@@ -6760,6 +7040,37 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    /// A demanded metric that the frame may legitimately never produce is a demand to *record* it.
+    ///
+    /// Found by running the ladder: `proportion.scenario.size` at 500 rows was rejected as invalid
+    /// for missing `frame.compositions`, because on that run nothing built a pipeline. The frame was
+    /// being truthful and the store called it a lie — and the same reasoning covers every optional
+    /// work counter, which is why the check consults the same table the timeseries path does.
+    #[test]
+    fn a_demanded_optional_frame_metric_may_be_absent() {
+        let metadata = serde_json::json!({
+            "demanded_markers": [],
+            "demanded_metrics": ["frame.total_ns", "frame.compositions"]
+        });
+        let summary = serde_json::json!({
+            "metrics": {"frame.total_ns": {"count": 1}},
+            "semantic_metrics": {},
+            "marker_availability": {},
+            "timeseries": {}
+        });
+        assert!(validate_summary_markers_metrics(&metadata, &summary, 1).is_ok());
+
+        // A metric every frame produces is still demanded for a reason: absence there is a defect,
+        // not a quiet frame.
+        let metadata = serde_json::json!({
+            "demanded_markers": [],
+            "demanded_metrics": ["frame.total_ns", "frame.layout_ns"]
+        });
+        assert!(validate_summary_markers_metrics(&metadata, &summary, 1)
+            .unwrap_err()
+            .contains("missing demanded metric"));
+    }
+
     #[test]
     fn report_marker_zeros_are_values_but_missing_custom_counters_stay_missing() {
         let runs = vec![(
@@ -6933,6 +7244,38 @@ mod tests {
             "frame.present_interval_ns": points
         });
         assert!(validate_declared_timeseries(&declarations, &stored, &sampled_frame_ids).is_ok());
+    }
+
+    /// A series sampled every second frame stores one point per two frames, and its `sample_index`
+    /// is the frame it came from — so a sparse metric's points run to the window's length, not to the
+    /// number of points. Reading the ordinal instead refused every such run with a count error.
+    #[test]
+    fn timeseries_validation_reads_a_sparse_point_index_as_a_frame_number() {
+        let declarations = serde_json::json!([{
+            "metric": "frame.encode_submit_cpu_ns",
+            "every_frames": 2,
+            "max_points": 30
+        }]);
+        let points = (1..=30)
+            .map(|point| {
+                let frame = point * 2;
+                serde_json::json!({
+                    "sample_index": frame,
+                    "frame_id": frame,
+                    "value": 900.0
+                })
+            })
+            .collect::<Vec<_>>();
+        let stored = serde_json::json!({ "frame.encode_submit_cpu_ns": points });
+        let sampled_frame_ids = (1..=60).collect();
+        assert!(validate_declared_timeseries(&declarations, &stored, &sampled_frame_ids).is_ok());
+
+        // A point off the resolution is still a defect: the recorder never stores one.
+        let mut off_resolution = stored.clone();
+        off_resolution["frame.encode_submit_cpu_ns"][0]["sample_index"] = serde_json::json!(3);
+        assert!(validate_declared_timeseries(&declarations, &off_resolution, &sampled_frame_ids)
+            .unwrap_err()
+            .contains("sampling resolution"));
     }
 
     /// The metadata fixture for a complete validation run: one scenario, one
@@ -7428,7 +7771,7 @@ mod tests {
     fn namespaced_show_paths_resolve_to_scenarios_and_reports() {
         let manifest = load_manifest_file(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../bench/benchmark.ron"
+            "/../../../bench/benchmark.ron"
         )))
         .unwrap();
         let store = std::env::temp_dir().join(format!(
@@ -7805,6 +8148,7 @@ mod tests {
                 },
                 warmup_frames: 1,
                 sample_frames: 2,
+                sample_seconds: None,
                 pacing_hz: 60,
                 repetitions: 1,
                 timeout_seconds: 600,
@@ -7825,6 +8169,7 @@ mod tests {
                         .collect(),
                 )]),
                 resize_ramp: None,
+                climb: None,
             }],
         };
         assert!(config::validate_manifest(&make_manifest(vec![100, 1_000, 10_000])).is_ok());
@@ -8050,7 +8395,7 @@ mod tests {
     fn comparison_direction_is_loaded_from_the_metric_registry() {
         let mut manifest = load_manifest_file(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../bench/benchmark.ron"
+            "/../../../bench/benchmark.ron"
         )))
         .unwrap();
         manifest.metrics[0].direction = "higher".into();

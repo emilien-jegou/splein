@@ -34,6 +34,57 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
   - Where: `crates/primitives/src/group/mod.rs` (`transition`, `exit`, `enter`, `timeline`, `drag`),
     `riode-primitives/src/props.rs`, `engine/{transition,drag,phases,timeline}.rs`.
 
+## The value channel
+
+One prop, one channel: a literal, a `Prop<T>`, a `Signal<T>`, a `Computed<T>` and a closure
+returning the slot's type all reach every prop, or the author has to remember which props are
+special. That is now true of every prop whose value is a value — the container vocabulary, the
+viewport's five, a run's `z`, the replacement leaves' `src`/`fit`/`tint` and a `<vec>` path — and
+the doors are generated together so a literal cannot ship without the signal that answers it. What
+is left is one name, and it is left for a reason rather than by neglect.
+
+- [ ] 🧭 **A live dash pattern** — `dash` takes the prop channel: a literal, a `Prop<T>`, a
+  `Signal<T>`, a `Computed<T>` and a closure returning the spans, and gains the DSL row it has never
+  had.
+  - Why: the DrawSVG reveal is a dash whose on-span grows with progress, and `reveal=` already takes
+    a `Prop<f32>` — so the library itself composes a pattern from a live value while the prop it
+    composes through stays a `&[f32]` slice. A dashed rule whose gap tracks density has no spelling at
+    all, in either language.
+  - Where: `crates/primitives/src/vector.rs` (`VectorElement::dash`), the reveal in
+    `crates/primitives/src/vector_anim.rs:20` that composes the pattern, and a table row beside
+    `stroke` for the dialect half.
+  - The blocker, named: `dash` is not a slot, it is a write onto another slot. It mutates the stroke
+    the caller already stated, which is why it is documented as a no-op without one. A live pattern
+    therefore has to compose with a live stroke — the drain restates `config.stroke` from the base, so
+    the dash has to be re-applied *after* that write rather than written into a field the drain
+    overwrites. The order-dependent write list is the mechanism; the open question is whether a live
+    dash is a second write or a `Stroke` value that carries its own pattern.
+  - Gate: a probe with a live stroke and a live dash together — the combination the current code
+    cannot honour — plus the static-dash with live-stroke pair, which is broken today for the same
+    reason and wants fixing in the same pass.
+  - Needs: nothing, but it should follow the `Stroke` value shape rather than precede it.
+
+  ```rust
+  // before — a builder-only value, and a live stroke drops the pattern on every drain
+  vec::build().d(path).stroke(ink).dash(&[4.0, 2.0]);
+  vec::build().d(path).stroke(live_ink).dash(spans);   // error: dash is &[f32]
+
+  // after — the same channel the rest of the leaf takes
+  vec::build().d(path).stroke(live_ink).dash(spans);
+  ```
+
+- [ ] 🧭 **The property table names its channel** — `crates/primitives/vocabulary/src/props/table.rs`
+  gains one flag saying whether a row takes a live value, so the language server can answer "can I
+  write a signal here?" and the probe can be driven by data rather than by a hand-written list.
+  - Why: the audit that keeps this honest is a Rust file, which the editor and the docs cannot read.
+    Every author question this item family exists to answer is one this table already has the row
+    for.
+  - Where: the `property!` rows and `GroupProperty` — whose `flags` is a `u8` with every bit spoken
+    for, so this is the widening `tags.rs` already made to `u16`; plus `schema::inventory`.
+  - Gate: the probe walks the flag instead of a literal array, and nothing in the list disagrees
+    with it.
+  - Needs: nothing. The names are classified now, so the flag has a source to copy.
+
 ## Tooling surface the DSL has to expose
 
 - [!] 🧭 **A visual editor over the axes/manifest contract** — deferred: `#[component]`

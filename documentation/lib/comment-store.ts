@@ -2,6 +2,10 @@
 
 import { Schema } from "effect";
 import { defineStore, type ReadyStore } from "./indexed-db-store";
+import { COMMENT_TYPES, CommentTypeSchema, type CommentType } from "./comment-type";
+
+export { COMMENT_TYPES } from "./comment-type";
+export type { CommentType } from "./comment-type";
 
 const Anchor = Schema.Struct({
   quote: Schema.String,
@@ -12,7 +16,6 @@ const Anchor = Schema.Struct({
 });
 
 export type CommentAnchor = Schema.Schema.Type<typeof Anchor>;
-
 const LegacyComment = Schema.Struct({
   schemaVersion: Schema.optionalKey(Schema.Literal(1)),
   id: Schema.String,
@@ -25,11 +28,12 @@ const LegacyComment = Schema.Struct({
 });
 
 export class DocComment extends Schema.Class<DocComment>("riode/documentation/DocComment")({
-  schemaVersion: Schema.Literal(2),
+  schemaVersion: Schema.Literal(4),
   id: Schema.String,
   page: Schema.String,
   title: Schema.String,
   body: Schema.String,
+  type: CommentTypeSchema,
   anchor: Anchor,
   createdAt: Schema.Finite,
   updatedAt: Schema.Finite,
@@ -41,13 +45,22 @@ export type ReadyCommentStore = ReadyStore<
 >;
 
 export const DocStore = defineStore(DocComment, {
-  version: 2,
+  version: 4,
   createdAt: true,
   updatedAt: true,
   migrations: {
     1: (input) => {
       const legacy = Schema.decodeUnknownSync(LegacyComment)(input);
       return { ...legacy, schemaVersion: 2 };
+    },
+    2: (input) => ({ ...(input as Record<string, unknown>), schemaVersion: 3, type: "issue" }),
+    3: (input) => {
+      const comment = input as Record<string, unknown>;
+      return {
+        ...comment,
+        schemaVersion: 4,
+        type: COMMENT_TYPES.includes(comment.type as CommentType) ? comment.type : "issue",
+      };
     },
   },
 });

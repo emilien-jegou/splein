@@ -948,6 +948,23 @@ pub fn use_frame_clock() -> Signal<f64> {
     Cx::expect_current().frame_clock()
 }
 
+/// Signal counting frames, one step each.
+///
+/// The frame clock is *continuous*: a step derived from it moves at its declared rate whatever the
+/// frame rate is, so on a fast window most frames land inside no step at all and do nothing. A step
+/// counter is the discrete driver a frame-stepped workload needs — a sweep, a simulation, a typing
+/// probe — where the thing being measured is per-frame work rather than work per second.
+///
+/// The tick is [`use_interval`] at the shortest period the timer will take, so this inherits its one
+/// condition: register it in a component that builds once, or every build registers another ticker.
+pub fn use_frame_steps() -> Signal<u64> {
+    let cx = Cx::expect_current();
+    let steps = cx.signal(0u64);
+    let handle = steps;
+    cx.interval(0.0, move || handle.update(|count| *count = count.wrapping_add(1)));
+    steps
+}
+
 /// Signal alternating every `seconds`.
 pub fn use_interval_toggle(seconds: f32) -> Signal<bool> {
     Cx::expect_current().interval_toggle(seconds)

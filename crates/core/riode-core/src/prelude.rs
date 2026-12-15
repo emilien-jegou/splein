@@ -36,7 +36,8 @@ pub use crate::input::{
 pub use crate::reactive::{
     ambient_guard, batch, pump_tasks, spawn_task, use_async, use_callback, use_clipboard,
     use_drag_out, use_effect,
-    use_effect_post_layout, use_file_drop, use_frame_clock, use_interval, use_interval_toggle,
+    use_effect_post_layout, use_file_drop, use_frame_clock, use_frame_steps, use_interval,
+    use_interval_toggle,
     use_hook, use_memo, use_resource, use_service, use_signal, use_signal_keyed, use_timeout, use_window,
     use_window_focused,
     use_window_size,

@@ -1,0 +1,175 @@
+// Proportionality probe: one fixed tree, one changed row per frame, three kinds of change.
+//
+// The scenarios are the same page three times over. What differs is only what the hot row changes —
+// its ink, its alpha, or its height — so every difference between them is the *kind* of work the
+// change implies rather than the amount of it.
+//
+// One caveat, because it changes how `opacity` should be read: an opacity prop puts a composite stage
+// on *every* row, not only on the band, and a height prop subscribes every row to layout. So the three
+// arms are the same elements under different pipelines — `frame.passes` and `frame.draw_calls` differ
+// by arm construction, and only a delta *within* one arm is a framework signal. The work counters (`frame.scene_ops`,
+// `frame.draw_calls`, `frame.passes`, `frame.triangles`) are the primary numbers because they do
+// not move with the host; the durations are read beside them as the cost of that work here.
+(
+    namespace: "proportion",
+    markers: [ReactiveUpdate, LayoutResolve, TextCache, RasterBatch],
+    capture_profiles: [
+        (
+            id: "work",
+            every_frames: 1,
+            frames: [
+                "frame.total_ns", "frame.reactivity_ns", "frame.layout_ns",
+                "frame.compile_ns", "frame.raster_ns", "frame.scene_build_ns",
+                "frame.passes", "frame.draw_calls", "frame.scene_ops",
+                "frame.triangles", "frame.compositions", "frame.uploaded_bytes",
+                "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices",
+                // What this workload exists to measure, in counts: how many nodes the change
+                // dirtied, how many bindings the drains walked to find that out, and how much of
+                // the tree the damage walk and layout then visited. Counts do not move with the
+                // host, so they answer "is the pass proportional?" on a machine somebody is using.
+                "frame.dirtied_nodes", "frame.reactive_bindings", "frame.paint_bindings",
+                "frame.damage_nodes", "frame.layout_visits",
+                // The frame, all of it: the stages the change costs and the residual nobody has
+                // named yet. A rung whose `unattributed` is most of the frame is a rung the
+                // instrumentation is not ready to explain.
+                "frame.drain_ns", "frame.motion_ns", "frame.input_ns", "frame.overlay_ns",
+
+                "frame.post_layout_ns",
+                "frame.unattributed_ns"],
+            // No `TextCache`: the band changes paint on rows whose text never changes, so the probe
+            // does not fire inside the window, and a demanded probe that never fires makes the run
+            // unavailable — the store refuses it, correctly, because a band of fills never re-shapes text inside the window.
+            markers: [ReactiveUpdate, LayoutResolve],
+            // The hardware counters: retired instructions and friends, per frame, counted by
+            // the kernel. They are the numbers that survive a loaded host, which is what makes a
+            // before/after readable here at all.
+            system: [
+                "system.process_cpu_user_ns",
+                "system.pmu_instructions_per_frame", "system.pmu_branches_per_frame",
+                "system.pmu_cycles_per_frame", "system.pmu_cache_misses_per_frame",
+            ],
+        ),
+    ],
+    reports: [
+        (
+            id: "kind_attribution",
+            title: "What one changed row costs, by kind of change",
+            scenarios: [
+                "scenario.colour", "scenario.opacity", "scenario.size"],
+        // Per tree size, not pooled across the sweep: a percentile of a mixture of 2 000-, 5 000-
+        // and 10 000-row trees describes no tree the probe ever ran.
+            group_by: "scenario_parameters",
+            frame_metrics: [
+                "frame.scene_ops", "frame.draw_calls", "frame.passes",
+                "frame.triangles", "frame.layout_ns", "frame.compile_ns",
+                "frame.raster_ns", "frame.total_ns",
+                // The attribution half: which kind of change the batching absorbs and which it
+                // cannot, and how much of the frame arrived through a chunk replay.
+                "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices",
+            ],
+            counter_prefixes: ["marker."],
+            overview_metrics: ["frame.scene_ops", "frame.draw_calls"],
+            overview_percentiles: [50, 95],
+            percentiles: [50, 90, 95, 99],
+        ),
+    ],
+    scenarios: [
+        (
+            id: "colour",
+            target: "proportion-bench",
+            description: "a 32-row band sweeping the tree every frame, changing its fill",
+            tags: ["proportion", "paint", "one-change"],
+            capture: "work",
+            primary_metric: (metric: "frame.scene_ops", statistic: P50),
+            warmup_frames: 20,
+            // The window is the clock; the count only caps a workload that renders faster than the
+            // window can use. A count alone made a cheap level a fifty-millisecond blink.
+            sample_frames: 2_000,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 5,
+            timeout_seconds: 10,
+            required_metadata: [
+                "proportion_rows", "proportion_kind",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "proportion_rows",
+                // Under 1 000 on purpose: at 2 000 the cheapest rung was already 191 ms, so the
+                // ladder failed on its first step and never produced a frontier.
+                start: 500,
+                factor: 2.0,
+                ceiling: 200_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "opacity",
+            target: "proportion-bench",
+            description: "a 32-row band sweeping the tree every frame, changing its opacity",
+            tags: ["proportion", "composite", "one-change"],
+            capture: "work",
+            primary_metric: (metric: "frame.scene_ops", statistic: P50),
+            warmup_frames: 20,
+            // The window is the clock; the count only caps a workload that renders faster than the
+            // window can use. A count alone made a cheap level a fifty-millisecond blink.
+            sample_frames: 2_000,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 5,
+            timeout_seconds: 10,
+            required_metadata: [
+                "proportion_rows", "proportion_kind",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "proportion_rows",
+                // Lower than the other two arms on purpose: an opacity prop puts a composite
+                // stage on *every* row, so 500 rows measured 39.5 ms — a ladder whose cheapest
+                // rung already fails cannot produce a frontier.
+                start: 100,
+                factor: 2.0,
+                ceiling: 200_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "size",
+            target: "proportion-bench",
+            description: "a 32-row band sweeping the tree every frame, changing its height, so neighbours move",
+            tags: ["proportion", "layout", "one-change"],
+            capture: "work",
+            primary_metric: (metric: "frame.layout_ns", statistic: P50),
+            warmup_frames: 20,
+            // The window is the clock; the count only caps a workload that renders faster than the
+            // window can use. A count alone made a cheap level a fifty-millisecond blink.
+            sample_frames: 2_000,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 5,
+            timeout_seconds: 10,
+            required_metadata: [
+                "proportion_rows", "proportion_kind",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "proportion_rows",
+                // Under 1 000 on purpose: at 2 000 the cheapest rung was already 191 ms, so the
+                // ladder failed on its first step and never produced a frontier.
+                start: 500,
+                factor: 2.0,
+                ceiling: 200_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+    ],
+)

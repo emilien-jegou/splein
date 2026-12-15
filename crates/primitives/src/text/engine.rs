@@ -100,11 +100,15 @@ pub struct ParleyEngine {
     /// lands. Empty for faces loaded without one — then the `name` table is the
     /// only spelling, which is what `load_font(bytes)` means.
     pub(crate) declared_families: Arc<Mutex<FxHashMap<String, String>>>,
-    /// Registration blob id → blob index: O(1) font resolution without memcmp.
+    /// Registration blob id → blob index: O(1) font resolution without memcmp,
+    /// for the app's own loads and the faces adopted from the shaper alike.
     pub(crate) blob_ids: Arc<Mutex<FxHashMap<u64, usize>>>,
     /// Family resolution hoisted out of the per-string shaping path.
     pub(crate) resolved_styles: Arc<Mutex<FxHashMap<ResolvedStyleKey, FamilyChoice>>>,
-    /// Raw font binaries by registration index, shared with `TextContext::font_data`.
+    /// Raw font binaries by registration index — the app's loads, plus every
+    /// face the shaper reached on its own and had adopted
+    /// ([`blob_for_face`](Self::blob_for_face)). Shared with
+    /// `TextContext::font_data`, so an adopted face answers there too.
     pub(crate) font_blobs: Arc<Mutex<Vec<Arc<Vec<u8>>>>>,
     /// Per-family `opsz` axis range `(min, max)`, cached out of the shaping
     /// path. Families are bounded (loaded blobs × their declared names), so
@@ -240,6 +244,43 @@ impl ParleyEngine {
         }
         map[blob_index] = families;
         self.blob_ids.lock().insert(blob_id, blob_index);
+    }
+
+    /// The blob index holding `font`'s bytes, adopting the face when the app never loaded it.
+    ///
+    /// Shaping reaches faces no call site handed over: every platform face, and every fallback face
+    /// behind the one a run named. The raster path resolves a glyph's outlines by blob index, so a
+    /// face without one has no bytes to draw from — and it must not borrow another's. Glyph ids are
+    /// a *face's* own ordering, so drawing one face's ids from another face's outlines spells a
+    /// different alphabet rather than a different typeface.
+    ///
+    /// The bytes are copied once per face and shared from then on, the same cost an app-declared
+    /// load pays, and the index is memoized by blob id so the copy never repeats. The family index
+    /// is deliberately left alone: a platform face is not one of the app's declarations, and
+    /// `font-family` resolution must not start answering with it.
+    #[cfg(feature = "text")]
+    pub(crate) fn blob_for_face(&self, font: &parley::FontData) -> usize {
+        let id = font.data.id();
+        let mut ids = self.blob_ids.lock();
+        if let Some(index) = ids.get(&id).copied() {
+            return index;
+        }
+        let bytes = Arc::new(font.data.data().to_vec());
+        let mut blobs = self.font_blobs.lock();
+        // Byte-identical to a face already retained (a hot-reloaded file, a collection the platform
+        // lists twice): share that slot instead of storing the same bytes under a second index.
+        let existing = blobs
+            .iter()
+            .position(|retained| retained.as_slice() == bytes.as_slice());
+        let index = match existing {
+            Some(index) => index,
+            None => {
+                blobs.push(bytes);
+                blobs.len() - 1
+            }
+        };
+        ids.insert(id, index);
+        index
     }
 
     /// Lowers a `font-family` request to the family it means and the CSS list to shape with.

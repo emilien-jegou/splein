@@ -12,32 +12,280 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
 
 ## p1
 
+- [ ] 📊 **Audit work proportionality [M]** — Measure which stages and how many nodes run for opacity,
+  color, translation, text, dimensions and handler changes, including fixed-size containment.
+  - Why: `tree/flags.rs` already defines dirty categories and `runtime/boundary.rs` finds layout
+    boundaries; the remaining question is propagation and actual work, not adding another flags type.
+    It was opened on a reading of 42-46 ms of `frame.reactivity_ns` for 32 changed rows in 2 000, and
+    the instrument's first job was to say where that time went: 87 ms of it, at 4 000 rows, was the
+    notification walk going quadratic, and another 16 ms was a host wake per subscriber. Both are
+    fixed below. What the number was never going to be is "21 µs for an integer comparison" — the
+    probe reads a per-frame signal from every row, so the tree it dirties every frame is the whole
+    tree by construction. It stays first because the remaining cost is still the largest avoidable
+    CPU term in a frame, now with a unit price instead of an anecdote.
+  - [x] The counters the gate names, landed: `frame.reactive_bindings`, `frame.paint_bindings`,
+    `frame.dirtied_nodes`, `frame.damage_nodes`, `frame.layout_visits`, and the frame as a partition
+    (`frame.input_ns`, `motion_ns`, `drain_ns`, `post_layout_ns`, `overlay_ns`, `unattributed_ns`).
+    `frame.reactivity_ns` is now the ticker advance alone and `frame.layout_ns` excludes the drain;
+    `runtime/frame_counters_tests.rs` pins every counter in both directions.
+  - Measured the same day, and it changed two claims. `frame.unattributed_ns` is 3-12 µs on frames
+    from 1.3 ms to 37 ms: the 134 ms hole is closed. But `frame.dirtied_nodes` **equals the row count
+    on every rung of every arm** — each row reads `use_frame_steps()`, so a per-frame signal dirties
+    the whole tree by construction and `frame.reactive_bindings` is N too. "O(tree) where the change
+    is 32 rows" was half the probe's shape; what the framework owes is the unit cost left over:
+    1.1-3.6 µs per binding, 468 of which per frame change nothing.
+  - [x] Fixed, `invalidate_roots`: the queued-observer dedupe was a linear scan of a `SmallVec`, so
+    one write to a signal N rows read cost N²/2 comparisons. 4 000 rows: 120.3 ms frame → 39.1 ms.
+  - [x] Fixed, `notify_subscriber`: `on_dirty` (the host waker, a queued event per call) fired per
+    subscriber, so 4 000 dirty rows enqueued 4 000 wakes before drawing. One wake per idle→dirty
+    transition: tick advance at 4 000 rows 16.7 ms → 0.86 ms, frame 39.1 → 20.0 ms. The requeue path
+    wakes too, since it fills a set the transition cannot see — `a_write_wakes_the_host_once_however_
+    many_subscribers_it_dirties` pins all three transitions.
+  - Neither fix moved `colour` or `opacity`: their frontier is raster-bound. These are walk fixes and
+    only the walk-bound arm moved — the honest shape of the win.
+  - What is left at the top rung, in order: `frame.drain_ns` 12.1 ms of 20.0 ms (3.0 µs per binding,
+    still rising with N), `frame.layout_ns` 3.0 ms, `frame.compile_ns` 1.2 ms. So the next target is
+    the binding application itself — a binding whose value did not change should be cheaper than
+    3 µs, and 468 of every 500 change nothing. Two leads are already cleared so nobody re-derives
+    them: `enter_node`'s ancestor walk allocates only when a node actually has providers (so it is
+    not the cost), and `NodeBindings` is one `Rc` (so its per-evaluation clone is a refcount bump).
+    What remains is the evaluation chain — `Computed::get` takes three separate `RefCell` borrows and
+    a downcast per read, `ensure_fresh` re-borrows by construction — and the cache behaviour of
+    walking four thousand scattered nodes. The structural fix is value-gated propagation (an
+    unchanged computed does not queue its subscribers), which is the [L] item below and wants the
+    eager-recompute price measured first.
+  - The largest identifiable share of the 3 µs per binding is located, and it is not the reactive
+    graph. `update_layout` deep-clones the whole `NodeStyle` **per bound dimension**
+    (`tree/binding.rs:204`, `let before = style.clone()`) and then compares the whole style to decide
+    `changed` (`binding.rs:206`); the same pattern the four `NodeStyle` clones in the compile path
+    had. That comparison is a diff of the one field the binding can write — a per-target compare
+    needs no clone and changes no semantics. Separately, value-gated propagation contradicts a policy
+    this tree states out loud: `reactive/memo.rs:14-21` promises "there is no equality filter … that
+    keeps `T: PartialEq` off the signature", and `memo_tests.rs:142,169` pin it, so a derivation over
+    a type without `PartialEq` is legal today. Gating on value is therefore an opt-in surface
+    (`Signal<T> where T: PartialEq`), not a default, and it also cannot see a binding whose
+    dependency is a *flag* (`DirtyFlags::INTERACTION`, `scheduler.rs:202`) or a compute closure with
+    side effects — skipping the recompute would drop its writes.
+  - [x] Fixed, fixed-size containment: boundary selection demanded *both* axes stated
+    (`is_layout_boundary`), so a keystroke inside a `w="fill" h=260` card relaid the whole document.
+    Boundary selection now asks the question propagation already asks — does this box's size read its
+    content — and `runtime/boundary_tests.rs` pins both directions. `edit_latency.type_tail`, 8 000
+    rows: `frame.layout_visits` 8 002 → **1**, `frame.layout_ns` 5.59 → 0.50 ms (now flat in list
+    size), frame 12.68 → 7.62 ms.
+  - [x] `edit_latency` and `scale_ladder` now demand the traversal counters, which is what made the
+    above legible in one run: a keystroke dirties 2 nodes and evaluates 2 bindings at every list size
+    (0.03 ms of drain), so the reactive layer is proportional when the change is.
+  - [x] `edit_latency`'s `control` arm could not run at all: it demanded the `TextCache` probe while
+    its body is a constant string, and a demanded probe that never fires makes a run unavailable — so
+    the *baseline* of a three-arm delta was missing. It has its own `baseline` profile now.
+  - Next, and it is the biggest per-frame cost left: `frame.compile_ns` is **the whole tree's cost,
+    every frame**, whatever changed. The control arm proves it — 1 node dirtied, 3 damage visits, no
+    layout, `frame.scene_ops` flat at 77, and `compile_ns` still runs 0.19 → 2.77 ms over 1 000 →
+    8 000 rows, 67 % of a 4.14 ms frame. Measured cause, not guessed: 200 plain rows compile to *one*
+    stacking context and *one* chunk (so the retained partition's `place` is O(1) and is not it), and
+    `resolve_replay` gates a chunk's reuse on `!dirty.contains(SUBTREE_DIRTY)` — a flag
+    `mark_node_dirty` sets on **every ancestor up to the root** for any mark. So one changed node
+    forces every ancestor chunk to re-walk its whole subtree and compare, which is where the
+    ~0.35 µs per node goes. The fix is a design decision, not a patch: that flag carries two
+    meanings (damage needs the ancestor chain; this subtree's content changed) and the compile gate
+    needs the second. A per-subtree content generation, bumped where a descendant actually re-emits,
+    is the cheap version to price first.
+  - [x] `NodeStyle` was deep-cloned per node in four hot paths — `emit_node_content` (per leaf per
+    compile), `refit_leaf_to_width`, `measure_min_size` and `intrinsic_for` — every time only to dodge
+    a borrow the call did not need (`PaintCall` and the refit take the style and the state as separate
+    borrows). Disjoint field borrows instead: `compile_ns` 2.77 → 2.48 ms at 8 000 rows, and the
+    layout arms unchanged within noise. Small, and that is the finding: the copies were not the cost,
+    so what follows is a design question, not a leak to chase.
+  - `frame.damage_nodes` is 8 004 for the same two-node change, for the same reason at the other end:
+    a frame that laid out at all walks damage from the root.
+  - Still owed before the audit can be called answered: the same counts for shaping and paint at the
+    command level (a row whose text is re-shaped is not a binding evaluation), and a probe arm that
+    changes 32 rows in a tree that does *not* read a per-frame signal, so the framework's own
+    proportionality can be read apart from the probe's shape.
+  - Where: `tree/{flags,invalidation,router,cache}.rs`, `runtime/{scheduler,boundary,diagnostics}.rs`,
+    layout and compile pipeline. `DirtyFlags` has MEASURE/LAYOUT/PAINT/INTERACTION/SCROLL plus
+    SUBTREE_DIRTY; `mark_node_dirty` propagates measurement to ancestors until a boundary or
+    non-content-fitting parent. COMPOSITE and STYLE are not currently flags.
+  - Gate: reproducible small-change/large-tree workloads compare visited nodes, layout, shaping, paint,
+    damage and hit testing; flag avoidable work without weakening correctness. First entry is the
+    2 000-row / 32-row-touch workload in `bench/proportion/`, which must report bindings and nodes
+    per pass and leave no stage unattributed.
+
+- [ ] 🧱 **Chunk at the boundaries a change cannot cross [L]** — A page compiles to **one** scene
+  chunk, so a change anywhere re-emits and re-merges every node in it: 8 000 rows cost 2.5 ms of
+  `frame.compile_ns` — ~155 ns per node — on a frame that dirtied one node and emitted no new
+  command. The remaining cost is not the walk's per-node price, it is that the walk happens at all.
+  Split the chunk tree at boundaries the tree already knows (isolated children, a box whose size does
+  not read its content, the viewport) and let `resolve_replay` keep the chunks a change cannot reach.
+  - Why: this is the largest per-frame CPU term left and it is proportional to the document for a
+    change proportional to nothing. `resolve_replay` reuses a chunk only when its root is free of
+    `SUBTREE_DIRTY`, a flag every ancestor carries for any mark, so today the reuse cache is one
+    chunk deep by construction.
+  - Where: `pipeline/compile/{partition,stacking,mod}.rs`, `pipeline/compile/context.rs`
+    (`resolve_replay`), `scene/chunk.rs` and the `SUBTREE_DIRTY` write in `tree/invalidation.rs`.
+  - Gate: `edit_latency.control` at 8 000 rows reports `frame.compile_ns` under 0.5 ms with
+    `frame.scene_ops` unchanged, and `edit_latency.type_tail` keeps its frontier.
+  - Needs: a decision on the other side of the ledger — more chunks means more per-chunk overhead in
+    `frame.passes` and `frame.draw_calls` — and boundaries that provably cannot be crossed by a
+    change, which is the same predicate `bounds_content` already provides for layout containment.
+  - Verified against the tree, and the reuse gate is the smaller half of the problem.
+    `Partition::collect` makes a chunk root of any node that `creates_stacking_context()`
+    (`node.rs:229`: `!z_index.is_auto() || is_overlay`) or `owns_paint_window()`
+    (`node.rs:246`: `clip.any() || position.is_absolute()`), so the partition *is* already
+    sub-tree-grained — a page of plain rows is one chunk because plain rows are neither. Splitting
+    therefore means teaching `owns_paint_window` (and `child_layers`, the hit walk that must agree
+    with it, `node.rs:241`) a third reason. The invariants that break if they drift are named in
+    code: `InheritedClips` are re-pushed per chunk because a chunk replays standalone
+    (`chunk.rs:19-24`), `content_complete` forbids replaying a bake the viewport cull truncated
+    (`chunk.rs:96-104`), and paint order across chunks is the traversal order of
+    `compile_stacking_context` (`context.rs:75-120`), so a chunk boundary that is not also a
+    stacking boundary reorders paint and hit testing.
+  - The damage side of the same frame is a separate item, below: pruning that walk needs a witness
+    the tree does not keep yet, and the two changes must not be conflated — this one keeps a change
+    from re-walking a chunk, that one keeps it from re-walking the tree.
+
+- [ ] ⚡ **Prune the damage walk with a rect epoch [L]** — `frame.damage_nodes` is 8 004 for a
+  two-node change at 8 000 rows. Not flag propagation: `DamagePlan::compute` takes the laid-out
+  path, which walks from the root (`damage.rs:129-160`) and, for every node it visits, rewrites
+  `last_painted_bounds`, `last_painted_flow`, `subtree_bounds` and `subtree_static`
+  (`damage.rs:647-676`). A frame that laid out at all pays for the whole document.
+  - Why the obvious prune is unsound, and why this item carries a witness. `frozen_subtree`
+    (`damage.rs:377`) already tries to stop descending, and it cannot: it requires
+    `StaticProof::Static`, and any node with a binding is Dynamic, so in a list where every row
+    reads a signal nothing ever freezes. The cheaper predicate — "this subtree did not move and
+    did not repaint" — is unavailable because a **pure translation deliberately marks nothing**:
+    `place_child` skips the mark when only `x`/`y` changed (`engine.rs:79-89`), so a reflow moves
+    clean children and the walk's `old != full` comparison (`damage.rs:489`) is the *only* thing
+    that damages where they used to be. So the witness is part of this change, not a prerequisite:
+    a per-node **rect epoch**, and a subtree aggregate of it carried the way `subtree_static` is.
+  - The epoch has to cover every door that writes a rect, or it is worse than nothing: `place_child`
+    (`engine.rs:79-89`), the cached-size path in `layout_node_full` (`engine.rs:155-170`), absolute
+    placement (`layout/allocate_absolute.rs`), and the scroll shift. The aggregate is a max over
+    children, so it is O(1) to fold where those writes already happen.
+  - Prune rule: skip a subtree when its aggregate epoch equals the one recorded at the last paint
+    and nothing below it was paint-dirtied. Skipping leaves the four memos untouched, which is
+    exactly why a missed door is a *wrong picture* rather than a slow frame — a moved box keeps its
+    old pixels, a grown box is culled. The tripwire is therefore not a benchmark number: a debug
+    build compares the pruned walk against the exhaustive one and fails (the same shape as
+    `Partition::resolve`'s `shape_signature` cross-check, `partition.rs:83-90`), so a new rect
+    write that forgets the epoch is a test failure.
+  - Gate: `edit_latency.control` at 8 000 rows reports `frame.damage_nodes` under 100 with the
+    frame unchanged against the exhaustive walk in debug, and `type_tail` keeps its frontier.
+  - Where: `tree/node.rs` (the epoch and its aggregate), every rect write in `layout/`,
+    `pipeline/damage.rs` (`compute`, `resolve_spatial_and_damage`, `frozen_subtree`).
+  - Needs: agreement that the epoch *subsumes* `StaticProof` rather than sitting beside it — once a
+    subtree can be skipped by measurement, the static proof is a guess at the same fact and should
+    retire with it, or the two will disagree about the same node.
+
+- [ ] ⚡ **Compare the bound field instead of cloning the style [S]** — `NodeBindings::update_layout`
+  deep-clones the whole `NodeStyle` **per bound dimension** (`tree/binding.rs:204`,
+  `let before = style.clone()`) and then diffs the whole style to decide whether anything changed
+  (`binding.rs:206`, `changed |= before != *style`). The answer is one field: `apply_sizing` can
+  only write the target dimension.
+  - The pattern for the fix is a few lines below in the same file: `update_group_layout` compares
+    the field it is about to write (`if *target.margin != fresh`, `binding.rs:218-224`). Capture the
+    target's value, apply, compare that value — no clone, no whole-style diff, and no change in
+    semantics, because the verdict only decides whether `MEASURE`/`LAYOUT` is scheduled.
+  - Why it is worth a line item at all: this is a mechanism behind the 3.0 µs per binding the audit
+    item measured, and it is the half of that cost with no design question attached. It is also a
+    false-negative hazard in the making — a per-field compare that forgets a field is a box that
+    never moves — so `update_presence` and the primitive `update_bindings` paths want the same audit
+    while the shape is fresh.
+  - Gate: `frame.drain_ns` at `proportion`'s top rung falls with `frame.reactive_bindings` unchanged,
+    and the layout arms keep their frontiers (a missed field shows up as a stale box, not as a slow
+    frame).
+  - Where: `tree/binding.rs` (`update_layout`, and the same clone-to-diff shape wherever it appears),
+    `dsl/prop.rs` (`apply_sizing`).
+
+- [ ] ⚡ **Fold a one-pass composite into its parent [M]** — `opacity=` costs a full offscreen layer
+  per node, at any value: `bench/proportion` opacity arm at 100 rows reports `frame.passes` 201
+  (1 root + a layer pass and a composite pass per row), `frame.draw_calls` 243, `frame.raster_ns`
+  7.98 ms of an 8.6 ms frame. Verified: `requires_isolation` answers true for *any* non-empty
+  `composite` chain (`foundation/layer_paint.rs:234`), `opacity` is a composite stage
+  (`crates/primitives/src/props.rs`, `impl_chain_group_prop!(OpacityProp, composite)`), and
+  `hierarchy.rs:26` turns that into `needs_layer`. So `opacity=1.0` isolates exactly like
+  `opacity=0.4`, and nothing about the *value* is ever consulted.
+  - The win is two independent folds, cheapest first. (1) A composite chain whose passes are all
+    identity — alpha 1, `BlendMode::Normal`, `Needs::NONE` — can be dropped at compile time, which
+    removes a layer pair for every row that is not currently fading. (2) A subtree that cannot
+    overlap itself can have the alpha pushed into its leaves instead of isolated, which is the only
+    fold that helps the genuinely translucent case.
+  - Verified risk for fold 2, and it is a correctness risk, not a perf one: group opacity is *not*
+    per-primitive opacity wherever two things in the subtree overlap. So the fold needs an
+    overlap proof per subtree — and the only existing machinery that reasons about this is the
+    batch planner's disjointness test (`command/batch/plan.rs:118-135`, padded device bounds,
+    overlapping draws are order barriers), which runs *after* commands are emitted, several layers
+    below compile. Fold 1 has no such risk (identity is identity) but must not fire
+    when the layer is the only thing establishing clip or isolation for a child — that is
+    `needs_layer`'s `has_overlay && has_context_child` arm (`hierarchy.rs:27`).
+  - Do not reach for the instance lane: it keys `Op::SurfaceDirect` with a one-pass `surface` chain
+    and `Needs::NONE` (`command/batch/plan/key.rs:129-155`) and `BeginLayer`/`EndLayer` flush the run
+    (`plan.rs:129`), so a composite is a barrier on both sides by construction.
+  - **Measured 2026-12-23**, and then corrected the same day by the encode census, which named a
+    different unit than the first reading did. The workload's shape: the arm carrying `opacity=`
+    frontiers at **128 boxes**, the two arms without it reach the ladder's ceiling of **2 048**; at
+    256 boxes `fading` costs 21.7 ms against `plain`'s 1.03 ms for the same boxes.
+    First reading: divide the frame by `frame.passes` and conclude "a pass costs ~41 µs". The census
+    says no. Beginning a layer pass costs **1.6 µs** — `layer_open_ns` 202 µs + `composite_ns` 166 µs
+    over 236 passes at 128 boxes — so the pass is not the expensive thing. The **composite effect
+    draw** is: `materials_ns` is 3.10 / 7.01 / 14.32 ms at 64 / 128 / 256 boxes, i.e. **48, 55 and 56
+    µs per effect draw**, dead linear in the box count. A box with `opacity=` costs ~70 µs of CPU
+    against ~1.6 µs for the same box drawn as a plain surface (`plain` at 2 048 boxes reports
+    `materials=0`, 2 051 draws and 3.4 ms of encode). The GPU is idle throughout: `frame.gpu_scene_ns`
+    never exceeds 0.33 ms on any rung of any arm.
+    Inside that 55 µs, **7.6 µs is bind-group construction and it misses on every draw**:
+    `bind_groups` equals `composite_passes` at 128 boxes (128) and at 256 (256), though every box in
+    the grid has the same size, paint and target and the key is (layout, src, dst, uniform_size).
+    N identical bind groups per frame is a defect on its face. The remaining ~47 µs is in
+    `upload_effect_data` and the three `set_*` calls, which carry no timer.
+  - Where to go next, in this order. (1) Find why the bind-group key differs per layer — that is the
+    cheapest 7.6 µs and it may be the whole story. (2) Split `material_sink` into upload / bind /
+    draw so the other 47 µs gets a name. (3) Only then the fold, which is still the right fix — a
+    folded box never enters `draw_effect` at all — but it removes one cheap pass pair and one very
+    expensive draw, not two expensive passes.
+  - The cliff between 64 and 128 boxes is now named, and it is not the composite: at 64 boxes the
+    frame runs 65 passes with `layer_passes=0` and `composite_passes=64`, meaning the layer's content
+    is drawn in the parent pass and only its composite is a pass of its own; at 128 it runs 237 passes
+    with `layer_passes=108`. So the content pass materialises somewhere past a hundred boxes and takes
+    the frame up 7× with it. Why that threshold exists is the one open question in this item, and the
+    answers are in `renderer/layers/` (retained slots are capped at 16, content slots at 16) and
+    `scene_pass/layer_ops/end.rs`.
+  - Instrument: `bench/material_density` climbs this mechanism at scale instead of at one rung. Its
+    three arms are one axis apart — no material, an instanced single-pass stage, and the same stage
+    behind a composite, which is precisely the layer-pair-per-box shape measured above — at a fixed
+    covered area, so a cost that rises with the box count is per-box overhead and a cost that stays
+    flat is fill rate. The fold's before/after is therefore a ladder frontier plus the
+    `frame.passes` / `frame.draw_calls` / `frame.merged_draws` triple, not a single comparison.
+
 - [ ] 🐛 **Prove unavailable-surface retry [S]** — The no-formats branch in `WgpuBackend::present`
   now returns `Deferred` instead of reporting a false presentation. Pin that outcome and the runner's
   redraw scheduling through the unavailable→available surface lifecycle.
   - Why: an unpresented frame must not count as displayed or depend on an unrelated future redraw.
   - Where: `crates/engines/riode-engine-wgpu/src/backend.rs`, `renderer/presenting.rs`,
     `crates/core/riode-core/src/app/runner/{frame_flow,slot}.rs`.
-  - Likely files: `crates/engines/riode-engine-wgpu/src/backend.rs`; `crates/core/riode-core/src/app/runner/{frame_flow,host_fake_tests}.rs`.
   - Gate: a backend/host regression test simulates unavailable formats followed by a mapped surface;
     the first attempt defers and schedules a retry, then exactly one successful presentation is recorded.
 
 - [ ] 📊 **Instrument CPU frame operations [M]** — Measure swapchain acquisition wait, pipeline compile
   duration and synchronous fallback count/reason, command encoding and CPU queue submission time.
-  - Why: total frame time cannot distinguish computation from driver waiting.
+  - Why: total frame time cannot distinguish computation from driver waiting. Repriced by the
+    2026-12-15 baseline: in the 2 000-row proportion frame, 134 ms of 191 ms belonged to no stage at
+    all, so the suite cannot yet attribute a heavy frame — the instrument is a prerequisite for
+    believing any other number on this page, not a refinement of one.
   - Where: `renderer/presenting.rs` (`acquire`), `renderer/scene.rs` (`encode_submit_cpu_ns`),
     `material_pipeline/{lookup,prewarm}.rs` and bench metric registration/reporting. Scene timing
-    already combines encode and submit; split only if the question needs it.
-  - Likely files: `crates/engines/riode-engine-wgpu/src/{renderer/presenting.rs,renderer/scene.rs,material_pipeline/lookup.rs,material_pipeline/prewarm.rs}`; `crates/bench/riode-bench/src/{config,recorder,report}.rs`.
+    already combines encode and submit, and the question now needs them apart.
   - Gate: controlled probes exercise each operation, with frame/surface attribution and missing samples
     distinguished from zero.
 
 - [ ] 📊 **Measure GPU execution and synchronization [M]** — Extend existing timestamp queries to relevant
   passes and investigate CPU waits and GPU dependency/idle time; report unsupported measurements.
-  - Why: CPU submit time does not measure GPU execution or GPU waiting.
+  - Why: CPU submit time does not measure GPU execution or GPU waiting. Demoted behind the CPU
+    story by measurement: at the 512-quad frontier the frame is 31.9 ms with 8.55 ms of GPU time and
+    3.2 ms of raster, and no rung of any ladder reached a GPU-bound frame — so this buys resolution
+    on a cost that is not what fails today.
   - Where: `renderer/gpu_time.rs`, `renderer/scene/encode.rs`, pass encoders and
     `runtime/diagnostics.rs`; `GpuPassTimes` already reports delayed per-phase timestamps.
-  - Likely files: `crates/engines/riode-engine-wgpu/src/renderer/{gpu_time.rs,scene/encode.rs,scene_pass/mod.rs,scene_pass/chain_pass.rs}`; `crates/core/riode-core/src/runtime/diagnostics.rs`; `crates/bench/riode-bench/src/recorder.rs`.
   - Gate: known GPU workloads yield asynchronous samples without same-frame blocking readback, with
     capability and instrumentation overhead reported.
 
@@ -47,7 +295,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `app/runner/{slot,pacing}.rs`, `runtime/frame_trace.rs`, `renderer/presenting.rs`,
     platform surface/event adapters and bench recorder. Platform presentation feedback is the main
     uncertainty, not timestamp arithmetic.
-  - Likely files: `crates/core/riode-core/src/{app/runner/{slot,pacing,frame_flow}.rs,runtime/frame_trace.rs}`; `crates/engines/riode-engine-wgpu/src/{backend.rs,renderer/presenting.rs}`; `crates/platforms/riode-platform-wayland/src/{handlers.rs,redraw.rs}`; `crates/bench/riode-bench/src/recorder.rs`.
   - Gate: submission-to-display and input-to-display report clock domains and correlation; unsupported
     platforms say unavailable rather than infer display time.
 
@@ -58,11 +305,95 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `crates/bench/riode-bench/src/{cli,config,runner,recorder,report,stats}.rs`,
     `bench/` manifests. CLI already has scenario/tag/run commands, percentile configuration and
     scenario validation; prioritize missing workloads and discoverability over replacing the system.
-  - Likely files: `crates/bench/riode-bench/src/{cli.rs,config.rs,runner.rs,recorder.rs,report.rs,stats.rs}`; `bench/{glass,startup,scroll_demo}/Cargo.toml`.
+  - Landed: `climb` (a load ladder that doubles one workload knob until a rung misses its declared
+    frame budget, storing the frontier and every rung as an ordinary run) and a time-boxed measured
+    window (`sample_seconds` closes a window, `sample_frames` caps it, at least twenty frames), and
+    every uncapped workload now steps on `use_frame_steps()` rather than the frame clock, because a
+    clock-derived step leaves most of an uncapped window's frames unchanged.
+  - Measured 2026-12-15 (i7-9750H, Wayland, budget p95 `frame.total_ns` ≤ 16.67 ms). Frontiers:
+    overload 512 translucent quads (1 024 fails at 31.9 ms, 145.6 M instructions per frame, 142 k per
+    draw); edit_latency 8 000 rows (16 000 hits the 10 s timeout); cold_arm 400 cards (800 fails at
+    30.8 ms); `pacing` misses 60 Hz at 250 paragraphs. `proportion` frontiers are per arm and differ
+    by an order of magnitude, because the arms buy different work per row: **colour 500**,
+    **opacity 100** (a composite on every row), **size 2 000**. All three pass a rung now; before the
+    starts were lowered none did.
+  - Two operational facts the runs established. A rung's 10 s timeout covers the workload's own
+    `cargo run --release`, so the first rung of a cold build reports "could not run" — warm
+    `cargo build --release -p <workload>-bench` first, which is now written in `bench/README.md`.
+    And a demanded *optional* frame metric that the frame legitimately never produced (no pipeline
+    built, so no `frame.compositions`) refused an otherwise valid run; the demand check now consults
+    the same optionality table the timeseries path does.
+    Each finding sits on the item it drives — proportionality, CPU frame operations, the GPU counter
+    decision, frame pacing — and this item keeps only what the suite still owes: a `climb.start`
+    under 1 000 rows for proportion and both ladders, so they can produce a frontier instead of
+    failing on their cheapest rung; a `pacing` statistic that is not one frame; the rungs above the
+    current failures; `frame.present_ns` and `frame.spatial_ns` in `proportion`'s capture profile,
+    which today leave ~4.7 ms of the colour arm's 9.56 ms frame with no named stage in a report even
+    though `frame.unattributed_ns` says the instrument has it attributed (demanding them failed a
+    recorder/validator count race and the edit was reverted, so the demand needs that race fixed
+    first); and work counters that are arithmetic about the scene, which `frame.triangles` is not.
+    Draw-call cost rising 44 k → 142 k instructions per draw is `canvas.md`'s batching audit with a
+    number on it, and belongs there.
+  - [x] Every ladder now starts at a rung this build can frame: proportion 500 / 100 / 500 by arm,
+    scale_ladder 500. Before that none of them produced a frontier, and the timeout that made the
+    first rung report "could not run" is documented rather than mysterious.
+  - [x] A demanded optional frame metric that the workload legitimately never produced no longer
+    refuses the run (`a_demanded_optional_frame_metric_may_be_absent`).
+  - [x] The seventh workload, `bench/material_density`, answers the one question the six could not:
+    what a box costs *for carrying a shader*. A grid of boxes at a **fixed covered area**, so boxes
+    shrink as they multiply and a cost that rises with the count is per-box overhead while a cost
+    that stays flat is fill rate. Three arms, one axis apart each — `plain` (no material), `shader`
+    (a 64-iteration dependent fragment stage, still a `SurfaceDirect` with `Needs::NONE`, so the
+    instance lane can fold it) and `fading` (the same stage behind `opacity=`, so
+    `requires_isolation` opens a layer pair per box and the lane can never see it). Read with
+    `frame.merged_draws` beside `frame.draw_calls`, because whether the lane fired is half the
+    answer. Verified compiling, clippy-clean and resolvable by `riode-bench audit`, and climbed
+    2026-12-23: **plain 2 048, shader 2 048 (both at the ceiling, neither reaches its budget),
+    fading 128** (256 boxes fails at 29.0 ms p95). What the three frontiers say is on the composite
+    item, where it decided the unit prices; what they say about *this* item is that a ladder with a
+    ceiling it never reaches has not answered its own question, so the next run raises the ceiling
+    rather than the samples.
   - Gate: reproducible configurations report p50/p95/p99, missed deadlines, backlog, environment,
     sample counts and overhead; compare equivalent AppKit workloads where feasible.
   - Needs: share scenario/report infrastructure with `canvas.md`'s large-scene matrix; avoid a second
     benchmark harness.
+
+- [ ] 📊 **Decide the GPU half of the stable counters [M]** — the suite now counts the CPU half of the
+  frame's work with no host dependency (retired instructions, branches, cycles, cache misses, opened
+  in-process and divided by frames). Shader invocations and primitives processed — the two the
+  roadmap ranks above everything else — still have no instrument: `frame.triangles`, `frame.passes`
+  and `frame.draw_calls` are the framework's own accounting, not the device's, and a driver-level
+  number needs either a vendor profiler's export or a Vulkan query the renderer does not install.
+  - The framework's own geometry counter is not a substitute and is currently wrong:
+    `frame.triangles` reports 2 for 1 024 quads and 3 446 for 2 000 rows, so it is not the vertex sum
+    of either and must be re-derived or deleted before a report cites it.
+  - Why: the GPU numbers are the ones a rendering decision rests on, and today a "before/after"
+    can only say what was submitted, never what was shaded. The gap is visible the moment a pass
+    count drops and the frame time does not: nothing in the suite can tell a cheaper pass from a
+    pass that moved its work to fragments.
+  - Where: `crates/engines/riode-engine-wgpu/src/renderer/{gpu_time,scene,encode_census}.rs` for a
+    query-based count, `crates/core/riode-core/src/runtime/diagnostics.rs` for the counter slot, and
+    `crates/bench/riode-bench/src/{config,recorder,report}.rs` for the metric. The alternative — an
+    import path from `ncu`/`RGP` — is a different feature with a different owner, and should be
+    rejected or chosen here rather than grown beside this one.
+    Device *time* is no longer the gap — the nine `frame.gpu_*_ns` stage timings are registered
+    metrics now, declarable in a report, so work that moves to fragments shows up as someone else's
+    nanoseconds. What is missing is the count of work done there.
+  - Gate: one scenario reports fragments shaded per frame with the same stability claim the CPU
+    counters make (two runs on a loaded host agree), or the item closes as rejected with the reason
+    the device cannot answer.
+  - Needs: a decision — vendor profiler import or a `VK_KHR_performance_query` probe. The third
+    option, a framework-side coverage estimate, was ruled out by looking at the encoder: the draw
+    sites hold vertex-buffer ranges rather than quad rects, so area × passes would mean walking
+    vertex data (and the active scissor) per draw on the hot path — an instrument that perturbs the
+    measurement it exists to take. The cheap half of this family is already counted instead:
+    `frame.merged_draws`, `frame.culled_draws` and `frame.replayed_vertices` are recorded, so a
+    change to batching or replay is attributable without any device counter at all. The one number
+    the planner computes and never reports is `PlanStats::instance_blocked`
+    (`command/batch/plan/run.rs:11`, pinned by `plan/instance_tests.rs`): how many material draws a
+    bindless lane would have merged. Surfacing it as `frame.instance_blocked` costs one field in
+    `renderer/report.rs` and one arm in `recorder.rs`, and it is the difference between "the instance
+    lane fired" and "the lane was refused, N times".
 
 - [ ] 🔬 **Evaluate build-time pipeline preparation [M]** — Inventory fixed and dynamically composed WGSL,
   signatures, target formats, devices and cache keys; compare build-time validation and pre-generated
@@ -73,7 +404,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `material_pipeline/{lookup,prewarm,create,compiled,lru}.rs`, `compose/` and `pipeline/`.
     Background compilation and deferral already exist; include `prewarm.rs`'s join-on-drop behavior
     and inline fallback on dispatch failure in the cold-path inventory.
-  - Likely files: `crates/engines/riode-engine-wgpu/src/material_pipeline/{lookup.rs,prewarm.rs,compiled.rs,lru.rs,create/material.rs,create/effect.rs}`; composition definitions under `compose/`.
   - Gate: measured cold/warm variant census and feasibility decision cover dynamic paints, binary size,
     cache invalidation, device loss and target platforms; identify removable fallbacks and safe worker
     failure/compilation-error behavior.
@@ -84,11 +414,13 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   be last attempt or last successful present: `WindowSlot::redraw` currently updates `last_present`
   unconditionally, while `RendererCounters.present_interval` is measured only between successful
   backend calls. Examine the Wayland host's choice not to request frame callbacks.
-  - Why: an average and a CPU-side last-present timestamp can mispredict the display deadline.
+  - Why: an average and a CPU-side last-present timestamp can mispredict the display deadline. It
+    has its first failing workload (250 paragraphs at 60 Hz, p99 present interval 36.8 ms) and that
+    number is not usable yet: p99 over a ~90-frame window is one frame. The statistic — p95, or a
+    missed-deadline fraction — is part of this item, not of the workload.
   - Where: `app/runner/pacing.rs` (`compute_target_interval`, `compute_jit_wake`),
     `app/runner/slot.rs`, Wayland `handlers.rs` and surface refresh-rate adapters. The JIT policy
     already uses average compute plus 1 ms, capped at 85% of interval.
-  - Likely files: `crates/core/riode-core/src/app/runner/{pacing.rs,slot.rs,frame_flow.rs}`; `crates/platforms/riode-platform-wayland/src/{handlers.rs,redraw.rs}`; pacing tests beside `pacing.rs`.
   - Gate: traces compare wake, work, submission and display where available at 60/120 Hz, deferred
     pipeline frames and surface errors; report tail latency/deadline misses and recommend a policy and
     fallback for missing presentation feedback.
@@ -100,23 +432,10 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `app/runner/`, `runtime/engine/{input,frame,presentation}.rs`,
     `runtime/scheduler.rs`, `scene/`, wgpu `backend.rs` and `renderer/`. `FrameScheduler` owns
     `Rc<RefCell<ReactiveRuntime>>`; this is a concrete constraint on moving application work.
-  - Likely files: `crates/core/riode-core/src/{app/runner/{slot.rs,frame_flow.rs,backend.rs},runtime/engine/{frame.rs,input.rs,presentation.rs},runtime/scheduler.rs,scene/{scene.rs,chunk.rs}}`; `crates/engines/riode-engine-wgpu/src/{backend.rs,renderer/scene.rs}`.
   - Gate: an ownership/thread-affinity diagram identifies feasible boundaries, costs and platform
     constraints; qualify any AppKit comparison by configuration and measurements.
   - Needs: `render-architecture.md`'s renderer publication contract; keep the reactive runtime
     single-owner unless measurements demonstrate a separate need.
-
-- [ ] 📊 **Audit work proportionality [M]** — Measure which stages and how many nodes run for opacity,
-  color, translation, text, dimensions and handler changes, including fixed-size containment.
-  - Why: `tree/flags.rs` already defines dirty categories and `runtime/boundary.rs` finds layout
-    boundaries; the remaining question is propagation and actual work, not adding another flags type.
-  - Where: `tree/{flags,invalidation,router,cache}.rs`, `runtime/{scheduler,boundary,diagnostics}.rs`,
-    layout and compile pipeline. `DirtyFlags` has MEASURE/LAYOUT/PAINT/INTERACTION/SCROLL plus
-    SUBTREE_DIRTY; `mark_node_dirty` propagates measurement to ancestors until a boundary or
-    non-content-fitting parent. COMPOSITE and STYLE are not currently flags.
-  - Likely files: `crates/core/riode-core/src/{tree/{flags,invalidation,router,cache}.rs,runtime/{scheduler,boundary,diagnostics}.rs,layout/{engine,measure,report}.rs,pipeline/{damage.rs,compile/hierarchy.rs}}`; bench workload manifests.
-  - Gate: reproducible small-change/large-tree workloads compare visited nodes, layout, shaping, paint,
-    damage and hit testing; flag avoidable work without weakening correctness.
 
 - [ ] 📊 **Audit diagnostics and an inspector [M]** — Inventory existing `FrameDiagnostics`,
   `RendererCounters`, cache counters and GPU timings; expose missing correlation and overload metrics
@@ -127,7 +446,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     `renderer/{scene,gpu_time,encode_census}.rs`, bench recorder/report, runtime devtools.
     Existing payload includes CPU phases, cache/upload/draw counters, delayed GPU phases and
     present interval; physical display latency is explicitly not measured.
-  - Likely files: `crates/core/riode-core/src/runtime/{diagnostics.rs,frame_trace.rs,report.rs,frame_profile.rs,engine/devtools.rs}`; `crates/engines/riode-engine-wgpu/src/renderer/{scene.rs,gpu_time.rs,encode_census.rs}`; `crates/bench/riode-bench/src/{recorder.rs,report.rs}`.
   - Gate: a metric inventory specifies availability and overhead; correlate input, snapshot, frame and
     presentation IDs where supported, with skipped snapshots, queue depth, retained hit rate, dirty area
     and pipeline-cache/fallback counts where measurable. Do not add overlapping CPU/GPU times together.
@@ -141,7 +459,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `app/runner/`, `runtime/engine/presentation.rs`, `scene/{scene,chunk}.rs`,
     wgpu `backend.rs` and `renderer/scene/encode.rs`; `Rc` runtime ownership currently limits direct
     transfer of complete engine snapshots.
-  - Likely files: `crates/core/riode-core/src/{app/runner/{frame_flow.rs,slot.rs,backend.rs},runtime/engine/{presentation.rs,frame.rs},scene/{scene.rs,chunk.rs}}`; `crates/engines/riode-engine-wgpu/src/{backend.rs,renderer/scene/encode.rs}`; publication tests adjacent to the selected seam.
   - Gate: overload simulation and prototype show bounded pending work, reliable wake/shutdown, no lost
     final update, and measured latency versus current behavior.
   - Needs: ownership audit and baseline.
@@ -153,7 +470,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: wgpu `context.rs`, `renderer/scene/encode.rs`, `renderer/upload.rs`,
     `renderer/presenting.rs` and layer pools. The surface requests latency 2; separately measure
     submissions, uploads, acquired textures and resource-pool retention.
-  - Likely files: `crates/engines/riode-engine-wgpu/src/{context.rs,renderer/scene/encode.rs,renderer/upload.rs,renderer/presenting.rs,renderer/layers/ensure.rs,renderer/layers/retained.rs}`; `crates/core/riode-core/src/runtime/diagnostics.rs`.
   - Gate: report actual supported limits and latency/utilization tradeoffs across backends; propose
     separate bounds and latest-pending behavior without blocking input or starving GPU work.
 
@@ -164,7 +480,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `runtime/engine/{input,selection}.rs`, `runtime/pointer_input.rs`,
     `tree/router.rs` and platform `input.rs`/event handlers. Separate event delivery semantics from
     frame invalidation coalescing.
-  - Likely files: `crates/core/riode-core/src/{runtime/engine/{input.rs,selection.rs},runtime/pointer_input.rs,input/{event.rs,router.rs,hit.rs}}`; platform input adapters and replay tests.
   - Gate: replay tests prove ordering, accumulated scroll and gesture boundaries, and document semantics
     of deliberately coalesced events.
 
@@ -175,7 +490,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: runner/host lifecycle, `FrameScheduler`, tree/reactive runtime, scene publication and
     backend ownership. This crosses core and platform threading models; choose a prototype seam only
     after the ownership map.
-  - Likely files: `crates/core/riode-core/src/{app/runner/{winit_host.rs,mod.rs,slot.rs,frame_flow.rs,backend.rs},runtime/{scheduler.rs,engine/frame.rs,engine/presentation.rs},reactive/task.rs,scene/{scene.rs,chunk.rs}}`; `crates/engines/riode-engine-wgpu/src/backend.rs` and platform host adapters.
   - Gate: deterministic slow-render tests retain required events, bound work, present the latest final
     state and preserve damage; compare latency, CPU, memory and throughput against baseline.
   - Needs: ownership, mailbox, `render-architecture.md` generation/damage contracts and input semantics.
@@ -188,7 +502,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `tree/{arena,node}.rs`, `scene/{scene,chunk,command}.rs`, compile partition and wgpu
     `renderer/scene_build/`. Existing storage already uses a generational arena and pooled flat
     `Vec<SceneChunk>`; commands and selected resources are shared with `Arc`.
-  - Likely files: `crates/core/riode-core/src/{tree/{arena.rs,node.rs},scene/{scene.rs,chunk.rs,command.rs},pipeline/compile/partition.rs}`; `crates/engines/riode-engine-wgpu/src/renderer/{scene_build.rs,scene_build/cache_chunk.rs}`.
   - Gate: benchmark allocations, copying, cache behavior, traversal and memory on sparse and broad
     updates; establish generation lifetime and resource safety before choosing a representation.
   - Needs: ownership audit and work-proportionality baseline.
@@ -201,7 +514,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `runtime/scheduler.rs`, `runtime/callback_budget.rs`, `app/runner/pacing.rs`,
     material `prewarm.rs` and resource loaders. Existing scheduler bounds reactive drain passes and
     damps unstable subscribers; task-priority queues and per-stage deadlines are not implied by that.
-  - Likely files: `crates/core/riode-core/src/{runtime/{scheduler.rs,callback_budget.rs},app/runner/{pacing.rs,slot.rs},reactive/task.rs}`; `crates/engines/riode-engine-wgpu/src/material_pipeline/prewarm.rs` and resource-loader modules selected by the inventory.
   - Gate: overload scenarios demonstrate bounded input latency, eventual low-priority progress and
     atomic required-frame completion; report deadline misses and cost-estimation errors.
 
@@ -212,7 +524,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `primitives/src/scroll/window/{mod,range,reach,tracks}/`, scroll area and
     `examples/scroll_demo/`. Existing API windows rows, columns or cells with overscan/reach; audit
     variable-size tracks and focus/accessibility before broadening public surface.
-  - Likely files: `crates/primitives/src/scroll/window/{mod.rs,range.rs,reach.rs,tracks.rs,segment.rs}`; `crates/core/riode-core/src/{input/{focus_request.rs,hit.rs},a11y/tree.rs}`; `examples/scroll_demo/windowed.rs`.
   - Gate: measure mounted/layout/paint work as logical counts grow; identify gaps in variable sizes,
     accessibility, keyboard focus, anchoring and scroll-position stability, with tests for each.
 
@@ -224,7 +535,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     cannot be cheaply cancelled.
   - Where: compile/scene-build loops and `renderer/scene/encode.rs`. Cancellation is only practical
     before GPU submission; don't conflate it with cancelling queued GPU work.
-  - Likely files: `crates/core/riode-core/src/{pipeline/compile/{hierarchy.rs,mod.rs},scene/scene.rs}`; `crates/engines/riode-engine-wgpu/src/renderer/{scene_build.rs,scene/encode.rs}`.
   - Gate: sustained input still presents frames, preserves resources and damage, and improves latency
     after accounting for wasted work.
 
@@ -233,7 +543,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Why: safe late updates may reduce apparent latency without rebuilding content.
   - Where: `scene/chunk.rs`, wgpu `renderer/scroll.rs`, retained layers and final composite passes;
     verify hit-test/layout transforms stay consistent with any visual-only late transform.
-  - Likely files: `crates/core/riode-core/src/{scene/chunk.rs,tree/pose.rs,input/hit.rs}`; `crates/engines/riode-engine-wgpu/src/{renderer/scroll.rs,renderer/layers/retained.rs,renderer/scene_pass/layer_ops/end.rs}`.
   - Gate: consistency contract and measurements cover clips, hit testing, effects, damage, accessibility,
     exposed edges and stale content; reject arbitrary layout-affecting updates.
 
@@ -243,7 +552,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     covers the visible area.
   - Where: `scene/`, wgpu `renderer/layers/`, retained targets, scroll and host presentation. Existing
     retained layers/chunks are not evidence of an independently scheduled compositor.
-  - Likely files: `crates/core/riode-core/src/{scene/{scene.rs,chunk.rs},app/runner/{backend.rs,frame_flow.rs}}`; `crates/engines/riode-engine-wgpu/src/{renderer/layers/{retained.rs,cache.rs},renderer/scroll.rs,renderer/presenting.rs}`.
   - Gate: measured feasibility report states achievable rates and failure modes under load and compares
     the approach against simpler decoupling.
 
@@ -255,7 +563,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: wgpu `renderer/scene_build/{damage,selection,cache_chunk}.rs`, `renderer/scroll.rs`,
     `renderer/layers/`. Existing screen-tile index selects scene chunks for damage; it is not a
     per-tile texture cache.
-  - Likely files: `crates/core/riode-core/src/scene/{tiles.rs,chunk_index.rs,scene_image.rs}`; `crates/engines/riode-engine-wgpu/src/renderer/{scene_build/{damage.rs,selection.rs,cache_chunk.rs},scroll.rs,layers/{cache.rs,ensure.rs}}`.
   - Gate: compare memory, raster time and latency on large documents; verify seams, effects, damage,
     eviction and optional parallel rasterization against full redraw.
 
@@ -267,7 +574,6 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   - Where: `primitives/src/scroll/window/{reach,range}.rs`, image loaders, glyph atlas/cache and
     material `prewarm.rs`; current reach notifications are edge-crossing signals, not velocity
     prediction.
-  - Likely files: `crates/primitives/src/scroll/window/{reach.rs,range.rs,mod.rs}`; image resource/cache modules; `crates/engines/riode-engine-wgpu/src/{material_pipeline/prewarm.rs,command/text/residency.rs,renderer/glyph_stats.rs}`.
   - Gate: compare hit rate, wasted work, memory and input latency for direction changes and incorrect
     predictions; enforce cancellation and CPU/GPU budgets.
 
@@ -277,6 +583,5 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     accessibility and application requirements must take precedence.
   - Where: material/effect composition, layer/backdrop passes, scheduling and engine options.
     Keep policy opt-in and avoid changing application-authored content or text/control quality.
-  - Likely files: `crates/engines/riode-engine-wgpu/src/{options.rs,compose/,renderer/scene_pass/layer_ops/,renderer/layers/}`; `crates/core/riode-core/src/{app/runner/pacing.rs,runtime/scheduler.rs}`.
   - Gate: measured overload/recovery behavior, hysteresis and opt-in controls; identify effects that
     cannot safely degrade and ensure required work and final state are not silently dropped.

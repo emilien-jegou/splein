@@ -36,6 +36,12 @@ struct RunPlan<'a> {
     scenario: &'a Scenario,
     scenario_parameters: BTreeMap<String, ParameterValue>,
     repetition_index: u64,
+    /// How many repetitions the run belongs to.
+    ///
+    /// Not always the scenario's own count: a climb records one rung per load, so the run it stores
+    /// is a single repetition and saying otherwise would make the metadata describe runs that were
+    /// never taken.
+    repetitions: u64,
     timeout: Duration,
     environment: BTreeMap<String, String>,
     revision: Revision,
@@ -112,6 +118,7 @@ fn record_target_scenarios(
             scenario,
             scenario_parameters: parameters,
             repetition_index: repetition,
+            repetitions: scenario.repetitions,
             run_group_id: run_group_id.clone(),
             store_root: store_root.clone(),
             working_directory: std::path::Path::new("."),
@@ -137,6 +144,8 @@ pub(crate) struct ScenarioRun<'a> {
     pub scenario: &'a Scenario,
     pub scenario_parameters: BTreeMap<String, ParameterValue>,
     pub repetition_index: u64,
+    /// The ladder's rungs are one repetition each; a plain run takes the scenario's count.
+    pub repetitions: u64,
     pub run_group_id: String,
     pub store_root: PathBuf,
     pub working_directory: &'a std::path::Path,
@@ -235,8 +244,9 @@ fn build_metadata(
         scenario_parameters: plan.scenario_parameters.clone(),
         warmup_frames: plan.scenario.warmup_frames,
         sample_frames: plan.scenario.sample_frames,
+        sample_seconds: plan.scenario.sample_seconds,
         pacing_hz: plan.scenario.pacing_hz,
-        repetitions: plan.scenario.repetitions,
+        repetitions: plan.repetitions,
         repetition_index: plan.repetition_index,
         run_group_id,
         timeout_seconds: plan.timeout.as_secs(),
@@ -329,6 +339,9 @@ fn launch_cargo(
             plan.scenario.sample_frames.to_string(),
         )
         .env("RIODE_BENCH_PACING_HZ", plan.scenario.pacing_hz.to_string());
+    if let Some(seconds) = plan.scenario.sample_seconds {
+        cargo.env("RIODE_BENCH_SAMPLE_SECONDS", seconds.to_string());
+    }
     if let Some(resize_ramp) = &plan.scenario.resize_ramp {
         cargo.env(
             "RIODE_BENCH_RESIZE_RAMP",
@@ -347,7 +360,7 @@ fn launch_cargo(
         .env("RIODE_BENCH_REPETITION", plan.repetition_index.to_string())
         .env(
             "RIODE_BENCH_REPETITIONS",
-            plan.scenario.repetitions.to_string(),
+            plan.repetitions.to_string(),
         );
     if let Some(target_dir) = cargo_target_dir {
         cargo.env("CARGO_TARGET_DIR", target_dir);
@@ -410,6 +423,7 @@ pub(crate) fn record_scenario(run: ScenarioRun<'_>) -> Result<String, String> {
         scenario,
         scenario_parameters,
         repetition_index,
+        repetitions,
         run_group_id,
         store_root,
         working_directory,
@@ -442,6 +456,7 @@ pub(crate) fn record_scenario(run: ScenarioRun<'_>) -> Result<String, String> {
         scenario,
         scenario_parameters: scenario_parameters.clone(),
         repetition_index,
+        repetitions,
         timeout: Duration::from_secs(scenario.timeout_seconds),
         environment,
         revision,
@@ -501,6 +516,233 @@ pub(crate) fn record_scenario(run: ScenarioRun<'_>) -> Result<String, String> {
     }
     println!("Run ID: {run_id}");
     Ok(run_id)
+}
+
+/// Climb one scenario's load ladder and store where it stopped.
+///
+/// Each step is an ordinary recorded run at one load, so the evidence a climb leaves behind is the
+/// same evidence a plain run does: frame records, work counters and the budget metric. What the
+/// climb adds is the order they were taken in and the level the build stopped coping at.
+///
+/// The steps are short by construction — a step that cannot keep its budget is the one that ends
+/// the sequence — so a ladder costs a handful of seconds and the frontier, not any single
+/// duration, is the measurement.
+pub(crate) fn climb_scenario(
+    manifest: &Manifest,
+    manifest_file: &std::path::Path,
+    scenario_id: &str,
+    store_root: PathBuf,
+) -> Result<ClimbOutcome, String> {
+    let (target, scenario) = find_scenario(manifest, scenario_id)?;
+    let climb = scenario.climb.as_ref().ok_or_else(|| {
+        format!(
+            "scenario {:?} declares no load ladder; add a `climb` block to its definition",
+            scenario.id
+        )
+    })?;
+    let budget_metric = climb.budget.metric.id();
+    let group_started = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| format!("system clock is before Unix epoch: {error}"))?
+        .as_nanos();
+    let climb_id = format!("{group_started}-{}-climb", scenario.id);
+    let mut steps = Vec::new();
+    let mut level = climb.start;
+    loop {
+        let parameters = BTreeMap::from([(climb.parameter.clone(), ParameterValue::U64(level))]);
+        let run_group_id = format!("{climb_id}-{level}");
+        let outcome = record_scenario(ScenarioRun {
+            manifest,
+            manifest_file,
+            target,
+            scenario,
+            scenario_parameters: parameters,
+            repetition_index: 1,
+            repetitions: 1,
+            run_group_id,
+            store_root: store_root.clone(),
+            working_directory: std::path::Path::new("."),
+            cargo_target_dir: None,
+        });
+        let step = match outcome {
+            Ok(run_id) => match measure_step(&store_root, &run_id, &climb.budget) {
+                Ok(value) => ClimbStep {
+                    load: level,
+                    run_id: Some(run_id),
+                    value: Some(value),
+                    passed: value <= climb.budget.max,
+                    error: None,
+                },
+                // The run happened and cannot be judged — an unavailable counter, a metric the host
+                // refused. That is a result about this rung, so it stops the ladder where a failed
+                // launch would, and the rungs already recorded keep the ladder stored beside them.
+                Err(error) => ClimbStep {
+                    load: level,
+                    run_id: Some(run_id),
+                    value: None,
+                    passed: false,
+                    error: Some(error),
+                },
+            },
+            Err(error) => ClimbStep {
+                load: level,
+                run_id: None,
+                value: None,
+                passed: false,
+                error: Some(error),
+            },
+        };
+        let passed = step.passed;
+        steps.push(step);
+        if !passed {
+            break;
+        }
+        let next = next_level(level, climb.factor);
+        if next > climb.ceiling {
+            break;
+        }
+        level = next;
+    }
+    let max_passing_load = steps
+        .iter()
+        .filter(|step| step.passed)
+        .map(|step| step.load)
+        .max();
+    let outcome = ClimbOutcome {
+        climb_id: climb_id.clone(),
+        scenario: scenario.id.clone(),
+        parameter: climb.parameter.clone(),
+        start: climb.start,
+        factor: climb.factor,
+        ceiling: climb.ceiling,
+        budget_metric: budget_metric.to_owned(),
+        budget_statistic: climb.budget.statistic.as_str().to_owned(),
+        budget_max: climb.budget.max,
+        max_passing_load,
+        stopped_at_ceiling: steps.last().is_some_and(|step| step.passed),
+        steps,
+    };
+    let record = outcome.to_json();
+    let store = BenchStore::open(&store_root)?;
+    store.put_climb(&climb_id, &record)?;
+    Ok(outcome)
+}
+
+/// The next rung: the factor applied, but never a repeat of the level just tried.
+fn next_level(level: u64, factor: f64) -> u64 {
+    let scaled = (level as f64 * factor).round();
+    let scaled = if scaled.is_finite() && scaled >= 1.0 {
+        scaled.min(u64::MAX as f64) as u64
+    } else {
+        level
+    };
+    scaled.max(level.saturating_add(1))
+}
+
+/// The step's own samples, reduced to the one number its budget names.
+///
+/// Read from the stored summary rather than from the raw frame chunks, because a scenario that
+/// declares timeseries does not keep the chunks at all: the recorder writes the summary and drops
+/// the frames, which is the whole point of a retention contract. The summary carries the same
+/// distribution the chunks would have produced, so the verdict does not depend on which retention a
+/// scenario chose.
+fn measure_step(
+    store_root: &std::path::Path,
+    run_id: &str,
+    budget: &config::ClimbBudget,
+) -> Result<f64, String> {
+    let store = BenchStore::open(store_root)?;
+    let summary: serde_json::Value = serde_json::from_slice(&store.summary(run_id)?)
+        .map_err(|error| format!("run {run_id:?} has no readable summary: {error}"))?;
+    let metric = budget.metric.id();
+    let section = if metric.starts_with("marker.") {
+        "semantic_metrics"
+    } else if metric.starts_with("system.") {
+        "system_metrics"
+    } else {
+        "metrics"
+    };
+    // Two shapes in one document: `metrics` and `system_metrics` hold the distribution inline, while
+    // `semantic_metrics` (markers) wraps it in a named field beside the sample count.
+    let entry = &summary[section][metric];
+    let statistic = budget.statistic.as_str();
+    entry[statistic]
+        .as_f64()
+        .or_else(|| entry["distribution"][statistic].as_f64())
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| {
+            format!(
+                "run {run_id:?} has no {} {} in its summary, so the step cannot be judged",
+                metric,
+                budget.statistic
+            )
+        })
+}
+
+/// One rung of a ladder: the load, the run that recorded it, and whether it kept the budget.
+pub(crate) struct ClimbStep {
+    pub(crate) load: u64,
+    pub(crate) run_id: Option<String>,
+    pub(crate) value: Option<f64>,
+    pub(crate) passed: bool,
+    pub(crate) error: Option<String>,
+}
+
+/// A finished ladder and the frontier it found.
+pub(crate) struct ClimbOutcome {
+    pub(crate) climb_id: String,
+    pub(crate) scenario: String,
+    pub(crate) parameter: String,
+    /// The ladder the frontier was found on, kept beside it: a frontier is a level on a schedule, and
+    /// one without its start, factor and ceiling cannot be compared with another.
+    pub(crate) start: u64,
+    pub(crate) factor: f64,
+    pub(crate) ceiling: u64,
+    pub(crate) budget_metric: String,
+    pub(crate) budget_statistic: String,
+    pub(crate) budget_max: f64,
+    pub(crate) max_passing_load: Option<u64>,
+    /// Whether the ladder ran out of ceiling with every rung passing, rather than stopping on a rung.
+    pub(crate) stopped_at_ceiling: bool,
+    pub(crate) steps: Vec<ClimbStep>,
+}
+
+impl ClimbOutcome {
+    /// The stored form: JSON, because every other record in this store is readable by hand.
+    pub(crate) fn to_json(&self) -> Vec<u8> {
+        let steps: Vec<serde_json::Value> = self
+            .steps
+            .iter()
+            .map(|step| {
+                serde_json::json!({
+                    "load": step.load,
+                    "passed": step.passed,
+                    "value": step.value,
+                    "run_id": step.run_id,
+                    "error": step.error,
+                })
+            })
+            .collect();
+        let record = serde_json::json!({
+            "climb_id": self.climb_id,
+            "scenario": self.scenario,
+            "parameter": self.parameter,
+            "ladder": {
+                "start": self.start,
+                "factor": self.factor,
+                "ceiling": self.ceiling,
+            },
+            "budget": {
+                "metric": self.budget_metric,
+                "statistic": self.budget_statistic,
+                "max": self.budget_max,
+            },
+            "max_passing_load": self.max_passing_load,
+            "stopped_at_ceiling": self.stopped_at_ceiling,
+            "steps": steps,
+        });
+        serde_json::to_vec(&record).unwrap_or_default()
+    }
 }
 
 fn resolve_binary(
@@ -619,7 +861,7 @@ mod tests {
     fn repetition_expansion_is_stable_parameter_then_repetition_order() {
         let manifest = load_manifest_file(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../bench/benchmark.ron"
+            "/../../../bench/benchmark.ron"
         )))
         .unwrap();
         let scenario = manifest
@@ -652,5 +894,91 @@ mod tests {
         let mut child = command.spawn().unwrap();
         terminate_child(&mut child);
         assert!(child.try_wait().unwrap().is_some());
+    }
+
+    /// A rung is judged from the stored summary, and the summary holds two shapes: frame and system
+    /// metrics keep the distribution inline, marker metrics wrap it. Reading one shape judged every
+    /// ladder as unreadable, so both are pinned here against a real store.
+    #[test]
+    fn a_rung_is_judged_from_the_summary_shape_the_recorder_writes() {
+        let root = std::env::temp_dir().join(format!(
+            "riode-bench-climb-step-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let store = BenchStore::open(&root).unwrap();
+        store.ensure_run("step-run").unwrap();
+        store
+            .finish_run(
+                "step-run",
+                &serde_json::to_vec(&serde_json::json!({
+                    "schema_version": 2,
+                    "dropped_records": 0,
+                    "frame_count": 40,
+                    "metrics": {
+                        "frame.total_ns": { "mean": 1.0, "min": 1.0, "p50": 2.0, "p90": 3.0,
+                                            "p95": 4_000_000.0, "p99": 5.0, "max": 6.0 },
+                    },
+                    "system_metrics": {
+                        "system.pmu_instructions_per_frame": { "mean": 7.0, "min": 7.0, "p50": 7.0,
+                                                               "p90": 7.0, "p95": 7.0, "p99": 7.0,
+                                                               "max": 7.0 },
+                    },
+                    "semantic_metrics": {
+                        "marker.text_cache": { "distribution": { "mean": 8.0, "min": 8.0, "p50": 8.0,
+                                                                 "p90": 8.0, "p95": 9.0, "p99": 8.0,
+                                                                 "max": 8.0 }, "samples": 1 },
+                    },
+                }))
+                .unwrap(),
+                0,
+            )
+            .unwrap();
+        // Fjall holds a database directory for its owning process, and the judge opens the store
+        // itself: the writer has to be closed first, exactly as the climb does between rungs.
+        drop(store);
+        let budget = |metric: config::MetricId| config::ClimbBudget {
+            metric,
+            statistic: config::Statistic::P95,
+            max: 16_666_667.0,
+        };
+        assert_eq!(
+            measure_step(&root, "step-run", &budget(config::MetricId::FrameTotalNs)).unwrap(),
+            4_000_000.0
+        );
+        assert_eq!(
+            measure_step(
+                &root,
+                "step-run",
+                &budget(config::MetricId::SystemPmuInstructionsPerFrame)
+            )
+            .unwrap(),
+            7.0
+        );
+        assert_eq!(
+            measure_step(&root, "step-run", &budget(config::MetricId::MarkerTextCache)).unwrap(),
+            9.0
+        );
+        assert!(measure_step(&root, "step-run", &budget(config::MetricId::FrameRasterNs)).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A ladder that repeats a rung never ends: the same load would be recorded twice and the
+    /// frontier would be the cheaper one, whichever way the budget fell.
+    #[test]
+    fn a_rung_always_rises() {
+        assert_eq!(next_level(1_000, 2.0), 2_000);
+        // A level of one is where the factor rounds away, and the ladder still has to move.
+        assert_eq!(next_level(1, 1.1), 2);
+        assert_eq!(next_level(32, 1.4), 45);
+    }
+
+    /// The ceiling is what stops a ladder, so the step past it is the last one tried.
+    #[test]
+    fn a_rung_never_overflows_the_type_on_its_way_to_the_ceiling() {
+        assert_eq!(next_level(u64::MAX - 1, 4.0), u64::MAX);
     }
 }

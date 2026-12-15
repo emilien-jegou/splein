@@ -82,8 +82,30 @@ pub(crate) enum MetricId {
     FrameTotalNs,
     #[serde(rename = "frame.reactivity_ns")]
     FrameReactivityNs,
+    #[serde(rename = "frame.motion_ns")]
+    FrameMotionNs,
+    #[serde(rename = "frame.drain_ns")]
+    FrameDrainNs,
+    #[serde(rename = "frame.input_ns")]
+    FrameInputNs,
+    #[serde(rename = "frame.overlay_ns")]
+    FrameOverlayNs,
+    #[serde(rename = "frame.unattributed_ns")]
+    FrameUnattributedNs,
+    #[serde(rename = "frame.dirtied_nodes")]
+    FrameDirtiedNodes,
+    #[serde(rename = "frame.reactive_bindings")]
+    FrameReactiveBindings,
+    #[serde(rename = "frame.paint_bindings")]
+    FramePaintBindings,
+    #[serde(rename = "frame.damage_nodes")]
+    FrameDamageNodes,
+    #[serde(rename = "frame.layout_visits")]
+    FrameLayoutVisits,
     #[serde(rename = "frame.layout_ns")]
     FrameLayoutNs,
+    #[serde(rename = "frame.post_layout_ns")]
+    FramePostLayoutNs,
     #[serde(rename = "frame.spatial_ns")]
     FrameSpatialNs,
     #[serde(rename = "frame.compile_ns")]
@@ -102,6 +124,27 @@ pub(crate) enum MetricId {
     FrameEncodeSubmitCpuNs,
     #[serde(rename = "frame.compose_cpu_ns")]
     FrameComposeCpuNs,
+    #[serde(rename = "frame.triangles")]
+    FrameTriangles,
+    #[serde(rename = "frame.passes")]
+    FramePasses,
+    #[serde(rename = "frame.draw_calls")]
+    FrameDrawCalls,
+    #[serde(rename = "frame.scene_ops")]
+    FrameSceneOps,
+    #[serde(rename = "frame.uploaded_bytes")]
+    FrameUploadedBytes,
+    #[serde(rename = "frame.compositions")]
+    FrameCompositions,
+    // The batching and caching counters: three numbers the renderer already computed and no report
+    // could see. They are the *attribution* half of the work counters — a pass count says the frame
+    // did less, these say what stopped doing it.
+    #[serde(rename = "frame.merged_draws")]
+    FrameMergedDraws,
+    #[serde(rename = "frame.culled_draws")]
+    FrameCulledDraws,
+    #[serde(rename = "frame.replayed_vertices")]
+    FrameReplayedVertices,
     #[serde(rename = "frame.gpu_scene_ns")]
     FrameGpuSceneNs,
     #[serde(rename = "frame.gpu_layer_ns")]
@@ -174,6 +217,23 @@ pub(crate) enum MetricId {
     SystemProcessGpuBytes,
     #[serde(rename = "system.gpu_utilization_pct")]
     SystemGpuUtilizationPct,
+    // The hardware counters, per frame. These are the suite's most stable numbers and the reason
+    // they are worth recording at all: retired instructions, taken branches, elapsed cycles and
+    // cache misses are properties of the code that ran, so a busy host and an idle one report nearly
+    // the same value where a wall-clock phase moves twenty percent. Per *frame* rather than per
+    // window, because a window's length is a property of the scenario rather than of the work.
+    //
+    // A locked-down kernel turns all four into nothing rather than into a zero — `pmu_status` and
+    // `pmu_measurement` carry the sentence, and a report that cannot tell "could not read" from
+    // "measured nothing" reads like an optimization win.
+    #[serde(rename = "system.pmu_instructions_per_frame")]
+    SystemPmuInstructionsPerFrame,
+    #[serde(rename = "system.pmu_branches_per_frame")]
+    SystemPmuBranchesPerFrame,
+    #[serde(rename = "system.pmu_cycles_per_frame")]
+    SystemPmuCyclesPerFrame,
+    #[serde(rename = "system.pmu_cache_misses_per_frame")]
+    SystemPmuCacheMissesPerFrame,
 }
 
 impl MetricId {
@@ -181,7 +241,18 @@ impl MetricId {
         Some(match value {
             "frame.total_ns" => Self::FrameTotalNs,
             "frame.reactivity_ns" => Self::FrameReactivityNs,
+            "frame.motion_ns" => Self::FrameMotionNs,
+            "frame.drain_ns" => Self::FrameDrainNs,
+            "frame.input_ns" => Self::FrameInputNs,
+            "frame.overlay_ns" => Self::FrameOverlayNs,
+            "frame.unattributed_ns" => Self::FrameUnattributedNs,
+            "frame.dirtied_nodes" => Self::FrameDirtiedNodes,
+            "frame.reactive_bindings" => Self::FrameReactiveBindings,
+            "frame.paint_bindings" => Self::FramePaintBindings,
+            "frame.damage_nodes" => Self::FrameDamageNodes,
+            "frame.layout_visits" => Self::FrameLayoutVisits,
             "frame.layout_ns" => Self::FrameLayoutNs,
+            "frame.post_layout_ns" => Self::FramePostLayoutNs,
             "frame.spatial_ns" => Self::FrameSpatialNs,
             "frame.compile_ns" => Self::FrameCompileNs,
             "frame.raster_ns" => Self::FrameRasterNs,
@@ -191,6 +262,15 @@ impl MetricId {
             "frame.upload_cpu_ns" => Self::FrameUploadCpuNs,
             "frame.encode_submit_cpu_ns" => Self::FrameEncodeSubmitCpuNs,
             "frame.compose_cpu_ns" => Self::FrameComposeCpuNs,
+            "frame.triangles" => Self::FrameTriangles,
+            "frame.passes" => Self::FramePasses,
+            "frame.draw_calls" => Self::FrameDrawCalls,
+            "frame.scene_ops" => Self::FrameSceneOps,
+            "frame.uploaded_bytes" => Self::FrameUploadedBytes,
+            "frame.compositions" => Self::FrameCompositions,
+            "frame.merged_draws" => Self::FrameMergedDraws,
+            "frame.culled_draws" => Self::FrameCulledDraws,
+            "frame.replayed_vertices" => Self::FrameReplayedVertices,
             "frame.gpu_scene_ns" => Self::FrameGpuSceneNs,
             "frame.gpu_layer_ns" => Self::FrameGpuLayerNs,
             "frame.gpu_chain_ns" => Self::FrameGpuChainNs,
@@ -231,6 +311,10 @@ impl MetricId {
             }
             "system.process_gpu_bytes" => Self::SystemProcessGpuBytes,
             "system.gpu_utilization_pct" => Self::SystemGpuUtilizationPct,
+            "system.pmu_instructions_per_frame" => Self::SystemPmuInstructionsPerFrame,
+            "system.pmu_branches_per_frame" => Self::SystemPmuBranchesPerFrame,
+            "system.pmu_cycles_per_frame" => Self::SystemPmuCyclesPerFrame,
+            "system.pmu_cache_misses_per_frame" => Self::SystemPmuCacheMissesPerFrame,
             _ => return None,
         })
     }
@@ -239,7 +323,18 @@ impl MetricId {
         match self {
             Self::FrameTotalNs => "frame.total_ns",
             Self::FrameReactivityNs => "frame.reactivity_ns",
+            Self::FrameMotionNs => "frame.motion_ns",
+            Self::FrameDrainNs => "frame.drain_ns",
+            Self::FrameInputNs => "frame.input_ns",
+            Self::FrameOverlayNs => "frame.overlay_ns",
+            Self::FrameUnattributedNs => "frame.unattributed_ns",
+            Self::FrameDirtiedNodes => "frame.dirtied_nodes",
+            Self::FrameReactiveBindings => "frame.reactive_bindings",
+            Self::FramePaintBindings => "frame.paint_bindings",
+            Self::FrameDamageNodes => "frame.damage_nodes",
+            Self::FrameLayoutVisits => "frame.layout_visits",
             Self::FrameLayoutNs => "frame.layout_ns",
+            Self::FramePostLayoutNs => "frame.post_layout_ns",
             Self::FrameSpatialNs => "frame.spatial_ns",
             Self::FrameCompileNs => "frame.compile_ns",
             Self::FrameRasterNs => "frame.raster_ns",
@@ -249,6 +344,15 @@ impl MetricId {
             Self::FrameUploadCpuNs => "frame.upload_cpu_ns",
             Self::FrameEncodeSubmitCpuNs => "frame.encode_submit_cpu_ns",
             Self::FrameComposeCpuNs => "frame.compose_cpu_ns",
+            Self::FrameTriangles => "frame.triangles",
+            Self::FramePasses => "frame.passes",
+            Self::FrameDrawCalls => "frame.draw_calls",
+            Self::FrameSceneOps => "frame.scene_ops",
+            Self::FrameUploadedBytes => "frame.uploaded_bytes",
+            Self::FrameCompositions => "frame.compositions",
+            Self::FrameMergedDraws => "frame.merged_draws",
+            Self::FrameCulledDraws => "frame.culled_draws",
+            Self::FrameReplayedVertices => "frame.replayed_vertices",
             Self::FrameGpuSceneNs => "frame.gpu_scene_ns",
             Self::FrameGpuLayerNs => "frame.gpu_layer_ns",
             Self::FrameGpuChainNs => "frame.gpu_chain_ns",
@@ -289,6 +393,10 @@ impl MetricId {
             }
             Self::SystemProcessGpuBytes => "system.process_gpu_bytes",
             Self::SystemGpuUtilizationPct => "system.gpu_utilization_pct",
+            Self::SystemPmuInstructionsPerFrame => "system.pmu_instructions_per_frame",
+            Self::SystemPmuBranchesPerFrame => "system.pmu_branches_per_frame",
+            Self::SystemPmuCyclesPerFrame => "system.pmu_cycles_per_frame",
+            Self::SystemPmuCacheMissesPerFrame => "system.pmu_cache_misses_per_frame",
         }
     }
 
@@ -314,6 +422,14 @@ impl MetricId {
                 | Self::SystemStartupRendererResourcesGpuBytes
                 | Self::SystemProcessGpuBytes
                 | Self::SystemGpuUtilizationPct
+                // The hardware counters are read once, when the window closes, and divided by the
+                // frames they covered: one value per run, like the process counters above, not a
+                // per-frame point. Demanding a timeseries for them would ask a profile for samples
+                // that the recorder never produces.
+                | Self::SystemPmuInstructionsPerFrame
+                | Self::SystemPmuBranchesPerFrame
+                | Self::SystemPmuCyclesPerFrame
+                | Self::SystemPmuCacheMissesPerFrame
         )
     }
 }
@@ -397,7 +513,24 @@ pub(crate) struct Scenario {
     pub(crate) capture: String,
     pub(crate) primary_metric: PrimaryMetric,
     pub(crate) warmup_frames: u64,
+    /// The measured window's frame cap.
+    ///
+    /// Not the count a run has: with `sample_seconds` set the window closes on the clock, and this
+    /// is only the ceiling that keeps a cheap workload from sampling for longer than it took.
     pub(crate) sample_frames: u64,
+    /// How long the measured window runs for, in seconds, when it closes on time rather than count.
+    ///
+    /// A count alone makes a cheap workload's window a blink — forty frames of a small tree finish
+    /// in fifty milliseconds — so a run that has to be long enough to see, and long enough for a
+    /// percentile to mean something, declares a duration and lets the count cap it.
+    #[serde(default)]
+    pub(crate) sample_seconds: Option<f64>,
+    /// The rate the app is asked to present at, or `0` for uncapped.
+    ///
+    /// A cap makes every window cost its own duration in wall time — 600 frames at 60 Hz is ten
+    /// seconds whatever the work is — and pins the frame to the deadline, so a frame that got
+    /// cheaper shows up as the same interval. Work is measured uncapped, in short bursts, many
+    /// times; a rate is declared only where the deadline is the subject (`pacing`).
     pub(crate) pacing_hz: u32,
     #[serde(default = "default_repetitions")]
     pub(crate) repetitions: u64,
@@ -418,6 +551,77 @@ pub(crate) struct Scenario {
     pub(crate) parameters: BTreeMap<String, Vec<ParameterValue>>,
     #[serde(default)]
     pub(crate) resize_ramp: Option<ResizeRamp>,
+    /// The load ladder this scenario can be climbed, when it has one.
+    #[serde(default)]
+    pub(crate) climb: Option<Climb>,
+}
+
+/// The load ladder a scenario is climbed by: which workload dimension rises, from where, and how
+/// far.
+///
+/// A fixed sweep records the same few levels on every run and answers "what does level N cost"
+/// for levels someone picked in advance. A climb answers the question the sweep cannot: at what
+/// load does the build stop keeping the budget. It starts cheap, multiplies the knob until a step
+/// breaks, and keeps the frontier — which is one number that survives a busy host, because it is a
+/// ratio of the build's own capability rather than a duration read off the machine.
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct Climb {
+    /// The workload parameter to raise, which the workload reads from its environment.
+    pub(crate) parameter: String,
+    /// The first level, which must be cheap enough to pass on the slowest host that runs it.
+    pub(crate) start: u64,
+    #[serde(default = "default_climb_factor")]
+    pub(crate) factor: f64,
+    /// The highest level worth trying; a climb never launches past it.
+    pub(crate) ceiling: u64,
+    /// The budget a step has to keep to count as a pass, read off the step's own samples.
+    pub(crate) budget: ClimbBudget,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct ClimbBudget {
+    pub(crate) metric: MetricId,
+    pub(crate) statistic: Statistic,
+    pub(crate) max: f64,
+}
+
+fn default_climb_factor() -> f64 {
+    2.0
+}
+
+/// The smallest step a ladder may climb by.
+///
+/// A rung costs a build check and a measured window, and a level that rises by less than a few per
+/// cent is inside the noise the run is trying to resolve.
+const MIN_CLIMB_FACTOR: f64 = 1.05;
+
+/// The most rungs a ladder may launch, which bounds what a declaration can cost to run.
+const MAX_CLIMB_RUNGS: u32 = 64;
+
+impl Climb {
+    /// Rungs this ladder would take, counted the way [`crate::runner`] climbs it.
+    ///
+    /// Counting stops one past [`MAX_CLIMB_RUNGS`], which is enough to tell "at the limit" from "over
+    /// it" without walking a ladder of millions.
+    pub(crate) fn rungs(&self) -> u32 {
+        let mut rungs = 1u32;
+        let mut level = self.start;
+        while rungs <= MAX_CLIMB_RUNGS {
+            let next = (level as f64 * self.factor).round().max(1.0);
+            let next = if next.is_finite() && next >= 1.0 {
+                next.min(u64::MAX as f64) as u64
+            } else {
+                level
+            }
+            .max(level.saturating_add(1));
+            if next > self.ceiling {
+                break;
+            }
+            level = next;
+            rungs += 1;
+        }
+        rungs
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -525,7 +729,12 @@ pub(crate) struct RunMetadata {
     pub(crate) timeseries: Vec<TimeseriesDeclaration>,
     pub(crate) scenario_parameters: BTreeMap<String, ParameterValue>,
     pub(crate) warmup_frames: u64,
+    /// The measured window's frame cap. A window can also close on `sample_seconds`, so this is a
+    /// ceiling rather than the count a run is expected to have.
     pub(crate) sample_frames: u64,
+    /// How long the measured window ran for, when the scenario closed it on time instead of count.
+    #[serde(default)]
+    pub(crate) sample_seconds: Option<f64>,
     pub(crate) pacing_hz: u32,
     pub(crate) repetitions: u64,
     pub(crate) repetition_index: u64,
@@ -632,6 +841,63 @@ fn validate_metrics(
                     && metric.capability == "system_telemetry"
                     && metric.direction == "informational"
             }
+            // The work counters: counted, not timed — the one frame family whose unit is not `ns`,
+            // and the reason a report can compare two hosts at all.
+            MetricId::FrameTriangles
+            | MetricId::FramePasses
+            | MetricId::FrameDrawCalls
+            | MetricId::FrameSceneOps
+            | MetricId::FrameCompositions
+            | MetricId::FrameMergedDraws
+            | MetricId::FrameCulledDraws => {
+                metric.unit == "count"
+                    && metric.source == "frame"
+                    && metric.capability == "engine_gpu"
+                    && metric.direction == "lower"
+            }
+            // The traversal counters: the tree's own workload, counted on the CPU that walked it.
+            MetricId::FrameReplayedVertices
+            | MetricId::FrameDirtiedNodes
+            | MetricId::FrameReactiveBindings
+            | MetricId::FramePaintBindings
+            | MetricId::FrameDamageNodes
+            | MetricId::FrameLayoutVisits => {
+                metric.unit == "count"
+                    && metric.source == "frame"
+                    && metric.capability == "host_cpu"
+                    && metric.direction == "lower"
+            }
+            MetricId::FrameUploadedBytes => {
+                metric.unit == "B"
+                    && metric.source == "frame"
+                    && metric.capability == "engine_gpu"
+                    && metric.direction == "lower"
+            }
+            MetricId::FrameGpuSceneNs
+            | MetricId::FrameGpuLayerNs
+            | MetricId::FrameGpuChainNs
+            | MetricId::FrameGpuCompositeNs
+            | MetricId::FrameGpuRestoreNs
+            | MetricId::FrameGpuBackdropNs
+            | MetricId::FrameGpuOverlayNs
+            | MetricId::FrameGpuBlitNs => {
+                metric.unit == "ns"
+                    && metric.source == "frame"
+                    && metric.capability == "engine_gpu"
+                    && metric.direction == "lower"
+            }
+            // Counted on the host, so the source is `system` while the capability is the CPU the
+            // numbers describe. A rate or an average would be a different metric with a different
+            // name; these four are counts.
+            MetricId::SystemPmuInstructionsPerFrame
+            | MetricId::SystemPmuBranchesPerFrame
+            | MetricId::SystemPmuCyclesPerFrame
+            | MetricId::SystemPmuCacheMissesPerFrame => {
+                metric.unit == "count"
+                    && metric.source == "system"
+                    && metric.capability == "host_cpu"
+                    && metric.direction == "lower"
+            }
             _ => {
                 metric.unit == "ns"
                     && matches!(metric.source.as_str(), "frame" | "marker")
@@ -709,11 +975,27 @@ fn validate_scenario_basics(scenario: &Scenario) -> Result<(), String> {
             scenario.id
         ));
     }
-    if scenario.pacing_hz == 0 || scenario.timeout_seconds == 0 {
+    if scenario.timeout_seconds == 0 {
         return Err(format!(
-            "scenario {:?} must request positive pacing_hz and timeout_seconds",
+            "scenario {:?} must request a positive timeout_seconds",
             scenario.id
         ));
+    }
+    if let Some(seconds) = scenario.sample_seconds {
+        // The window has to fit inside the timeout, or every run of the scenario is guaranteed to be
+        // killed before it can report anything: the timeout covers the launch as well as the frames.
+        if !seconds.is_finite() || seconds <= 0.0 {
+            return Err(format!(
+                "scenario {:?} sample_seconds {seconds} must be a positive duration",
+                scenario.id
+            ));
+        }
+        if seconds >= scenario.timeout_seconds as f64 {
+            return Err(format!(
+                "scenario {:?} samples for {seconds}s inside a {}s timeout; the window has to fit, launch included",
+                scenario.id, scenario.timeout_seconds
+            ));
+        }
     }
     if let Some(ramp) = &scenario.resize_ramp {
         if ramp.from.0 == 0
@@ -886,6 +1168,7 @@ fn validate_scenario_series(
             ));
         }
     }
+    validate_climb(scenario, demanded_metrics)?;
     for metric in demanded_metrics.iter().copied().chain(
         scenario
             .demanded_markers
@@ -911,6 +1194,69 @@ fn validate_scenario_series(
                 scenario.id
             ));
         }
+    }
+    Ok(())
+}
+
+/// A climb raises one workload dimension past everything the sweep would try, so its declaration
+/// has to be checked for the ways it can silently measure nothing.
+fn validate_climb(
+    scenario: &Scenario,
+    demanded_metrics: &std::collections::HashSet<MetricId>,
+) -> Result<(), String> {
+    let Some(climb) = &scenario.climb else {
+        return Ok(());
+    };
+    if !is_canonical_id(&climb.parameter) {
+        return Err(format!(
+            "scenario {:?} climb names parameter {:?}, which is not a workload dimension name",
+            scenario.id, climb.parameter
+        ));
+    }
+    // Both feed the same environment variable, so a swept parameter and a climbed one would fight
+    // over it and the stored run would not say which load it recorded.
+    if scenario.parameters.contains_key(&climb.parameter) {
+        return Err(format!(
+            "scenario {:?} climbs parameter {:?} and also sweeps it",
+            scenario.id, climb.parameter
+        ));
+    }
+    if climb.start == 0 || climb.ceiling < climb.start {
+        return Err(format!(
+            "scenario {:?} climb starts at {} with ceiling {}; it needs a positive start at or under the ceiling",
+            scenario.id, climb.start, climb.ceiling
+        ));
+    }
+    // A factor barely above one is the same endless ladder with a different spelling: `next_level`
+    // guarantees the level rises, so 1.0001 from 100 to 20 000 is five million recorded runs, each a
+    // build check and a measured window, and nothing in the loop would ever stop it early.
+    if !(climb.factor.is_finite() && climb.factor >= MIN_CLIMB_FACTOR) {
+        return Err(format!(
+            "scenario {:?} climb factor {} must be at least {MIN_CLIMB_FACTOR}; below that the ladder is \\
+             a long sequence of rungs that differ by less than the noise it measures",
+            scenario.id, climb.factor
+        ));
+    }
+    let rungs = climb.rungs();
+    if rungs > MAX_CLIMB_RUNGS {
+        return Err(format!(
+            "scenario {:?} climb needs {rungs} rungs from {} to {} by {}; at most {MAX_CLIMB_RUNGS} are \
+             worth recording",
+            scenario.id, climb.start, climb.ceiling, climb.factor
+        ));
+    }
+    if !(climb.budget.max.is_finite() && climb.budget.max > 0.0) {
+        return Err(format!(
+            "scenario {:?} climb budget {} must be positive, or no step can pass",
+            scenario.id, climb.budget.max
+        ));
+    }
+    if !demanded_metrics.contains(&climb.budget.metric) {
+        return Err(format!(
+            "scenario {:?} climb judges {} but does not demand it",
+            scenario.id,
+            climb.budget.metric.id()
+        ));
     }
     Ok(())
 }
@@ -957,23 +1303,14 @@ fn validate_reports(
             }
         }
         for metric in &report.frame_metrics {
-            if MetricId::parse(metric).is_none_or(|metric| {
-                !matches!(
-                    metric,
-                    MetricId::FrameTotalNs
-                        | MetricId::FrameReactivityNs
-                        | MetricId::FrameLayoutNs
-                        | MetricId::FrameSpatialNs
-                        | MetricId::FrameCompileNs
-                        | MetricId::FrameRasterNs
-                        | MetricId::FramePresentNs
-                        | MetricId::FramePresentIntervalNs
-                        | MetricId::FrameSceneBuildNs
-                        | MetricId::FrameUploadCpuNs
-                        | MetricId::FrameEncodeSubmitCpuNs
-                        | MetricId::FrameComposeCpuNs
-                ) || !registered_metrics.contains(&metric)
-            }) {
+            // Any registered `frame.*` metric. A report row names a metric id, and the id's family
+            // is what says whether it belongs in the table — not its unit. A whitelist of the
+            // duration ids here would make the counted half of a report undeclarable, which is
+            // exactly the half that survives a loaded host.
+            let registered = MetricId::parse(metric)
+                .filter(|id| id.id().starts_with("frame."))
+                .is_some_and(|id| registered_metrics.contains(&id));
+            if !registered {
                 return Err(format!(
                     "report {:?} references undefined/non-frame metric {:?}",
                     report.id, metric
@@ -1269,34 +1606,87 @@ fn expand_manifest_import(
     Ok(matches)
 }
 
+/// The unit, direction and capability one metric id is defined by.
+///
+/// One definition, two readers: the manifest's registry, which publishes it, and the report
+/// projection, which used to infer a unit from the id's spelling and so labelled every counted
+/// metric as nanoseconds and gave each of them a "share of the frame" that was a count divided
+/// by a duration.
+pub(crate) fn classify(id: MetricId) -> (&'static str, &'static str, &'static str) {
+    match id {
+        MetricId::SystemProcessCpuUtilizationPct | MetricId::SystemGpuUtilizationPct => {
+            ("%", "informational", "system_telemetry")
+        }
+        MetricId::SystemProcessCpuUserNs
+        | MetricId::SystemProcessCpuSystemNs
+        | MetricId::SystemProcessStartToFirstRenderNs
+        | MetricId::SystemStartupLoggingNs
+        | MetricId::SystemStartupWindowNs
+        | MetricId::SystemStartupUiBuildNs
+        | MetricId::SystemStartupBackendNs
+        | MetricId::SystemStartupWgpuInstanceSurfaceNs
+        | MetricId::SystemStartupAdapterSelectionNs
+        | MetricId::SystemStartupDeviceRequestNs
+        | MetricId::SystemStartupSurfaceSetupNs
+        | MetricId::SystemStartupRendererPipelinesNs
+        | MetricId::SystemStartupRendererResourcesNs
+        | MetricId::SystemStartupHotReloadNs => ("ns", "lower", "host_process"),
+        MetricId::SystemProcessGpuBytes
+        | MetricId::SystemStartupRendererPipelinesGpuBytes
+        | MetricId::SystemStartupRendererResourcesGpuBytes => ("B", "lower", "engine_gpu"),
+        // The work counters: the frame's own workloads, counted rather than timed.
+        //
+        // These are what a before/after can rest on when the host is not a measurement
+        // instrument. A pass count, a draw count, an op count and a triangle count do not
+        // move with the scheduler, the compositor or a neighbouring process, and they are
+        // what "the framework did less work" actually means.
+        MetricId::FrameTriangles
+        | MetricId::FramePasses
+        | MetricId::FrameDrawCalls
+        | MetricId::FrameSceneOps
+        | MetricId::FrameCompositions
+        | MetricId::FrameMergedDraws
+        | MetricId::FrameCulledDraws => ("count", "lower", "engine_gpu"),
+        // Vertices a chunk-cache replay copied back into the live buffers: CPU work, so it
+        // is a count of host work rather than of submitted geometry.
+        MetricId::FrameReplayedVertices => ("count", "lower", "host_cpu"),
+        // The traversal counters: how much of the tree a pass walked, in the unit the
+        // proportionality question is asked in. Counts, not times, so a busy host does not move
+        // them — which is the only way an O(tree) pass can be told from a proportional one on a
+        // machine somebody is also using.
+        MetricId::FrameDirtiedNodes
+        | MetricId::FrameReactiveBindings
+        | MetricId::FramePaintBindings
+        | MetricId::FrameDamageNodes
+        | MetricId::FrameLayoutVisits => ("count", "lower", "host_cpu"),
+        MetricId::FrameUploadedBytes => ("B", "lower", "engine_gpu"),
+        // The GPU stages, attributed per pass. A stage's time is the device's, not the
+        // host's, so the capability names the GPU rather than the CPU that read it back.
+        MetricId::FrameGpuSceneNs
+        | MetricId::FrameGpuLayerNs
+        | MetricId::FrameGpuChainNs
+        | MetricId::FrameGpuCompositeNs
+        | MetricId::FrameGpuRestoreNs
+        | MetricId::FrameGpuBackdropNs
+        | MetricId::FrameGpuOverlayNs
+        | MetricId::FrameGpuBlitNs => ("ns", "lower", "engine_gpu"),
+        // The hardware counters: counted per frame, from the host's own PMU. `lower` because a
+        // workload that retires fewer instructions to draw the same frame is the improvement
+        // this whole family exists to detect.
+        MetricId::SystemPmuInstructionsPerFrame
+        | MetricId::SystemPmuBranchesPerFrame
+        | MetricId::SystemPmuCyclesPerFrame
+        | MetricId::SystemPmuCacheMissesPerFrame => ("count", "lower", "host_cpu"),
+        _ => ("ns", "lower", "host_cpu"),
+    }
+}
+
 fn metric_definitions() -> Vec<MetricDefinition> {
     let metrics = all_metric_ids()
         .into_iter()
         .map(|id| {
             let source = id.id().split('.').next().unwrap();
-            let (unit, direction, capability) = match id {
-                MetricId::SystemProcessCpuUtilizationPct | MetricId::SystemGpuUtilizationPct => {
-                    ("%", "informational", "system_telemetry")
-                }
-                MetricId::SystemProcessCpuUserNs
-                | MetricId::SystemProcessCpuSystemNs
-                | MetricId::SystemProcessStartToFirstRenderNs
-                | MetricId::SystemStartupLoggingNs
-                | MetricId::SystemStartupWindowNs
-                | MetricId::SystemStartupUiBuildNs
-                | MetricId::SystemStartupBackendNs
-                | MetricId::SystemStartupWgpuInstanceSurfaceNs
-                | MetricId::SystemStartupAdapterSelectionNs
-                | MetricId::SystemStartupDeviceRequestNs
-                | MetricId::SystemStartupSurfaceSetupNs
-                | MetricId::SystemStartupRendererPipelinesNs
-                | MetricId::SystemStartupRendererResourcesNs
-                | MetricId::SystemStartupHotReloadNs => ("ns", "lower", "host_process"),
-                MetricId::SystemProcessGpuBytes
-                | MetricId::SystemStartupRendererPipelinesGpuBytes
-                | MetricId::SystemStartupRendererResourcesGpuBytes => ("B", "lower", "engine_gpu"),
-                _ => ("ns", "lower", "host_cpu"),
-            };
+            let (unit, direction, capability) = classify(id);
             MetricDefinition {
                 id,
                 unit: unit.into(),
@@ -1357,6 +1747,13 @@ fn finish_manifest(mut manifest: Manifest) -> Result<Manifest, String> {
         ));
     }
     manifest.metrics = metric_definitions();
+    // Two workloads naming the same marker is not a conflict: `Marker` is a closed enum, so the
+    // registration is the same value twice, not a redefinition. Merging appends, which used to make
+    // a shared marker (RasterBatch, GpuUpload) load-fatal as soon as two workloads demanded it.
+    {
+        let mut seen = std::collections::HashSet::new();
+        manifest.markers.retain(|marker| seen.insert(*marker));
+    }
     let mut profile_ids = std::collections::HashSet::new();
     for profile in &manifest.capture_profiles {
         if !is_canonical_id(&profile.id)
@@ -1432,7 +1829,18 @@ fn all_metric_ids() -> Vec<MetricId> {
     vec![
         FrameTotalNs,
         FrameReactivityNs,
+        FrameMotionNs,
+        FrameDrainNs,
+        FrameInputNs,
+        FrameOverlayNs,
+        FrameUnattributedNs,
+        FrameDirtiedNodes,
+        FrameReactiveBindings,
+        FramePaintBindings,
+        FrameDamageNodes,
+        FrameLayoutVisits,
         FrameLayoutNs,
+        FramePostLayoutNs,
         FrameSpatialNs,
         FrameCompileNs,
         FrameRasterNs,
@@ -1442,6 +1850,23 @@ fn all_metric_ids() -> Vec<MetricId> {
         FrameUploadCpuNs,
         FrameEncodeSubmitCpuNs,
         FrameComposeCpuNs,
+        FrameTriangles,
+        FramePasses,
+        FrameDrawCalls,
+        FrameSceneOps,
+        FrameUploadedBytes,
+        FrameCompositions,
+        FrameMergedDraws,
+        FrameCulledDraws,
+        FrameReplayedVertices,
+        FrameGpuSceneNs,
+        FrameGpuLayerNs,
+        FrameGpuChainNs,
+        FrameGpuCompositeNs,
+        FrameGpuRestoreNs,
+        FrameGpuBackdropNs,
+        FrameGpuOverlayNs,
+        FrameGpuBlitNs,
         MarkerTextCache,
         MarkerReactiveUpdate,
         MarkerLayoutResolve,
@@ -1470,6 +1895,10 @@ fn all_metric_ids() -> Vec<MetricId> {
         SystemStartupRendererResourcesGpuBytes,
         SystemProcessGpuBytes,
         SystemGpuUtilizationPct,
+        SystemPmuInstructionsPerFrame,
+        SystemPmuBranchesPerFrame,
+        SystemPmuCyclesPerFrame,
+        SystemPmuCacheMissesPerFrame,
     ]
 }
 
@@ -1528,7 +1957,7 @@ mod tests {
     fn repository_manifest() -> Manifest {
         load_manifest_file(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../bench/benchmark.ron"
+            "/../../../bench/benchmark.ron"
         )))
         .unwrap()
     }
@@ -1579,14 +2008,33 @@ mod tests {
         }
         let source_files = manifest_source_files(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../bench/benchmark.ron"
+            "/../../../bench/benchmark.ron"
         )))
         .unwrap();
-        assert_eq!(source_files.len(), 4);
+        // Counted from the directory rather than written as a literal: every workload's `defs.ron` is
+        // imported by the glob, so a literal would turn each new workload into a test edit, while
+        // asserting nothing would let the glob quietly skip one. The aggregate manifest is the one
+        // file that is not a workload.
+        let defs = std::fs::read_dir(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../bench"
+        )))
+        .unwrap()
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().join("defs.ron").is_file())
+        .count();
+        assert_eq!(source_files.len(), defs + 1, "every workload's defs.ron is imported");
         for expected in [
             "glass/defs.ron",
             "scroll_demo/defs.ron",
             "startup/defs.ron",
+            "proportion/defs.ron",
+            "scale_ladder/defs.ron",
+            "pacing/defs.ron",
+            "edit_latency/defs.ron",
+            "cold_arm/defs.ron",
+            "overload/defs.ron",
+            "material_density/defs.ron",
         ] {
             assert!(
                 source_files.iter().any(|path| path.ends_with(expected)),
@@ -1639,19 +2087,46 @@ mod tests {
             .contains("capability"));
     }
 
+    /// A metric's direction is pinned by what it measures rather than left to whoever registers it:
+    /// a frame duration is the author's call, while a work counter can only be `lower` and a
+    /// utilization reading is `informational`, because a busy GPU is not a better one.
     #[test]
-    fn metric_registry_accepts_directional_and_informational_metrics() {
-        for direction in ["higher", "informational"] {
-            let mut manifest = repository_manifest();
-            for metric in manifest
-                .metrics
-                .iter_mut()
-                .filter(|metric| metric.source == "frame")
-            {
-                metric.direction = direction.into();
-            }
-            assert!(validate_manifest(&manifest).is_ok());
+    fn metric_directions_are_pinned_to_what_each_metric_measures() {
+        let mut manifest = repository_manifest();
+        for metric in manifest
+            .metrics
+            .iter_mut()
+            .filter(|metric| metric.source == "frame" && metric.unit == "ns" && metric.capability == "host_cpu")
+        {
+            metric.direction = "higher".into();
         }
+        assert!(
+            validate_manifest(&manifest).is_ok(),
+            "a duration may be read as higher-is-better"
+        );
+
+        let mut manifest = repository_manifest();
+        let counter = manifest
+            .metrics
+            .iter_mut()
+            .find(|metric| metric.id == MetricId::FrameTriangles)
+            .expect("the catalog registers the triangle counter");
+        counter.direction = "higher".into();
+        assert!(validate_manifest(&manifest)
+            .unwrap_err()
+            .contains("frame.triangles"));
+
+        let mut manifest = repository_manifest();
+        let utilization = manifest
+            .metrics
+            .iter_mut()
+            .find(|metric| metric.id == MetricId::SystemGpuUtilizationPct)
+            .expect("the catalog registers GPU utilization");
+        utilization.direction = "lower".into();
+        assert!(validate_manifest(&manifest)
+            .unwrap_err()
+            .contains("gpu_utilization"));
+
         let mut manifest = repository_manifest();
         manifest.metrics[0].direction = "faster".into();
         assert!(validate_manifest(&manifest)
@@ -1674,6 +2149,9 @@ mod tests {
             .contains("duplicate marker"));
     }
 
+    /// The scenario a run is read by is the scenario's own primary reading, so a metric it never
+    /// demands describes a run that cannot answer it — and the run would be judged on a number no
+    /// one asked the workload for.
     #[test]
     fn primary_metric_must_be_demanded_and_use_supported_statistic() {
         assert!(
@@ -1682,10 +2160,69 @@ mod tests {
         );
 
         let mut manifest = repository_manifest();
-        manifest.scenarios[0].primary_metric.metric = MetricId::MarkerLayoutResolve;
+        let scenario = &manifest.scenarios[0];
+        let demanded_markers: Vec<MetricId> = scenario
+            .demanded_markers
+            .iter()
+            .map(|marker| MetricId::parse(&format!("marker.{}", marker.id())).expect("a marker id"))
+            .collect();
+        let undemanded = all_metric_ids()
+            .into_iter()
+            .find(|metric| {
+                !scenario.demanded_metrics.contains(metric) && !demanded_markers.contains(metric)
+            })
+            .expect("a scenario demands some metric, so another is undemanded");
+        manifest.scenarios[0].primary_metric.metric = undemanded;
         assert!(validate_manifest(&manifest)
             .unwrap_err()
             .contains("primary metric"));
+    }
+
+    /// A ladder's cost is its rung count, and the count is a property of the declaration. A factor
+    /// barely above one is the same ladder as an endless run: `next_level` always rises, so nothing
+    /// downstream would ever stop it early.
+    #[test]
+    fn a_climb_must_step_by_enough_and_fit_in_a_bounded_number_of_rungs() {
+        let mut manifest = repository_manifest();
+        let climbing = manifest
+            .scenarios
+            .iter_mut()
+            .find(|scenario| scenario.climb.is_some())
+            .expect("the catalog declares at least one ladder");
+        let climb = climbing.climb.as_mut().expect("checked above");
+        let start = climb.start;
+        climb.factor = 1.0001;
+        assert!(validate_manifest(&manifest)
+            .unwrap_err()
+            .contains("at least"));
+
+        let mut manifest = repository_manifest();
+        let climbing = manifest
+            .scenarios
+            .iter_mut()
+            .find(|scenario| scenario.climb.is_some())
+            .expect("the catalog declares at least one ladder");
+        let climb = climbing.climb.as_mut().expect("checked above");
+        climb.start = 1;
+        climb.factor = 1.05;
+        climb.ceiling = 1_000_000;
+        assert!(validate_manifest(&manifest)
+            .unwrap_err()
+            .contains("rungs"));
+
+        // And the counting itself: doubling from a start to a ceiling twice that size is two rungs.
+        let ladder = Climb {
+            parameter: "proportion_rows".into(),
+            start,
+            factor: 2.0,
+            ceiling: start * 2,
+            budget: ClimbBudget {
+                metric: MetricId::FrameTotalNs,
+                statistic: Statistic::P95,
+                max: 16_666_667.0,
+            },
+        };
+        assert_eq!(ladder.rungs(), 2);
     }
 
     #[test]

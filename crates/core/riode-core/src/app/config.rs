@@ -29,6 +29,8 @@ pub struct AppConfig {
     /// The main window's icon, when it has one.
     pub(crate) icon: Option<WindowIcon>,
     pub(crate) fonts: Vec<(String, Vec<u8>)>,
+    /// Whether the host's own font families are loaded alongside the declared ones.
+    pub(crate) system_fonts: bool,
     pub(crate) background: Color,
     #[cfg(feature = "desktop")]
     pub(crate) backend_factory: Option<BackendFactory>,
@@ -67,6 +69,7 @@ impl AppConfig {
             decorated: true,
             icon: None,
             fonts: Vec::new(),
+            system_fonts: true,
             background: Color::WHITE,
             #[cfg(feature = "desktop")]
             backend_factory: None,
@@ -106,6 +109,25 @@ impl AppConfig {
     /// font-agnostic).
     pub fn fonts(&self) -> &[(String, Vec<u8>)] {
         &self.fonts
+    }
+
+    /// Whether to load the host's font families. On by default.
+    ///
+    /// A machine's fonts are part of the machine, not of the app: a text run
+    /// shaped against whatever this host happens to have installed has a
+    /// different advance, a different fallback and a different rasterization
+    /// cost on the next host. An app that wants its own text to look native
+    /// keeps this on; a measurement that must reproduce — a benchmark — turns it
+    /// off and declares the face it means with [`font`](Self::font), or accepts
+    /// the embedded default when it declares none.
+    pub fn system_fonts(mut self, enabled: bool) -> Self {
+        self.system_fonts = enabled;
+        self
+    }
+
+    /// Whether the host's families are part of this app's font stack.
+    pub fn uses_system_fonts(&self) -> bool {
+        self.system_fonts
     }
 
     /// Declares a second window: what `use_window().show(key)` opens.

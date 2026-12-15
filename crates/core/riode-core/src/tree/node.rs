@@ -147,6 +147,18 @@ impl LayoutNode {
             && matches!(self.style.height, Size::Fixed(_))
     }
 
+    /// Whether this box's own size is resolved without reading its content.
+    ///
+    /// The question boundary *selection* asks, and a weaker one than [`Self::is_layout_boundary`]:
+    /// a `w="fill" h=260` card is not a fixed boundary, but nothing inside it can change its size
+    /// either — the width came from the parent's content box and the height was stated. So a change
+    /// confined to its subtree cannot move the card, and the frame that relaid the whole document
+    /// for one keystroke in such a card was doing so for want of this distinction, not for want of
+    /// correctness.
+    pub fn bounds_content(&self) -> bool {
+        self.style.width.measures_content() || self.style.height.measures_content()
+    }
+
     #[inline(always)]
     pub fn content(&self) -> Option<String> {
         self.kind.content()

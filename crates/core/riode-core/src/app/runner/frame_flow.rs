@@ -39,7 +39,9 @@ pub fn present_one(
     sync_viewport(engine, backend, resize_to, scale_factor);
     let mut diag = run_engine_frame(engine);
     let caps = overlay_caps(engine, backend);
+    let t_overlay = Instant::now();
     inject_overlays(engine, extensions, &caps, &diag);
+    diag.timings.overlay = t_overlay.elapsed();
 
     // A pass panic leaves a suspect (possibly half-rebuilt) tree; presenting
     // this frame would show it for one frame. The engine already scheduled a
@@ -76,12 +78,35 @@ pub fn present_one(
 
     let total = t_start.elapsed();
     diag.timings.total = total;
+    diag.timings.unattributed = unattributed(&diag.timings);
     drop(_frame_span);
     drop(_profile_frame);
     for ext in extensions.iter_mut() {
         ext.on_frame(&diag);
     }
     total
+}
+
+/// What the frame spent outside every stage it names.
+///
+/// The subtraction is the instrument: a frame whose stages add up is a frame whose boundary is
+/// drawn where the numbers are, and the residual is the honest size of everything nobody has
+/// measured yet — the diagnostics payload itself, the backend's preparation, the event-loop
+/// bookkeeping. Reporting it as a stage would be a lie; reporting it as `total` alone, which is
+/// what the suite did, hides that 134 ms of a 191 ms frame belonged to nothing.
+fn unattributed(timings: &crate::runtime::FrameTimings) -> Duration {
+    let named = timings.reactivity
+        + timings.motion
+        + timings.drain
+        + timings.layout
+        + timings.post_layout
+        + timings.spatial
+        + timings.compile
+        + timings.raster
+        + timings.present
+        + timings.input
+        + timings.overlay;
+    timings.total.saturating_sub(named)
 }
 
 /// Applies physical resizes in both coordinate spaces and records the DPR.

@@ -210,12 +210,49 @@ impl GpuPassTimes {
 #[derive(Clone, Debug, Default)]
 pub struct FrameTimings {
     pub total: Duration,
+    /// Tickers advanced: the frame's clock step, before any pass.
     pub reactivity: Duration,
+    /// The builtin layout motion (FLIP) advance that runs before layout, and inside what
+    /// `reactivity` used to cover alone.
+    ///
+    /// Split out because it is work, not timekeeping: a frame whose glide costs 40 ms and whose
+    /// tickers cost 1 ms was indistinguishable from the reverse.
+    pub motion: Duration,
+    /// Time between the start of the commit and the start of layout: the reactive drain, the typed
+    /// event rounds and the portal reconciliation.
+    ///
+    /// A breakdown of the commit *and* a stage of the frame, which is why `layout` excludes it:
+    /// `layout + drain` is the whole commit, and the sum of every stage is the frame. Reporting the
+    /// drain inside `layout` as well is how a partition becomes a double count.
+    pub drain: Duration,
+    /// Box placement itself, with the drain above taken out of it.
     pub layout: Duration,
+    /// Publication and client work between layout and damage: watched geometry, the post-layout
+    /// callbacks (a FLIP handler, a follow-up write), the paint drain their writes need, and the
+    /// scroll-timeline step.
+    ///
+    /// Client code — the one stage whose cost belongs to the app rather than to the framework, and
+    /// the last one the frame had no name for.
+    pub post_layout: Duration,
     pub spatial: Duration,
     pub compile: Duration,
     pub raster: Duration,
     pub present: Duration,
+    /// Queued input delivery before the passes: the clock tick, the presence step, the event
+    /// dispatch and the task pump.
+    ///
+    /// Outside every pass, and therefore outside every stage timing the suite had: a handler that
+    /// costs 8 ms showed up as part of the frame and as part of nothing.
+    pub input: Duration,
+    /// Extension overlay injection, plus the extra damage collected for it. Runs between the passes
+    /// and the present.
+    pub overlay: Duration,
+    /// Frame time that no named stage accounts for: `total` minus every span above.
+    ///
+    /// The number this instrument exists to drive to zero. It is not a stage — it is the admission
+    /// that the frame boundary is drawn in the wrong place, and a frame that reports 134 ms of it
+    /// (the 2026-12-15 proportion baseline) is a frame nothing on this payload explains.
+    pub unattributed: Duration,
     /// Time between successful backend present-call completions; absent when
     /// the backend cannot measure it or this frame did not present. This is not
     /// physical display-refresh cadence.
@@ -228,6 +265,19 @@ pub struct InvalidationDiagnostics {
     pub nodes_dirtied: usize,
     pub drain_passes: usize,
     pub paint_passes: usize,
+    /// Subscriber bindings the pre-layout drain evaluated, and the post-layout paint drain's own
+    /// count.
+    ///
+    /// The proportionality question in counts rather than in microseconds: `nodes_dirtied` says how
+    /// many nodes the frame decided to change, these say how many bindings it walked to decide.
+    /// When the second number tracks the tree and the first tracks the change, the drain is
+    /// O(tree) and no timing is needed to prove it.
+    pub reactive_bindings: usize,
+    pub paint_bindings: usize,
+    /// Nodes the damage walk entered, and the layout disposition decisions the layout pass made
+    /// (recompute, cache hit or boundary, summed).
+    pub damage_nodes: usize,
+    pub layout_visits: usize,
 }
 
 #[derive(Clone, Debug, Default)]

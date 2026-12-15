@@ -116,46 +116,9 @@ impl IntoProp<Display> for Display {
     }
 }
 
-impl IntoProp<Size> for Signal<f32> {
-    fn into_prop(self) -> Prop<Size> {
-        Prop::Dynamic(std::rc::Rc::new(move || Size::Fixed(self())))
-    }
-}
-
-impl IntoProp<Size> for Computed<f32> {
-    fn into_prop(self) -> Prop<Size> {
-        Prop::Dynamic(std::rc::Rc::new(move || Size::Fixed(self())))
-    }
-}
-
-// A live value that lands in a sizing slot: `w={@progress * 300.0}` reads an `f32` and the slot
-// wants a `Sizing`, so the conversion happens where the prop is evaluated rather than at the call
-// site. The same pair the signal lane already has, one level of indirection further out.
-impl IntoProp<Sizing> for Prop<f32> {
-    fn into_prop(self) -> Prop<Sizing> {
-        Prop::Dynamic(std::rc::Rc::new(move || {
-            Sizing::of(Size::Fixed(self.evaluate()))
-        }))
-    }
-}
-
-impl IntoProp<Size> for Prop<f32> {
-    fn into_prop(self) -> Prop<Size> {
-        Prop::Dynamic(std::rc::Rc::new(move || Size::Fixed(self.evaluate())))
-    }
-}
-
-impl IntoProp<Sizing> for Signal<f32> {
-    fn into_prop(self) -> Prop<Sizing> {
-        Prop::Dynamic(std::rc::Rc::new(move || Sizing::of(Size::Fixed(self()))))
-    }
-}
-
-impl IntoProp<Sizing> for Computed<f32> {
-    fn into_prop(self) -> Prop<Sizing> {
-        Prop::Dynamic(std::rc::Rc::new(move || Sizing::of(Size::Fixed(self()))))
-    }
-}
+// The live doors for `Size` and `Sizing` — a `Signal<f32>`, a `Computed<f32>` and a `Prop<f32>` all
+// reaching a sizing slot, so `w={@progress * 300.0}` converts where the prop is evaluated rather
+// than at the call site — are generated from the static doors above by `crate::dsl::live_props`.
 
 macro_rules! impl_str_prop {
     ($ty:ty) => {
@@ -181,6 +144,50 @@ impl_str_prop!(Direction);
 impl_str_prop!(Alignment);
 impl_str_prop!(Distribution);
 impl_str_prop!(TrackList);
+
+impl IntoProp<crate::foundation::path::PathData> for crate::foundation::path::PathData {
+    fn into_prop(self) -> Prop<crate::foundation::path::PathData> {
+        Prop::Static(self)
+    }
+}
+
+/// A path spelled as a string, parsed where the prop is converted: `d="M0 0 L10 10"`.
+///
+/// The door rather than the setter, so one setter takes the literal, a `PathData`, a signal of either
+/// and a closure returning one. A malformed string **panics in debug** and degrades to the empty path
+/// in release — the contract `TrackClick::parse` keeps, because a typo in path data must be seen and
+/// must not kill a build. The release fallback paints nothing rather than something wrong, which is
+/// the same choice the rest of the path vocabulary makes.
+///
+/// `String` is the owned spelling, for a path assembled at run time; `&'static str` is the literal one
+/// and covers every call site in the tree.
+fn parsed_path(d: &str) -> Prop<crate::foundation::path::PathData> {
+    match crate::foundation::path::PathData::parse(d) {
+        Ok(path) => Prop::Static(path),
+        Err(error) => {
+            let message = format!("riode: malformed path data `{d}`: {error}");
+            #[cfg(debug_assertions)]
+            panic!("{message}");
+            #[cfg(not(debug_assertions))]
+            {
+                tracing::error!("{message}; painting an empty path");
+                Prop::Static(crate::foundation::path::PathData::default())
+            }
+        }
+    }
+}
+
+impl IntoProp<crate::foundation::path::PathData> for &'static str {
+    fn into_prop(self) -> Prop<crate::foundation::path::PathData> {
+        parsed_path(self)
+    }
+}
+
+impl IntoProp<crate::foundation::path::PathData> for String {
+    fn into_prop(self) -> Prop<crate::foundation::path::PathData> {
+        parsed_path(&self)
+    }
+}
 
 macro_rules! impl_num_prop {
     ($ty:ty) => {
@@ -249,7 +256,18 @@ impl_px!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
 /// and the per-frame dynamic binding) and a bound written in one of them but not the others is a
 /// `max_w` that works in a builder and disappears in RSX. A bound that was *not* declared is left
 /// alone, so `min_w` written as its own prop still wins over a size that declares none.
-pub fn apply_sizing(style: &mut crate::tree::style::NodeStyle, is_width: bool, sizing: Sizing) {
+///
+/// Answers whether any of the three fields moved, which is the verdict the layout drain needs: the
+/// fields a `Sizing` can reach are exactly these, so this is the only place that knows what a
+/// "did this binding change anything" comparison has to cover. Written here rather than by copying
+/// the whole style and diffing it back — `NodeBindings::update_layout` used to do that **per bound
+/// axis**, a deep clone of `NodeStyle` per dimension to answer a three-field question — and it is
+/// also the honest comparison, since a bound the sizing does not declare is not written at all.
+pub fn apply_sizing(
+    style: &mut crate::tree::style::NodeStyle,
+    is_width: bool,
+    sizing: Sizing,
+) -> bool {
     let (size, min, max) = sizing.fold();
     let (size_slot, min_slot, max_slot) = if is_width {
         (&mut style.width, &mut style.min_width, &mut style.max_width)
@@ -260,12 +278,15 @@ pub fn apply_sizing(style: &mut crate::tree::style::NodeStyle, is_width: bool, s
             &mut style.max_height,
         )
     };
+    let mut changed = *size_slot != size;
     *size_slot = size;
     for (slot, declared) in [(min_slot, min), (max_slot, max)] {
-        if declared.is_some() {
-            *slot = declared;
+        if let Some(declared) = declared {
+            changed |= *slot != Some(declared);
+            *slot = Some(declared);
         }
     }
+    changed
 }
 
 pub trait Count {

@@ -106,16 +106,18 @@ test("migrates legacy comments and manages generated fields across writes", asyn
   const migrated = await store.list();
   assert.equal(migrated.length, 1);
   assert.equal(migrated[0].id, "legacy-id");
-  assert.equal(migrated[0].schemaVersion, 2);
+  assert.equal(migrated[0].schemaVersion, 4);
+  assert.equal(migrated[0].type, "issue");
 
   const created = await store.save({
     page: PAGE,
     title: "Persistence check",
     body: "First version",
+    type: "none",
     anchor: ANCHOR,
   });
   assert.ok(created.id);
-  assert.equal(created.schemaVersion, 2);
+  assert.equal(created.schemaVersion, 4);
   assert.ok(created.createdAt > 0);
   assert.ok(created.updatedAt > 0);
 
@@ -124,6 +126,7 @@ test("migrates legacy comments and manages generated fields across writes", asyn
     page: PAGE,
     title: "Persistence check",
     body: "Updated",
+    type: "none",
     anchor: ANCHOR,
   });
   assert.equal(updated.id, created.id);
@@ -148,7 +151,8 @@ test("rejects malformed rows without advancing schema metadata", async () => {
 test("rejects a database schema version newer than the model", async () => {
   await seedCurrentDatabase(99, {
     id: "future",
-    schemaVersion: 2,
+    schemaVersion: 4,
+    type: "issue",
     page: PAGE,
     title: "Future",
     body: "Future schema",

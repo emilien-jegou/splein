@@ -1,7 +1,5 @@
 // Responsibility: Runs typed IndexedDB requests and commits their transactions safely.
 
-import { Effect } from "effect";
-
 export function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -15,7 +13,7 @@ export function runTransaction<T>(
   mode: IDBTransactionMode,
   run: (objectStores: Record<string, IDBObjectStore>, transaction: IDBTransaction) => Promise<T>,
 ): Promise<T> {
-  return Effect.runPromise(Effect.tryPromise(() => new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const tx = database.transaction(stores, mode);
     const objectStores = Object.fromEntries(stores.map((name) => [name, tx.objectStore(name)]));
     let result: T;
@@ -38,5 +36,5 @@ export function runTransaction<T>(
       if (hasResult) resolve(result);
       else reject(new Error("IndexedDB transaction completed before the operation finished."));
     };
-  })));
+  });
 }

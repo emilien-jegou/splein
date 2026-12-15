@@ -1,0 +1,173 @@
+// Pacing: the same page at two refresh rates, with and without a resize ramp.
+//
+// The question is the wake deadline, not the work: `present_interval_ns` against the requested period
+// is the only place a mispredicted wake shows up. A deadline miss is an interval over the period, so
+// it is read off the interval distribution rather than stored as its own count. `frame.passes` rides
+// along so a verdict cannot be explained by the workload having quietly changed shape between the two
+// rates.
+(
+    namespace: "pacing",
+    markers: [ReactiveUpdate, LayoutResolve, TickerAdvance, RasterBatch],
+    capture_profiles: [
+        (
+            id: "pacing",
+            every_frames: 1,
+            frames: [
+                "frame.total_ns", "frame.present_interval_ns", "frame.layout_ns",
+                "frame.raster_ns", "frame.compile_ns", "frame.encode_submit_cpu_ns",
+                "frame.passes", "frame.draw_calls", "frame.scene_ops", "frame.triangles",
+                "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices"],
+            markers: [ReactiveUpdate, LayoutResolve, RasterBatch],
+            // The hardware counters: retired instructions and friends, per frame, counted by
+            // the kernel. They are the numbers that survive a loaded host, which is what makes a
+            // before/after readable here at all.
+            system: [
+                "system.process_cpu_user_ns", "system.gpu_utilization_pct",
+                "system.pmu_instructions_per_frame", "system.pmu_branches_per_frame",
+                "system.pmu_cycles_per_frame", "system.pmu_cache_misses_per_frame",
+            ],
+        ),
+    ],
+    reports: [
+        (
+            id: "deadline",
+            title: "Frame interval against the requested period",
+            scenarios: [
+                "scenario.steady60", "scenario.steady120",
+                "scenario.ramp60", "scenario.ramp120"],
+            group_by: "scenario",
+            frame_metrics: [
+                "frame.present_interval_ns", "frame.total_ns", "frame.layout_ns",
+                "frame.raster_ns", "frame.passes", "frame.scene_ops",
+            ],
+            counter_prefixes: ["marker."],
+            overview_metrics: ["frame.present_interval_ns", "frame.total_ns"],
+            overview_percentiles: [50, 99],
+            percentiles: [50, 90, 95, 99],
+        ),
+    ],
+    scenarios: [
+        (
+            id: "steady60",
+            target: "pacing-bench",
+            description: "A scrolling text column, no resize, 60 Hz",
+            tags: ["pacing", "steady"],
+            capture: "pacing",
+            primary_metric: (metric: "frame.present_interval_ns", statistic: P99),
+            warmup_frames: 20,
+            // A cap, not a count: at 60 Hz the 1.5 s window is ninety frames, at 120 Hz it is
+            // a hundred and eighty, and neither is allowed to run past what the window asked for.
+            sample_frames: 240,
+            sample_seconds: Some(1.5),
+            pacing_hz: 60,
+            repetitions: 8,
+            timeout_seconds: 10,
+            required_metadata: [
+                "pacing_hz",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "pacing_paragraphs",
+                start: 250,
+                factor: 2.0,
+                ceiling: 60_000,
+                budget: (metric: "frame.present_interval_ns", statistic: P99, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "steady120",
+            target: "pacing-bench",
+            description: "The same page at 120 Hz",
+            tags: ["pacing", "steady", "high-refresh"],
+            capture: "pacing",
+            primary_metric: (metric: "frame.present_interval_ns", statistic: P99),
+            warmup_frames: 20,
+            // A cap, not a count: at 60 Hz the 1.5 s window is ninety frames, at 120 Hz it is
+            // a hundred and eighty, and neither is allowed to run past what the window asked for.
+            sample_frames: 240,
+            sample_seconds: Some(1.5),
+            pacing_hz: 120,
+            repetitions: 8,
+            timeout_seconds: 10,
+            required_metadata: [
+                "pacing_hz",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "pacing_paragraphs",
+                start: 250,
+                factor: 2.0,
+                ceiling: 60_000,
+                budget: (metric: "frame.present_interval_ns", statistic: P99, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "ramp60",
+            target: "pacing-bench",
+            description: "The same page while the window expands, 60 Hz",
+            tags: ["pacing", "resize"],
+            capture: "pacing",
+            primary_metric: (metric: "frame.present_interval_ns", statistic: P99),
+            warmup_frames: 20,
+            // A cap, not a count: at 60 Hz the 1.5 s window is ninety frames, at 120 Hz it is
+            // a hundred and eighty, and neither is allowed to run past what the window asked for.
+            sample_frames: 240,
+            sample_seconds: Some(1.5),
+            pacing_hz: 60,
+            repetitions: 8,
+            timeout_seconds: 10,
+            required_metadata: [
+                "pacing_hz",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "pacing_paragraphs",
+                start: 250,
+                factor: 2.0,
+                ceiling: 60_000,
+                budget: (metric: "frame.present_interval_ns", statistic: P99, max: 16666667.0),
+            )),
+            resize_ramp: Some((from: (720, 520), to: (1080, 720), duration_secs: 8.0)),
+        ),
+        (
+            id: "ramp120",
+            target: "pacing-bench",
+            description: "The same page while the window expands, 120 Hz",
+            tags: ["pacing", "resize", "high-refresh"],
+            capture: "pacing",
+            primary_metric: (metric: "frame.present_interval_ns", statistic: P99),
+            warmup_frames: 20,
+            // A cap, not a count: at 60 Hz the 1.5 s window is ninety frames, at 120 Hz it is
+            // a hundred and eighty, and neither is allowed to run past what the window asked for.
+            sample_frames: 240,
+            sample_seconds: Some(1.5),
+            pacing_hz: 120,
+            repetitions: 8,
+            timeout_seconds: 10,
+            required_metadata: [
+                "pacing_hz",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "pacing_paragraphs",
+                start: 250,
+                factor: 2.0,
+                ceiling: 60_000,
+                budget: (metric: "frame.present_interval_ns", statistic: P99, max: 16666667.0),
+            )),
+            resize_ramp: Some((from: (720, 520), to: (1080, 720), duration_secs: 8.0)),
+        ),
+    ],
+)

@@ -3,6 +3,7 @@
 use smallvec::SmallVec;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Instant;
 
 use crate::anim::clock::Clock;
 use crate::foundation::{Constraints, Key, Point};
@@ -31,6 +32,23 @@ pub struct FrameStats {
     pub laid_out: bool,
     pub drain_passes: usize,
     pub paint_passes: usize,
+    /// Subscriber bindings evaluated by the pre-layout drain this frame, summed over its passes.
+    ///
+    /// The count the proportionality audit is about: a pass that walks every row in the tree costs
+    /// this many evaluations whether the frame changed one row or all of them, and no other number
+    /// says so. Counted at the router lookup — an entry that names no live node is not work done.
+    pub reactive_bindings: usize,
+    /// Bindings the post-layout paint drain evaluated: the paint-class half of the same question.
+    pub paint_bindings: usize,
+    /// Nodes the damage plan walked this frame, as it reported them.
+    pub damage_nodes: usize,
+    /// Time from the commit's first act to the start of layout — the reactive drain, the typed
+    /// event rounds and the portal reconciliation.
+    ///
+    /// Inside what `FrameTimings::layout` used to report alone, which made the drain invisible:
+    /// a frame whose bindings cost 46 ms and whose boxes cost 3 ms could not be told from the
+    /// reverse.
+    pub drain: std::time::Duration,
 }
 
 struct ObserverGuard<'a> {
@@ -87,7 +105,11 @@ pub struct FrameScheduler {
     /// condition that stopped re-dirtying) gets its passes back, and a view that is still unstable
     /// re-reports and is damped again.
     damped: rustc_hash::FxHashMap<SubscriberId, u32>,
+    /// Bindings the pre-layout drain evaluated this frame. Reset by `commit_frame`, read into
+    /// `FrameStats`, and incremented where the drain resolves a subscriber to a live node.
+    reactive_bindings: usize,
 }
+
 
 /// How long a reported signature is denied its repeat passes, in frames (~5 s at 60 Hz).
 ///
@@ -115,6 +137,7 @@ impl FrameScheduler {
             clock: Clock::new(),
             prev_constraints: None,
             damped: rustc_hash::FxHashMap::default(),
+            reactive_bindings: 0,
         }
     }
 
@@ -159,6 +182,8 @@ impl FrameScheduler {
         layout_result: &mut LayoutResult,
     ) -> FrameStats {
         crate::reactive::computed::drain_deferred_disposals();
+        self.reactive_bindings = 0;
+        let t_drain = Instant::now();
         // No epoch bump here by design: the abs-tx memo stays valid across
         // frames until something actually mutates geometry (every mutation
         // path bumps — marks, placements, reparenting). A per-frame bump
@@ -243,6 +268,11 @@ impl FrameScheduler {
             .sort_unstable_by_key(|n| n.index);
         self.dirty_nodes_this_frame.dedup();
 
+        // The drain, the typed event rounds and the portal reconciliation are one span: they all
+        // exist to turn writes into the dirty set layout is about to read, and a frame that spends
+        // 46 ms here and 3 ms in boxes is a different bug from the reverse.
+        let drain = t_drain.elapsed();
+
         let root_dirty = self.arena.get(self.root).state.core.dirty;
         let root_needs_layout =
             root_dirty.contains(DirtyFlags::LAYOUT) || root_dirty.contains(DirtyFlags::MEASURE);
@@ -262,6 +292,12 @@ impl FrameScheduler {
             laid_out,
             drain_passes,
             paint_passes: 0,
+            reactive_bindings: self.reactive_bindings,
+            // The paint drain has not run yet: it is the caller's to report, because it happens
+            // after layout, outside the commit.
+            paint_bindings: 0,
+            damage_nodes: 0,
+            drain,
         }
     }
 
@@ -321,6 +357,7 @@ impl FrameScheduler {
             for sub in dirty_subs {
                 if let Some((node, flags)) = self.router.lookup(sub) {
                     if self.arena.is_valid(node) {
+                        self.reactive_bindings += 1;
                         if let Some(effective) = self.apply_node_binding(node, flags, sub) {
                             frame_flags.insert(effective);
                             self.dirty_nodes_this_frame.push(node);
@@ -523,11 +560,12 @@ impl FrameScheduler {
     ///
     /// Bounded like the main drain, for the same reason: a client that writes a bound signal from
     /// a post-layout callback would otherwise be able to spin here.
-    pub fn drain_paint_after_layout(&mut self) -> (DirtyFlags, usize) {
+    pub fn drain_paint_after_layout(&mut self) -> (DirtyFlags, usize, usize) {
         let _probe = crate::runtime::semantic_probe(crate::runtime::Marker::ReactiveUpdate);
         const MAX_DRAIN_PASSES: usize = 8;
         let mut frame_flags = DirtyFlags::NONE;
         let mut passes = 0;
+        let mut bindings = 0;
         let mut deferred = rustc_hash::FxHashSet::default();
 
         // External writes first: the axis writer (hover/press/focus bits) and
@@ -580,6 +618,7 @@ impl FrameScheduler {
                 if !self.arena.is_valid(node) {
                     continue;
                 }
+                bindings += 1;
                 if let Some(effective) = self.apply_node_binding(node, flags, sub) {
                     frame_flags.insert(effective);
                     self.dirty_nodes_this_frame.push(node);
@@ -592,7 +631,7 @@ impl FrameScheduler {
                 .borrow_mut()
                 .requeue_dirty_subscribers(deferred);
         }
-        (frame_flags, passes)
+        (frame_flags, passes, bindings)
     }
 
     /// Re-applies paint-class bindings for externally-dirtied nodes — input
@@ -690,16 +729,30 @@ impl FrameScheduler {
                 continue;
             }
             let node = self.arena.get(boundary);
-            if node.is_layout_boundary() {
-                let constraints = node.state.core.cache.last_constraints.unwrap_or_else(|| {
-                    let (w, h) = match (node.style.width, node.style.height) {
+            // A boundary reruns layout on its own, so it needs the constraints it was resolved
+            // under. Without them there is nothing to reuse and guessing `0×0` would lay the
+            // subtree out against a box it never had, so the frame falls back to the root.
+            let reusable = node.is_layout_boundary()
+                || (!node.style.position.is_absolute() && !node.bounds_content());
+            if reusable {
+                let some_constraints = node.state.core.cache.last_constraints.or_else(|| {
+                    match (node.style.width, node.style.height) {
                         (crate::foundation::Size::Fixed(w), crate::foundation::Size::Fixed(h)) => {
-                            (w, h)
+                            Some(Constraints::tight(w, h))
                         }
-                        _ => (0.0, 0.0),
-                    };
-                    Constraints::tight(w, h)
+                        _ => None,
+                    }
                 });
+                let Some(constraints) = some_constraints else {
+                    layout_node_full(
+                        &mut self.arena,
+                        self.root,
+                        window_constraints,
+                        layout_result,
+                        Point::ZERO,
+                    );
+                    return true;
+                };
 
                 // Compute boundary parent absolute origin once before descending top-down
                 let parent_abs = self

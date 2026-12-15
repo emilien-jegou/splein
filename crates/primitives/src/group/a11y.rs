@@ -1,26 +1,30 @@
 // Responsibility: The group element's accessibility setters (T4.4) — role, label, tab position, state.
 
 use riode_core::a11y::ControlState;
+use riode_core::reactive::prop::IntoProp;
 
 use super::GroupElement;
 
 impl GroupElement {
     /// Declares the semantic role assistive technology reads for this box.
-    pub fn role(mut self, role: riode_core::a11y::Role) -> Self {
-        self.accessibility.role = Some(role);
+    ///
+    /// Live like every other prop: `role={if busy { Role::ProgressBar } else { Role::Button }}` is
+    /// what a control that changes what it *is* asks for.
+    pub fn role(mut self, role: impl IntoProp<riode_core::a11y::Role>) -> Self {
+        self.live_role = Some(role.into_prop());
         self
     }
 
     /// Declares the accessible name a screen reader announces for this box.
-    pub fn label(mut self, label: impl Into<String>) -> Self {
-        self.accessibility.label = Some(label.into());
+    pub fn label(mut self, label: impl IntoProp<String>) -> Self {
+        self.live_label = Some(label.into_prop());
         self
     }
 
     /// Positions this box in the tab order: `0` joins the natural order,
     /// positive values insert earlier, negative removes it from the order.
-    pub fn tab_index(mut self, index: i32) -> Self {
-        self.accessibility.tab_index = Some(index);
+    pub fn tab_index(mut self, index: impl IntoProp<i32>) -> Self {
+        self.live_tab_index = Some(index.into_prop());
         self
     }
 }

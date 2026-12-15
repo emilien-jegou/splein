@@ -114,7 +114,7 @@ fn Viewport(box_: GroupElement) -> impl IntoElement {
         &handle,
         (&x_signals, &y_signals),
         (&gesture, &hovered),
-        (options.thumb_fill.clone(), bounce, scrollbar),
+        (options.thumb_ink(), bounce, scrollbar),
     );
     // Both lanes, not the leading one: a click is paged by the bar it landed on (bindings.rs).
     let thumb_pairs = ScrollThumbs::new(

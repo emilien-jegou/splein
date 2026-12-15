@@ -65,6 +65,19 @@ in {
     pkgs.glib
     pkgs.libinput
     pkgs.glslang
+    # The tool that says which GPU a run used, and a profiler for the CPU half.
+    #
+    # `vulkaninfo` names the adapters: this machine has an Intel iGPU and an NVIDIA dGPU, and a
+    # measurement is only comparable with another one from the same adapter.
+    #
+    # `perf` is not what the benchmark records: the suite opens the counters itself
+    # (`perf_event_open`, in-process), because a child attaching to its parent is refused by
+    # `yama/ptrace_scope` however the sysctl is set. The binary is here for a human profiling a
+    # session by hand — `perf record -g -- <workload>` — which is a different question. Recording
+    # counters in a run still needs `kernel.perf_event_paranoid<=2`; this host defaults to 3, and a
+    # run whose counters are denied records that sentence instead of recording zero.
+    pkgs.linuxPackages.perf
+    pkgs.vulkan-tools
     pkgs.xorg.libxcb
     pkgs.xorg.xcbutil
     pkgs.xorg.xcbutilerrors

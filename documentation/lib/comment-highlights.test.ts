@@ -22,7 +22,8 @@ test("highlights a quote spanning multiple inline text nodes", () => {
     anchor: { quote: "Here is some", prefix: "", suffix: "", locator: "" },
     createdAt: 1,
     updatedAt: 1,
-    schemaVersion: 2,
+    schemaVersion: 4,
+    type: "issue",
   } as DocComment;
   let activatedSource: HTMLElement | null = null;
 

@@ -9,6 +9,13 @@ pub(crate) struct DamagePlan {
     pub(crate) region: DamageRegion,
     /// Screen-space bounds of nodes unmounted this frame.
     pub(crate) removed_rects: Vec<ResolvedRect>,
+    /// Nodes the walk entered this frame.
+    ///
+    /// The damage pass's own answer to "how much of the tree did this cost": a paint-only frame
+    /// walks its dirty subtrees (Fast Path 2), a laid-out frame walks from the root, and the two
+    /// numbers are what tell a proportional repaint from a full one. Counted at the walk entry, so
+    /// it is visits and not distinct nodes.
+    pub(crate) visited_nodes: usize,
 }
 
 /// Frame-level inputs for damage resolution.
@@ -35,6 +42,7 @@ impl DamagePlan {
         let mut plan = Self {
             region: DamageRegion::new(),
             removed_rects: removed_bounds,
+            visited_nodes: 0,
         };
 
         for removed in &plan.removed_rects {
@@ -71,6 +79,7 @@ impl DamagePlan {
                         scale_factor,
                     },
                     &mut plan.region,
+                    &mut plan.visited_nodes,
                 );
             }
             // Paint-only walk only visits dirty subtrees; ancestors were
@@ -140,6 +149,7 @@ impl DamagePlan {
                 scale_factor,
             },
             &mut plan.region,
+            &mut plan.visited_nodes,
         );
         expand_nested_shifts(&mut plan);
         plan
@@ -533,7 +543,9 @@ fn resolve_spatial_and_damage(
     parent_tx: Transform,
     context: SpatialContext,
     damage: &mut DamageRegion,
+    visited: &mut usize,
 ) -> ResolvedRect {
+    *visited += 1;
     let SpatialContext {
         clip: active_clip,
         viewport: scroll_viewport,
@@ -621,6 +633,7 @@ fn resolve_spatial_and_damage(
                 scale_factor,
             },
             damage,
+            visited,
         );
         subtree_bounds = subtree_bounds.union(&child_subtree);
     }

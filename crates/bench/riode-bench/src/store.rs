@@ -8,7 +8,14 @@ use std::{
     },
 };
 
-const SCHEMA_VERSION: u32 = 4;
+/// The database schema a run is written with, bumped whenever a stored record changes shape.
+///
+/// `FrameRecord` is postcard-encoded, which is positional and therefore not forwards- or
+/// backwards-compatible: adding a column makes every chunk written before it undecodable. The version
+/// is what turns that from a corrupt read into a refusal with a sentence, so 4 → 5 was the three
+/// work counters `merged_draws`, `culled_draws` and `replayed_vertices`. An older store keeps its
+/// numbers; it just cannot be read by this binary, and the message says so.
+const SCHEMA_VERSION: u32 = 5;
 const CHUNK_SIZE: usize = 256;
 
 /// Process-wide operation counters for read-path analysis.
@@ -66,6 +73,12 @@ pub struct BenchStore {
     runs: Keyspace,
     frames: Keyspace,
     events: Keyspace,
+    /// Load climbs: one JSON record per climb, keyed by its own ID.
+    ///
+    /// A climb is not a run — it is a sequence of runs at rising load, and the number it exists to
+    /// keep is where the sequence stopped. Storing it beside the runs it cites keeps the frontier
+    /// with the evidence instead of in a report someone has to regenerate.
+    climbs: Keyspace,
 }
 
 impl BenchStore {
@@ -77,12 +90,14 @@ impl BenchStore {
         let runs = open_keyspace(&db, "runs", CompressionType::None)?;
         let frames = open_keyspace(&db, "frames", CompressionType::Lz4)?;
         let events = open_keyspace(&db, "events", CompressionType::Lz4)?;
+        let climbs = open_keyspace(&db, "climbs", CompressionType::None)?;
         let store = Self {
             db,
             meta,
             runs,
             frames,
             events,
+            climbs,
         };
         store.initialize_schema()?;
         count(&OPS.opens);
@@ -100,6 +115,22 @@ impl BenchStore {
                 }
             }
             None => {
+                // A store that already holds data but no version predates the key or lost it.
+                // Stamping today's version on it would decode those chunks with today's layout —
+                // the one failure the constant exists to prevent — so say so and stop.
+                let mut populated = false;
+                for keyspace in [&self.runs, &self.frames, &self.events, &self.climbs] {
+                    if keyspace.iter().next().is_some() {
+                        populated = true;
+                        break;
+                    }
+                }
+                if populated {
+                    return Err(format!(
+                        "benchmark database holds records but no schema_version; its layout is \
+                         unknown, and reading it as schema {SCHEMA_VERSION} would mis-decode it"
+                    ));
+                }
                 self.meta
                     .insert(b"schema_version", SCHEMA_VERSION.to_be_bytes())
                     .map_err(db_error)?;
@@ -385,6 +416,41 @@ impl BenchStore {
         self.db.persist(PersistMode::SyncAll).map_err(db_error)
     }
 
+    /// Store a climb record under `climb_id`, replacing any earlier one.
+    pub fn put_climb(&self, climb_id: &str, record_json: &[u8]) -> Result<(), String> {
+        validate_run_id(climb_id)?;
+        serde_json::from_slice::<serde_json::Value>(record_json)
+            .map_err(|error| format!("invalid climb record JSON: {error}"))?;
+        self.climbs
+            .insert(climb_id.as_bytes(), record_json)
+            .map_err(db_error)?;
+        self.db.persist(PersistMode::SyncAll).map_err(db_error)
+    }
+
+    pub fn climb(&self, climb_id: &str) -> Result<Vec<u8>, String> {
+        validate_run_id(climb_id)?;
+        self.climbs
+            .get(climb_id.as_bytes())
+            .map_err(db_error)?
+            .map(|value| value.to_vec())
+            .ok_or_else(|| format!("no climb {climb_id:?} in this store"))
+    }
+
+    /// Every stored climb, oldest ID first: the IDs are timestamp-prefixed, so that is chronological.
+    pub fn list_climbs(&self) -> Result<Vec<String>, String> {
+        let mut climb_ids = Vec::new();
+        for entry in self.climbs.iter() {
+            let key = entry.key().map_err(db_error)?;
+            climb_ids.push(
+                std::str::from_utf8(&key)
+                    .map_err(|error| format!("invalid UTF-8 climb ID in database: {error}"))?
+                    .to_owned(),
+            );
+        }
+        climb_ids.sort();
+        Ok(climb_ids)
+    }
+
     pub fn flush(&self) -> Result<(), String> {
         self.db.persist(PersistMode::SyncAll).map_err(db_error)
     }
@@ -541,7 +607,7 @@ mod tests {
             Ok(_) => panic!("older database schema unexpectedly opened"),
             Err(error) => error,
         };
-        assert!(error.contains("unsupported; expected schema 4"));
+        assert!(error.contains("unsupported; expected schema 5"));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

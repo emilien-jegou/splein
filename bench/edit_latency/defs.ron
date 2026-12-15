@@ -1,0 +1,178 @@
+// Edit latency: one edited text run above a large tree, with the edit at the tail, at the head, and
+// absent.
+//
+// What a keystroke costs is a *delta*: `control` is the same page with a constant body whose card
+// repaints once per frame, so it is a busy frame with no text work in it, `type_tail - control` is the
+// per-edit work, and `type_head - type_tail` is what re-flowing the run adds to it. The counters are
+// the primary reading because a keystroke is far below timer noise; the frame timings ride along to
+// say whether the edit ever escaped the run.
+(
+    namespace: "edit_latency",
+    markers: [TextCache, ReactiveUpdate, LayoutResolve, RasterBatch],
+    capture_profiles: [
+        (
+            id: "edit",
+            every_frames: 1,
+            frames: [
+                "frame.total_ns", "frame.layout_ns", "frame.raster_ns", "frame.compile_ns",
+                "frame.scene_ops", "frame.triangles", "frame.passes", "frame.draw_calls",
+                "frame.uploaded_bytes", "frame.present_interval_ns",
+                "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices",
+                // What the frame walked, in counts: a keystroke should dirty a handful of nodes,
+                // and a run whose `reactive_bindings` tracks the list is the defect this arm exists
+                // to catch. Counts do not move with the host.
+                "frame.dirtied_nodes", "frame.reactive_bindings", "frame.paint_bindings",
+                "frame.damage_nodes", "frame.layout_visits",
+                // The frame as a partition, including the residual nobody has named.
+                "frame.input_ns", "frame.motion_ns", "frame.drain_ns", "frame.post_layout_ns",
+                "frame.overlay_ns", "frame.unattributed_ns"],
+            markers: [TextCache, ReactiveUpdate, LayoutResolve, RasterBatch],
+            // The hardware counters: retired instructions and friends, per frame, counted by
+            // the kernel. They are the numbers that survive a loaded host, which is what makes a
+            // before/after readable here at all.
+            system: [
+                "system.process_cpu_user_ns", "system.gpu_utilization_pct",
+                "system.pmu_instructions_per_frame", "system.pmu_branches_per_frame",
+                "system.pmu_cycles_per_frame", "system.pmu_cache_misses_per_frame",
+            ],
+        ),
+        (
+            // The control arm's profile: the same page, the same frames, but no `TextCache`. The
+            // control body is a constant string, so nothing in it ever re-shapes text, and a demanded
+            // probe that never fires makes the run unavailable — the store refused the baseline arm
+            // and left `type_tail - control` with nothing to subtract. The declaration has to say
+            // what an arm actually does, which is what `proportion`'s profile already learned.
+            id: "baseline",
+            every_frames: 1,
+            frames: [
+                "frame.total_ns", "frame.layout_ns", "frame.raster_ns", "frame.compile_ns",
+                "frame.scene_ops", "frame.triangles", "frame.passes", "frame.draw_calls",
+                "frame.uploaded_bytes", "frame.present_interval_ns",
+                "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices",
+                "frame.dirtied_nodes", "frame.reactive_bindings", "frame.paint_bindings",
+                "frame.damage_nodes", "frame.layout_visits",
+                "frame.input_ns", "frame.motion_ns", "frame.drain_ns", "frame.post_layout_ns",
+                "frame.overlay_ns", "frame.unattributed_ns"],
+            markers: [ReactiveUpdate, LayoutResolve, RasterBatch],
+            system: [
+                "system.process_cpu_user_ns", "system.gpu_utilization_pct",
+                "system.pmu_instructions_per_frame", "system.pmu_branches_per_frame",
+                "system.pmu_cycles_per_frame", "system.pmu_cache_misses_per_frame",
+            ],
+        ),
+    ],
+    reports: [
+        (
+            id: "keystroke",
+            title: "Per-edit work against the unedited page",
+            scenarios: [
+                "scenario.control", "scenario.type_tail", "scenario.type_head"],
+        // Per tree size, not pooled: the unchanged tree is the variable the arm holds fixed, so
+        // mixing its sizes into one distribution measures the mixture instead.
+            group_by: "scenario_parameters",
+            frame_metrics: [
+                "frame.scene_ops", "frame.layout_ns", "frame.raster_ns", "frame.compile_ns",
+                "frame.triangles", "frame.passes", "frame.total_ns",
+                // One keystroke's cost, attributed: culled draws are the rows the edit did not
+                // touch, replayed vertices the ones that arrived through the chunk cache.
+                "frame.culled_draws", "frame.replayed_vertices",
+            ],
+            counter_prefixes: ["marker."],
+            overview_metrics: ["frame.scene_ops", "frame.layout_ns"],
+            overview_percentiles: [50, 95],
+            percentiles: [50, 90, 95, 99],
+        ),
+    ],
+    scenarios: [
+        (
+            id: "control",
+            target: "edit-latency-bench",
+            description: "The same page with a constant body and an alternating card fill",
+            tags: ["edit", "control"],
+            capture: "baseline",
+            primary_metric: (metric: "frame.scene_ops", statistic: P50),
+            warmup_frames: 20,
+            // The window is the clock; the count only caps a workload that renders faster than the
+            // window can use. A count alone made a cheap level a fifty-millisecond blink.
+            sample_frames: 2_000,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 5,
+            timeout_seconds: 10,
+            required_metadata: [
+                "edit_rows", "edit_kind",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "edit_rows",
+                start: 1_000,
+                factor: 2.0,
+                ceiling: 200_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "type_tail",
+            target: "edit-latency-bench",
+            description: "One character appended per frame at the end of the run",
+            tags: ["edit", "typing"],
+            capture: "edit",
+            primary_metric: (metric: "frame.scene_ops", statistic: P50),
+            warmup_frames: 20,
+            // The window is the clock; the count only caps a workload that renders faster than the
+            // window can use. A count alone made a cheap level a fifty-millisecond blink.
+            sample_frames: 2_000,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 5,
+            timeout_seconds: 10,
+            required_metadata: [
+                "edit_rows", "edit_kind",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "edit_rows",
+                start: 1_000,
+                factor: 2.0,
+                ceiling: 200_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "type_head",
+            target: "edit-latency-bench",
+            description: "One character inserted per frame at the front of the run",
+            tags: ["edit", "typing", "reflow"],
+            capture: "edit",
+            primary_metric: (metric: "frame.scene_ops", statistic: P50),
+            warmup_frames: 20,
+            // The window is the clock; the count only caps a workload that renders faster than the
+            // window can use. A count alone made a cheap level a fifty-millisecond blink.
+            sample_frames: 2_000,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 5,
+            timeout_seconds: 10,
+            required_metadata: [
+                "edit_rows", "edit_kind",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "edit_rows",
+                start: 1_000,
+                factor: 2.0,
+                ceiling: 200_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+    ],
+)

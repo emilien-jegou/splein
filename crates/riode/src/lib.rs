@@ -173,8 +173,12 @@ impl App {
     pub fn config() -> app::AppConfig {
         app::AppConfig::new().before_run(|config| {
             // The platform's fonts come first: an application's text belongs to the machine it
-            // renders on, and the bundled face is the fallback for a machine with none.
-            text::use_system_fonts();
+            // renders on, and the bundled face is the fallback for a machine with none. An app that
+            // must reproduce on any host — a benchmark — turns that off and gets only the declared
+            // faces (or the embedded default when it declares none).
+            if config.uses_system_fonts() {
+                text::use_system_fonts();
+            }
             if config.fonts().is_empty() {
                 // Under a name the docs and the views spell: the face's own table says
                 // "Inter Variable", and nobody writes that.

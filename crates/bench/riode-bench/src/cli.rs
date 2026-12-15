@@ -73,6 +73,16 @@ pub(crate) enum Command {
         /// Manifest target/scenario ID, or `all` for app targets with scenarios.
         target: String,
     },
+    /// Climb a scenario's load ladder until it stops keeping its declared frame budget.
+    ///
+    /// Each rung is an ordinary recorded run, so a climb leaves the same evidence a run does and
+    /// adds the level the build stopped coping at.
+    Climb {
+        /// Manifest scenario ID that declares a `climb` block.
+        scenario: String,
+    },
+    /// List stored load climbs: the scenario, the knob, and the level each ladder stopped at.
+    Climbs,
     /// Validate run metadata, bounded samples, marker completeness, and drops.
     Validate {
         /// Run ID from the benchmark store.

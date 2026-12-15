@@ -37,6 +37,9 @@ impl Engine {
         // Ambient for everything a frame runs: tickers, effects, post-layout
         // callbacks, scheduler rebuilds, and component bodies. Nested guards
         // (dispatch pushes its own below) resolve to the same runtime.
+        // The frame starts here: everything below is inside `timings.total`, including the input
+        // section that runs before any pass.
+        let started = std::time::Instant::now();
         let _ambient = crate::reactive::ambient_guard(&self.runtime());
         let _run = crate::runtime::incident::RunScope::new(self.run);
         self.frame_counter = self.frame_counter.wrapping_add(1);
@@ -47,6 +50,11 @@ impl Engine {
         let context = self.begin_frame();
         // The hook narrates the panic and files the incident; this arm only
         // decides what the frame does next.
+        //
+        // Timed because it is the one section of the frame that no pass covers: the clock tick,
+        // the presence step, the event dispatch and the task pump all happen here, and a handler
+        // that costs a tenth of the frame used to be visible only as a total.
+        let t_input = started;
         if let Err(incident) = crate::runtime::panic::boundary("input", || {
             self.pump_input_and_damage();
         }) {
@@ -62,7 +70,8 @@ impl Engine {
             );
             return self.finish_frame(context, Default::default(), Default::default());
         }
-        let (stats, diagnostics) = self.run_passes(&context);
+        let input = t_input.elapsed();
+        let (stats, diagnostics) = self.run_passes(&context, input, started);
         self.finish_frame(context, stats, diagnostics)
     }
 
@@ -107,7 +116,12 @@ impl Engine {
         self.presentation.begin_frame_damage();
     }
 
-    fn run_passes(&mut self, context: &FrameContext) -> (FrameStats, FrameDiagnostics) {
+    fn run_passes(
+        &mut self,
+        context: &FrameContext,
+        input: std::time::Duration,
+        started: std::time::Instant,
+    ) -> (FrameStats, FrameDiagnostics) {
         let root = self.scheduler.root;
         let resize_window = self.scheduler.arena.resize_window_active();
         let outcome = crate::runtime::panic::boundary("frame", || {
@@ -122,6 +136,8 @@ impl Engine {
                 preserved: self.presentation.pending_preserved_canvas_rect.take(),
                 resize_window,
                 scale_factor: self.presentation.scale_factor,
+                input,
+                started,
             })
         });
         match outcome {

@@ -1,0 +1,79 @@
+// Overload: a stack of large translucent quads, swept in count.
+//
+// A dozen nodes cannot be expensive for the reason a thousand nodes are: the cost here can only be
+// pixels. The quad count is the sweep because it is the overdraw factor — 4 covers the window once,
+// 32 covers it eight times — and `frame.triangles` is the primary metric because it is the one number
+// in the run that is a property of the workload rather than of the host.
+(
+    namespace: "overload",
+    markers: [RasterBatch, GpuUpload, PostLayout],
+    capture_profiles: [
+        (
+            id: "overdraw",
+            every_frames: 1,
+            frames: [
+                "frame.total_ns", "frame.raster_ns", "frame.encode_submit_cpu_ns",
+                "frame.gpu_scene_ns", "frame.gpu_blit_ns",
+                "frame.passes", "frame.draw_calls", "frame.scene_ops", "frame.triangles",
+                "frame.uploaded_bytes", "frame.present_interval_ns",
+                "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices"],
+            markers: [RasterBatch, GpuUpload, PostLayout],
+            // The hardware counters: retired instructions and friends, per frame, counted by
+            // the kernel. They are the numbers that survive a loaded host, which is what makes a
+            // before/after readable here at all.
+            system: [
+                "system.process_cpu_user_ns", "system.gpu_utilization_pct",
+                "system.pmu_instructions_per_frame", "system.pmu_branches_per_frame",
+                "system.pmu_cycles_per_frame", "system.pmu_cache_misses_per_frame",
+            ],
+        ),
+    ],
+    reports: [
+        (
+            id: "overdraw",
+            title: "Frame cost against the overdraw factor",
+            scenarios: ["scenario.overdraw"],
+            group_by: "scenario_parameters",
+            frame_metrics: [
+                "frame.triangles", "frame.draw_calls", "frame.passes", "frame.raster_ns",
+                "frame.gpu_scene_ns", "frame.total_ns", "frame.present_interval_ns",
+            ],
+            counter_prefixes: ["marker."],
+            overview_metrics: ["frame.triangles", "frame.total_ns"],
+            overview_percentiles: [50, 95],
+            percentiles: [50, 90, 95, 99],
+        ),
+    ],
+    scenarios: [
+        (
+            id: "overdraw",
+            target: "overload-bench",
+            description: "Large translucent quads over each other, swept in count",
+            tags: ["overload", "overdraw", "gpu"],
+            capture: "overdraw",
+            primary_metric: (metric: "frame.triangles", statistic: P50),
+            warmup_frames: 20,
+            // The window is the clock; the count only caps a workload that renders faster than the
+            // window can use. A count alone made a cheap level a fifty-millisecond blink.
+            sample_frames: 2_000,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 10,
+            timeout_seconds: 10,
+            required_metadata: [
+                "overdraw_quads",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "overdraw_quads",
+                start: 32,
+                factor: 2.0,
+                ceiling: 4_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+    ],
+)

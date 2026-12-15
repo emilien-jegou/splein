@@ -3,7 +3,7 @@
 import type { DocComment, ReadyCommentStore } from "./comment-store";
 
 export type CommentEditorDraft =
-  Pick<DocComment, "page" | "title" | "body" | "anchor">
+  Pick<DocComment, "page" | "title" | "body" | "anchor" | "type">
   & Partial<Pick<DocComment, "schemaVersion" | "id" | "createdAt" | "updatedAt">>
   & { clientKey: string; isNew: boolean };
 

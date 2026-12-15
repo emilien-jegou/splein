@@ -332,33 +332,9 @@ impl IntoProp<crate::foundation::Length> for crate::foundation::Length {
     }
 }
 
-/// A live distance stays live: `gap_x={gutter}` with a `Signal<f32>` keeps following it.
-impl IntoProp<crate::foundation::Length> for crate::reactive::signal::Signal<f32> {
-    fn into_prop(self) -> Prop<crate::foundation::Length> {
-        Prop::dynamic(move || crate::foundation::Length::from(self()))
-    }
-}
-
-/// A live `f32` prop is a distance in points, so a hole that already produced one (`text:fs={size}`,
-/// where `size` is a `Prop<f32>` the view lowered) still reaches a `Length` slot without the author
-/// unwrapping it.
-impl IntoProp<crate::foundation::Length> for Prop<f32> {
-    fn into_prop(self) -> Prop<crate::foundation::Length> {
-        self.map(crate::foundation::Length::from)
-    }
-}
-
-/// A derived number is points too: `fs={size.map(|s| s * 0.6)}` is a `Computed<f32>`, and it reaches
-/// a length slot the same way a signal does.
-///
-/// A bare closure returning `f32` is the one spelling this cannot cover — the blanket
-/// `Fn() -> T` impl already claims it for `T = f32`, and two blanket impls would overlap. `map` is
-/// the spelling that says what the derivation is, so that is the one the docs teach.
-impl IntoProp<crate::foundation::Length> for crate::reactive::computed::Computed<f32> {
-    fn into_prop(self) -> Prop<crate::foundation::Length> {
-        Prop::dynamic(move || crate::foundation::Length::from(self()))
-    }
-}
+// The live doors for this slot — `gap_x={gutter}` keeps following a `Signal<f32>`, and a
+// `Prop<f32>`/`Computed<f32>` reaches the same slot — are generated from the static door above by
+// `crate::dsl::live_props`, so a pair states its rule once.
 
 impl_length_prop_value!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
 
@@ -377,12 +353,7 @@ macro_rules! impl_into_length_integer {
 
 impl_into_length_integer!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
 
-/// A live side stays live: `pl={gutter}` with a `Signal<f32>` keeps following the signal.
-impl IntoProp<crate::foundation::Inset> for crate::reactive::signal::Signal<f32> {
-    fn into_prop(self) -> Prop<crate::foundation::Inset> {
-        Prop::dynamic(move || crate::foundation::Inset::from(self()))
-    }
-}
+// The live doors for this slot are in `crate::dsl::live_props`.
 
 impl IntoProp<crate::foundation::Padding> for crate::foundation::Padding {
     fn into_prop(self) -> Prop<crate::foundation::Padding> {
@@ -635,7 +606,16 @@ impl_identity_prop!(
     f32,
     crate::foundation::Measure,
     crate::foundation::Span,
-    crate::foundation::At
+    crate::foundation::At,
+    // The three vocabulary values a prop slot takes whole: `role=Role::Button`,
+    // `cursor=CursorIcon::Pointer`, `hit_test=HitTest::Auto`. Identity doors, because the author
+    // writes the value itself and the live form is the `Signal` the blanket already covers.
+    crate::a11y::Role,
+    crate::input::CursorIcon,
+    crate::input::HitTest,
+    // The object-fit of a replacement leaf: `fit=ImageFit::Contain` from code, and the value every
+    // `fit="contain"` grammar already resolves to.
+    crate::foundation::ImageFit
 );
 
 /// A computed number as a **points** length.

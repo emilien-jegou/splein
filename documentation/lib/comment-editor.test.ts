@@ -9,6 +9,7 @@ const draft: CommentEditorDraft = {
   page: "/docs/editor-check",
   title: "Editor check",
   body: "first",
+  type: "issue",
   anchor: { quote: "selection", prefix: "", suffix: "", locator: "" },
   clientKey: "client-key",
   isNew: true,
@@ -18,7 +19,7 @@ function saved(id: string, value: Record<string, unknown>): DocComment {
   return {
     ...value,
     id,
-    schemaVersion: 2,
+    schemaVersion: 4,
     createdAt: 10,
     updatedAt: 11,
   } as DocComment;

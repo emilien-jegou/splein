@@ -13,6 +13,7 @@ use crate::scroll::TrackClick;
 use super::GroupElement;
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::Chain;
+use riode_core::reactive::prop::IntoProp;
 use riode_core::reactive::Signal;
 
 impl GroupElement {
@@ -25,8 +26,8 @@ impl GroupElement {
     ///
     /// Unstated, it inherits the app's answer (`set_default_scroller_style`), which is
     /// `Automatic` — the platform's own "based on mouse or trackpad" setting.
-    pub fn scrollbar(mut self, style: ScrollerStyle) -> Self {
-        self.viewport_mut().style = Some(style);
+    pub fn scrollbar(mut self, style: impl IntoProp<ScrollerStyle>) -> Self {
+        self.viewport_mut().style = Some(style.into_prop());
         self
     }
 
@@ -36,20 +37,20 @@ impl GroupElement {
     /// moves by most of the viewport toward the pointer, `spot` jumps so the clicked place reaches
     /// the pointer. A menu that reads "click in the scroll bar to: jump / page" is choosing this, and
     /// holding the platform's inverse modifier (Option/Alt) over a click gives the other answer once.
-    pub fn track_click(mut self, click: TrackClick) -> Self {
-        self.viewport_mut().track_click = Some(click);
+    pub fn track_click(mut self, click: impl IntoProp<TrackClick>) -> Self {
+        self.viewport_mut().track_click = Some(click.into_prop());
         self
     }
 
     /// Where a released gesture settles: `snap="start"`, `"end"`, `"center"`, `"none"`.
-    pub fn snap(mut self, mode: ScrollSnap) -> Self {
-        self.viewport_mut().snap = Some(mode);
+    pub fn snap(mut self, mode: impl IntoProp<ScrollSnap>) -> Self {
+        self.viewport_mut().snap = Some(mode.into_prop());
         self
     }
 
     /// The padding a `start`/`end` snap point is shifted by — the pair's `scroll-padding`.
-    pub fn snap_offset(mut self, px: f32) -> Self {
-        self.viewport_mut().snap_offset = Some(px);
+    pub fn snap_offset(mut self, px: impl IntoProp<f32>) -> Self {
+        self.viewport_mut().snap_offset = Some(px.into_prop());
         self
     }
 
@@ -94,8 +95,8 @@ impl GroupElement {
     }
 
     /// The ink the thumb is painted with, when the app paints its own.
-    pub fn thumb_fill(mut self, ink: impl Into<Chain>) -> Self {
-        self.viewport_mut().thumb_fill = Some(ink.into());
+    pub fn thumb_fill(mut self, ink: impl IntoProp<Chain>) -> Self {
+        self.viewport_mut().thumb_fill = Some(ink.into_prop());
         self
     }
 

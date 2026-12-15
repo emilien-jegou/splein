@@ -42,8 +42,20 @@ resolves all three packages to runnable targets.
 
 `FrameRecord` (`crates/bench/riode-bench/src/recorder.rs`) per frame:
 
-- End-to-end and per-phase wall clock: `total_ns`, `reactivity_ns`, `layout_ns`, `spatial_ns`,
-  `compile_ns`, `raster_ns`, `present_ns`, and `present_interval_ns`.
+- End-to-end and per-phase wall clock, a *partition* of the frame: `total_ns`, then `input_ns`,
+  `reactivity_ns`, `motion_ns`, `drain_ns`, `layout_ns`, `post_layout_ns`, `spatial_ns`,
+  `compile_ns`, `raster_ns`, `present_ns`, `overlay_ns`, and `unattributed_ns` — the last being the
+  total minus every stage above, which is the frame telling on itself: a large residual is a bug in
+  the instrumentation, not a property of the app. `present_interval_ns` is separate (the gap between
+  successful presents, not part of any frame).
+  Two splits are worth knowing: `reactivity_ns` is the ticker advance only and `motion_ns` is the
+  builtin FLIP glide (they were one number), and `drain_ns` is the reactive drain inside the commit
+  while `layout_ns` now *excludes* it — the two sum to the commit.
+- Traversal counts, the stable half: `dirtied_nodes`, `reactive_bindings`, `paint_bindings`,
+  `damage_nodes`, `layout_visits`. These are what a proportionality claim rests on, because they do
+  not move with the host: a frame that changes one node in a two-thousand-node tree must report a
+  handful of bindings and one node, and a run whose `reactive_bindings` tracks the tree instead is
+  the defect being measured.
 - Engine attribution: `scene_build_ns`, `upload_cpu_ns`, `encode_submit_cpu_ns` — the same three
   numbers the offscreen tables quote, but here they come from a release build of a real frame. The
   recorder switches renderer timing on itself (`set_renderer_timing_enabled(true)`), so a workload
@@ -80,6 +92,17 @@ cargo run -p riode-bench -- prune --keep 30         # dry run; --apply to delete
 - `run` builds the workload with `cargo run --locked --release -p <package>` and passes the scenario
   down through the environment (§5). One scenario at one parameter combination is one run;
   `repetitions` decides how many.
+- `climb <scenario>` raises one workload parameter by the scenario's `climb.factor` from `start` until a
+  rung misses its declared `budget`, storing every rung as an ordinary run and the ladder plus its
+  `max_passing_load` in the `climbs` keyspace; `climbs` lists the stored frontiers. A rung is one
+  repetition, whatever the scenario declares, because a ladder is a sequence of levels and not a
+  distribution over one. `prune` never removes a run a stored ladder cites.
+  Two things about it that cost an afternoon to learn: the rung's `timeout_seconds` covers the
+  workload's own `cargo run --release`, compile included, so build the workload first
+  (`cargo build --release -p <workload>-bench`) or the first rung reports `could not run` rather
+  than a budget miss; and a start above what the build can frame produces no frontier at all, so
+  the start is per arm — the three `proportion` arms frame 500, 100 and 500 rows respectively
+  because a composite-per-row arm costs five times a paint-per-row one.
 - `compare` and `compare-repeated` refuse incompatible targets, host/toolchain fingerprints or dirty
   trees unless `--exploratory`. `--noise-floor-percent` (default 5) is the threshold below which a
   delta is reported as noise; `--fail-on-regression` turns `critical_pct` into an exit code, which is
@@ -104,12 +127,13 @@ opt-in, thread-confined scopes: `TextCache`, `ReactiveUpdate`, `LayoutResolve`, 
 
 ## 5. Adding a workload
 
-1. `bench/<name>/Cargo.toml` as a workspace member, and a `main.rs` modelled on
-   `bench/scroll_demo/main.rs`: read `RIODE_BENCH_SCENARIO`, `_STORE`, `_RUN_ID`, `_PACING_HZ`,
-   `_WARMUP_FRAMES`, `_SAMPLE_FRAMES` (all set by the runner), then
-   `riode_bench::BenchExtension::create_bounded(store, run_id, scenario, warmup, samples)`.
-2. Hand the extension to the app with `config().extension(extension).fps_limit(pacing_hz)` and keep
-   the returned `BenchHandle`. Call `handle.finish()` after `run(...)` returns.
+1. `bench/<name>/Cargo.toml` as a workspace member (package `<name>-bench`, one `[[bin]]`), and a
+   `main.rs` modelled on `bench/proportion/main.rs`: `riode_bench::BenchRun::from_env(started_at)`
+   reads every variable the runner sets and opens the bounded recording, so the env contract has
+   one implementation instead of one per workload.
+2. Hand the pieces to the app: `config().fps_limit(run.pacing_hz).extension(run.extension)`, then
+   `run.handle.finish()` after `run(...)` returns. `run.scenario` selects the arm of the workload.
+   Note `run.extension` moves the field, so touch `run.handle` before it or after — not across.
 3. Declare what makes the run interpretable with `handle.set_metadata(name, value)` — element counts,
    layout mode, quality tier. A scenario's `required_metadata` list is what makes `compare` refuse a
    run it cannot interpret, so use it.
@@ -120,17 +144,26 @@ opt-in, thread-confined scopes: `TextCache`, `ReactiveUpdate`, `LayoutResolve`, 
 5. `bench/<name>/defs.ron`: `namespace`, `markers`, `capture_profiles` (which frame metrics, markers
    and system series to keep, and `every_frames` for the periodic ones), `reports` (which scenarios,
    how to group — `scenario`, `scenario_parameters`, `scenario_cohort` — which percentiles), and
-   `scenarios` (target package, `capture` profile, `warmup_frames`, `sample_frames`, `pacing_hz`,
-   `repetitions`, `timeout_seconds`, `primary_metric`, `parameters` to sweep, `required_metadata`,
-   `required_actions`, optional `resize_ramp`).
-6. Workload parameters reach the app as `RIODE_BENCH_PARAM_<NAME_UPPER>`; iteration index as
-   `RIODE_BENCH_REPETITION` / `_REPETITIONS`. `cargo run -p riode-bench -- audit` before `run`.
+   `scenarios` (target package, `capture` profile, `warmup_frames`, `sample_frames`, optional
+   `sample_seconds`, `pacing_hz`, `repetitions`, `timeout_seconds`, `primary_metric`, `parameters` to
+   sweep, `required_metadata`, `required_actions`, optional `resize_ramp`, optional `climb`).
+   `sample_seconds` is the measured window and `sample_frames` is its cap: a window closes on
+   whichever comes first, so an uncapped workload is measured for a duration instead of for a count
+   that finishes in milliseconds. A run therefore reports the frames it actually recorded, and the
+   store validates that count against the cap rather than against an expected number.
+6. Workload parameters reach the app as `RIODE_BENCH_PARAM_<NAME_UPPER>`; read them **once** in
+   `main` with `riode_bench::count_parameter("<name>", FALLBACK)` and pass the number to the page as
+   a prop. Never call it from a view body or a reactive closure: `std::env::var` takes a lock and
+   allocates, so a per-row read is the benchmark measuring its own parameter lookup. Iteration index
+   arrives as `RIODE_BENCH_REPETITION` / `_REPETITIONS`. `cargo run -p riode-bench -- audit` before
+   `run`.
 
 ## 6. Instrumentation that is *not* the bench
 
 - `set_encode_census_enabled(true)` + `last_encode_census()` (engine): passes begun, pyramid passes,
-  copies, effect draws, bind groups created, and the CPU time of each. Test-only in practice — no
-  bench workload turns it on yet, and it is the instrument that makes a mechanism claim falsifiable.
+  copies, effect draws, bind groups created, and the CPU time of each. Every workload's `main` turns
+  it on (`RIODE_CENSUS=0` disables) because it is what the counted frame metrics are read from; it
+  is also the instrument that makes a mechanism claim falsifiable.
 - `riode::runtime::frame_trace::event(...)` (engine): per-scissor, per-chunk, per-backdrop-copy
   trace lines, gated by `frame_trace::enabled()`. For "why did this exact draw happen", not for cost.
 - `RIODE_REFERENCE=1` (engine): every reuse off — retention, chunk cache, and a full repaint. The

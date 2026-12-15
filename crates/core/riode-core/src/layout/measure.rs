@@ -119,16 +119,19 @@ fn measure_intrinsic_uncached(
         return intrinsic;
     }
 
-    let style = arena.get(node_id).style.clone();
+    // The window flag is read before the node is borrowed mutably, then the node is split into
+    // disjoint field borrows: the `style.clone()` this replaces copied a whole `NodeStyle` — its
+    // paint layers and sharing groups — for every intrinsic measurement of every leaf.
     let resize_window = arena.resize_window_active();
     let node = arena.get_mut(node_id);
     let kind = &node.kind;
+    let style = &node.style;
     let state = &mut node.state;
     let Some(primitive) = kind.primitive() else {
         return IntrinsicSize::default();
     };
     let raw = primitive.measure(
-        &style,
+        style,
         state,
         &MeasureCtx {
             constraints,

@@ -1,0 +1,145 @@
+// Cold arm: a fixed grid of cards whose paint state never changes, flips once, or advances every
+// frame.
+//
+// Every arm installs the same two live paint bindings per card, so the work per frame is the same in
+// all three; what differs is only whether the state a binding reads has been built before. The warm
+// arm reads a constant, swap flips between two states twice a second, and churn walks a state space
+// larger than the window so no two frames of a run share one. `swap - warm` is the price of one new
+// state, `churn - warm` is what happens when none is ever reused — the number a pipeline cache or a
+// state-key hash has to move. `frame.compile_ns` is the timing that should carry it; `frame.compositions`
+// and the counters say whether it is build work or draw work.
+(
+    namespace: "cold_arm",
+    markers: [LayoutResolve, RasterBatch, GpuUpload],
+    capture_profiles: [
+        (
+            id: "arm",
+            every_frames: 1,
+            frames: [
+                "frame.total_ns", "frame.compile_ns", "frame.raster_ns", "frame.encode_submit_cpu_ns",
+                "frame.passes", "frame.draw_calls", "frame.scene_ops", "frame.triangles",
+                "frame.uploaded_bytes", "frame.compositions", "frame.present_interval_ns",
+                "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices"],
+            markers: [LayoutResolve, RasterBatch, GpuUpload],
+            // The hardware counters: retired instructions and friends, per frame, counted by
+            // the kernel. They are the numbers that survive a loaded host, which is what makes a
+            // before/after readable here at all.
+            system: [
+                "system.process_cpu_user_ns", "system.gpu_utilization_pct",
+                "system.pmu_instructions_per_frame", "system.pmu_branches_per_frame",
+                "system.pmu_cycles_per_frame", "system.pmu_cache_misses_per_frame",
+            ],
+        ),
+    ],
+    reports: [
+        (
+            id: "cold_state",
+            title: "The price of a paint state that is not already built",
+            scenarios: ["scenario.warm", "scenario.swap", "scenario.churn"],
+        // Per card count, not pooled: the sweep changes how many states a frame builds, so one
+        // distribution over all three counts is a statistic over a population the run never had.
+            group_by: "scenario_parameters",
+            frame_metrics: [
+                "frame.compile_ns", "frame.compositions",
+                "frame.passes", "frame.draw_calls", "frame.scene_ops",
+                "frame.triangles", "frame.uploaded_bytes", "frame.total_ns",
+            ],
+            counter_prefixes: ["marker."],
+            overview_metrics: ["frame.compile_ns", "frame.passes"],
+            overview_percentiles: [50, 95],
+            percentiles: [50, 90, 95, 99],
+        ),
+    ],
+    scenarios: [
+        (
+            id: "warm",
+            target: "cold-arm-bench",
+            description: "One paint state for the whole run: everything already built",
+            tags: ["cold-arm", "warm"],
+            capture: "arm",
+            primary_metric: (metric: "frame.compile_ns", statistic: P95),
+            warmup_frames: 20,
+            // The window is the clock; the count only caps a workload that renders faster than the
+            // window can use. A count alone made a cheap level a fifty-millisecond blink.
+            sample_frames: 2_000,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 10,
+            timeout_seconds: 10,
+            required_metadata: [
+                "arm_cards", "arm_kind",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "arm_cards",
+                start: 100,
+                factor: 2.0,
+                ceiling: 20_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "swap",
+            target: "cold-arm-bench",
+            description: "Two paint states, so a cache of two would always hit",
+            tags: ["cold-arm", "swap"],
+            capture: "arm",
+            primary_metric: (metric: "frame.compile_ns", statistic: P95),
+            warmup_frames: 20,
+            // The window is the clock; the count only caps a workload that renders faster than the
+            // window can use. A count alone made a cheap level a fifty-millisecond blink.
+            sample_frames: 2_000,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 10,
+            timeout_seconds: 10,
+            required_metadata: [
+                "arm_cards", "arm_kind",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "arm_cards",
+                start: 100,
+                factor: 2.0,
+                ceiling: 20_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "churn",
+            target: "cold-arm-bench",
+            description: "Every card's state advances every frame, so no state is reused",
+            tags: ["cold-arm", "churn"],
+            capture: "arm",
+            primary_metric: (metric: "frame.compile_ns", statistic: P95),
+            warmup_frames: 20,
+            // The window is the clock; the count only caps a workload that renders faster than the
+            // window can use. A count alone made a cheap level a fifty-millisecond blink.
+            sample_frames: 2_000,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 10,
+            timeout_seconds: 10,
+            required_metadata: [
+                "arm_cards", "arm_kind",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "arm_cards",
+                start: 100,
+                factor: 2.0,
+                ceiling: 20_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+    ],
+)

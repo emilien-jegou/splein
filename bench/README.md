@@ -52,6 +52,145 @@ cargo run -p riode-bench -- run startup.scenario.memory_lorem_mixed
 cargo run -p riode-bench -- show startup
 ```
 
+## The performance workload set
+
+Seven workloads exist to answer a specific question about the frame, each with a baseline arm the
+others are read against. None of them times a keyboard or an operating system: the driver is always
+the frame clock, so a windowed run and a headless one walk the same sequence.
+
+| workload | isolates | load knob, and the rungs it climbs | primary reading |
+| :-- | :-- | :-- | :-- |
+| `proportion/` | what kind of change costs what | rows 500 → 200k, `fill` vs `opacity` vs `h` | `frame.scene_ops` |
+| `scale_ladder/` | cost per item as the tree grows | items 500 → 400k, box vs rounded vs text | `frame.triangles`, `frame.scene_ops` |
+| `pacing/` | the wake deadline at two refresh rates | paragraphs 250 → 60k, at 60 and 120 Hz, with and without a resize ramp | `frame.present_interval_ns` |
+| `edit_latency/` | the cost of one keystroke | rows 1k → 200k, edit at the tail, at the head, and absent | `frame.scene_ops` |
+| `cold_arm/` | the cost of a paint state that is not built yet | cards 100 → 20k, state never changes, flips once, churns every frame | `frame.compile_ns`, `frame.compositions` |
+| `overload/` | fill rate with almost no tree | quads 32 → 4k, the overdraw factor | `frame.triangles` |
+| `material_density/` | what a box costs for carrying a shader | boxes 32 → 2k at a fixed covered area, no material vs instanced stage vs layered stage | `frame.draw_calls`, `frame.merged_draws` |
+
+Every one of them is read as a ladder rather than as one shape, because a level on its own says
+nothing about a host as noisy as a desktop. `climb` starts the knob cheap, doubles it until a rung
+misses its frame budget, and keeps the frontier:
+
+```sh
+cargo run -p riode-bench -- climb proportion.scenario.colour
+cargo run -p riode-bench -- climbs          # every stored ladder's frontier
+```
+
+Warm the workload's own binary before climbing: a rung's `timeout_seconds` covers the `cargo run
+--release` the runner launches, compile included, so a cold build reports `could not run` rather than
+a frame budget miss. Two commands, in this order:
+
+```sh
+cargo build --release -p proportion-bench
+cargo run -p riode-bench -- climb proportion.scenario.colour
+```
+
+Each rung is an ordinary recorded run, so the evidence is the evidence a `run` leaves — frames, work
+counters, samples — plus the level it stopped at. The frontier is the number to trust across
+sessions: it is a ratio of what the build can drive, not a duration read off one machine on one
+afternoon. Read a rung against its cheaper neighbour, where the `slope` says what the knob costs per
+step.
+
+### The measured window
+
+A window closes on either of two bounds, and every uncapped workload declares both:
+
+- `sample_seconds` — how long the measured window runs. This is the window; a frame count alone made
+  a cheap level a fifty-millisecond blink, too short to look at and too short to be a sample of
+  anything. The window also collects at least twenty frames whatever its duration says, because a
+  1.5 s window at 167 ms a frame holds nine samples and a p95 over nine is nearly a maximum.
+- `sample_frames` — the ceiling that stops a workload rendering faster than the window can use from
+  sampling for longer than the window asked for.
+
+So a run reports the frames it actually recorded, which is why the store validates a count *under*
+the cap rather than a count equal to it. A paced workload (`pacing/`) declares both too, and there
+the count is what bites: at 60 Hz the 1.5 s window is ninety frames, at 120 Hz a hundred and eighty.
+
+A ladder whose cheapest rung already misses the budget produces no frontier at all, so the start is a
+decision per arm rather than per workload: in `proportion/` the three arms measure different work per
+row, and 500 rows costs 9.6 ms for `colour`, 39 ms for `opacity` (a composite on every row) and 1.3 ms
+for `size`. The declared starts are 500, 100 and 500.
+
+`proportion/` changes the same 32 rows per frame in a tree the ladder grows, so a pass over the whole
+tree shows up as a number rather than as noise. `edit_latency/` puts the edit above twenty thousand
+unchanged rows for the same reason.
+
+Every workload steps on `use_frame_steps()`, not on `use_frame_clock()`. A clock-derived step moves
+once per sixtieth of a second whatever the frame rate is, so on an uncapped window — where frames are
+microseconds apart — all but a fraction of a percent of the measured frames would change nothing, and
+a percentile over that window would report the price of an idle frame. `cold_arm/` keeps the geometry fixed and moves only the paint state, so
+`swap - warm` is the price of one cold state and `churn - warm` is the price of never reusing one.
+
+## Work counters, and why they lead
+
+A frame time is a measurement of the machine as much as of the frame: the same workload can differ
+by twenty percent between two sessions on a laptop that is also running a compositor, a browser and
+a build. The suite therefore reports two kinds of number, and the counted one is the one to believe
+when the host is not a measurement instrument:
+
+| metric | what it is |
+| :-- | :-- |
+| `frame.passes` | render passes the frame opened — the framework's own shader/pass count |
+| `frame.draw_calls` | draws actually issued, after merging and instancing |
+| `frame.scene_ops` | ops the *scene* asked for, against the draws above |
+| `frame.triangles` | geometry the frame submitted, derived from the three vertex counters |
+| `frame.uploaded_bytes` | bytes handed to the GPU this frame |
+| `frame.compositions` | pipelines created mid-frame, i.e. shader work the frame paid for |
+| `frame.merged_draws` | draws the plan absorbed into another draw — what batching bought |
+| `frame.culled_draws` | draws the repaint skipped, because the op's clip excluded its geometry |
+| `frame.replayed_vertices` | vertices a chunk-cache replay copied back into the live buffers |
+
+The last three are the *attribution* half of the counted ones. A pass count says the frame did less
+work; these say what stopped doing it — batching, clipping, or a replay — which is the difference
+between a change that landed and a change that moved its work somewhere unmeasured.
+
+Every workload enables the encoder's census in its `main`, because a bench process is the one place
+the census's per-op branch belongs to the measurement rather than to the app. `RIODE_CENSUS=0` turns
+it off: a run with it on is not comparable with the runs recorded before it existed, and comparing
+those is the point of the store.
+
+These are counts, so they are identical on a busy host and an idle one, and a change in them is a
+change in work rather than in luck. The durations are still recorded beside them — they say what the
+work cost *here*, which is a different question, and p99 of a duration is the only place a stall
+shows up at all.
+
+The kernel's own counters are more stable still, and they are measured rather than estimated:
+
+| metric | what it is |
+| :-- | :-- |
+| `system.pmu_instructions_per_frame` | retired CPU instructions — the CPU work the frame asked for |
+| `system.pmu_branches_per_frame` | taken branches — the control-flow shape of that work |
+| `system.pmu_cycles_per_frame` | elapsed CPU cycles — the same work at this machine's speed |
+| `system.pmu_cache_misses_per_frame` | memory access efficiency — the one that moves when a walk goes strided |
+
+Per *frame*, because a window's length is a property of the scenario and not of the work: 600 frames
+and 900 frames of the same scene should report the same instruction count. The counters are opened
+**in-process** — four standalone `perf_event_open` counters on this very process (no group, no
+multiplexing: an event the PMU has no slot for is the one that goes missing), attached as the last
+warmup frame closes so the first measured frame's work is inside the window. Not through the `perf`
+tool: `perf stat -p` would have to be the parent of what it measures, and a child attaching to its
+parent is refused by `yama/ptrace_scope` even after the sysctl below is loosened. Measuring yourself
+is always allowed, so there is exactly one knob.
+
+What the number includes: every thread of the process, because a renderer's frame work is not all on
+one thread. That also includes this recorder's writer thread, which serializes each frame — small
+beside a frame of real work, and not separable from it without a second event set per thread. Treat
+these as "the process's CPU work per frame", not as a profiler's attribution.
+
+Two metadata lines decide whether to believe them. `pmu_status` is the host's answer, recorded once
+per run: either `available: hardware counters (instructions,branches,cycles,cache-misses)` or the
+exact refusal, which on a default Linux host reads `unavailable: the kernel refuses unprivileged
+counters (kernel.perf_event_paranoid is 3): set it to 2 …`. `pmu_measurement` is the window's
+answer: `available: 4 of 4 counters over 600 frames`. An unavailable counter is never a zero — set
+`kernel.perf_event_paranoid=2` (or run as root) to record them, and read the sentence before reading
+a number.
+
+What these counters do *not* say: nothing here is a GPU counter. Shader invocations and primitives
+processed would need a vendor profiler (NSight, RGP) or a Vulkan query the renderer does not install;
+in this suite the GPU half is the work counters above — triangles submitted, passes opened, draws
+issued — which are the framework's own accounting rather than the device's.
+
 Run a named scenario and inspect it through the shared report projection:
 
 ```sh

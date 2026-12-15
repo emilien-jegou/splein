@@ -14,5 +14,6 @@ pub fn build() -> ImageElement {
         source: None,
         fit: ImageFit::Contain,
         tint: Color::WHITE,
+        writes: Vec::new(),
     }
 }

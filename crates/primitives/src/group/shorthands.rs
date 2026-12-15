@@ -125,20 +125,20 @@ impl GroupElement {
         self = self.merge_padding(v.into_prop().map(Padding::right_inset));
         self
     }
-    pub fn min_w(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
-        self.flex.min_width = Some(px.px());
+    pub fn min_w(mut self, px: impl IntoProp<f32>) -> Self {
+        self.min_w = Some(px.into_prop());
         self
     }
-    pub fn max_w(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
-        self.flex.max_width = Some(px.px());
+    pub fn max_w(mut self, px: impl IntoProp<f32>) -> Self {
+        self.max_w = Some(px.into_prop());
         self
     }
-    pub fn min_h(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
-        self.flex.min_height = Some(px.px());
+    pub fn min_h(mut self, px: impl IntoProp<f32>) -> Self {
+        self.min_h = Some(px.into_prop());
         self
     }
-    pub fn max_h(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
-        self.flex.max_height = Some(px.px());
+    pub fn max_h(mut self, px: impl IntoProp<f32>) -> Self {
+        self.max_h = Some(px.into_prop());
         self
     }
     /// Margin on all four sides, or a whole box — the outer twin of [`p`](Self::p).

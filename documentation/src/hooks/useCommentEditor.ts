@@ -1,7 +1,7 @@
 // Responsibility: Owns comment draft state, autosave, and editor dismissal.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { findAnchor, type DocComment, type CommentAnchor } from "@/lib/comment-store";
+import { findAnchor, type DocComment, type CommentAnchor, type CommentType } from "@/lib/comment-store";
 import { createCommentWriter, editorDraft, type CommentEditorDraft } from "@/lib/comment-editor";
 import type { VirtualElement } from "@floating-ui/react";
 import type { useComments } from "../components/CommentProvider";
@@ -42,13 +42,34 @@ export function useCommentEditor(pathname: string, commands: CommentCommands) {
     setOpener(source);
     setReference(anchor);
     setSaveState("saved");
-    lastSaved.current = `${next.clientKey}:${next.body}`;
+    lastSaved.current = `${next.clientKey}:${next.type}:${next.body}`;
     activeDraft.current = next;
     setDraft(next);
   }, []);
 
-  const create = useCallback((anchor: CommentAnchor, source: HTMLElement, range: Range) => {
-    if (activeDraft.current) return;
+  const saveCurrent = useCallback(async () => {
+    const current = activeDraft.current;
+    if (!current?.body.trim()) return true;
+    const snapshot = `${current.clientKey}:${current.type}:${current.body}`;
+    if (lastSaved.current === snapshot) return true;
+    try {
+      const saved = await writer.save(current);
+      if (activeDraft.current?.clientKey === current.clientKey) {
+        lastSaved.current = snapshot;
+        const next = { ...saved, clientKey: current.clientKey, isNew: false };
+        activeDraft.current = next;
+        setDraft(next);
+        setSaveState("saved");
+      }
+      return true;
+    } catch {
+      setSaveState("error");
+      return false;
+    }
+  }, [writer]);
+
+  const create = useCallback(async (anchor: CommentAnchor, source: HTMLElement, range: Range) => {
+    if (!(await saveCurrent())) return;
     const article = document.querySelector<HTMLElement>("[data-comment-content]");
     const anchorElement = findAnchor(anchor, article ?? document);
     editorFocusTarget.current = anchorElement;
@@ -59,6 +80,7 @@ export function useCommentEditor(pathname: string, commands: CommentCommands) {
       page: pathname,
       title: titleFor(pathname),
       body: "",
+      type: "none",
       anchor,
       clientKey,
       isNew: true,
@@ -77,15 +99,19 @@ export function useCommentEditor(pathname: string, commands: CommentCommands) {
     setSaveState("idle");
     activeDraft.current = next;
     setDraft(next);
-  }, [pathname]);
+  }, [pathname, saveCurrent]);
 
   const updateBody = useCallback((body: string) => {
     setDraft((current) => current && { ...current, body });
   }, []);
 
+  const updateType = useCallback((type: CommentType) => {
+    setDraft((current) => current && { ...current, type });
+  }, []);
+
   useEffect(() => {
     if (!draft || !draft.body.trim()) return;
-    const snapshot = `${draft.clientKey}:${draft.body}`;
+    const snapshot = `${draft.clientKey}:${draft.type}:${draft.body}`;
     if (lastSaved.current === snapshot) return;
     setSaveState("saving");
     const timer = window.setTimeout(async () => {
@@ -176,6 +202,8 @@ export function useCommentEditor(pathname: string, commands: CommentCommands) {
     edit,
     create,
     updateBody,
+    updateType,
+    saveCurrent,
     close,
     discard,
     removeById,

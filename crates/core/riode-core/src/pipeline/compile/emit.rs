@@ -116,10 +116,15 @@ pub(crate) fn emit_node_content(
         .height(node.resolved_rect.height)
         .build();
     let mut ctx = PaintContext::for_frame(chunk, resize_window, abs_origin_y);
+    // Three disjoint field borrows, not a `style.clone()`: `PaintCall` takes the style and the state
+    // as separate borrows, so the clone that used to sit here was never needed for the call — it was
+    // the cost of writing it through one `.clone()` instead of splitting the node. One deep style
+    // copy per leaf per frame is most of what a chunk rebuild spends, and a rebuild is what every
+    // frame with any change in the chunk pays (see `resolve_replay`).
+    let style = &node.style;
     let kind = &node.kind;
-    let style = node.style.clone();
     let state = &mut node.state;
     if let Some(primitive) = kind.primitive() {
-        primitive.paint(&style, state, &mut ctx, bounds);
+        primitive.paint(style, state, &mut ctx, bounds);
     }
 }

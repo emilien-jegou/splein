@@ -26,7 +26,7 @@ export default function CommentsPanel({
 }: {
   comments: DocComment[];
   pathname: string;
-  loadError: boolean;
+  loadError: string | null;
   onClose: () => void;
   onEdit: (comment: DocComment, focus: HTMLElement) => void;
   onDelete: (id: string) => Promise<void>;
@@ -105,9 +105,10 @@ export default function CommentsPanel({
             transition={{ duration: reduceMotion ? 0.12 : 0.2, ease: [0.23, 1, 0.32, 1] }}
           />
           {loadError && (
-            <p role="alert" className="relative z-10 m-0 p-4 pb-0 text-sm text-destructive">
-              Comments could not be loaded or changed.
-            </p>
+            <div role="alert" className="relative z-10 m-0 p-4 pb-0 text-sm text-destructive">
+              <p className="m-0">Comments could not be loaded or changed.</p>
+              <p className="m-0 pt-1 text-xs text-fg-muted">{loadError}</p>
+            </div>
           )}
           <ScrollArea
             className="relative z-10 min-h-0"

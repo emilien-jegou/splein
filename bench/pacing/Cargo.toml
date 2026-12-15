@@ -1,0 +1,18 @@
+[package]
+name = "pacing-bench"
+license.workspace = true
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "pacing_bench"
+path = "main.rs"
+
+[dependencies]
+riode = { package = "riode-devkit", path = "../../crates/riode/devkit", version = "0.2.0" }
+riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu", version = "0.2.0" }
+riode-bench = { path = "../../crates/bench/riode-bench" }
+
+[lints]
+workspace = true

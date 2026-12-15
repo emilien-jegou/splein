@@ -39,10 +39,20 @@ fn advance_clock(scheduler: &mut FrameScheduler) -> f32 {
     post_dt
 }
 
+/// The span an input stage took, threaded from the caller that ran it.
+#[derive(Copy, Clone, Default)]
+struct StageSpans {
+    /// Queued input delivery before the passes, measured by the engine's frame.
+    input: std::time::Duration,
+}
+
 struct DiagnosticsInput<'a> {
     frame_counter: u64,
+    spans: StageSpans,
     timings: (
         std::time::Instant,
+        std::time::Duration,
+        std::time::Duration,
         std::time::Duration,
         std::time::Duration,
         std::time::Duration,
@@ -61,7 +71,16 @@ struct DiagnosticsInput<'a> {
 fn build_diagnostics(input: DiagnosticsInput<'_>) -> FrameDiagnostics {
     let DiagnosticsInput {
         frame_counter,
-        timings: (t_start, t_react, t_layout, t_spatial, t_compile),
+        spans,
+        timings: (
+            t_start,
+            t_clock,
+            t_motion,
+            t_layout,
+            t_post_layout,
+            t_spatial,
+            t_compile,
+        ),
         stats,
         paint_passes,
         layout,
@@ -76,12 +95,22 @@ fn build_diagnostics(input: DiagnosticsInput<'_>) -> FrameDiagnostics {
         presented: false,
         timings: FrameTimings {
             total: t_start.elapsed(),
-            reactivity: t_react,
-            layout: t_layout,
+            reactivity: t_clock,
+            motion: t_motion,
+            drain: stats.drain,
+            // The commit's own span minus the drain it begins with: the two add up to the commit,
+            // and every stage then adds up to the frame.
+            layout: t_layout.saturating_sub(stats.drain),
+            post_layout: t_post_layout,
             spatial: t_spatial,
             compile: t_compile,
             raster: std::time::Duration::ZERO,
             present: std::time::Duration::ZERO,
+            input: spans.input,
+            // The runner owns the overlay and total spans: it is the only place both ends of the
+            // frame are visible.
+            overlay: std::time::Duration::ZERO,
+            unattributed: std::time::Duration::ZERO,
             present_interval: None,
         },
         invalidation: InvalidationDiagnostics {
@@ -89,6 +118,14 @@ fn build_diagnostics(input: DiagnosticsInput<'_>) -> FrameDiagnostics {
             nodes_dirtied: stats.nodes_dirtied,
             drain_passes: stats.drain_passes,
             paint_passes,
+            reactive_bindings: stats.reactive_bindings,
+            paint_bindings: stats.paint_bindings,
+            damage_nodes: stats.damage_nodes,
+            // Layout already knows how many nodes it evaluated; the sum of its three
+            // dispositions is the count the audit asks for.
+            layout_visits: layout.recomputed_nodes.len()
+                + layout.cached_nodes.len()
+                + layout.boundary_nodes.len(),
         },
         layout: LayoutDiagnostics {
             recomputed_nodes: layout.recomputed_nodes.clone(),
@@ -133,7 +170,15 @@ struct DamageInput<'a> {
     scale_factor: f32,
 }
 
-fn damage_pass(input: DamageInput<'_>) -> (Vec<ResolvedRect>, std::time::Duration) {
+struct DamageOutcome {
+    removed: Vec<ResolvedRect>,
+    elapsed: std::time::Duration,
+    /// Nodes the walk entered: a paint-only frame visits its dirty subtrees, a laid-out one visits
+    /// from the root.
+    visited: usize,
+}
+
+fn damage_pass(input: DamageInput<'_>) -> DamageOutcome {
     let DamageInput {
         scheduler,
         root,
@@ -144,7 +189,7 @@ fn damage_pass(input: DamageInput<'_>) -> (Vec<ResolvedRect>, std::time::Duratio
     let t1 = std::time::Instant::now();
     let removed = scheduler.arena.drain_removed_damage();
     scheduler.arena.bump_tx_frame();
-    {
+    let visited = {
         let _span = tracing::info_span!("Pass::Damage").entered();
         let plan = DamagePlan::compute(
             &mut scheduler.arena,
@@ -162,7 +207,8 @@ fn damage_pass(input: DamageInput<'_>) -> (Vec<ResolvedRect>, std::time::Duratio
         for shift in plan.region.scroll_shifts() {
             frame_damage.push_scroll_shift(shift.clip, shift.delta);
         }
-    }
+        plan.visited_nodes
+    };
     crate::runtime::frame_trace::event(
         "damage",
         format_args!(
@@ -171,7 +217,11 @@ fn damage_pass(input: DamageInput<'_>) -> (Vec<ResolvedRect>, std::time::Duratio
             frame_damage.scroll_shifts(),
         ),
     );
-    (removed, t1.elapsed())
+    DamageOutcome {
+        removed,
+        elapsed: t1.elapsed(),
+        visited,
+    }
 }
 
 pub struct FramePass<'a> {
@@ -185,6 +235,15 @@ pub struct FramePass<'a> {
     pub preserved: Option<ResolvedRect>,
     pub resize_window: bool,
     pub scale_factor: f32,
+    /// What queued input delivery cost before these passes ran, measured by the caller because it
+    /// happens there.
+    pub input: std::time::Duration,
+    /// When the frame began — before its input delivery, not at the first pass.
+    ///
+    /// `timings.total` is measured from here, so the payload's stages are a partition of the frame
+    /// rather than of the passes: a frame whose input section exceeded its pass section used to
+    /// report a total no stage could fit inside.
+    pub started: std::time::Instant,
 }
 
 fn publish_geometry(scheduler: &mut FrameScheduler) {
@@ -296,9 +355,11 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
         preserved,
         resize_window,
         scale_factor,
+        input,
+        started,
     } = pass;
     crate::runtime::component_metrics::begin_frame();
-    let t_start = std::time::Instant::now();
+    let t_start = started;
 
     // The clock already ticked in `Engine::frame`, before input dispatch, so
     // queued gestures measure against this frame's own delta. Ticking again
@@ -307,13 +368,15 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
     //
     // One clock feeds everything time-driven this frame: the reactive tickers that drive
     // userland animation.
-    let t_react0 = std::time::Instant::now();
+    let t_clock0 = std::time::Instant::now();
     // Idle wake bursts: banked time from a gap with no live animation is
     // owed to nobody — spending it would fast-forward the next retarget
     // (up to 12 steps into a fresh segment). Live animation keeps its
     // catch-up (slow frames still converge). Fresh retargets report settled
     // until their first advance, so a toggle out of idle correctly discards.
     let post_dt = advance_clock(scheduler);
+    let t_clock = t_clock0.elapsed();
+    let t_motion0 = std::time::Instant::now();
 
     // Boxes whose slot moved glide into it instead of jumping: the builtin FLIP.
     //
@@ -334,6 +397,7 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
         );
         crate::runtime::frame_trace::event("layout_motion", format_args!("in_flight={in_flight}"));
     }
+    let t_motion = t_motion0.elapsed();
 
     let t0 = std::time::Instant::now();
     let mut layout_res = LayoutResult::default();
@@ -353,13 +417,9 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
     let landing = scheduler.runtime.borrow_mut().take_landing();
     scheduler.arena.set_landing(landing);
 
-    let (mut stats, t_react) = {
+    let mut stats = {
         let _span = tracing::info_span!("Pass::Layout").entered();
-        let t_react = t_react0.elapsed();
-        (
-            scheduler.commit_frame(Constraints::tight(w as f32, h as f32), &mut layout_res),
-            t_react,
-        )
+        scheduler.commit_frame(Constraints::tight(w as f32, h as f32), &mut layout_res)
     };
     // One layout pass consumes one `layout::transaction` window: the frame after
     // it glides again.
@@ -375,6 +435,8 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
         ),
     );
     let t_layout = t0.elapsed();
+
+    let t_post_layout0 = std::time::Instant::now();
 
     // Publish watched geometry after layout and before anything reads it. This is a table rather
     // than signals, so there is no invalidation to reason about: a handle that reads it is asking
@@ -396,13 +458,14 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
     // Whatever those callbacks wrote into a bound signal is applied here, in the same frame.
     // Without this the value would be picked up next frame, and a FLIP would show the row at its
     // destination for one frame before jumping back to animate.
-    let (paint_flags, paint_passes) = scheduler.drain_paint_after_layout();
+    let (paint_flags, paint_passes, paint_bindings) = scheduler.drain_paint_after_layout();
     crate::runtime::frame_trace::event("post_layout", format_args!("paint_passes={paint_passes}"));
     // Post-layout callbacks (a FLIP handler, a follow-up write) dirtied paint in this
     // frame; reporting it keeps `FrameStats` honest, so a benchmark explaining a
     // repaint sees the cause instead of a frame that claims nothing changed.
     stats.flags |= paint_flags;
     stats.paint_passes = paint_passes;
+    stats.paint_bindings = paint_bindings;
     // Marks recorded while the commit ran (drain, reconcile, layout, and the
     // paint drain above) are already represented through explicit pushes; only
     // between-frame writes may accumulate from here on. See
@@ -420,13 +483,17 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
         crate::runtime::scroll_timeline_step::run_scroll_timeline_step(scheduler, h as f32);
     }
 
-    let (removed, t_spatial) = damage_pass(DamageInput {
+    let t_post_layout = t_post_layout0.elapsed();
+
+    let damage = damage_pass(DamageInput {
         scheduler,
         root,
         frame_damage,
         laid_out: stats.laid_out,
         scale_factor,
     });
+    let t_spatial = damage.elapsed;
+    stats.damage_nodes = damage.visited;
 
     // [STAGE0 #19] Idle skip: no layout, no damage, past first frame → reuse scene. Content settle
     // backstop: a frame mid-glide cannot advance while compilation pauses, so unsettled content
@@ -450,13 +517,22 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
 
     let diag = build_diagnostics(DiagnosticsInput {
         frame_counter,
-        timings: (t_start, t_react, t_layout, t_spatial, t_compile),
+        spans: StageSpans { input },
+        timings: (
+            t_start,
+            t_clock,
+            t_motion,
+            t_layout,
+            t_post_layout,
+            t_spatial,
+            t_compile,
+        ),
         stats,
         paint_passes,
         layout: &layout_res,
         frame_damage,
         preserved,
-        removed,
+        removed: damage.removed,
         comp: &comp,
         scene,
     });

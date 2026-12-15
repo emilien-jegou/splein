@@ -25,6 +25,12 @@ use std::{
 
 const RECORD_QUEUE_CAPACITY: usize = 256;
 const RSS_SAMPLE_INTERVAL_FRAMES: u64 = 30;
+/// The fewest frames a measured window collects, whatever its duration says.
+///
+/// A duration alone gives an expensive frame very few samples — a 167 ms frame fits nine of them into
+/// a 1.5 s window, and a p95 over nine samples is nearly a maximum. The floor is what keeps the tail
+/// statistics of a slow rung comparable with those of a fast one.
+const MIN_WINDOW_FRAMES: u64 = 20;
 const MAX_SUMMARY_METADATA_KEYS: usize = 256;
 const MAX_SUMMARY_METADATA_VALUE_BYTES: usize = 4096;
 const MAX_SUMMARY_ACTION_NAMES: usize = 256;
@@ -43,8 +49,26 @@ pub struct FrameRecord {
     pub frame_id: u64,
     pub total_ns: u64,
     pub reactivity_ns: u64,
+    /// Tickers and the builtin layout motion, split from what `layout_ns` covers: the glide is
+    /// work, and the drain it used to sit beside is work of a different kind.
+    pub motion_ns: u64,
+    /// The reactive drain, typed event rounds and portal reconciliation before layout.
+    pub drain_ns: u64,
     pub layout_ns: u64,
+    /// Publication and client work between layout and damage: watched geometry, post-layout
+    /// callbacks, the paint drain they need and the scroll-timeline step.
+    pub post_layout_ns: u64,
     pub spatial_ns: u64,
+    /// Queued input delivery before the passes: clock tick, presence step, dispatch, task pump.
+    pub input_ns: u64,
+    /// Extension overlay injection, between the passes and the present.
+    pub overlay_ns: u64,
+    /// Frame time no named stage accounts for: `total_ns` minus every span above.
+    ///
+    /// Stored as a column rather than derived in a report, because it is the frame telling on
+    /// itself: a large residual is a bug in the instrumentation, visible in every table without
+    /// anyone subtracting by hand.
+    pub unattributed_ns: u64,
     pub compile_ns: u64,
     pub raster_ns: u64,
     pub present_ns: u64,
@@ -53,6 +77,17 @@ pub struct FrameRecord {
     pub upload_cpu_ns: Option<u64>,
     pub encode_submit_cpu_ns: Option<u64>,
     pub layout_nodes: u64,
+    /// Nodes the frame decided to change, bindings the drains walked to decide it, nodes the damage
+    /// plan entered, and layout's disposition decisions (recompute + cache hit + boundary).
+    ///
+    /// The proportionality measurement in counts: `dirtied_nodes` is what the change touched,
+    /// `reactive_bindings` is what it cost to find out, and a pair whose second member tracks the
+    /// tree while the first tracks the change is an O(tree) drain.
+    pub dirtied_nodes: u64,
+    pub reactive_bindings: u64,
+    pub paint_bindings: u64,
+    pub damage_nodes: u64,
+    pub layout_visits: u64,
     pub laid_out: bool,
     pub damage_rects: u64,
     pub chunks: u64,
@@ -76,6 +111,20 @@ pub struct FrameRecord {
     pub renderer_rect_vertices: Option<u64>,
     pub renderer_glyph_vertices: Option<u64>,
     pub renderer_image_vertices: Option<u64>,
+    /// Draws the plan absorbed into another draw, and draws the frame skipped because the op's own
+    /// clip excluded its geometry.
+    ///
+    /// Recorded beside the draw count because the three numbers are one measurement: what the
+    /// batching did, what the repaint no longer paid for, and what the frame still issued. A change
+    /// that lowers `renderer_draw_calls` without moving either of these did not batch anything.
+    pub renderer_merged_draws: Option<u64>,
+    pub renderer_culled_draws: Option<u64>,
+    /// Vertices a retained chunk re-emitted this frame, copied back into the live buffers.
+    ///
+    /// CPU work a chunk-cache hit does not make free, and the one replay cost the suite could not
+    /// see: read it against `renderer_rect_vertices`, since a frame whose replay equals its geometry
+    /// was re-emitted entirely from cache.
+    pub renderer_replayed_vertices: Option<u64>,
     /// GPU time of the frame's passes, per phase, as the backend measured it.
     ///
     /// A frame late by construction: a timestamp pair is only readable once the GPU has run the
@@ -91,6 +140,22 @@ pub struct FrameRecord {
     pub gpu_overlay_ns: Option<u64>,
     pub gpu_blit_ns: Option<u64>,
     pub gpu_ns_frame: Option<u64>,
+}
+
+/// Primitives a frame's geometry sums to: three vertices per triangle, across every kind.
+///
+/// This is the geometry workload in the unit the GPU actually processes. It is derived rather than
+/// stored, for two reasons that agree: every backend counts vertices and none counts triangles, and
+/// a projection costs no change to the stored record — so the number exists for runs recorded before
+/// it did, which is what makes an old baseline still comparable with a new one. A frame missing any
+/// of the three counters has no answer rather than a partial sum, so an absent counter never reads
+/// as a small frame.
+#[must_use]
+pub fn frame_triangles(frame: &FrameRecord) -> Option<u64> {
+    let rects = frame.renderer_rect_vertices?;
+    let glyphs = frame.renderer_glyph_vertices?;
+    let images = frame.renderer_image_vertices?;
+    Some((rects + glyphs + images) / 3)
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -619,11 +684,22 @@ pub struct BenchExtension {
     observed_markers: BTreeSet<Marker>,
     resize_ramp: Option<ResizeRampState>,
     window_appearance_status_recorded: bool,
+    /// Whether this run has already recorded whether the PMU is readable here.
+    pmu_status_recorded: bool,
     first_render: bool,
     demanded_metrics: BTreeSet<String>,
     process_cpu_start: Option<(Instant, u64, u64)>,
     process_started_at: Option<Instant>,
     gpu_sampler: Option<NvidiaGpuSampler>,
+    /// The hardware counters attached for the current window, where the host allows them.
+    ///
+    /// Attached on the first *measured* frame rather than at run start, so the warmup frames a
+    /// scenario spends composing its materials are not counted as workload.
+    #[cfg(target_os = "linux")]
+    pmu_sampler: Option<crate::counters::PmuSampler>,
+    /// Whether this host already refused the counters, so the probe is not repeated per frame.
+    #[cfg(target_os = "linux")]
+    pmu_refused: bool,
     backend_device: Option<String>,
     startup_frames_seen: u64,
     startup_frame_limit: u64,
@@ -681,8 +757,17 @@ struct FrameWindow {
     scenario_id: String,
     warmup_frames: u64,
     sample_frames: u64,
+    /// How long the measured window runs for, when it closes on time rather than on the frame cap.
+    ///
+    /// A frame count alone makes a cheap workload's window a blink: forty frames of a small tree
+    /// finish in fifty milliseconds, which is too short to look at and too short to be a sample of
+    /// anything. The duration is the window; the count is the ceiling that stops a fast one running
+    /// forever.
+    sample_seconds: Option<f64>,
     frames_seen: u64,
     measured_frames: u64,
+    /// When the first measured frame was recorded, for [`Self::sample_seconds`].
+    measured_from: Option<Instant>,
     started: bool,
     stop: bool,
 }
@@ -698,11 +783,19 @@ impl BenchExtension {
         scenario_id: impl Into<String>,
         warmup_frames: u64,
         sample_frames: u64,
+        /// The window's duration; omitted means the frame cap alone closes it.
+        sample_seconds: Option<f64>,
     ) -> std::io::Result<(Self, BenchHandle)> {
         if sample_frames == 0 {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
                 "sample_frames must be greater than zero",
+            ));
+        }
+        if sample_seconds.is_some_and(|seconds| !(seconds.is_finite() && seconds > 0.0)) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "sample_seconds must be a positive duration",
             ));
         }
         Self::create_inner(
@@ -712,8 +805,10 @@ impl BenchExtension {
                 scenario_id: scenario_id.into(),
                 warmup_frames,
                 sample_frames,
+                sample_seconds,
                 frames_seen: 0,
                 measured_frames: 0,
+                measured_from: None,
                 started: false,
                 stop: false,
             }),
@@ -803,17 +898,64 @@ impl BenchExtension {
                 observed_markers: BTreeSet::new(),
                 resize_ramp,
                 window_appearance_status_recorded: false,
+                pmu_status_recorded: false,
                 first_render: false,
                 demanded_metrics: extension_demanded_metrics,
                 process_cpu_start: None,
                 process_started_at: None,
                 gpu_sampler: None,
+                #[cfg(target_os = "linux")]
+                pmu_sampler: None,
+                #[cfg(target_os = "linux")]
+                pmu_refused: false,
                 backend_device: None,
                 startup_frames_seen: 0,
                 startup_frame_limit: pacing_hz,
             },
             handle,
         ))
+    }
+
+    /// Attaches the hardware counters for the current window, once.
+    ///
+    /// Called as the last warmup frame closes — the last moment before the first measured frame's
+    /// work — and again on every measured frame, where a sampler is already present and the call is
+    /// a no-op. One `perf` attach covers the whole window, so the measurement costs one process per
+    /// scenario rather than one per frame, and the warmup frames the scenario spends composing its
+    /// materials are outside the count.
+    ///
+    /// A scenario with *no* warmup has no last warmup frame to attach on, so its counters start with
+    /// the first measured frame's record and cover one frame fewer than the window reports — the one
+    /// case where the per-frame rate is low by 1/N. Every workload here declares a warmup.
+    #[cfg(target_os = "linux")]
+    fn attach_pmu(&mut self) {
+        if !self.demands_pmu() || self.pmu_sampler.is_some() || self.pmu_refused {
+            return;
+        }
+        match crate::counters::PmuSampler::start() {
+            Ok(sampler) => self.pmu_sampler = Some(sampler),
+            Err(reason) => {
+                // A refusal is a property of the host, not of the frame, so it is learned once. Left
+                // unremembered, every measured frame would retry four `perf_event_open` calls and
+                // write a metadata record — inside the window, during the frames it is timing.
+                self.pmu_refused = true;
+                drop(
+                    self.handle
+                        .set_metadata("pmu_measurement", format!("unavailable: {reason}")),
+                );
+            }
+        }
+    }
+
+    /// Whether any window should attach the hardware counters.
+    ///
+    /// One attach measures all four events, so one demanded metric turns the whole group on: the
+    /// cost is a process and four counters, and reading three of them is the same attach as four.
+    #[cfg(target_os = "linux")]
+    fn demands_pmu(&self) -> bool {
+        self.demanded_metrics
+            .iter()
+            .any(|metric| metric.starts_with("system.pmu_"))
     }
 
     fn demands_process_cpu(&self) -> bool {
@@ -892,6 +1034,27 @@ impl BenchExtension {
             "process_startup_status",
             "available: process main entry to successful presentation",
         ));
+    }
+}
+
+/// Records one window's hardware counters, divided by the frames they cover.
+///
+/// Per frame because a window's length is a property of the scenario and not of the work: 600 frames
+/// and 900 frames of the same scene should report the same instruction count, and the report can then
+/// compare a scenario against itself across a code change without knowing whether frames were dropped.
+/// An event the host multiplexed out is simply absent — never a zero, which would read as a win.
+#[cfg(target_os = "linux")]
+fn record_pmu_counters(handle: &BenchHandle, counters: &BTreeMap<String, u64>, frames: u64) {
+    let per_frame = frames.max(1) as f64;
+    for (event, metric) in [
+        ("instructions", "system.pmu_instructions_per_frame"),
+        ("branches", "system.pmu_branches_per_frame"),
+        ("cycles", "system.pmu_cycles_per_frame"),
+        ("cache-misses", "system.pmu_cache_misses_per_frame"),
+    ] {
+        if let Some(value) = counters.get(event) {
+            drop(handle.counter(metric, *value as f64 / per_frame));
+        }
     }
 }
 
@@ -1150,6 +1313,28 @@ impl Drop for BenchExtension {
                     .set_metadata(format!("marker_status.{}", marker.id()), status),
             );
         }
+        // A window that ends early — a timeout, an error, an app that exits — leaves the hardware
+        // counters attached and never read. Every other absence in this recorder is a sentence, and
+        // these are the numbers the run existed for, so the drop has to say so rather than leave a
+        // reader to conclude the CPU retired nothing.
+        #[cfg(target_os = "linux")]
+        if let Some(sampler) = self.pmu_sampler.take() {
+            let frames = self
+                .window
+                .as_ref()
+                .map(|window| window.measured_frames)
+                .unwrap_or(0);
+            drop(self.handle.set_metadata(
+                "pmu_measurement",
+                format!(
+                    "unavailable: the window closed after {frames} measured frames, before its \
+                     counters were read"
+                ),
+            ));
+            // Not recorded as metrics on purpose: a partial window's per-frame rate is not this
+            // scenario's rate, and the refusal above already says which frames went uncounted.
+            drop(sampler.finish());
+        }
         riode_core::runtime::set_renderer_timing_enabled(false);
         riode_core::runtime::set_demanded_markers(&[]);
     }
@@ -1288,21 +1473,37 @@ impl BenchExtension {
         diagnostics: &FrameDiagnostics,
         marker_samples: riode_core::runtime::MarkerSamples,
     ) {
-        let started_scenario = {
+        let (started_scenario, warmup_frame, attach_counters) = {
             let Some(window) = &mut self.window else {
                 return;
             };
             window.frames_seen += 1;
+            // The last warmup frame's record is the last thing that happens before the work of the
+            // first measured frame, so it is where the hardware counters have to start. Attached a
+            // frame later — after the first measured frame has been through the pipeline — every
+            // window counts N-1 frames of work and divides by N, a rate that depends on how long
+            // the window is.
+            let attach = window.frames_seen == window.warmup_frames;
             if window.frames_seen <= window.warmup_frames || window.stop {
-                return;
-            }
-            if window.started {
-                None
+                (None, true, attach)
+            } else if window.started {
+                (None, false, attach)
             } else {
                 window.started = true;
-                Some(window.scenario_id.clone())
+                (Some(window.scenario_id.clone()), false, attach)
             }
         };
+        if attach_counters {
+            // Guarded inside the branch, not around it: the flag is read on every platform so it is
+            // not an unused variable where the counters do not exist.
+            #[cfg(target_os = "linux")]
+            self.attach_pmu();
+        }
+        if warmup_frame {
+            // Warmup is not workload: the frame is counted (that is what `frames_seen` is for) and
+            // goes no further — no samples, no chunk, no metrics.
+            return;
+        }
         self.observed_markers.extend(
             self.demanded_markers
                 .iter()
@@ -1312,13 +1513,28 @@ impl BenchExtension {
         if let Some(scenario_id) = started_scenario {
             self.start_window_measurement(&scenario_id);
         }
+        #[cfg(target_os = "linux")]
+        self.attach_pmu();
         let handle = &self.handle;
         let completed = {
             let window = self.window.as_mut().expect("window checked above");
             let next_measured = window.measured_frames + 1;
+            let recorded_at = Instant::now();
+            window.measured_from.get_or_insert(recorded_at);
+            // Either bound closes the window: the cap stops a cheap workload from sampling for
+            // longer than it took, and the duration stops an expensive one from sampling fewer
+            // frames than a percentile needs.
+            let elapsed = window.sample_seconds.zip(window.measured_from).is_some_and(
+                |(seconds, from)| recorded_at.duration_since(from).as_secs_f64() >= seconds,
+            );
+            let closing = next_measured == window.sample_frames
+                || (elapsed && next_measured >= MIN_WINDOW_FRAMES);
+            // The closing frame is sampled whether or not it lands on the interval: a window that
+            // closes on the clock can end between two interval samples, and the peak it exists to
+            // report is the peak of the frames it actually recorded.
             let sample_rss = window.measured_frames == 0
                 || next_measured.is_multiple_of(RSS_SAMPLE_INTERVAL_FRAMES)
-                || next_measured == window.sample_frames;
+                || closing;
             Self::send_frame(handle, diagnostics);
             Self::send_semantic_markers(handle, marker_samples, &self.demanded_markers);
             if sample_rss {
@@ -1326,7 +1542,7 @@ impl BenchExtension {
                 record_gpu_bytes(handle, diagnostics);
             }
             window.measured_frames += 1;
-            if window.measured_frames == window.sample_frames {
+            if closing {
                 window.stop = true;
                 Some(window.scenario_id.clone())
             } else {
@@ -1336,6 +1552,23 @@ impl BenchExtension {
         if let Some(scenario_id) = completed {
             if let Some(sampler) = &self.gpu_sampler {
                 sampler.stop_sampling();
+            }
+            // The window is over, so the counters stop here rather than at process exit: a run that
+            // plays two scenarios would otherwise divide three scenarios' instructions by one
+            // scenario's frames.
+            #[cfg(target_os = "linux")]
+            if let Some(sampler) = self.pmu_sampler.take() {
+                let frames = self
+                    .window
+                    .as_ref()
+                    .map(|window| window.measured_frames)
+                    .unwrap_or(0);
+                let reading = sampler.finish();
+                drop(
+                    self.handle
+                        .set_metadata("pmu_measurement", reading.status(frames)),
+                );
+                record_pmu_counters(&self.handle, &reading.counters, frames);
             }
             finish_process_cpu_measurement(
                 &self.handle,
@@ -1357,6 +1590,20 @@ impl BenchExtension {
                     "unavailable: platform process CPU accounting is unsupported",
                 ));
             }
+        }
+        // Whether the hardware counters are readable is a fact about this host, so it is recorded
+        // once per run rather than per sample: retired instructions, branches, cycles and cache
+        // misses are the suite's most stable numbers — they barely move between two runs of the same
+        // workload — and they are also the ones a locked-down kernel can turn into a silent zero.
+        // The absence is stored as a sentence naming the refusal, so a report never mistakes "could
+        // not read" for "measured nothing".
+        #[cfg(target_os = "linux")]
+        if !self.pmu_status_recorded {
+            self.pmu_status_recorded = true;
+            drop(
+                self.handle
+                    .set_metadata("pmu_status", crate::counters::probe().status()),
+            );
         }
         if self.demanded_metrics.contains("system.gpu_utilization_pct")
             && self.gpu_sampler.is_none()
@@ -1424,8 +1671,14 @@ impl BenchExtension {
             frame_id,
             total_ns: duration_ns(timings.total),
             reactivity_ns: duration_ns(timings.reactivity),
+            motion_ns: duration_ns(timings.motion),
+            drain_ns: duration_ns(timings.drain),
             layout_ns: duration_ns(timings.layout),
+            post_layout_ns: duration_ns(timings.post_layout),
             spatial_ns: duration_ns(timings.spatial),
+            input_ns: duration_ns(timings.input),
+            overlay_ns: duration_ns(timings.overlay),
+            unattributed_ns: duration_ns(timings.unattributed),
             compile_ns: duration_ns(timings.compile),
             raster_ns: duration_ns(timings.raster),
             present_ns: duration_ns(timings.present),
@@ -1434,6 +1687,11 @@ impl BenchExtension {
             upload_cpu_ns: diagnostics.renderer.upload_cpu_ns,
             encode_submit_cpu_ns: diagnostics.renderer.encode_submit_cpu_ns,
             layout_nodes: layout.total_nodes as u64,
+            dirtied_nodes: diagnostics.invalidation.nodes_dirtied as u64,
+            reactive_bindings: diagnostics.invalidation.reactive_bindings as u64,
+            paint_bindings: diagnostics.invalidation.paint_bindings as u64,
+            damage_nodes: diagnostics.invalidation.damage_nodes as u64,
+            layout_visits: diagnostics.invalidation.layout_visits as u64,
             laid_out: layout.laid_out,
             damage_rects: spatial.damaged_rects.len() as u64,
             chunks: compile.chunks_emitted as u64,
@@ -1452,6 +1710,9 @@ impl BenchExtension {
             renderer_rect_vertices: diagnostics.renderer.rect_vertices,
             renderer_glyph_vertices: diagnostics.renderer.glyph_vertices,
             renderer_image_vertices: diagnostics.renderer.image_vertices,
+            renderer_merged_draws: diagnostics.renderer.merged_draws,
+            renderer_culled_draws: diagnostics.renderer.culled_draws,
+            renderer_replayed_vertices: diagnostics.renderer.replayed_vertices,
             gpu_scene_ns: gpu.and_then(|times| times.scene_ns),
             gpu_layer_ns: gpu.and_then(|times| times.layer_ns),
             gpu_chain_ns: gpu.and_then(|times| times.chain_ns),
@@ -1523,7 +1784,18 @@ struct Writer {
 const FRAME_METRIC_NAMES: &[&str] = &[
     "total_ns",
     "reactivity_ns",
+    "motion_ns",
+    "drain_ns",
+    "input_ns",
+    "overlay_ns",
+    "unattributed_ns",
+    "dirtied_nodes",
+    "reactive_bindings",
+    "paint_bindings",
+    "damage_nodes",
+    "layout_visits",
     "layout_ns",
+    "post_layout_ns",
     "spatial_ns",
     "compile_ns",
     "raster_ns",
@@ -1548,6 +1820,10 @@ const FRAME_METRIC_NAMES: &[&str] = &[
     "renderer_rect_vertices",
     "renderer_glyph_vertices",
     "renderer_image_vertices",
+    "renderer_merged_draws",
+    "renderer_culled_draws",
+    "renderer_replayed_vertices",
+    "renderer_triangles",
     "renderer_compositions",
     "compose_cpu_ns",
     "gpu_scene_ns",
@@ -1560,15 +1836,68 @@ const FRAME_METRIC_NAMES: &[&str] = &[
     "gpu_blit_ns",
 ];
 
+/// Work counters whose metric id differs from the frame column that holds them.
+///
+/// The two spellings answer different questions and both are right. A *column* names the subsystem
+/// that measured it (`renderer_draw_calls`), because that is what a frame record is a list of. A
+/// *metric id* names the question a scenario asks (`frame.draw_calls`), because that is what a
+/// report claims. Keeping them apart is what lets the id stay short without the record lying about
+/// where the number came from.
+const FRAME_METRIC_ALIASES: &[(&str, &str)] = &[
+    ("triangles", "renderer_triangles"),
+    ("passes", "renderer_passes"),
+    ("draw_calls", "renderer_draw_calls"),
+    ("scene_ops", "renderer_scene_ops"),
+    ("uploaded_bytes", "renderer_uploaded_bytes"),
+    ("compositions", "renderer_compositions"),
+    ("merged_draws", "renderer_merged_draws"),
+    ("culled_draws", "renderer_culled_draws"),
+    ("replayed_vertices", "renderer_replayed_vertices"),
+];
+
+/// The metric id a collected column is summarised under — the inverse of [`FRAME_METRIC_ALIASES`].
+///
+/// Collection gates on the column a frame record holds (`renderer_draw_calls`); a summary is read
+/// back by metric id (`frame.draw_calls`), because that is what a scenario demands and a report
+/// names. So the summary has to be keyed by the id: keyed by the column, every aliased work counter
+/// is stored under a spelling no scenario can demand and no report can ask for, and the run is
+/// refused as "missing demanded metric" with the number sitting in the store beside it.
+pub fn metric_id_name(column: &'static str) -> &'static str {
+    FRAME_METRIC_ALIASES
+        .iter()
+        .find(|(_, held)| *held == column)
+        .map_or(column, |(alias, _)| *alias)
+}
+
 impl Writer {
     fn new(config: WriterConfig) -> Self {
         let demanded_frame_metrics = config.demanded_metrics.as_ref().map(|demanded| {
-            FRAME_METRIC_NAMES
-                .iter()
-                .copied()
-                .filter(|name| demanded.contains(&format!("frame.{name}")))
-                .collect()
+            // The demanded set holds metric ids; this set holds the *columns* the writer records,
+            // which is what `record` gates on. A column is reached by its own name or, for the work
+            // counters, by the short id a scenario writes.
+            let mut columns: BTreeSet<&'static str> = BTreeSet::new();
+            for id in demanded {
+                let Some(name) = id.strip_prefix("frame.") else {
+                    continue;
+                };
+                if let Some(column) = FRAME_METRIC_NAMES.iter().copied().find(|held| *held == name) {
+                    columns.insert(column);
+                } else if let Some((_, column)) = FRAME_METRIC_ALIASES
+                    .iter()
+                    .find(|(alias, _)| *alias == name)
+                {
+                    columns.insert(column);
+                }
+            }
+            columns
         });
+        // Every declared series starts present and empty, so a window that never had the frame that
+        // would answer one still stores the answer rather than failing validation for a missing key.
+        let timeseries = config
+            .timeseries_policy
+            .iter()
+            .map(|policy| (policy.metric.clone(), Vec::new()))
+            .collect();
         Self {
             store: config.store,
             run_id: config.run_id,
@@ -1587,7 +1916,7 @@ impl Writer {
             semantic_metric_samples: BTreeMap::new(),
             marker_availability: BTreeMap::new(),
             milestones: BTreeMap::new(),
-            timeseries: BTreeMap::new(),
+            timeseries,
             marker_sample_frames: BTreeMap::new(),
             metadata: BTreeMap::new(),
             scenarios_started: BTreeSet::new(),
@@ -1656,10 +1985,14 @@ impl Writer {
             {
                 continue;
             }
+            // The entry is created before the value is read, so a declared series that no frame could
+            // answer — a GPU stage on a backend that cannot time it, an encode on a frame that
+            // submitted nothing — is stored as an empty list rather than as a missing key. A missing
+            // key refuses the run; an empty list is the answer.
+            let points = self.timeseries.entry(policy.metric.clone()).or_default();
             let Some(value) = frame_metric_value(frame, &policy.metric) else {
                 continue;
             };
-            let points = self.timeseries.entry(policy.metric.clone()).or_default();
             if points.len() < policy.max_points {
                 points.push(TimeseriesPoint {
                     sample_index: self.frame_count as u64,
@@ -1738,18 +2071,24 @@ impl Writer {
         let Some(value) = numeric_value(event.value.as_ref()) else {
             return;
         };
-        let seen = self
+        let first_of_frame = self
             .marker_sample_frames
             .entry(event.name.clone())
-            .or_default();
-        if !seen.insert(event.frame_id) {
-            self.note_drop(1);
-            return;
-        }
-        self.semantic_metric_samples
-            .entry(event.name.clone())
             .or_default()
-            .push(value);
+            .insert(event.frame_id);
+        // A marker that fires once per batch rather than once per frame is normal — one glyph run,
+        // one raster batch — so a second invocation in a frame is *work*, not a lost record. The
+        // frame's value is the sum of its invocations, which is what the event path aggregates to
+        // and what makes the per-frame distribution one sample per frame either way.
+        let samples = self
+            .semantic_metric_samples
+            .entry(event.name.clone())
+            .or_default();
+        if first_of_frame {
+            samples.push(value);
+        } else if let Some(last) = samples.last_mut() {
+            *last += value;
+        }
         for policy in &self.timeseries_policy {
             if policy.metric != event.name
                 || !(self.frame_count as u64).is_multiple_of(policy.every_frames)
@@ -1757,12 +2096,20 @@ impl Writer {
                 continue;
             }
             let points = self.timeseries.entry(policy.metric.clone()).or_default();
-            if points.len() < policy.max_points {
-                points.push(TimeseriesPoint {
-                    sample_index: self.frame_count as u64,
-                    frame_id: event.frame_id,
-                    value,
-                });
+            if first_of_frame {
+                if points.len() < policy.max_points {
+                    points.push(TimeseriesPoint {
+                        sample_index: self.frame_count as u64,
+                        frame_id: event.frame_id,
+                        value,
+                    });
+                }
+            } else if let Some(point) = points.last_mut() {
+                // The same frame again: fold the extra invocation into the point it belongs to
+                // rather than counting it as loss or storing a second point for one frame.
+                if point.frame_id == event.frame_id {
+                    point.value += value;
+                }
             }
         }
     }
@@ -2042,7 +2389,18 @@ fn collect_frame_metrics(
     };
     record("total_ns", frame.total_ns as f64);
     record("reactivity_ns", frame.reactivity_ns as f64);
+    record("motion_ns", frame.motion_ns as f64);
+    record("drain_ns", frame.drain_ns as f64);
+    record("input_ns", frame.input_ns as f64);
+    record("overlay_ns", frame.overlay_ns as f64);
+    record("unattributed_ns", frame.unattributed_ns as f64);
+    record("dirtied_nodes", frame.dirtied_nodes as f64);
+    record("reactive_bindings", frame.reactive_bindings as f64);
+    record("paint_bindings", frame.paint_bindings as f64);
+    record("damage_nodes", frame.damage_nodes as f64);
+    record("layout_visits", frame.layout_visits as f64);
     record("layout_ns", frame.layout_ns as f64);
+    record("post_layout_ns", frame.post_layout_ns as f64);
     record("spatial_ns", frame.spatial_ns as f64);
     record("compile_ns", frame.compile_ns as f64);
     record("raster_ns", frame.raster_ns as f64);
@@ -2066,6 +2424,9 @@ fn collect_frame_metrics(
         ("renderer_rect_vertices", frame.renderer_rect_vertices),
         ("renderer_glyph_vertices", frame.renderer_glyph_vertices),
         ("renderer_image_vertices", frame.renderer_image_vertices),
+        ("renderer_merged_draws", frame.renderer_merged_draws),
+        ("renderer_culled_draws", frame.renderer_culled_draws),
+        ("renderer_replayed_vertices", frame.renderer_replayed_vertices),
         ("renderer_compositions", frame.renderer_compositions),
         ("compose_cpu_ns", frame.compose_cpu_ns),
         ("gpu_scene_ns", frame.gpu_scene_ns),
@@ -2082,6 +2443,9 @@ fn collect_frame_metrics(
             record(name, value as f64);
         }
     }
+    if let Some(triangles) = frame_triangles(frame) {
+        record("renderer_triangles", triangles as f64);
+    }
     record("layout_nodes", frame.layout_nodes as f64);
     record("damage_rects", frame.damage_rects as f64);
     record("chunks", frame.chunks as f64);
@@ -2091,22 +2455,80 @@ fn collect_frame_metrics(
     record("surface_draws", frame.surface_draws as f64);
 }
 
-fn frame_metric_value(frame: &FrameRecord, metric: &str) -> Option<f64> {
-    Some(match metric {
-        "frame.total_ns" => frame.total_ns as f64,
-        "frame.reactivity_ns" => frame.reactivity_ns as f64,
-        "frame.layout_ns" => frame.layout_ns as f64,
-        "frame.spatial_ns" => frame.spatial_ns as f64,
-        "frame.compile_ns" => frame.compile_ns as f64,
-        "frame.raster_ns" => frame.raster_ns as f64,
-        "frame.present_ns" => frame.present_ns as f64,
-        "frame.present_interval_ns" => frame.present_interval_ns? as f64,
-        "frame.scene_build_ns" => frame.scene_build_ns? as f64,
-        "frame.upload_cpu_ns" => frame.upload_cpu_ns? as f64,
-        "frame.encode_submit_cpu_ns" => frame.encode_submit_cpu_ns? as f64,
-        "frame.compose_cpu_ns" => frame.compose_cpu_ns? as f64,
-        _ => return None,
-    })
+/// One frame metric the timeseries path can store: how to read it off a frame, and whether a frame
+/// can be missing it.
+///
+/// The two are written together because they are one fact. A metric backed by an `Option` field is
+/// absent on every frame that did no such work — a frame whose content did not change submits no
+/// encode — so a sampling window over it holds fewer points than it sampled frames. The store
+/// validator has to know that, or it refuses a truthful run for not having one point per frame;
+/// and the way it learns it is this table, so the projection and the optionality cannot drift into
+/// two hand-kept lists that disagree.
+struct FrameMetricArm {
+    id: &'static str,
+    value: fn(&FrameRecord) -> Option<f64>,
+    optional: bool,
+}
+
+/// The GPU stages are all optional, and without their rows the timeseries path would skip the
+/// value outright (`let Some(value) = … else { continue }`), so a profile that captures a GPU stage
+/// would store no point at all and the report would render an empty distribution with no reason
+/// beside it — the one shape of absence this suite is supposed to never produce.
+const FRAME_METRIC_ARMS: &[FrameMetricArm] = &[
+    FrameMetricArm { id: "frame.total_ns", value: |frame| Some(frame.total_ns as f64), optional: false },
+    FrameMetricArm { id: "frame.reactivity_ns", value: |frame| Some(frame.reactivity_ns as f64), optional: false },
+    FrameMetricArm { id: "frame.motion_ns", value: |frame| Some(frame.motion_ns as f64), optional: false },
+    FrameMetricArm { id: "frame.drain_ns", value: |frame| Some(frame.drain_ns as f64), optional: false },
+    FrameMetricArm { id: "frame.input_ns", value: |frame| Some(frame.input_ns as f64), optional: false },
+    FrameMetricArm { id: "frame.overlay_ns", value: |frame| Some(frame.overlay_ns as f64), optional: false },
+    FrameMetricArm { id: "frame.unattributed_ns", value: |frame| Some(frame.unattributed_ns as f64), optional: false },
+    FrameMetricArm { id: "frame.dirtied_nodes", value: |frame| Some(frame.dirtied_nodes as f64), optional: false },
+    FrameMetricArm { id: "frame.reactive_bindings", value: |frame| Some(frame.reactive_bindings as f64), optional: false },
+    FrameMetricArm { id: "frame.paint_bindings", value: |frame| Some(frame.paint_bindings as f64), optional: false },
+    FrameMetricArm { id: "frame.damage_nodes", value: |frame| Some(frame.damage_nodes as f64), optional: false },
+    FrameMetricArm { id: "frame.layout_visits", value: |frame| Some(frame.layout_visits as f64), optional: false },
+    FrameMetricArm { id: "frame.layout_ns", value: |frame| Some(frame.layout_ns as f64), optional: false },
+    FrameMetricArm { id: "frame.post_layout_ns", value: |frame| Some(frame.post_layout_ns as f64), optional: false },
+    FrameMetricArm { id: "frame.spatial_ns", value: |frame| Some(frame.spatial_ns as f64), optional: false },
+    FrameMetricArm { id: "frame.compile_ns", value: |frame| Some(frame.compile_ns as f64), optional: false },
+    FrameMetricArm { id: "frame.raster_ns", value: |frame| Some(frame.raster_ns as f64), optional: false },
+    FrameMetricArm { id: "frame.present_ns", value: |frame| Some(frame.present_ns as f64), optional: false },
+    FrameMetricArm { id: "frame.present_interval_ns", value: |frame| frame.present_interval_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.scene_build_ns", value: |frame| frame.scene_build_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.upload_cpu_ns", value: |frame| frame.upload_cpu_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.encode_submit_cpu_ns", value: |frame| frame.encode_submit_cpu_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.compose_cpu_ns", value: |frame| frame.compose_cpu_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.triangles", value: |frame| frame_triangles(frame).map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.passes", value: |frame| frame.renderer_passes.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.draw_calls", value: |frame| frame.renderer_draw_calls.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.scene_ops", value: |frame| frame.renderer_scene_ops.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.merged_draws", value: |frame| frame.renderer_merged_draws.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.culled_draws", value: |frame| frame.renderer_culled_draws.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.replayed_vertices", value: |frame| frame.renderer_replayed_vertices.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.uploaded_bytes", value: |frame| frame.renderer_uploaded_bytes.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.compositions", value: |frame| frame.renderer_compositions.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.gpu_scene_ns", value: |frame| frame.gpu_scene_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.gpu_layer_ns", value: |frame| frame.gpu_layer_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.gpu_chain_ns", value: |frame| frame.gpu_chain_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.gpu_composite_ns", value: |frame| frame.gpu_composite_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.gpu_restore_ns", value: |frame| frame.gpu_restore_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.gpu_backdrop_ns", value: |frame| frame.gpu_backdrop_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.gpu_overlay_ns", value: |frame| frame.gpu_overlay_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.gpu_blit_ns", value: |frame| frame.gpu_blit_ns.map(|value| value as f64), optional: true },
+];
+
+fn frame_metric_arm(metric: &str) -> Option<&'static FrameMetricArm> {
+    FRAME_METRIC_ARMS.iter().find(|arm| arm.id == metric)
+}
+
+pub fn frame_metric_value(frame: &FrameRecord, metric: &str) -> Option<f64> {
+    frame_metric_arm(metric).and_then(|arm| (arm.value)(frame))
+}
+
+/// Whether a frame metric can be absent on a sampled frame, which is what tells the store
+/// validator to accept fewer points than the sampling window had frames.
+pub fn frame_metric_is_optional(metric: &str) -> bool {
+    frame_metric_arm(metric).is_some_and(|arm| arm.optional)
 }
 
 fn marker_availability_summary(writer: &Writer) -> BTreeMap<String, MarkerAvailabilitySummary> {
@@ -2148,7 +2570,12 @@ fn make_summary(writer: &Writer) -> Summary {
         .metric_samples
         .iter()
         .filter(|(_, values)| !values.is_empty())
-        .map(|(name, values)| (format!("frame.{name}"), summarize(values.clone())))
+        .map(|(name, values)| {
+            (
+                format!("frame.{}", metric_id_name(name)),
+                summarize(values.clone()),
+            )
+        })
         .collect();
     let actions = writer
         .action_samples
@@ -2185,6 +2612,19 @@ fn make_summary(writer: &Writer) -> Summary {
         .map(|(id, values)| (id.clone(), summarize(values.clone())))
         .collect();
     let marker_availability = marker_availability_summary(writer);
+    // A kernel without `smaps_rollup` reports no PSS/USS at all, and the summary would then carry
+    // zero bytes for both — a measurement that never happened, printed as "0.0 MiB". The sentence
+    // is the same shape every other absence in this recorder takes.
+    let mut metadata = writer.metadata.clone();
+    if writer.process_pss_samples.is_empty() || writer.process_uss_samples.is_empty() {
+        metadata.insert(
+            "memory_detail_status".to_owned(),
+            BenchValue::String(
+                "unavailable: the kernel reported no PSS/USS (needs /proc/self/smaps_rollup)"
+                    .to_owned(),
+            ),
+        );
+    }
     Summary {
         schema_version: 2,
         dropped_records: writer.dropped.load(Ordering::Relaxed),
@@ -2225,7 +2665,7 @@ fn make_summary(writer: &Writer) -> Summary {
         marker_availability,
         milestones: writer.milestones.clone(),
         timeseries: writer.timeseries.clone(),
-        metadata: writer.metadata.clone(),
+        metadata,
         scenarios_started: writer.scenarios_started.clone(),
         scenarios_ended: writer.scenarios_ended.clone(),
         incomplete_actions: writer.action_starts.len(),
@@ -2442,6 +2882,63 @@ mod tests {
     use super::*;
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    /// A work counter is demanded and read by its metric id, and stored in a frame record under the
+    /// column that measured it. Keying the summary by the column instead is silent: the number is
+    /// in the store, and every run is refused as "missing demanded metric" with it sitting there.
+    #[test]
+    fn work_counters_are_summarised_under_the_metric_id_that_names_them() {
+        for (metric_id, column) in [
+            ("draw_calls", "renderer_draw_calls"),
+            ("scene_ops", "renderer_scene_ops"),
+            ("triangles", "renderer_triangles"),
+            ("passes", "renderer_passes"),
+            ("compositions", "renderer_compositions"),
+            ("merged_draws", "renderer_merged_draws"),
+            ("culled_draws", "renderer_culled_draws"),
+            ("replayed_vertices", "renderer_replayed_vertices"),
+            ("uploaded_bytes", "renderer_uploaded_bytes"),
+        ] {
+            assert_eq!(metric_id_name(column), metric_id);
+        }
+        // A column that is already spelled like its id is left alone, including the GPU stages and
+        // the durations.
+        for column in ["raster_ns", "gpu_scene_ns", "total_ns"] {
+            assert_eq!(metric_id_name(column), column);
+        }
+    }
+
+    /// Optionality is declared, so nothing stops a row from claiming a metric is always present
+    /// while its projection returns `None` on a frame that did no such work — and that pair makes
+    /// the store validator refuse every truthful run over it. A frame with no work at all is the
+    /// case that separates the two: a present metric must answer even then, an optional one must
+    /// not.
+    #[test]
+    fn optionality_matches_what_the_projection_answers() {
+        let empty = FrameRecord::default();
+        for arm in FRAME_METRIC_ARMS {
+            let answered = (arm.value)(&empty).is_some();
+            assert_eq!(
+                answered, !arm.optional,
+                "{} answers {answered} on an empty frame but declares optional={}",
+                arm.id, arm.optional
+            );
+        }
+    }
+
+    /// The alias table has to be a bijection: two ids on one column would make which id a stored
+    /// number belongs to a matter of table order.
+    #[test]
+    fn the_metric_alias_table_has_one_entry_per_column() {
+        let mut columns: Vec<&str> = FRAME_METRIC_ALIASES
+            .iter()
+            .map(|(_, column)| *column)
+            .collect();
+        columns.sort_unstable();
+        let unique = columns.len();
+        columns.dedup();
+        assert_eq!(columns.len(), unique, "two metric ids name one frame column");
+    }
 
     #[test]
     fn optional_renderer_timings_are_collected_only_when_available() {
@@ -2882,6 +3379,65 @@ mod tests {
             .read_event_chunks::<EventRecord>("series-run")
             .unwrap()
             .is_empty());
+        drop(store);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A declared series that no frame could answer — an encode on a frame that submitted nothing — is
+    /// stored as an empty list. Without the key the store refuses the whole run for a missing series,
+    /// which turns the honest answer "nothing to report" into a failed measurement.
+    #[test]
+    fn a_declared_series_nothing_answered_is_stored_empty() {
+        let root = std::env::temp_dir().join(format!(
+            "riode-bench-empty-series-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let store = BenchStore::open(&root).unwrap();
+        store.ensure_run("empty-series-run").unwrap();
+        let (sender, receiver) = mpsc::channel();
+        for frame_id in [1, 2] {
+            sender
+                .send(Record::Frame(Box::new(FrameRecord {
+                    frame_id,
+                    total_ns: 100,
+                    encode_submit_cpu_ns: None,
+                    ..FrameRecord::default()
+                })))
+                .unwrap();
+        }
+        let (ack_tx, ack_rx) = mpsc::sync_channel(1);
+        sender.send(Record::Finish(ack_tx)).unwrap();
+        drop(sender);
+        writer_loop(
+            receiver,
+            WriterConfig {
+                store,
+                run_id: "empty-series-run".into(),
+                dropped: Arc::new(AtomicU64::new(0)),
+                timeseries_policy: vec![TimeseriesPolicy {
+                    metric: "frame.encode_submit_cpu_ns".into(),
+                    every_frames: 1,
+                    max_points: 2,
+                }],
+                demanded_metrics: None,
+                retained_actions: None,
+                action_limit: MAX_ACTION_SAMPLES_PER_NAME,
+                demanded_markers: Vec::new(),
+                retain_raw_chunks: false,
+            },
+        );
+        ack_rx.recv().unwrap();
+        let store = BenchStore::open(&root).unwrap();
+        let summary: serde_json::Value =
+            serde_json::from_slice(&store.summary("empty-series-run").unwrap()).unwrap();
+        assert_eq!(
+            summary["timeseries"]["frame.encode_submit_cpu_ns"],
+            serde_json::json!([])
+        );
         drop(store);
         fs::remove_dir_all(root).unwrap();
     }

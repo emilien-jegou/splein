@@ -169,6 +169,7 @@ impl WgpuRenderer {
             }
         };
         self.last_encode = encode_census::enabled().then(encode_census::take);
+        self.trace_census();
         // After the submit, never before: a pipeline compiled in this frame is only in the cache
         // once the frame that needed it has been encoded. Cheap when nothing was compiled.
         self.gpu.pipeline_cache.flush();

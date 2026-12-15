@@ -211,6 +211,13 @@ pub struct TextElement {
     pub on_input: Option<TextInput>,
     /// Every other typography value: one entry per `text:` attribute, in write order.
     text_prop_entries: Vec<TextPropEntry>,
+    /// The stacking level as a prop, when a signal was written.
+    ///
+    /// A run's `z` is not an entry in the list above: that list is typography, and this one changes
+    /// no box and no glyph — it is the node's own depth, which a leaf states through
+    /// [`DynamicBindings::z_index`](riode_core::tree::binding::DynamicBindings) like a group does.
+    /// `text("x").z(2)` and `text("x").z({@depth})` are the same setter; only the storage differs.
+    pub live_z: Option<Prop<i32>>,
 }
 
 pub fn text<P: IntoText>(content: P) -> TextElement {
@@ -221,6 +228,7 @@ pub fn text<P: IntoText>(content: P) -> TextElement {
         spans: Vec::new(),
         on_input: None,
         text_prop_entries: Vec::new(),
+        live_z: None,
     }
 }
 
@@ -428,7 +436,13 @@ impl TextElement {
         // the paint bundle *now*, and a paint binding so a drain re-composites instead of painting
         // the mode the run was built with forever.
         let base_config = self.base_config();
+        // The depth, read once for the node's first style and bound for every drain after: a static
+        // `z` costs the `Static` clone calls nothing, and a live one restates itself in place.
+        let live_z = self.live_z;
         let mut props = self.props;
+        if let Some(z) = &live_z {
+            props.core.z = z.evaluate();
+        }
         let unblended = props.paint.clone();
         props.paint = landed(&unblended, config.blend);
         let paint_binding = if !paint_dynamic {
@@ -452,6 +466,7 @@ impl TextElement {
             primitive: Rc::new(TextLeaf::new(config)),
             bindings: DynamicBindings {
                 content: self.content.dynamic_closure(),
+                z_index: live_z.as_ref().and_then(Prop::dynamic_closure),
                 primitive_paint: primitive_binding,
                 paint: paint_binding,
                 ..Default::default()

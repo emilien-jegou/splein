@@ -62,7 +62,7 @@ pub fn Page() -> impl IntoElement {
                     // takes `absolute x/y` and the one the disc used — and the `<col>` centres
                     // its child. A `<g>` refuses `place`, and a flow tag does not place itself.
                     <g absolute x=ox y=oy w=CURSOR_BOX h=CURSOR_BOX>
-                        <col w="fill" h="fill" place="center" >
+                        <col w="fill" h="fill" place="center" text:fs=28.0 text:fw=700 text:color=INK>
                             {"glass"}
                         </col>
                     </g>

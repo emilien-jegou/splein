@@ -16,6 +16,7 @@ use crate::image::{ImageData, ImageElement};
 use riode_core::dsl::primitive::PrimitiveProps;
 use riode_core::foundation::Color;
 use riode_core::foundation::ImageFit;
+use riode_core::reactive::prop::{IntoProp, Prop};
 use riode_media::VideoPlayer;
 
 /// Literal syntax for the `fit` property under this tag's own name.
@@ -34,6 +35,7 @@ pub fn build() -> ImageElement {
         source: None,
         fit: ImageFit::Cover,
         tint: Color::WHITE,
+        writes: Vec::new(),
     }
 }
 
@@ -44,5 +46,15 @@ pub fn build() -> ImageElement {
 impl From<VideoPlayer> for ImageData {
     fn from(player: VideoPlayer) -> Self {
         Self::Live(player.image())
+    }
+}
+
+/// The same conversion as a prop, so `src={clip}` keeps working now that the setter takes one.
+///
+/// There is no live twin for this pair on purpose: a player's *handle* is what follows the frames, and
+/// a signal of a player would be a signal of an identity that never changes.
+impl IntoProp<ImageData> for VideoPlayer {
+    fn into_prop(self) -> Prop<ImageData> {
+        Prop::Static(self.into())
     }
 }

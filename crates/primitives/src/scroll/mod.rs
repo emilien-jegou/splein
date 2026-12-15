@@ -78,6 +78,8 @@ pub mod handle;
 #[cfg(feature = "scroll")]
 pub mod info;
 #[cfg(feature = "scroll")]
+mod live_props;
+#[cfg(feature = "scroll")]
 pub mod motion;
 #[cfg(feature = "scroll")]
 mod release;

@@ -40,25 +40,28 @@ fn cached_min_size(cache: &LayoutCache, axis: Direction) -> Option<f32> {
 }
 
 fn measure_min_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
-    let style = arena.get(id).style.clone();
-    // A min-content pass has no containing block to name: the box's own offer is exactly what this
-    // pass is computing toward, so a share in the padding is zero here (CSS's own rule for a
-    // percentage against an indefinite size). It contributes to the used size, not to the floor.
-    let pad = match axis {
-        Direction::Horizontal => style.padding.horizontal(None),
-        Direction::Vertical => style.padding.vertical(None),
+    // Read under one shared borrow, mutate after it ends: the `style.clone()` that used to sit here
+    // was paying for a whole `NodeStyle` — paint layers included — on every min-content query, and
+    // the primitive and the style it reads both come from the same node.
+    let (pad, reachable, leaf_floor) = {
+        let node = arena.get(id);
+        let style = &node.style;
+        // A min-content pass has no containing block to name: the box's own offer is exactly what
+        // this pass is computing toward, so a share in the padding is zero here (CSS's own rule for
+        // a percentage against an indefinite size). It contributes to the used size, not the floor.
+        let pad = match axis {
+            Direction::Horizontal => style.padding.horizontal(None),
+            Direction::Vertical => style.padding.vertical(None),
+        };
+        let reachable = floor_is_reachable(style, axis);
+        // Encapsulated polymorphic dispatch: no leaking of leaf variants
+        let floor = node.kind.primitive().map(|p| p.min_content(style, axis));
+        (pad, reachable, floor)
     };
-    if floor_is_reachable(&style, axis) {
+    if reachable {
         return pad;
     }
-
-    // Encapsulated polymorphic dispatch: no leaking of leaf variants
-    let min = arena
-        .get(id)
-        .kind
-        .primitive()
-        .map(|p| p.min_content(&style, axis));
-    let content_floor = min.unwrap_or_else(|| min_group_size(arena, id, axis));
+    let content_floor = leaf_floor.unwrap_or_else(|| min_group_size(arena, id, axis));
     // A declared `Fixed` size is the flex BASIS, not the floor: the
     // `min-*: auto` floor is the content minimum, so a fixed-width box can
     // still give way to a shrinking line (its own `min-*` prop raises the
@@ -69,7 +72,9 @@ fn measure_min_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
 
 fn min_group_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
     let (own_dir, gap, wrapping) = {
-        let layout = arena.get(id).style.layout.clone();
+        // `LayoutConfig` is read for three scalars; cloning it first copied the sharing groups with
+        // it, on every min-content query of every container.
+        let layout = &arena.get(id).style.layout;
         (
             layout.direction,
             layout.effective_gap(),

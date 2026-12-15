@@ -175,6 +175,14 @@ pub struct ReactiveRuntime {
     /// held across effect-body execution (bodies run after `&mut` release).
     invalidate_visited: FxHashSet<SignalId>,
     invalidate_stack: Vec<SignalId>,
+    /// Membership set for the observers `invalidate_roots` has already queued.
+    ///
+    /// It exists because the walk used to ask a `SmallVec` whether it contained each observer, so
+    /// one write to a signal that N rows read cost N²/2 comparisons before any of them was
+    /// notified: 4 000 rows spent 87 ms in the tick advance where 2 000 spent 5.4 ms. The vector
+    /// stays, because the order it holds is the order subscribers are notified in; this is the
+    /// refusal that makes the walk linear.
+    invalidate_pending: FxHashSet<Observer>,
     next_subscriber_id: usize,
     on_dirty: Option<Rc<dyn Fn()>>,
     /// The synchronous effect dispatch: queue, depth, budget.
@@ -640,6 +648,7 @@ impl ReactiveRuntime {
             effect_sources: FxHashMap::default(),
             invalidate_visited: FxHashSet::default(),
             invalidate_stack: Vec::new(),
+            invalidate_pending: FxHashSet::default(),
             listener_owners: FxHashMap::default(),
             signal_owners: FxHashMap::default(),
             build_gen: 0,
@@ -1987,6 +1996,7 @@ impl ReactiveRuntime {
         self.invalidate_stack.clear();
         let mut visited = std::mem::take(&mut self.invalidate_visited);
         let mut stack = std::mem::take(&mut self.invalidate_stack);
+        let mut queued = std::mem::take(&mut self.invalidate_pending);
         let mut pending: smallvec::SmallVec<[Observer; 8]> = smallvec::SmallVec::new();
         for &root in roots {
             if visited.insert(root) {
@@ -2002,7 +2012,7 @@ impl ReactiveRuntime {
                                 stack.push(dep);
                             }
                         }
-                        _ if !pending.contains(&ob) => pending.push(ob),
+                        _ if queued.insert(ob) => pending.push(ob),
                         _ => {}
                     }
                 }
@@ -2031,8 +2041,10 @@ impl ReactiveRuntime {
         }
         visited.clear();
         stack.clear();
+        queued.clear();
         self.invalidate_visited = visited;
         self.invalidate_stack = stack;
+        self.invalidate_pending = queued;
         effects_to_run
     }
 
@@ -2040,10 +2052,18 @@ impl ReactiveRuntime {
         if self.batch_depth > 0 {
             self.pending_subscribers.insert(id);
         } else {
+            // The wake is a fact about the *set*, not about the member: `on_dirty` reaches the host,
+            // where it queues an event for the loop. Firing it per subscriber meant a frame that
+            // dirtied 4 000 rows enqueued 4 000 wakes before drawing anything — measured at ~4 µs
+            // each, which is most of the 16.7 ms the tick advance cost at that size. One wake per
+            // idle→dirty transition asks for exactly the same frame.
+            let idle = self.dirty_subscribers.is_empty();
             self.dirty_subscribers.insert(id);
-            if let Some(hook) = &self.on_dirty {
-                let cb = Rc::clone(hook);
-                cb();
+            if idle {
+                if let Some(hook) = &self.on_dirty {
+                    let cb = Rc::clone(hook);
+                    cb();
+                }
             }
         }
     }
@@ -2057,7 +2077,16 @@ impl ReactiveRuntime {
         if subs.is_empty() {
             return;
         }
+        // The set was non-empty (or is becoming so) in a way the wake cannot see: `notify_subscriber`
+        // wakes on the idle→dirty transition, and a requeue fills a set that already held work. This
+        // is a drain giving up on a batch it could not settle, so the frame owes the work another
+        // pass — asking for it here is what keeps a requeued subscriber from sitting in a set nobody
+        // was woken for.
         self.dirty_subscribers.extend(subs);
+        if let Some(hook) = &self.on_dirty {
+            let cb = Rc::clone(hook);
+            cb();
+        }
     }
 }
 

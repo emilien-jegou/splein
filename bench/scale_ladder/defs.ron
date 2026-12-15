@@ -1,0 +1,157 @@
+// The scaling ladder: item count is the one factor that moves, the viewport stays constant.
+//
+// `canvas.md` asks for this baseline before any representation work, and for the same reason the
+// work counters are the primary numbers: at 100k items the tree walk is the measurement, and a
+// duration read on a busy host cannot separate it from the host.
+(
+    namespace: "ladder",
+    markers: [ReactiveUpdate, LayoutResolve, TextCache, RasterBatch],
+    capture_profiles: [
+        (
+            id: "work",
+            every_frames: 1,
+            frames: [
+                "frame.total_ns", "frame.reactivity_ns", "frame.layout_ns",
+                "frame.compile_ns", "frame.raster_ns", "frame.scene_build_ns",
+                "frame.passes", "frame.draw_calls", "frame.scene_ops",
+                "frame.triangles", "frame.compositions", "frame.uploaded_bytes",
+                "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices",
+                // What the frame walked, in counts: a keystroke should dirty a handful of nodes,
+                // and a run whose `reactive_bindings` tracks the list is the defect this arm exists
+                // to catch. Counts do not move with the host.
+                "frame.dirtied_nodes", "frame.reactive_bindings", "frame.paint_bindings",
+                "frame.damage_nodes", "frame.layout_visits",
+                // The frame as a partition, including the residual nobody has named.
+                "frame.input_ns", "frame.motion_ns", "frame.drain_ns", "frame.post_layout_ns",
+                "frame.overlay_ns", "frame.unattributed_ns"],
+            // No `TextCache`: the band changes paint on rows whose text never changes, so the probe
+            // does not fire inside the window, and a demanded probe that never fires makes the run
+            // unavailable — the store refuses it, correctly, because a band of fills never re-shapes text inside the window.
+            markers: [ReactiveUpdate, LayoutResolve],
+            // The hardware counters: retired instructions and friends, per frame, counted by
+            // the kernel. They are the numbers that survive a loaded host, which is what makes a
+            // before/after readable here at all.
+            system: [
+                "system.process_cpu_user_ns",
+                "system.pmu_instructions_per_frame", "system.pmu_branches_per_frame",
+                "system.pmu_cycles_per_frame", "system.pmu_cache_misses_per_frame",
+            ],
+        ),
+    ],
+    reports: [
+        (
+            id: "ladder",
+            title: "Cost per item count, at a constant viewport",
+            scenarios: [
+                "scenario.box", "scenario.rounded", "scenario.text"],
+            group_by: "scenario_parameters",
+            frame_metrics: [
+                "frame.layout_ns", "frame.compile_ns", "frame.scene_ops",
+                "frame.draw_calls", "frame.passes", "frame.triangles",
+                "frame.total_ns",
+            ],
+            counter_prefixes: ["marker."],
+            overview_metrics: ["frame.scene_ops", "frame.layout_ns"],
+            overview_percentiles: [50, 95],
+            percentiles: [50, 90, 95, 99],
+        ),
+    ],
+    scenarios: [
+        (
+            id: "box",
+            target: "scale-ladder-bench",
+            description: "Filled rows, item count climbed",
+            tags: ["ladder", "canvas", "geometry"],
+            capture: "work",
+            primary_metric: (metric: "frame.scene_ops", statistic: P50),
+            warmup_frames: 20,
+            // The window is the clock; the count only caps a workload that renders faster than the
+            // window can use. A count alone made a cheap level a fifty-millisecond blink.
+            sample_frames: 2_000,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 5,
+            timeout_seconds: 10,
+            required_metadata: [
+                "ladder_items", "ladder_kind",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "ladder_items",
+                // The first rung has to be one this build can frame: 2 000 rows cost 144-174 ms
+                // here, so the ladder reported no frontier at all.
+                start: 500,
+                factor: 2.0,
+                ceiling: 400_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "rounded",
+            target: "scale-ladder-bench",
+            description: "Rounded rows, item count climbed",
+            tags: ["ladder", "canvas", "tessellation"],
+            capture: "work",
+            primary_metric: (metric: "frame.triangles", statistic: P50),
+            warmup_frames: 20,
+            // The window is the clock; the count only caps a workload that renders faster than the
+            // window can use. A count alone made a cheap level a fifty-millisecond blink.
+            sample_frames: 2_000,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 5,
+            timeout_seconds: 10,
+            required_metadata: [
+                "ladder_items", "ladder_kind",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "ladder_items",
+                // The first rung has to be one this build can frame: 2 000 rows cost 144-174 ms
+                // here, so the ladder reported no frontier at all.
+                start: 500,
+                factor: 2.0,
+                ceiling: 400_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "text",
+            target: "scale-ladder-bench",
+            description: "Text rows, item count climbed",
+            tags: ["ladder", "canvas", "text"],
+            capture: "work",
+            primary_metric: (metric: "frame.scene_ops", statistic: P50),
+            warmup_frames: 20,
+            // The window is the clock; the count only caps a workload that renders faster than the
+            // window can use. A count alone made a cheap level a fifty-millisecond blink.
+            sample_frames: 2_000,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 5,
+            timeout_seconds: 10,
+            required_metadata: [
+                "ladder_items", "ladder_kind",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "ladder_items",
+                // The first rung has to be one this build can frame: 2 000 rows cost 144-174 ms
+                // here, so the ladder reported no frontier at all.
+                start: 500,
+                factor: 2.0,
+                ceiling: 400_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+    ],
+)

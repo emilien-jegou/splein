@@ -2,6 +2,7 @@
 
 mod gradient;
 mod gradient_wgsl;
+mod live;
 
 pub use gradient::{Gradient, GradientKind, MAX_STOPS};
 pub use gradient_wgsl::{GRADIENT_WGSL, RADIAL_GRADIENT_WGSL};

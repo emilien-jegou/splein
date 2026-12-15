@@ -304,3 +304,45 @@ fn a_commit_keeps_the_signals_inside_a_recalled_cell() {
     );
     assert_eq!(first.get(), 4.0, "and the recalled cell is the one that was filed");
 }
+
+/// The host is woken once per dirty transition, not once per dirty subscriber.
+///
+/// `on_dirty` reaches the window: a wake queues an event for the loop. Firing it per subscriber
+/// meant a frame that dirtied four thousand rows enqueued four thousand wakes before drawing
+/// anything, which measured as most of the tick advance at that size. The counter is the contract —
+/// one wake per transition, and the two transitions a drain does *not* cover (a fresh write after a
+/// drain, and a requeue) each get their own.
+#[test]
+fn a_write_wakes_the_host_once_however_many_subscribers_it_dirties() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::default()));
+    let wakes = Rc::new(Cell::new(0u32));
+    let counter = Rc::clone(&wakes);
+    runtime
+        .borrow_mut()
+        .set_on_dirty(move || counter.set(counter.get() + 1));
+
+    for index in 0..500 {
+        runtime
+            .borrow_mut()
+            .notify_subscriber(super::id::SubscriberId(index));
+    }
+    assert_eq!(
+        wakes.get(),
+        1,
+        "five hundred subscribers dirtied by one write are one frame's worth of work"
+    );
+
+    // The drain takes the set, so the next write is a new idle→dirty transition and must wake.
+    let drained = runtime.borrow_mut().drain_dirty_subscribers();
+    assert_eq!(drained.len(), 500);
+    runtime
+        .borrow_mut()
+        .notify_subscriber(super::id::SubscriberId(0));
+    assert_eq!(wakes.get(), 2, "work after a drain asks for its own frame");
+
+    // A requeue is a drain admitting it owes another pass. It leaves the set non-empty, so the
+    // idle→dirty transition can never fire for it — the wake has to come from the requeue itself,
+    // or a subscriber sits in a set nobody was woken for.
+    runtime.borrow_mut().requeue_dirty_subscribers(drained);
+    assert_eq!(wakes.get(), 3, "a requeued batch asks for the frame it still owes");
+}

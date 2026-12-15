@@ -266,16 +266,16 @@ struct BlobCacheKey {
 
 /// Resolves the shaped font to a `TextContext` blob index for the vello path.
 ///
-/// The registration blob id map answers in O(1); the byte comparison below
-/// only runs when fontique re-wrapped the blob (unknown fonts fall back to
-/// blob zero, mirroring the old single-blob assumption).
+/// The registration map answers in O(1) for a face the app loaded. A face the *shaper* reached on
+/// its own — a platform family, or a fallback behind the one the author named — is adopted into the
+/// same map on first sight ([`ParleyEngine::blob_for_face`]), which is the only answer that keeps
+/// its glyph ids and its outlines from the same face.
 #[cfg(feature = "text")]
 fn blob_for_font(
     engine: &ParleyEngine,
     cache: &mut FxHashMap<BlobCacheKey, usize>,
     font: &parley::FontData,
 ) -> usize {
-    // Blob ids are stable per registered font binary.
     let key = BlobCacheKey {
         id: font.data.id(),
         index: font.index,
@@ -283,20 +283,7 @@ fn blob_for_font(
     if let Some(blob) = cache.get(&key) {
         return *blob;
     }
-    // O(1) registration lookup first. The byte comparison fallback runs with
-    // no other map held: holding `blob_ids` across the `font_blobs` lock
-    // would invert the order `load_font` uses and risk deadlock.
-    if let Some(blob) = engine.blob_ids.lock().get(&key.id).copied() {
-        cache.insert(key, blob);
-        return blob;
-    }
-    let bytes: &[u8] = font.data.data();
-    let blob = engine
-        .font_blobs
-        .lock()
-        .iter()
-        .position(|b| b.as_slice() == bytes)
-        .unwrap_or(0);
+    let blob = engine.blob_for_face(font);
     cache.insert(key, blob);
     blob
 }

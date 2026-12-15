@@ -10,15 +10,19 @@ pub(crate) fn refit_leaf_to_width(
     width: f32,
     resize_window: bool,
 ) {
-    let style = arena.get(id).style.clone();
-    if !arena.get(id).kind.is_leaf() {
+    // One `get_mut` and three disjoint field borrows: the clone that used to sit here existed only
+    // because `arena.get` and `arena.get_mut` cannot both be live, and the refit takes the style and
+    // the state as separate borrows anyway. Per leaf per relayout, a whole `NodeStyle` (its paint
+    // layers included) is not something to copy for a borrow.
+    let node = arena.get_mut(id);
+    if !node.kind.is_leaf() {
         return;
     }
-    let node = arena.get_mut(id);
     let kind = &node.kind;
+    let style = &node.style;
     let state = &mut node.state;
     if let Some(primitive) = kind.primitive() {
-        primitive.refit_to_width(&style, state, width, resize_window);
+        primitive.refit_to_width(style, state, width, resize_window);
     }
 }
 

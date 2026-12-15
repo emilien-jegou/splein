@@ -13,6 +13,10 @@
                 "frame.total_ns", "frame.reactivity_ns", "frame.layout_ns",
                 "frame.spatial_ns", "frame.compile_ns", "frame.raster_ns",
                 "frame.scene_build_ns", "frame.upload_cpu_ns", "frame.encode_submit_cpu_ns",
+                // The work counters ride along on every run: they do not move with the host, so
+                // they are what a comparison between two sessions can still rest on.
+                "frame.passes", "frame.draw_calls", "frame.scene_ops",
+                "frame.triangles", "frame.uploaded_bytes", "frame.compositions",
             ],
             markers: [
                 TextCache, ReactiveUpdate, TickerAdvance, PostLayout,

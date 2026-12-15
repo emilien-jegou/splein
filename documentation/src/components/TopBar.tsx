@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, animate, cubicBezier, motion, useReducedMotion } from "motion/react";
 import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useComments } from "./CommentProvider";
 import CommentCopyMenu from "./CommentCopyMenu";
@@ -86,6 +87,7 @@ export default function TopBar({ pathname }: { pathname: string }) {
         className="sticky top-0 z-[75] mx-px mt-px flex min-h-12 items-center justify-end gap-2 px-3.5 py-2.5"
       >
         <div className="flex w-[256px] shrink-0 items-center justify-end gap-3 text-xs/4">
+          <Tooltip content="Search documentation" shortcut="⌘K">
           <button type="button" onClick={() => window.dispatchEvent(new Event("riode:open-search"))} className="flex h-7 items-center gap-1.5 rounded-[10px] pl-1.5 pr-1 [box-shadow:#333335_0px_0px_0px_1px_inset] hover:bg-hover" aria-label="Search documentation">
             <Search01Icon size={16} className="shrink-0 text-[#878684]" />
             <span className="shrink-0 text-[14px] leading-none tracking-[-0.176px] text-[#878684]">Search</span>
@@ -96,7 +98,9 @@ export default function TopBar({ pathname }: { pathname: string }) {
               <span className="inline-block h-fit text-center font-sans text-[12px] leading-none tracking-[-0.16px] text-[#878684]">K</span>
             </kbd>
           </button>
+          </Tooltip>
           <CommentCopyMenu comments={comments} pathname={pathname} onCopied={announceCopy}>
+            <Tooltip content={active ? "Open comments" : "Comments"}>
             <motion.button
               ref={buttonRef}
               type="button"
@@ -135,6 +139,7 @@ export default function TopBar({ pathname }: { pathname: string }) {
                 )}
               </span>
             </motion.button>
+            </Tooltip>
           </CommentCopyMenu>
           <AnimatePresence>
             {notice && (

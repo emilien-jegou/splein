@@ -7,6 +7,7 @@ use super::style::ScrollerStyle;
 use super::track_click::TrackClick;
 use riode_core::dsl::element::Element;
 use riode_core::foundation::Chain;
+use riode_core::reactive::prop::Prop;
 use riode_core::reactive::Signal;
 
 /// What a `<scroll>` said about the machinery behind its axis.
@@ -25,13 +26,17 @@ use riode_core::reactive::Signal;
 #[derive(Clone)]
 pub struct ViewportOptions {
     /// The bar to draw, or `None` to inherit the app's answer (`default_scroller_style`).
-    pub style: Option<ScrollerStyle>,
+    ///
+    /// Every one of the five look fields is a `Prop`, not a bare value: they are DSL props, so the
+    /// author writes a literal or a signal with no second spelling — `scrollbar="overlay"` and
+    /// `scrollbar={@style}` are one setter. They are read once, where the viewport assembles.
+    pub style: Option<Prop<ScrollerStyle>>,
     /// Where a released gesture settles, or `None` for `None` snapping.
-    pub snap: Option<ScrollSnap>,
+    pub snap: Option<Prop<ScrollSnap>>,
     /// What a click in the track does, or `None` for the platform's default (`Page`).
-    pub track_click: Option<TrackClick>,
+    pub track_click: Option<Prop<TrackClick>>,
     /// The padding a `start`/`end` snap point is shifted by.
-    pub snap_offset: Option<f32>,
+    pub snap_offset: Option<Prop<f32>>,
     /// The app's own grip on the two channels, instead of the one the viewport mints.
     pub handle: Option<ScrollHandle>,
     /// One signal to bind the single moving channel to; refused when both move.
@@ -43,7 +48,7 @@ pub struct ViewportOptions {
     /// A row pinned above the content, outside the scroll shift.
     pub sticky: Option<Element>,
     /// The ink of the thumbs, when the app paints its own.
-    pub thumb_fill: Option<Chain>,
+    pub thumb_fill: Option<Prop<Chain>>,
     /// Whether the viewport registers the key table; `no-keybinds` clears it.
     pub keybinds: bool,
     /// Whether a drag past the edge rubber-bands; `no-bounce` clears it.
@@ -72,21 +77,32 @@ impl Default for ViewportOptions {
 impl ViewportOptions {
     /// The bar style this viewport draws, once the app's inherited answer is applied.
     pub fn scroller_style(&self) -> ScrollerStyle {
-        self.style.unwrap_or_else(super::style::default_scroller_style)
+        self.style
+            .as_ref()
+            .map_or_else(super::style::default_scroller_style, Prop::evaluate)
     }
 
     /// Where a released gesture settles.
     pub fn snap_mode(&self) -> ScrollSnap {
-        self.snap.unwrap_or_default()
+        self.snap
+            .as_ref()
+            .map_or_else(ScrollSnap::default, Prop::evaluate)
     }
 
     /// What a click in the track does, before any modifier is held over it.
     pub fn track_click(&self) -> TrackClick {
-        self.track_click.unwrap_or_default()
+        self.track_click
+            .as_ref()
+            .map_or_else(TrackClick::default, Prop::evaluate)
     }
 
     /// The padding a snap point is shifted by.
     pub fn snap_padding(&self) -> f32 {
-        self.snap_offset.unwrap_or(0.0)
+        self.snap_offset.as_ref().map_or(0.0, Prop::evaluate)
+    }
+
+    /// The thumbs' ink, evaluated: the assembly paints with a `Chain`, not with a prop.
+    pub fn thumb_ink(&self) -> Option<Chain> {
+        self.thumb_fill.as_ref().map(Prop::evaluate)
     }
 }

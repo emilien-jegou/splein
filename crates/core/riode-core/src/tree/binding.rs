@@ -190,6 +190,12 @@ impl NodeBindings {
     /// Takes the style rather than two size slots because a `Sizing` carries its bounds: a
     /// `w=sig` bound to a `clamp(...)` has to land its `min_w`/`max_w` too, or a bound would
     /// track the signal while its bounds stayed frozen at whatever the first frame computed.
+    /// Applies the size bindings, answering whether either axis moved.
+    ///
+    /// The verdict comes from `apply_sizing`, which is the one place that knows a `Sizing` reaches
+    /// exactly three fields. This used to clone the whole `NodeStyle` **per axis** and diff it back
+    /// to learn the same thing: a deep clone per bound dimension, on the drain path of every frame,
+    /// to answer a question about three fields.
     pub fn update_layout(&self, style: &mut NodeStyle) -> bool {
         let b = match &self.inner {
             Some(b) => b,
@@ -201,9 +207,11 @@ impl NodeBindings {
             (b.height.as_ref(), SizeTarget::Height),
         ] {
             let Some(binding) = binding else { continue };
-            let before = style.clone();
-            crate::dsl::prop::apply_sizing(style, matches!(target, SizeTarget::Width), binding());
-            changed |= before != *style;
+            changed |= crate::dsl::prop::apply_sizing(
+                style,
+                matches!(target, SizeTarget::Width),
+                binding(),
+            );
         }
         changed
     }

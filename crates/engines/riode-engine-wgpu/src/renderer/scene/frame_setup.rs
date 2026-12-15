@@ -14,6 +14,63 @@ pub(super) struct FrameSetup {
 }
 
 impl WgpuRenderer {
+    /// What one frame's encoding did, as one line: the pass and draw counts beside the timings the
+    /// census takes at the places that do the work.
+    ///
+    /// The census has existed since the frosted-card baseline and had no reader outside the tests,
+    /// so a frame whose encoding cost 9 ms could not say which of its 237 passes the millisecond
+    /// belonged to. This is that reader, and the format is chosen for diffing: two lines, one per
+    /// rung, name the pass kind that grew and the phase inside it.
+    ///
+    /// Print it with `RIODE_TRACE_FRAME=1`. Led by the pass split because a pass is the expensive
+    /// unit — measured at ~41 µs against ~1.7 µs for a draw on `bench/material_density` — and the
+    /// three kinds have different owners: a content pass is unavoidable, a composite pass is a quad
+    /// and a policy, and a chain pass is scratch a fused group did not need.
+    pub(super) fn trace_census(&self) {
+        let Some(census) = self.last_encode else {
+            return;
+        };
+        riode_core::runtime::frame_trace::event(
+            "encode.census",
+            format_args!(
+                "passes={} layer_passes={} composite_passes={} pyramid_passes={} culled_layers={} \
+                 draws={} merged={} texture_blocked={} instance_blocked={} culled={} \
+                 materials={} bind_groups={} target_rebuilds={} compositions={} replay_ops={} \
+                 start_pass_ns={} layer_open_ns={} composite_ns={} chain_pass_ns={} targets_ns={} \
+                 bind_groups_ns={} materials_ns={} copy_ns={} pyramid_ns={} compose_ns={} \
+                 flush_ns={} finish_ns={} submit_ns={}",
+                census.passes,
+                census.layer_passes,
+                census.composite_passes,
+                census.pyramid_passes,
+                census.culled_layers,
+                census.draws,
+                census.merged,
+                census.texture_blocked,
+                census.instance_blocked,
+                census.culled,
+                census.materials,
+                census.bind_groups,
+                census.target_rebuilds,
+                census.compositions,
+                census.replay_ops,
+                census.start_pass_ns,
+                census.layer_open_ns,
+                census.composite_ns,
+                census.chain_pass_ns,
+                census.targets_ns,
+                census.bind_groups_ns,
+                census.materials_ns,
+                census.copy_ns,
+                census.pyramid_ns,
+                census.compose_ns,
+                census.flush_ns,
+                census.finish_ns,
+                census.submit_ns,
+            ),
+        );
+    }
+
     /// The frame graph, once a plan exists. Gated on the trace being on: `graph::dump` walks the
     /// whole resource list, which is not something a shipping frame should pay for.
     pub(super) fn trace_plan(&self, plan: &super::super::graph::FramePlan) {

@@ -221,9 +221,12 @@ fn project_report(
                             )
                         })
                         .collect();
-                    let unit = (metric_id.starts_with("frame.")
-                        || metric_id.starts_with("marker."))
-                    .then_some("ns");
+                    // The metric's own unit, from the one place that defines it. Inferring `ns` from
+                    // the id's prefix labelled every counted metric as a duration, so a report could
+                    // read `frame.draw_calls: 214.00 ns` and a "share of the frame" derived from a
+                    // count divided by a duration.
+                    let unit =
+                        config::MetricId::parse(&metric_id).map(|id| config::classify(id).0);
                     let frame_share_percentiles = if shares.is_empty() {
                         BTreeMap::new()
                     } else {
@@ -557,7 +560,11 @@ fn renderer(events: &[EventRecord]) -> Option<&str> {
 }
 
 fn frame_share(field: &str, value: f64, frame: &ReportFrame) -> Option<f64> {
-    if matches!(field, "total_ns" | "present_interval_ns") {
+    // Only a duration can be a share of the frame. `total_ns` is the whole it would be a share of,
+    // and `present_interval_ns` is the gap between frames rather than time inside one — so both are
+    // excluded, and so is every count: a triangle count over a frame duration is a number with no
+    // meaning that still printed as a percentage beside the ones that have one.
+    if !field.ends_with("_ns") || matches!(field, "total_ns" | "present_interval_ns") {
         return None;
     }
     frame
@@ -623,7 +630,7 @@ fn report_duration_unit(metric: &ReportMetricProjection) -> Option<DurationUnit>
 }
 
 fn format_report_value(metric: &str, value: f64, duration_unit: Option<DurationUnit>) -> String {
-    if metric.ends_with("_ns") || metric.starts_with("marker.") {
+    if event_metric_is_duration(metric) {
         if let Some(unit) = duration_unit {
             format_duration_ns_with_unit(value, unit)
         } else {
@@ -660,6 +667,34 @@ mod projection_tests {
         assert_eq!(
             overview_scenario_and_rows("scroll.scenario.frame [none]"),
             ("scroll.scenario.frame".into(), "—".into())
+        );
+    }
+
+    #[test]
+    fn only_a_duration_has_a_share_of_the_frame() {
+        let frame = ReportFrame {
+            record: FrameRecord::default(),
+            metrics: BTreeMap::from([
+                ("frame.total_ns".to_owned(), 16_000.0),
+                ("frame.raster_ns".to_owned(), 4_000.0),
+                ("frame.draw_calls".to_owned(), 214.0),
+                ("frame.uploaded_bytes".to_owned(), 4_096.0),
+            ]),
+        };
+        assert_eq!(frame_share("raster_ns", 4_000.0, &frame), Some(25.0));
+        // The whole the share is taken of, the gap between frames, a count and a byte total: none
+        // of them is time spent inside the frame.
+        for field in ["total_ns", "present_interval_ns", "draw_calls", "uploaded_bytes"] {
+            assert_eq!(frame_share(field, 1.0, &frame), None, "{field}");
+        }
+    }
+
+    #[test]
+    fn a_marker_call_count_is_not_rendered_as_a_duration() {
+        assert_eq!(format_report_value("marker.text_cache.calls", 16.0, None), "16.00");
+        assert_eq!(
+            format_report_value("marker.text_cache", 900.0, None),
+            "900.00 ns"
         );
     }
 

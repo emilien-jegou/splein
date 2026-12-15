@@ -27,7 +27,8 @@ function comment(
   value: Partial<DocComment> = {},
 ): DocComment {
   return {
-    schemaVersion: 2,
+    schemaVersion: 4,
+    type: "issue",
     id,
     page,
     title: page.split("/").at(-1) ?? page,

@@ -135,6 +135,12 @@ pub struct GroupElement {
     /// Shrink and the four bounds — stored here and handed to the node as `CoreProps::flex`. The
     /// share of the free space is not here: it is part of the size (`w="fill(2)"`).
     pub flex: Flex,
+    /// The four bounds a caller may state live, folded over [`GroupElement::flex`] when the def is
+    /// built — the same base-plus-override shape as the flow fields.
+    pub(crate) min_w: Option<Prop<f32>>,
+    pub(crate) max_w: Option<Prop<f32>>,
+    pub(crate) min_h: Option<Prop<f32>>,
+    pub(crate) max_h: Option<Prop<f32>>,
     /// Which axes this box cuts at its own edge, as a value the style can hold.
     ///
     /// The author's statements — `clip` for both axes, `clip_x`/`clip_y` for one — are kept in
@@ -144,17 +150,30 @@ pub struct GroupElement {
     /// its axis rather than stating `false`, which is why the precedence is order rather than a rank.
     pub(crate) clip_parts: ClipParts,
     /// The cursor this group asks for, or `None` to inherit from an ancestor.
-    pub cursor: Option<riode_core::input::CursorIcon>,
+    ///
+    /// A prop rather than a value: a cursor that follows what is under the pointer is the case a
+    /// signal is for, and the read site evaluates it once per build.
+    pub cursor: Option<Prop<riode_core::input::CursorIcon>>,
     /// The accessibility declaration (T4.4): role, label and tab position,
     /// handed to the def verbatim.
+    ///
+    /// The static base. The three that a caller may state live are folded over it in
+    /// [`GroupElement::settled_accessibility`], the same base-plus-override shape the flow fields use.
     pub accessibility: riode_core::a11y::Accessibility,
+    /// The role, live, when the caller stated one that way.
+    pub(crate) live_role: Option<Prop<riode_core::a11y::Role>>,
+    /// The accessible name, live.
+    pub(crate) live_label: Option<Prop<String>>,
+    /// The tab position, live.
+    pub(crate) live_tab_index: Option<Prop<i32>>,
     pub position: Position,
     pub is_overlay: Prop<bool>,
     pub reserve: bool,
-    pub disabled: bool,
+    /// Latched disabled, live: a `Prop` so a box can stop taking hits when its owner says so.
+    pub disabled: Prop<bool>,
     /// Latched selection (T5.8): latches the `@selected` axis bit at
-    /// reconcile; the owner owns exclusion among siblings.
-    pub selected: bool,
+    /// reconcile; the owner owns exclusion among siblings. Live, for the same reason as `disabled`.
+    pub selected: Prop<bool>,
     pub has_layer: bool,
     pub anchor: Option<Anchor>,
     pub aspect_ratio: Option<f32>,
@@ -212,7 +231,8 @@ pub struct GroupElement {
     /// element mint its own at `into_def`.
     axes: Option<riode_core::dsl::axis::Axes>,
     pub handlers: HandlerSet,
-    pub hit_test: HitTest,
+    /// The hit-test policy, live: `None` is the default policy the def states when nothing was written.
+    pub hit_test: Option<Prop<HitTest>>,
     pub child_segments: Vec<ChildSegment>,
     /// The context grant this box publishes to everything inside it, if any.
     provider: Option<riode_core::reactive::context::Data>,
@@ -787,8 +807,8 @@ impl GroupElement {
         self
     }
     /// Clips both axes when `on`, and neither when not — one name per flag, the same
-    /// `on` its neighbours (`clip_x`, `clip_y`, `disabled`, `selected`) take.
-    pub fn clip(mut self, on: bool) -> Self {
+    /// `on` its neighbours (`clip_x`, `clip_y`, `disabled`, `selected`) take, and a live one.
+    pub fn clip(mut self, on: impl IntoProp<bool>) -> Self {
         self.clip_parts.push(ClipAxis::Both, &self.condition(), on);
         self
     }
@@ -796,18 +816,18 @@ impl GroupElement {
     ///
     /// The pair is separate on purpose — a horizontally scrolling strip that wants its drop shadow
     /// to escape vertically is the case that a single `clip` cannot express.
-    pub fn clip_x(mut self, on: bool) -> Self {
+    pub fn clip_x(mut self, on: impl IntoProp<bool>) -> Self {
         self.clip_parts.push(ClipAxis::X, &self.condition(), on);
         self
     }
     /// Cuts vertically only.
-    pub fn clip_y(mut self, on: bool) -> Self {
+    pub fn clip_y(mut self, on: impl IntoProp<bool>) -> Self {
         self.clip_parts.push(ClipAxis::Y, &self.condition(), on);
         self
     }
     /// Asks for a cursor while the pointer is over this group.
-    pub fn cursor(mut self, cursor: riode_core::input::CursorIcon) -> Self {
-        self.cursor = Some(cursor);
+    pub fn cursor(mut self, cursor: impl IntoProp<riode_core::input::CursorIcon>) -> Self {
+        self.cursor = Some(cursor.into_prop());
         self
     }
     /// The horizontal tracks: a count (`cols=3`), an explicit list
@@ -871,16 +891,18 @@ impl GroupElement {
 
     /// Latched disabled (T3.4): the engine blocks hits at this box and
     /// refuses it focus; `@disabled` styles the dim.
-    pub fn disabled(mut self, on: bool) -> Self {
-        self.disabled = on;
+    pub fn disabled(mut self, on: impl IntoProp<bool>) -> Self {
+        let base = std::mem::take(&mut self.disabled);
+        self.disabled = self.arm_or(Some(base), false, on);
         self
     }
 
     /// Latched selection (T5.8): latches the `@selected` axis bit so
     /// `if @selected` arms resolve. Exclusion among siblings is the
     /// owner's job — set `selected=false` on the previous choice.
-    pub fn selected(mut self, on: bool) -> Self {
-        self.selected = on;
+    pub fn selected(mut self, on: impl IntoProp<bool>) -> Self {
+        let base = std::mem::take(&mut self.selected);
+        self.selected = self.arm_or(Some(base), false, on);
         self
     }
 
@@ -897,10 +919,40 @@ impl GroupElement {
     /// unless it declared its own state, because `selected: Some(false)` on every box would announce
     /// "not selected" for buttons, images and containers that have no such state at all. Whether a
     /// group is one-of-many is the owner's knowledge, not the box's.
+    /// The bounds as a `Flex`, with the live ones evaluated over the static base.
+    ///
+    /// `w="clamp(280, fill, 600)"` and `w="fill" min-w={floor}` reach the same two fields; this is the
+    /// one place the live half is read, so a bound cannot be live in one path and frozen in another.
+    fn settled_flex(&self) -> Flex {
+        let mut flex = self.flex;
+        if let Some(min) = &self.min_w {
+            flex.min_width = Some(min.evaluate());
+        }
+        if let Some(max) = &self.max_w {
+            flex.max_width = Some(max.evaluate());
+        }
+        if let Some(min) = &self.min_h {
+            flex.min_height = Some(min.evaluate());
+        }
+        if let Some(max) = &self.max_h {
+            flex.max_height = Some(max.evaluate());
+        }
+        flex
+    }
+
     fn settled_accessibility(&self) -> riode_core::a11y::Accessibility {
         let mut a11y = self.accessibility.clone();
-        a11y.state.disabled |= self.disabled;
-        if self.selected {
+        if let Some(role) = &self.live_role {
+            a11y.role = Some(role.evaluate());
+        }
+        if let Some(label) = &self.live_label {
+            a11y.label = Some(label.evaluate());
+        }
+        if let Some(index) = &self.live_tab_index {
+            a11y.tab_index = Some(index.evaluate());
+        }
+        a11y.state.disabled |= self.disabled.evaluate();
+        if self.selected.evaluate() {
             a11y.state.selected = Some(true);
         }
         a11y
@@ -997,10 +1049,14 @@ impl GroupElement {
     /// The box *implies* two things when it is one — it clips, and it gets a rubber band to spend — and
     /// both are folded where the layout is read rather than written here, so a plain `scrollable` and an
     /// arm cannot disagree about what being one means.
-    pub fn scrollable(mut self, on: bool) -> Self {
+    pub fn scrollable(mut self, on: impl IntoProp<bool>) -> Self {
+        let on = on.into_prop();
         let stated = match self.condition() {
-            None => Prop::Static(Some(on)),
-            Some(condition) => Prop::dynamic(move || condition().then_some(on)),
+            // No arm: being a viewport is the value the caller stated, live or not.
+            None => on.map(Some),
+            Some(condition) => {
+                Prop::dynamic(move || condition().then(|| on.evaluate()))
+            }
         };
         self.scrollable = Some(stated);
         self
@@ -1270,8 +1326,8 @@ impl GroupElement {
         }
         self
     }
-    pub fn hit_test(mut self, policy: HitTest) -> Self {
-        self.hit_test = policy;
+    pub fn hit_test(mut self, policy: impl IntoProp<HitTest>) -> Self {
+        self.hit_test = Some(policy.into_prop());
         self
     }
     pub fn attach<B: Behavior>(self, behavior: B) -> Self {
@@ -1363,6 +1419,9 @@ impl GroupElement {
         // Read before the def consumes the builder: the record is folded from fields the struct
         // literal takes next.
         let accessibility = self.settled_accessibility();
+        // The bounds are folded before the literal too, for the same reason: a method call on
+        // `&self` inside it would borrow what the literal is about to take apart field by field.
+        let flex = self.settled_flex();
         let aux = self.resolve_aux();
         let placement = self
             .placement
@@ -1407,7 +1466,7 @@ impl GroupElement {
             core: CoreProps {
                 z: visuals.z,
                 margin: self.margin.evaluate(),
-                flex: self.flex,
+                flex,
             },
             width: visuals.width,
             height: visuals.height,
@@ -1434,7 +1493,7 @@ impl GroupElement {
             slot: self.slot,
             padding: self.padding.evaluate(),
             clip: scroll.1,
-            cursor: self.cursor,
+            cursor: self.cursor.as_ref().map(Prop::evaluate),
             accessibility,
             placement: riode_core::dsl::placement::Placement {
                 position: placement.position,
@@ -1444,8 +1503,8 @@ impl GroupElement {
                 within: self.insets.resolve_within(),
             },
             is_overlay: self.is_overlay.evaluate(),
-            disabled: self.disabled,
-            selected: self.selected,
+            disabled: self.disabled.evaluate(),
+            selected: self.selected.evaluate(),
             has_layer: self.has_layer,
             scrollable: scroll.0,
             overscroll: scroll.2,
@@ -1472,7 +1531,10 @@ impl GroupElement {
             aspect_ratio: placement.aspect_ratio,
             presence: visuals.presence,
             visible: visuals.visible,
-            hit_test: self.hit_test,
+            hit_test: self
+                .hit_test
+                .as_ref()
+                .map_or_else(HitTest::default, Prop::evaluate),
             handlers: self.handlers,
             axes: {
                 let mut bits = riode_core::dsl::axis::AxisBits::from_specs(

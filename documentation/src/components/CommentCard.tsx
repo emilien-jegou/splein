@@ -6,6 +6,7 @@ import { useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { shouldDeleteComment } from "@/lib/comment-gesture";
 import type { DocComment } from "@/lib/comment-store";
+import { COMMENT_TYPE_PRESENTATION } from "@/lib/comment-type";
 import CommentMarkdown from "./comment-markdown";
 
 export default function CommentCard({
@@ -121,7 +122,11 @@ export default function CommentCard({
         <div className="mb-1.5 flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1">
-              <span className="shrink-0 rounded-[5px] bg-[#FB795312] px-1.5 py-0.5 text-[10px] leading-[142.857%] text-[#FE6D42]">Issue</span>
+              {COMMENT_TYPE_PRESENTATION[comment.type].label && (
+                <span className={`shrink-0 rounded-[5px] px-1.5 py-0.5 text-[10px] leading-[142.857%] ${COMMENT_TYPE_PRESENTATION[comment.type].badge}`}>
+                  {COMMENT_TYPE_PRESENTATION[comment.type].label}
+                </span>
+              )}
               <span className="min-w-0 truncate text-[11px] leading-[142.857%] font-medium text-white">
                 {comment.title}{sectionTitle ? ` - ${sectionTitle}` : ""}
               </span>

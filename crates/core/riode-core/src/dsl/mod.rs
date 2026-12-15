@@ -132,6 +132,7 @@ pub(crate) mod portal_registry;
 pub mod presence;
 pub mod presence_exit;
 pub mod ref_target;
+pub mod live_props;
 pub mod prop;
 pub mod painted_arms;
 pub mod scroll_timeline;
