@@ -45,6 +45,10 @@ impl WgpuRenderer {
         if self.atlas.generation() != atlas_gen {
             return false;
         }
+        // The bake below copies the ops as they stand, and the fold's open run is not one of them
+        // yet: its placements reach the op in `plan`, after this snapshot. Sealing here is what
+        // keeps a cache hit's op stream equal to the live one.
+        self.batch.seal_fold();
         let cached = CachedChunk::new(
             self.batch.rect_verts[rect_start..].to_vec(),
             self.batch.glyph_verts[glyph_start..].to_vec(),

@@ -199,6 +199,17 @@ impl Batch {
         self.atlas_slots.truncate(checkpoint.atlas);
     }
 
+    /// Writes the emitter's open run onto the op it is folding into, and closes it.
+    ///
+    /// A snapshot of the stream taken here — the chunk cache bakes every op it just emitted — would
+    /// otherwise carry the op's own box and none of the placements the fold is still holding, so the
+    /// live stream would draw several boxes and every replay of that bake would draw one. The fold
+    /// can only extend an op that is still the last one in the stream, so closing it costs the
+    /// placements a *later* surface could have joined, and nothing else.
+    pub(crate) fn seal_fold(&mut self) {
+        self.fold.close(&mut self.ops);
+    }
+
     pub(crate) fn begin_chunk(&mut self, fresh: bool) {
         self.barrier = true;
         self.current_chunk_fresh = fresh;
