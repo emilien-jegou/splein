@@ -417,9 +417,18 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
   roadmap ranks above everything else — still have no instrument: `frame.triangles`, `frame.passes`
   and `frame.draw_calls` are the framework's own accounting, not the device's, and a driver-level
   number needs either a vendor profiler's export or a Vulkan query the renderer does not install.
-  - The framework's own geometry counter is not a substitute and is currently wrong:
-    `frame.triangles` reports 2 for 1 024 quads and 3 446 for 2 000 rows, so it is not the vertex sum
-    of either and must be re-derived or deleted before a report cites it.
+  - [x] The framework's own geometry counter is re-derived, not deleted, and the old reading is
+    explained. `frame.triangles` was `(rect + glyph + image vertices) / 3`, which reported 2 for
+    1 024 quads because a batch is one shared unit quad drawn across N instances: six vertices in the
+    buffer, 2 048 primitives on the wire. The engine now accumulates `vertices / 3 × instances` at
+    each of the eight draw sites (`EncodeCensus::triangles`, via
+    `encode_census::drawn(vertices, instances)`), reported as `RendererCounters::triangles` and stored
+    as the `renderer_triangles` column; `frame_triangles` prefers it and keeps the vertex projection
+    as the fallback for older runs, documented as a floor on any batched frame. So **one of the two
+    counters this item is named for now exists**: primitives processed is counted where the draw is
+    issued, with the same no-host-dependency claim the CPU counters make, since the draw site already
+    knows its range and its instance count. What is still missing is fragments shaded — that one needs
+    the device, not the framework, and the options below are unchanged.
   - Why: the GPU numbers are the ones a rendering decision rests on, and today a "before/after"
     can only say what was submitted, never what was shaded. The gap is visible the moment a pass
     count drops and the frame time does not: nothing in the suite can tell a cheaper pass from a
