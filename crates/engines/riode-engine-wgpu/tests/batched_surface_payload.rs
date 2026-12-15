@@ -133,3 +133,27 @@ fn four_boxes_of_one_colour_are_one_draw_and_land_at_their_own_boxes() {
     let replayed = paint(&mut renderer, &mut readback, &scene, &full_damage());
     assert_each_box_keeps_its_colour(&replayed, colours, "the replayed frame");
 }
+#[test]
+fn a_box_of_another_colour_is_its_own_draw_and_is_not_painted_in_the_first_boxs_colour() {
+    let (mut renderer, mut readback) = renderer();
+    set_encode_census_enabled(true);
+    let colours = BOXES.map(|(_, colour)| colour);
+    let scene = scene_of(colours);
+    let counted = renderer
+        .render_scene_offscreen_counted(&scene, Color::hex(BASE), &full_damage())
+        .expect("render");
+    let built = readback.readback_rgba8(renderer.gpu()).expect("readback");
+    // The payload is part of the lane key: four colours are four payloads, so four draws. A key that
+    // named the program alone would answer one, and paint every box but the first in the first
+    // box's colour — which is the bug this file exists for.
+    let draws = counted.draw_calls.unwrap_or_default();
+    assert!(
+        draws >= 4,
+        "four boxes of four colours cost {draws} draws: the lane folded payloads that differ"
+    );
+    assert_each_box_keeps_its_colour(&built, colours, "the frame it was built on");
+
+    // And again, from the chunk cache: the bake must carry the same op stream the emitter produced.
+    let again = paint(&mut renderer, &mut readback, &scene, &full_damage());
+    assert_each_box_keeps_its_colour(&again, colours, "the replayed frame");
+}

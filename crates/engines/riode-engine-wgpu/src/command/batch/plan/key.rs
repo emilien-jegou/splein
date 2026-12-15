@@ -159,6 +159,54 @@ fn reads_nothing(pass: &dyn riode_core::foundation::Pass) -> bool {
     pass.needs() == riode_core::foundation::Needs::NONE
 }
 
+/// The numbers a batched group reads out of its *paint*, hashed.
+///
+/// A batch stages one element per member and resolves each element's geometry from that member's own
+/// box, but every element's payload block is written from the op's single paint: a pass's params are
+/// the op's, not the member's. Two boxes therefore share a draw only when those params agree as well
+/// as the program does — two `fill=`s of different colours are one program and two payloads, and
+/// folding them paints both in the first one's colour.
+///
+/// Hashed through `Pass::params` rather than by comparing paints: that is the function the renderer
+/// stages with, so a pass whose lanes the paint does not determine cannot slip past. The box it is
+/// asked for is canonical — what a pass reads off the box is resolved per element anyway, and all
+/// this has to separate is two paints.
+fn hash_payload(paint: &LayerPaint, h: &mut FxHasher) {
+    let geo = riode_core::foundation::Geo::new([0.0; 2], [0.0; 4], 0.0);
+    let mut stack = [0.0f32; 16];
+    let mut hash_pass = |pass: &dyn riode_core::foundation::Pass, h: &mut FxHasher| {
+        let count = pass.param_lanes();
+        if count == 0 {
+            return;
+        }
+        let mut heap;
+        let lanes: &mut [f32] = if count <= stack.len() {
+            &mut stack[..count]
+        } else {
+            heap = vec![0.0f32; count];
+            &mut heap[..]
+        };
+        lanes.fill(0.0);
+        pass.params(&geo, lanes);
+        for lane in lanes.iter() {
+            lane.to_bits().hash(h);
+        }
+    };
+    // Every chain one batched group stamps: the surface phase's, and the shape's, which fuses into
+    // the same group. `instanceable` has already refused an underlay, the one other phase a surface
+    // draws with.
+    for pass in paint
+        .surface
+        .as_ref()
+        .map_or(&[][..], |chain| chain.passes())
+    {
+        hash_pass(&**pass, h);
+    }
+    for pass in paint.shape.as_ref().map_or(&[][..], |shape| shape.passes()) {
+        hash_pass(&**pass, h);
+    }
+}
+
 /// The lane key of a material surface, and where it sits, when the planner could put it in a
 /// batch: the program and its payload, and nothing about where the surface is.
 ///
@@ -169,9 +217,9 @@ fn reads_nothing(pass: &dyn riode_core::foundation::Pass) -> bool {
 /// does not — a scissor that is the region, or none at all. An ancestor clip tighter than the
 /// region is real state one draw cannot hold for two boxes, so it answers `None`.
 ///
-/// It also drops the paint *identity*: what the key names is the program, so the paint the batch
-/// stamps need not be any member's — and is the first one's, whose uniforms are staged per element
-/// from each member's own box.
+/// It also drops the paint *identity*: what the key names is the program together with the payload
+/// the paint writes, so the paint the batch stamps need not be any member's — and is the first one's,
+/// whose geometry is staged per element from each member's own box while its params are the group's.
 ///
 /// The placement comes back with the key because they are read off the same op and mean nothing
 /// apart: a key with no box to draw is not a batch member.
@@ -197,6 +245,9 @@ pub(crate) fn surface_lane_key(paint: &LayerPaint) -> Option<u64> {
     // The program, not the paint's address: the two are equal only for the same program, and only
     // the second is equal for two boxes the engine built separately from one `fill=`.
     crate::material_pipeline::batched_surface_key(paint).hash(&mut h);
+    // And the numbers that program reads, for the reason `hash_payload` gives: the program is what
+    // the members have in common, not the only thing the draw stamps.
+    hash_payload(paint, &mut h);
     Some(h.finish())
 }
 
