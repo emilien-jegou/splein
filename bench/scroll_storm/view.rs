@@ -39,13 +39,18 @@ const CELL_W: f32 = 64.0;
 const CELL_H: f32 = 96.0;
 /// Columns the grid arm carries: sixteen across a 1024-point window.
 const GRID_COLS: usize = 16;
-/// What the viewport advances per frame in the `tide` arm, in points.
+/// What the `tide` arm advances per *fire*, in points.
 ///
-/// 240 points is nine rows at 60 Hz: a flick rather than a scroll, so the window never mounts the same
-/// row twice in a row.
+/// Per fire, not per frame, and the difference is the whole of this workload's driver: a ticker fires
+/// once per animation quantum (1/120 s), and a frame pays 0..n of them — the frame trace measured 3 to
+/// 12 on a 400 ms frame and *zero* on a cheap one. So a step here is a step per quantum, which is a
+/// step per frame only while the page is heavy enough to pay one every frame. 240 points is nine rows
+/// at 60 Hz, which is a flick: the window never mounts the same row twice running.
 const TIDE_STEP_PX: f32 = 240.0;
-/// How far the `pingpong` arm jumps between two frames: two viewports, so no row survives the jump.
+/// How far the `pingpong` arm jumps: two viewports, so the two positions share no row at all.
 const PINGPONG_JUMP_PX: f32 = 2.0 * WINDOW_H;
+/// Fires between two `pingpong` reversals: one, so the two positions alternate fire by fire.
+const PINGPONG_FIRES_PER_SIDE: u64 = 1;
 
 /// Logical rows the windowed arms index.
 ///
@@ -131,7 +136,6 @@ pub(crate) fn Page(arm: Arm, rows: usize, flood_rows: usize, overscan: usize) ->
 /// Deliberately not a single rect. A page of identical rects is a page a batch lane folds into one
 /// draw, and the per-row cost this workload exists to measure would be folded with it.
 fn row_body(index: usize) -> Element {
-    let outer = hue(index);
     let inner = hue(index ^ 0x005A_5A);
     view! {
         <col w="fill" h="fill" fill=inner>
@@ -191,6 +195,15 @@ fn extent(value: f64) -> f32 {
     value as f32
 }
 
+/// A `f64` clock reading as the `f32` geometry takes.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "seconds of a benchmark run, scaled into points; the geometry pipeline is f32"
+)]
+fn as_points_f64(value: f64) -> f32 {
+    value as f32
+}
+
 /// A `u64` count as the `f32` geometry takes, through one named door.
 #[expect(
     clippy::cast_precision_loss,
@@ -239,9 +252,11 @@ fn tide_page(rows: usize, overscan: usize) -> Element {
     let sc = use_scroll(0.0);
     {
         let sc = sc.clone();
-        // A zero period is the shortest interval the ticker takes, which is once per frame — the
-        // driver `use_frame_steps` itself uses. A clock-derived step would move on some frames and not
-        // others, and the frames it skipped would be sampled as idle.
+        // A discrete step per fire rather than a position derived from the clock, and that is the
+        // measurement's choice: an uncapped window pays *zero* animation quanta on a cheap frame, so a
+        // clock-derived offset leaves those frames idle and a percentile over the window reports the
+        // price of an idle frame — `frame.total_ns` p50 fell to 0.01 ms when this arm was written that
+        // way. A step keeps every frame that pays a quantum a frame with work in it.
         use_interval(0.0, move || {
             let max = sc.max().get();
             if max <= 0.0 {
@@ -261,7 +276,7 @@ fn tide_page(rows: usize, overscan: usize) -> Element {
 /// pays for twice as often as it can use.
 fn pingpong_page(rows: usize, overscan: usize) -> Element {
     let sc = use_scroll(0.0);
-    let phase = use_signal(0u64);
+    let fires = use_signal(0u64);
     {
         let sc = sc.clone();
         use_interval(0.0, move || {
@@ -269,11 +284,15 @@ fn pingpong_page(rows: usize, overscan: usize) -> Element {
             if max <= 0.0 {
                 return;
             }
-            let step = phase.get().wrapping_add(1);
-            phase.set(step);
-            let half = as_points(step / 2) * PINGPONG_JUMP_PX;
-            let far = if step % 2 == 1 { PINGPONG_JUMP_PX } else { 0.0 };
-            sc.scroll_to((half + far) % max);
+            let fire = fires.get().wrapping_add(1);
+            fires.set(fire);
+            // A whole viewport of drift per pair of fires, and the jump on every odd one: the counter
+            // is the number of *fires* (quanta), which is what makes both sides of the jump a fresh
+            // region rather than a repeat of the one two fires ago.
+            let side = fire / PINGPONG_FIRES_PER_SIDE;
+            let base = as_points(side / 2) * PINGPONG_JUMP_PX;
+            let far = if side % 2 == 1 { PINGPONG_JUMP_PX } else { 0.0 };
+            sc.scroll_to((base + far) % max);
         });
     }
     one_axis(sc, rows, overscan)
@@ -284,6 +303,7 @@ fn grid_page(rows: usize, overscan: usize) -> Element {
     let sc = use_scroll(0.0);
     {
         let sc = sc.clone();
+        // A cell per fire in each axis, for the same reason `tide` steps rather than follows the clock.
         use_interval(0.0, move || {
             for (horizontal, channel) in sc.channels() {
                 let max = channel.max.get();
@@ -330,15 +350,10 @@ fn grid_page(rows: usize, overscan: usize) -> Element {
 /// ratio to `tide` at the same row count.
 fn flood_page(rows: usize) -> Element {
     let sc = use_scroll(0.0);
-    // One ticker, driving both the scroll and the phase: two zero-period intervals in one component
-    // were measured starving each other, so the rows changed on one frame in four and the arm reported
-    // a median of nothing. The scroll write is the same write the phase needs, so one callback states
-    // both.
-    let phase = use_signal(0u64);
+    let clock = use_frame_clock();
     {
         let sc = sc.clone();
         use_interval(0.0, move || {
-            phase.update(|phase| *phase = phase.wrapping_add(1));
             let max = sc.max().get();
             if max <= 0.0 {
                 return;
@@ -350,11 +365,20 @@ fn flood_page(rows: usize) -> Element {
     let height = extent(ScrollTrack::uniform(ROW_H).total(rows));
     let mut list = group().col().w(Size::fill()).h(height);
     for index in 0..rows {
-        // A sawtooth in the frame step, per row: every mounted row changes height on every frame, by
+        // A sawtooth in *time*, per row: every mounted row is a different height on every frame, by
         // enough that the column re-solves rather than absorbing it, so nothing can be reused and the
-        // arm's cost is linear in what it mounted. A two-point wobble was measured being quantised
-        // away — most frames relaid out nothing at all — which is why the step is a whole row.
-        let extent = phase.map(move |phase| ROW_H + as_points((phase + index as u64) % 2) * ROW_H);
+        // arm's cost is linear in what it mounted.
+        //
+        // Time rather than a counter, and the first two versions of this line were wrong in ways only a
+        // run showed: a two-point wobble was quantised away, and a counter taken modulo two advanced by
+        // however many animation quanta the frame paid — the frame trace measured 3 to 12 — so an even
+        // count put every row back where it started and most frames relaid out nothing. The stride
+        // below is monotone in the clock and spread per row, so no quantum count cancels it.
+        let spread = f64::from(index as u32 % 7) * 0.31;
+        let extent = clock.map(move |seconds| {
+            let phase = (seconds * 41.0 + spread).rem_euclid(2.0);
+            as_points_f64(ROW_H as f64 * (1.0 + 0.5 * phase))
+        });
         list = list.child(view! { <FloodRow index=index height=extent /> });
     }
     view! {
