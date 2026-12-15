@@ -141,6 +141,14 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
     were `UNIFORM`-only at birth, the slot array's `min_binding_size` named `ElementGeo` instead of
     the slot, and neither array could use a dynamic offset at all, so the base slot travels in a
     header. All four were unreachable while no batch had ever been drawn.
+  - **And what the batching left behind**: with four draws the frame is still O(*elements*) in four
+    places at ~0.4-0.8 µs each — scene build, plan, encode, and the ring reservation. The plan alone
+    was 1.6 ms of a 4.5 ms frame at 2 048 boxes, proving that 2 048 ops are four draws. Two of those
+    costs were copies of work already done and are fixed (a `compose` per *placement* to size a ring,
+    and sorting 140-byte items to order 16-byte keys); the rest is the op count itself, which
+    `perf-work.md` now carries as "one op per element". This is the number that decides whether
+    GPU-resident scene data is worth building: its value is measured by `frame.scene_ops` and
+    `frame.plan_ns`, not by GPU time, which is 0.3 ms and idle.
   - **Checked, and the scissor rule is right as it stands.** The lane admits a surface only when its
     scissor is its own region or nothing, which reads like a rule that refuses clipped content. It
     does not: `material()` scissors a surface to `clip ∩ region`, so a box the ancestor clip does not

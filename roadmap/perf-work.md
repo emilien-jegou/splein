@@ -643,13 +643,38 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     queue. Two corrections to what this file had assumed: `fill=` puts a stage in `surface`, so
     `material_density.plain`'s box is instanceable too and is **not** a rect quad; and the two arms
     are 35 → 4 rather than N+3 → 1 because three draws are the page's own background and glyphs.
-  - **The per-draw term is gone; the per-*element* term is what is left, and it is the next item.**
-    With four draws, `raster_ns` still climbs 0.64 → 4.78 ms between 32 and 2 048 boxes of `plain`:
-    **~2.0 µs per element** to build and copy its `ElementGeo` and payload, once the draw it used to
-    justify (2.6 µs) is no longer there. That is now invisible in `draw_calls` by construction — it is
-    a staging loop in `material_runner/surface.rs::stage` plus `payload`'s per-element `vec!` and
-    closure chain (`write_group_uniforms`). Anything that draws tens of thousands of elements pays it
-    per element, so it belongs beside the chunk/damage items as a CPU term with no GPU analogue.
+  - **The per-draw term is gone; the per-*element* term is what is left, and it is not staging.**
+    With four draws, `raster_ns` still climbed 0.64 → 4.78 ms between 32 and 2 048 boxes of `plain`,
+    ~2.0 µs per element. Taking it apart with a `plan_ns` probe (measured 2026-12-24, `shader` arm,
+    2 048 boxes) says where it was *not*: staging is inside `encode_submit_cpu_ns` (1.23 ms, ~0.6 µs
+    an element for geometry, payload and the two ring copies), and the largest single term in
+    `frame.raster_ns` was **the plan, at 1.6 ms** — 47 % of the raster stage and 35 % of the frame,
+    inside which the per-op loop was 0.88 ms and the run flush 0.44.
+    - Fixed, the reservation: `reserve_material_rings` called `compose` — the pipeline cache's whole
+      signature hash — once per *placement*, so a batch hashed one 330-byte stage body two thousand
+      times to reserve a ring it could compute once. `raster_ns` 4.49 → 3.37 ms, frame 5.86 → 4.57.
+    - Fixed, the flush: it sorted the `Item`s (an `Op` each, ~140 bytes) instead of a permutation of
+      them. `flush_ns` 0.44 → 0.17 ms.
+    - Measured, not fixed: the lane's structural key hashes the pass bodies per op (0.2 ms of the
+      1.6), the per-op loop's remaining 0.58 ms is `RunIndex`'s tile map and its per-cell `Vec`, and
+      the flush's remaining 0.17 ms is the `(u64) -> placements` map. All three are per *op*, and the
+      op count is the thing that is wrong: a frame of one style emits 2 048 ops that the plan then
+      spends 1.4 ms proving are four draws. The structural fix is to emit the batch, not to make its
+      proof cheaper — see the item below.
+  - **One op per element is the cost the batching left behind [M]** — a page of one style emits an op
+    per element and pays for it in four places at ~0.4-0.8 µs each: scene build 0.79 ms, plan 1.4,
+    encode 1.09, at 2 048 boxes. Every one of them is O(ops) for a frame that draws four.
+    - Why: the four lanes that fold these ops together (vertex-range merge, instance lane) all run
+      *after* the op stream exists, and the instance lane in particular can only fire on a run whose
+      disjointness the plan has already proved. So the plan pays O(n log n) and O(n) to discover what
+      the emitter could have known: one paint, one program, disjoint boxes.
+    - Where: `command/{sink,batch}.rs` (where `material()` pushes one `SurfaceDirect` per element),
+      `command/batch/plan.rs` and its `run_index.rs`, `pipeline/compile/emit.rs`.
+    - Gate: `frame.scene_ops` on `material_density` stops tracking the box count, with `draw_calls`,
+      `triangles` and `frame.gpu_scene_ns` unchanged and `frame.plan_ns` proportional to ops rather
+      than to elements. The risk to respect is the run proof: emitting a batch early means proving
+      its members disjoint at emission, where the banker's rounding of `padded()` bounds is the only
+      thing standing between two touching boxes and a reorder.
 
   - What is *not* backwards, and this is why the framing is a decision and not a rule: blur, backdrop
     and glass genuinely cost GPU, and text shaping is amortised outside the frame. The claim is
