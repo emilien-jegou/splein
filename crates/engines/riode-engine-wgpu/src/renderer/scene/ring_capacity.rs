@@ -25,17 +25,29 @@ impl WgpuRenderer {
         let mut slots = 0u64;
         let mut bytes = 0u64;
         let fusion = self.fusion();
+        // One element's cost, multiplied by how many the op stamps.
+        //
+        // Per element, not per op: `compose` is asked what a group's payload block is worth, and
+        // that is a property of the paint, not of where any element sits. Asking it once for a
+        // two-thousand-element batch and scaling the answer is the same arithmetic — the plan has
+        // already proved every member draws the same program — while asking it per element hashed
+        // every pass body (a stage's WGSL is a few hundred bytes) two thousand times to reserve a
+        // ring. Measured on `material_density` at 2 048 boxes, this loop was the largest remaining
+        // per-element CPU term in `frame.raster_ns`, larger than staging the uniforms themselves.
         let mut budget = |paint: &riode_core::foundation::LayerPaint,
                           phase,
+                          elements: u64,
                           slots: &mut u64,
                           bytes: &mut u64| {
-            *slots += 1;
+            *slots += elements;
+            let mut element = 0u64;
             for group in 0..crate::compose::group_count(paint, phase, fusion) {
                 let (_, composed) =
                     self.materials
                         .compose(paint, phase, group, fusion, crate::compose::Lane::One);
-                *bytes += (composed.total_uniform_size.max(16) as u64).div_ceil(256) * 256;
+                element += (composed.total_uniform_size.max(16) as u64).div_ceil(256) * 256;
             }
+            *bytes += element * elements;
         };
         for op in &self.batch.ops {
             match op {
@@ -48,19 +60,21 @@ impl WgpuRenderer {
                 } => {
                     // Every box a stamp draws stages its own geo and uniform slots: a planned
                     // batch is one op and N draws' worth of ring, not one.
-                    for _ in crate::command::Op::placements(region, content, instances.as_deref()) {
-                        budget(
-                            paint,
-                            crate::compose::GroupPhase::Surface,
-                            &mut slots,
-                            &mut bytes,
-                        );
-                    }
+                    let elements =
+                        crate::command::Op::placements(region, content, instances.as_deref()).count();
+                    budget(
+                        paint,
+                        crate::compose::GroupPhase::Surface,
+                        elements as u64,
+                        &mut slots,
+                        &mut bytes,
+                    );
                 }
                 crate::command::Op::Chain { paint, .. } => {
                     budget(
                         paint,
                         crate::compose::GroupPhase::Overlay,
+                        1,
                         &mut slots,
                         &mut bytes,
                     );
@@ -77,6 +91,7 @@ impl WgpuRenderer {
                         budget(
                             &underlay_paint,
                             crate::compose::GroupPhase::Surface,
+                            1,
                             &mut slots,
                             &mut bytes,
                         );
@@ -84,6 +99,7 @@ impl WgpuRenderer {
                     budget(
                         paint,
                         crate::compose::GroupPhase::Surface,
+                        1,
                         &mut slots,
                         &mut bytes,
                     );
@@ -93,6 +109,7 @@ impl WgpuRenderer {
                     budget(
                         paint,
                         crate::compose::GroupPhase::Composite,
+                        1,
                         &mut slots,
                         &mut bytes,
                     );
