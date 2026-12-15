@@ -245,17 +245,6 @@ the shape to suspect before a fill-rate one.
   - Gate: controlled probes exercise each operation, with frame/surface attribution and missing samples
     distinguished from zero.
 
-- [ ] 📊 **Measure GPU execution and synchronization [M]** — Extend existing timestamp queries to relevant
-  passes and investigate CPU waits and GPU dependency/idle time; report unsupported measurements.
-  - Why: CPU submit time does not measure GPU execution or GPU waiting. Demoted behind the CPU
-    story by measurement: at the 512-quad frontier the frame is 31.9 ms with 8.55 ms of GPU time and
-    3.2 ms of raster, and no rung of any ladder reached a GPU-bound frame — so this buys resolution
-    on a cost that is not what fails today.
-  - Where: `renderer/gpu_time.rs`, `renderer/scene/encode.rs`, pass encoders and
-    `runtime/diagnostics.rs`; `GpuPassTimes` already reports delayed per-phase timestamps.
-  - Gate: known GPU workloads yield asynchronous samples without same-frame blocking readback, with
-    capability and instrumentation overhead reported.
-
 - [ ] 📊 **Improve benchmark usability and load coverage [M]** — Review configuration ergonomics,
   discoverable metrics and presets; exercise scrolling, resize, costly updates, cold/warm pipelines,
   CPU/GPU saturation, multiple windows and refresh rates.
@@ -376,19 +365,6 @@ the shape to suspect before a fill-rate one.
   - Needs: `render-architecture.md`'s renderer publication contract; keep the reactive runtime
     single-owner unless measurements demonstrate a separate need.
 
-- [ ] 📊 **Audit diagnostics and an inspector [M]** — Inventory existing `FrameDiagnostics`,
-  `RendererCounters`, cache counters and GPU timings; expose missing correlation and overload metrics
-  through the appropriate bench/devtools surfaces after investigating audience and overhead.
-  - Why: existing telemetry includes invalidation, layout, cache hits, combined encode/submit and
-    delayed GPU timestamps; a new profiler must complement rather than duplicate it.
-  - Where: `runtime/{diagnostics,frame_trace,report,frame_profile}.rs`, wgpu
-    `renderer/{scene,gpu_time,encode_census}.rs`, bench recorder/report, runtime devtools.
-    Existing payload includes CPU phases, cache/upload/draw counters, delayed GPU phases and
-    present interval; physical display latency is explicitly not measured.
-  - Gate: a metric inventory specifies availability and overhead; correlate input, snapshot, frame and
-    presentation IDs where supported, with skipped snapshots, queue depth, retained hit rate, dirty area
-    and pipeline-cache/fallback counts where measurable. Do not add overlapping CPU/GPU times together.
-
 - [ ] 🔬 **Design latest-state rendering and bounded queues [L]** — Evaluate immutable snapshots and a
   one-slot latest-wins mailbox against ownership and allocation costs; bound GPU frames in flight
   separately. A mailbox alone does not bound compositor queues or display latency.
@@ -399,16 +375,6 @@ the shape to suspect before a fill-rate one.
   - Gate: overload simulation and prototype show bounded pending work, reliable wake/shutdown, no lost
     final update, and measured latency versus current behavior.
   - Needs: ownership audit and baseline.
-
-- [ ] 🔬 **Measure explicit GPU backpressure [M]** — Examine actual frames in flight, outstanding submits,
-  upload bytes and pending raster jobs under sustained overload. `context.rs` requests
-  `desired_maximum_frame_latency: 2`, but that setting alone is not proof every queue is bounded.
-  - Why: a bounded snapshot mailbox can still feed a long GPU or compositor queue.
-  - Where: wgpu `context.rs`, `renderer/scene/encode.rs`, `renderer/upload.rs`,
-    `renderer/presenting.rs` and layer pools. The surface requests latency 2; separately measure
-    submissions, uploads, acquired textures and resource-pool retention.
-  - Gate: report actual supported limits and latency/utilization tradeoffs across backends; propose
-    separate bounds and latest-pending behavior without blocking input or starving GPU work.
 
 - [ ] 🔬 **Specify semantic input coalescing [M]** — Audit which pointer moves, scroll deltas, resizes and
   reactive updates may be combined; preserve ordered keys, buttons, gesture boundaries and intermediate
@@ -508,17 +474,6 @@ the shape to suspect before a fill-rate one.
     retained layers/chunks are not evidence of an independently scheduled compositor.
   - Gate: measured feasibility report states achievable rates and failure modes under load and compares
     the approach against simpler decoupling.
-
-- [ ] 🔬 **Evaluate retained raster tiles [L]** — Compare independently managed content tiles with the
-  existing retained chunks, damage and screen-tile chunk-selection index; an index is not itself a
-  raster tile cache.
-  - Why: large scrolling surfaces may benefit from partial raster reuse, prefetch and eviction, at the
-    cost of texture memory, seams, synchronization and effect dependencies.
-  - Where: wgpu `renderer/scene_build/{damage,selection,cache_chunk}.rs`, `renderer/scroll.rs`,
-    `renderer/layers/`. Existing screen-tile index selects scene chunks for damage; it is not a
-    per-tile texture cache.
-  - Gate: compare memory, raster time and latency on large documents; verify seams, effects, damage,
-    eviction and optional parallel rasterization against full redraw.
 
 - [ ] 🔬 **Evaluate predictive resource preparation [M]** — Examine velocity-based lookahead
   `position + velocity × horizon` for windowing, glyphs, images, shaping and pipeline prewarming;
