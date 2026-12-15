@@ -63,6 +63,17 @@ the shape to suspect before a fill-rate one.
     `frame.reactive_bindings` unchanged, and `edit_latency`'s 2-binding frame does not regress.
   - Read with `frame.reactive_bindings` beside it: drain ÷ bindings is the unit, and a page that
     evaluates 1 000 bindings to change two is the shape to look at next.
+  - Read 2026-12-27, and it moves the item's target: **the drain is not registration and not the mark.**
+    The three domain subscribers a group registers — `router.measure_sub/paint_sub/scroll_sub`
+    (`tree/router.rs:65-112`) — are memoised per node (three hash lookups, no allocation), and
+    `arena.mark_dirty` costs one small-vec push, one ancestor walk that breaks on the first ancestor
+    already carrying `SUBTREE_DIRTY`, and one chunk-owner lookup. Neither is µs-scale. What is left, and
+    what the unit is actually measuring, is the **rebuild of every child of the changed list**: a keyed
+    list re-reconciles all N children per frame, each a full container reconcile (provider publish, the
+    three subs, `NodeBindings::from_store`, `apply_style` over ~40 fields, `attach_declarations`, the
+    unconditional mark, then the first evaluation of every dynamic prop). So the recoverable work is
+    "do not rebuild a child that did not change" — which is the reconcile item below, not a policy
+    change in the scheduler — and candidate two's value-gated propagation only pays its part of it.
 
 - [ ] 📊 **Audit work proportionality [M]** — Measure which stages and how many nodes run for opacity,
   color, translation, text, dimensions and handler changes, including fixed-size containment.
@@ -209,6 +220,44 @@ the shape to suspect before a fill-rate one.
     2 000-row / 32-row-touch workload in `bench/proportion/`, which must report bindings and nodes
     per pass and leave no stage unattributed.
 
+- [ ] 🧱 **Make a reconcile mark only what it changed [M]** — A container that reconciles is marked
+  dirty **unconditionally**, so a rebuilt-but-identical subtree is indistinguishable from a changed one
+  and pays a full re-solve. This is the whole of the layout share on every scrolling page: **63 % of
+  `scroll_storm.scenario.tide`'s frame** (8.72 ms of 12.18 ms, 326 nodes), **76 % of pingpong** (15.18
+  of 18.65) and **39 % of grid** (10.80 of 24.28).
+  - The code, and it is one call: `ContainerDef::reconcile` ends with
+    `arena.mark_dirty(id, MEASURE | LAYOUT | PAINT)` (`dsl/container_def.rs:417`) whatever the props
+    said. `mark_node_dirty` then clears the node's measure cache and calls `propagate_upward`, inserts
+    `SUBTREE_DIRTY | CONTENT_DIRTY`, pushes the node onto `dirty_outbox`, and `lift_content_dirty`
+    marks the chunk owner — the page's chunk root — so the compile re-emits the whole chunk as well.
+    Nothing above this call compares anything: `apply_style` and `apply_sizing` diff per field, and the
+    result of those diffs is thrown away.
+  - Why it fires every frame on a scroll page: a window mounts its cells by building fresh `Element`s
+    (`primitives/src/scroll/window/segment.rs::cells`), so every mounted row *and every nested child of
+    it* reaches `reconcile` on every frame of every scroll. The cost is not the mount; it is that every
+    one of them declares itself changed.
+  - The fix shape is a witness rather than a policy change: the write sites already know what they
+    wrote (`apply_style` lands ~40 fields, `apply_sizing` diffs three, `eval_first` commits the dynamic
+    props), so the reconcile can accumulate "did any of these actually differ" and mark
+    `MEASURE | LAYOUT | PAINT` only for what did. A first reconcile marks everything, which is the
+    existing behaviour and stays correct; a dynamic prop whose value changed marks; a prop whose value
+    did not, does not.
+  - Risk, and it is the reason this is [M] and not [S]: the mark is currently also the thing that makes
+    a *newly attached* binding drain (`eval_first` runs after the mark, and the drain reaches nodes
+    through the router entries the reconcile registers). A witness that skips the mark must not skip
+    registration, and `frame.dirtied_nodes` falling with `frame.scene_ops` unchanged is the counter
+    that proves the two were separated.
+  - Where: `dsl/container_def.rs:313-430` (`reconcile`), `dsl/prop.rs` (`apply_sizing`, the pattern to
+    copy), `tree/invalidation.rs` (`mark_node_dirty`, `lift_content_dirty`), `tree/arena.rs:629`
+    (`mark_dirty`), and the same terminal mark in `dsl/primitive_def.rs` for the leaf half.
+  - Budget: `scroll_storm.scenario.tide`'s `frame.layout_ns` with `frame.layout_nodes` held flat at 326,
+    against `frame.dirtied_nodes` — the arm mounts nine rows a frame, so a page that marks only what
+    changed reports a dirtied count near that nine and not near the mount. pingpong is the same
+    measurement with no row surviving the jump, so it is the arm where "nothing changed" cannot be an
+    artifact of the same rows being reused.
+  - Gate: the three windowed arms' layout share falls while `frame.scene_ops` and every correctness
+    suite stay green, and `flood` (which genuinely changes every row every frame) does not regress.
+
 - [ ] 📊 **Measure input and presentation latency [L]** — Correlate input, frame generation, submission and
   actual presentation using platform feedback where available.
   - Why: a `present` call is not a displayed frame.
@@ -274,6 +323,18 @@ the shape to suspect before a fill-rate one.
     window (`sample_seconds` closes a window, `sample_frames` caps it, at least twenty frames), and
     every uncapped workload now steps on `use_frame_steps()` rather than the frame clock, because a
     clock-derived step leaves most of an uncapped window's frames unchanged.
+  - `[ ]` **There is no per-frame driver, and three readings were wrong because of it.** `use_frame_steps`
+    is per *animation quantum* (`runtime/frame.rs::advance_clock` runs `steps` × `tick`, `steps` being
+    whole 1/120 s quanta, and `reactive/hooks.rs::Timer::advance` fires a timer **once per call**), so a
+    ticker fires once per quantum and not once per frame — the frame trace measured **3 to 12 fires on a
+    400 ms frame and zero on a cheap one**. Two consequences, both measured: a counter-driven sawtooth
+    advances by the quantum count, so an even count cancels a modulo-two parity and most frames change
+    nothing; and a clock-derived offset leaves an uncapped window's idle frames idle, which is how the
+    `tide` arm reported `frame.total_ns` p50 **0.01 ms** while written that way. The doc comment on
+    `use_frame_steps` still says "one step each", so the README's blanket "every workload steps on
+    `use_frame_steps`" rationale does not hold. What a workload needs is a step that is monotone in the
+    clock and spread per row (`scroll_storm::view::flood_page`), or a discrete step with the quantum
+    semantics written beside it (tide, pingpong, grid) — not a counter.
   - Measured 2026-12-15 (i7-9750H, Wayland, budget p95 `frame.total_ns` ≤ 16.67 ms). Frontiers:
     overload 512 translucent quads (1 024 fails at 31.9 ms, 145.6 M instructions per frame, 142 k per
     draw); edit_latency 8 000 rows (16 000 hits the 10 s timeout); cold_arm 400 cards (800 fails at
@@ -490,14 +551,19 @@ the shape to suspect before a fill-rate one.
     counts are linear there when it changes — that arm is what makes the flatness of the others a
     measurement rather than an assumption, and the first reading below corrected what "linear" means for
     it. The frontier is the row count at which a windowed arm bends.
-  - First reading, 20 000 logical rows: tide 326 layout nodes, 62 ops, 13.99 ms; pingpong the same 326
-    nodes but 20.54 ms; grid 1 157 nodes, 386 ops, 28.66 ms. A *cell* window therefore costs 3.5× the
-    nodes of a row window, so coverage is per-axis rather than one number. The ladder still owes the
-    flatness in `scroll_rows`. Two corrections the first run taught `scenario.flood`: at rest 2 000
-    mounted rows are **cheap** — 92 ops, 6.80 ms — because the compile culls to the viewport, so
-    mounting everything is not what the compile walks; and when those rows change the whole column
-    re-solves at **12 001 layout nodes, 556 ms**, on one frame in four. Virtualization's paint argument
-    is weak in this engine and its layout-and-drain argument is the whole case.
+  - First reading, 20 000 logical rows, after the driver defect was fixed (see benchmark usability, and
+    the numbers it superseded are in that item): tide 326 layout nodes, 89 ops, 12.18 ms of which layout
+    8.72 ms (63 %); pingpong the same 326 nodes but 18.65 ms (layout 15.18 ms, 76 %); grid 1 157 nodes,
+    386 ops, 24.28 ms (layout 10.80 ms, 39 %). A *cell* window therefore costs 3.5× the nodes of a row
+    window, so coverage is per-axis rather than one number. The ladder still owes flatness in
+    `scroll_rows`. Two corrections the runs taught `scenario.flood`: at rest 2 000 mounted rows are
+    **cheap** — 92 ops, 6.80 ms, a resting reading the driver fix does not touch — because the compile
+    culls to the viewport, so mounting everything is not what the compile walks; and when those rows
+    change the whole column re-solves at **10 449 layout nodes, 372.87 ms of a 388.60 ms frame (96 %),
+    every frame** — not the "12 001 nodes, 556 ms, one frame in four" the pre-fix driver reported. That
+    bimodality was the defect: the phase counter advanced by the frame's quantum count, so an even count
+    cancelled the parity. Virtualization's paint argument is weak in this engine and its
+    layout-and-drain argument is the whole case.
   - Gate: measure mounted/layout/paint work as logical counts grow; identify gaps in variable sizes,
     accessibility, keyboard focus, anchoring and scroll-position stability, with tests for each.
 
