@@ -22,6 +22,24 @@ impl riode_core::foundation::Pass for Tint {
     }
 }
 
+/// A second program of the same shape: one expression different, nothing else. What a key that
+/// looked at anything but the code would fold together.
+struct Dimmer;
+
+impl riode_core::foundation::Pass for Dimmer {
+    fn body(&self) -> &'static str {
+        "fn tint(c: vec4<f32>) -> vec4<f32> { return c * 0.25; }"
+    }
+
+    fn param_lanes(&self) -> usize {
+        4
+    }
+
+    fn params(&self, _geo: &riode_core::foundation::Geo, lanes: &mut [f32]) {
+        lanes.fill(0.25);
+    }
+}
+
 /// A pass that reads the layer's own content, so no instance record can stand for it.
 struct NeedsContent;
 
@@ -181,17 +199,39 @@ fn a_surface_that_reads_its_content_is_not_instanceable() {
 }
 
 #[test]
-fn two_paints_built_alike_are_two_programs() {
-    // The key is structural identity of the shared pass list, so a paint rebuilt from the same
-    // source is a different program. Pinned because it bounds the counter: a scene that styles each
-    // card separately reads zero here however alike the cards look.
+fn two_paints_built_alike_are_one_program() {
+    // The lane keys on the program, not on the paint's address. `Chain::collect` allocates a fresh
+    // chain per element, so a page of one `fill=` hands every box its own `LayerPaint`; an address
+    // key made all of them distinct, which is why the lane reported `merged_draws` 0 and 2051
+    // draws at 2048 boxes. Two paints built from one source are one program, so one op carries
+    // both.
     let mut batch = Batch::new();
     let (first, second) = (solid(), solid());
     push_surface(&mut batch, 10.0, &first);
     push_surface(&mut batch, 50.0, &second);
     let stats = batch.plan();
     assert_eq!(
+        stats.draws_after, 1,
+        "two alike paints were left as two draws"
+    );
+    assert_eq!(
+        stats.instance_blocked, 1,
+        "the folded box was not counted as what the lane took"
+    );
+}
+
+#[test]
+fn a_different_program_is_not_in_the_batch() {
+    // The other direction, and the reason the key is the program rather than something coarser
+    // like the pass count: a pass whose body differs is different code, so no key may merge it
+    // however alike the rest of the paint is.
+    let mut batch = Batch::new();
+    push_surface(&mut batch, 10.0, &solid());
+    push_surface(&mut batch, 50.0, &paint_with(Box::new(Dimmer)));
+    let stats = batch.plan();
+    assert_eq!(stats.draws_after, 2, "two programs planned to one op");
+    assert_eq!(
         stats.instance_blocked, 0,
-        "two separately built paints were counted as one program"
+        "a different program was counted as a folded box"
     );
 }

@@ -20,6 +20,10 @@ fn hash_scissor(scissor: &Option<ResolvedRect>, h: &mut FxHasher) {
 /// Sound because the key never outlives the paint it names — a plan is built and executed inside
 /// one frame, against ops that hold these `Arc`s — so no address can be reused while it is in a
 /// key. A persistent (cross-frame) batch cache would need a content id instead.
+///
+/// Sound *and too fine*, which is why the lane does not use it: two boxes of one `fill=` carry two
+/// separately allocated chains, so an address key never makes them equal and the lane would never
+/// fire. [`crate::material_pipeline::batched_surface_key`] is what the lane groups on.
 pub(super) fn paint_key(paint: &LayerPaint) -> u64 {
     let mut h = FxHasher::default();
     let pointers = [
@@ -143,6 +147,10 @@ fn instanceable(paint: &LayerPaint) -> bool {
 /// does not — a scissor that is the region, or none at all. An ancestor clip tighter than the
 /// region is real state one draw cannot hold for two boxes, so it answers `None`.
 ///
+/// It also drops the paint *identity*: what the key names is the program, so the paint the batch
+/// stamps need not be any member's — and is the first one's, whose uniforms are staged per element
+/// from each member's own box.
+///
 /// The placement comes back with the key because they are read off the same op and mean nothing
 /// apart: a key with no box to draw is not a batch member.
 pub(super) fn instance_lane(op: &Op) -> Option<(u64, Placement)> {
@@ -161,7 +169,9 @@ pub(super) fn instance_lane(op: &Op) -> Option<(u64, Placement)> {
     }
     let mut h = FxHasher::default();
     8u8.hash(&mut h);
-    paint_key(paint).hash(&mut h);
+    // The program, not the paint's address: the two are equal only for the same program, and only
+    // the second is equal for two boxes the engine built separately from one `fill=`.
+    crate::material_pipeline::batched_surface_key(paint).hash(&mut h);
     Some((
         h.finish(),
         Placement {

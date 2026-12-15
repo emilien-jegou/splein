@@ -132,6 +132,25 @@ fn composition_signature(
     hasher.finish()
 }
 
+/// The key the batch planner groups instance records under: which program a surface draws,
+/// independent of where any of its elements sit.
+///
+/// The paint's address cannot be that key. `Chain::collect` allocates a fresh `Arc` per element,
+/// so a page of one `fill=` hands every box its own `LayerPaint` and nothing ever groups: at 2048
+/// boxes the planner reported `merged_draws` 0 and 2051 draws, each costing the backend ~2.5 µs of
+/// CPU to submit for ~0.09 µs of GPU work. What a batch needs instead is equality of the
+/// *program*, and this cache's signature already is exactly that — the pass code of both phases
+/// of the surface, the mask as code, and the lane.
+///
+/// One call answers for every group of the phase, not only group 0: `composition_signature`
+/// hashes the shape list and the surface list whole whatever `group` it is asked about, so two
+/// paints agreeing here agree on every group the draw will run, and agree on how many there are.
+/// A loop over the groups would have to know the fusion partition to enumerate them, and learn
+/// nothing this does not say.
+pub(crate) fn batched_surface_key(paint: &LayerPaint) -> u64 {
+    composition_signature(paint, GroupPhase::Surface, 0, Fusion::Fused, Lane::Instances)
+}
+
 /// Inputs for creating or retrieving a material pipeline.
 #[derive(Clone, Copy)]
 pub(crate) struct MaterialPipelineSpec<'a> {
