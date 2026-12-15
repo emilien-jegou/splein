@@ -1,0 +1,179 @@
+// Scroll storm: what a viewport costs when it moves faster than a frame can follow.
+//
+// The scroll suite already had a virtual list that scrolls itself two points at a time — a smooth
+// product scroll, which answers "is virtualization cheap". These four arms answer "what is the mounted
+// set worth": a stride of nine rows a frame, a jump that shares no row with the previous frame, a
+// two-axis cell window, and the same rows with no window at all.
+//
+// Read `frame.layout_nodes` and `frame.scene_ops` against `scroll_rows` in the run's metadata. A
+// windowed arm's counts are flat in the logical row count and a `flood` arm's are linear in it; that
+// ratio is the coverage question, and it is a count, so it does not move with the host.
+(
+    namespace: "scroll_storm",
+    markers: [LayoutResolve, RasterBatch, GpuUpload, PostLayout],
+    capture_profiles: [
+        (
+            id: "scroll_storm",
+            every_frames: 1,
+            frames: [
+                "frame.total_ns", "frame.compile_ns", "frame.scene_build_ns", "frame.raster_ns",
+                "frame.encode_submit_cpu_ns", "frame.layout_ns", "frame.post_layout_ns",
+                "frame.drain_ns", "frame.spatial_ns", "frame.unattributed_ns",
+                // The mounted set, in counts: nodes layout evaluated, ops the scene asked for, draws
+                // issued, and the segments a retained chunk replayed. A window that mounted more rows
+                // moves the first three; a window that mounted the same rows but re-emitted them
+                // moves the last.
+                "frame.layout_nodes", "frame.layout_visits", "frame.scene_ops", "frame.draw_calls",
+                "frame.passes", "frame.triangles", "frame.replayed_vertices", "frame.cached_chunks",
+                "frame.merged_draws", "frame.compositions", "frame.dirtied_nodes",
+                // The pacing pair, so a scroll that cannot keep up says so as a fraction of frames
+                // rather than as one bad p99.
+                "frame.present_interval_ns", "frame.missed_deadline",
+                "frame.gpu_scene_ns",
+            ],
+            markers: [LayoutResolve, RasterBatch, PostLayout],
+            system: [
+                "system.process_cpu_user_ns", "system.gpu_utilization_pct",
+                "system.pmu_instructions_per_frame", "system.pmu_branches_per_frame",
+                "system.pmu_cycles_per_frame", "system.pmu_cache_misses_per_frame",
+            ],
+        ),
+    ],
+    reports: [
+        (
+            id: "scroll_storm",
+            title: "Scroll under load: the mounted set against the logical list",
+            scenarios: [
+                "scenario.tide", "scenario.pingpong", "scenario.grid", "scenario.flood",
+            ],
+            group_by: "scenario",
+            frame_metrics: [
+                "frame.total_ns", "frame.layout_ns", "frame.compile_ns", "frame.raster_ns",
+                "frame.layout_nodes", "frame.scene_ops", "frame.draw_calls", "frame.missed_deadline",
+            ],
+            counter_prefixes: ["marker."],
+            overview_metrics: ["frame.total_ns", "frame.layout_nodes"],
+            overview_percentiles: [50, 95],
+            percentiles: [50, 90, 95, 99],
+        ),
+    ],
+    scenarios: [
+        (
+            id: "tide",
+            target: "scroll-storm-bench",
+            description: "two hundred thousand windowed rows of nested boxes and text, advanced nine rows per frame",
+            tags: ["scroll", "virtualization", "layout"],
+            capture: "scroll_storm",
+            primary_metric: (metric: "frame.layout_nodes", statistic: P50),
+            warmup_frames: 6,
+            sample_frames: 400,
+            sample_seconds: Some(2.0),
+            pacing_hz: 0,
+            repetitions: 3,
+            timeout_seconds: 20,
+            required_metadata: [
+                "scroll_arm", "scroll_rows", "scroll_overscan",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "scroll_rows",
+                // The starting rung is already past any list a product scrolls this fast: the question
+                // is whether the mounted set stays flat while the logical list grows tenfold.
+                start: 20_000,
+                factor: 4.0,
+                ceiling: 5_000_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "pingpong",
+            target: "scroll-storm-bench",
+            description: "the same window jumping two viewports forward and back every frame",
+            tags: ["scroll", "virtualization", "preparation"],
+            capture: "scroll_storm",
+            primary_metric: (metric: "frame.layout_nodes", statistic: P50),
+            warmup_frames: 6,
+            sample_frames: 400,
+            sample_seconds: Some(2.0),
+            pacing_hz: 0,
+            repetitions: 3,
+            timeout_seconds: 20,
+            required_metadata: [
+                "scroll_arm", "scroll_rows", "scroll_overscan",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "scroll_rows",
+                start: 20_000,
+                factor: 4.0,
+                ceiling: 5_000_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "grid",
+            target: "scroll-storm-bench",
+            description: "a two-axis cell window of coloured cells, advanced in both directions every frame",
+            tags: ["scroll", "virtualization", "grid"],
+            capture: "scroll_storm",
+            primary_metric: (metric: "frame.layout_nodes", statistic: P50),
+            warmup_frames: 6,
+            sample_frames: 400,
+            sample_seconds: Some(2.0),
+            pacing_hz: 0,
+            repetitions: 3,
+            timeout_seconds: 20,
+            required_metadata: [
+                "scroll_arm", "scroll_rows", "scroll_overscan",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "scroll_rows",
+                start: 2_000,
+                factor: 4.0,
+                ceiling: 500_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "flood",
+            target: "scroll-storm-bench",
+            description: "the same rows with no window at all: every row of the list mounted and painted",
+            tags: ["scroll", "baseline", "layout"],
+            capture: "scroll_storm",
+            primary_metric: (metric: "frame.layout_nodes", statistic: P50),
+            warmup_frames: 6,
+            sample_frames: 400,
+            sample_seconds: Some(2.0),
+            pacing_hz: 0,
+            repetitions: 3,
+            timeout_seconds: 20,
+            required_metadata: [
+                "scroll_arm", "scroll_rows", "scroll_overscan",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "scroll_rows",
+                // Two hundred rows of this shape is a hundred nodes each, so the cheapest rung is
+                // twenty thousand nodes laid out per frame. The ladder is short because the arm's cost
+                // is linear and unforgiving.
+                start: 200,
+                factor: 2.0,
+                ceiling: 51_200,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+    ],
+)
