@@ -59,12 +59,22 @@ pub(super) fn fold_composite_layers(ops: &mut Vec<Op>) -> usize {
     folded
 }
 
+/// The layer a fold may remove: the stage to push into its members, its box, and its own paint.
+struct Foldable<'a> {
+    chain: &'a riode_core::foundation::Chain,
+    region: ResolvedRect,
+    content: ResolvedRect,
+    scissor: Option<ResolvedRect>,
+    paint: &'a riode_core::foundation::LayerPaint,
+}
+
 /// The composite chain of a layer that may be folded, if this op begins one.
 ///
 /// `None` for everything else, which includes every layer that is doing more than a multiply.
-fn foldable_layer(op: &Op) -> Option<(&riode_core::foundation::Chain, ResolvedRect, Option<ResolvedRect>)> {
+fn foldable_layer(op: &Op) -> Option<Foldable<'_>> {
     let Op::BeginLayer {
         region,
+        content,
         scissor,
         paint,
         ..
@@ -76,7 +86,13 @@ fn foldable_layer(op: &Op) -> Option<(&riode_core::foundation::Chain, ResolvedRe
     if !composite_only(paint) || !pointwise(chain, *region) {
         return None;
     }
-    Some((chain, *region, *scissor))
+    Some(Foldable {
+        chain,
+        region: *region,
+        content: *content,
+        scissor: *scissor,
+        paint,
+    })
 }
 
 /// Whether the layer's paint states a composite and nothing else.
@@ -118,7 +134,8 @@ fn pointwise(chain: &riode_core::foundation::Chain, region: ResolvedRect) -> boo
 /// `Some(end)` — the index of the matching `EndLayer` — means the layer's members were pushed onto
 /// `out` and neither op was; `None` means nothing was written and the caller emits `start` as it is.
 fn try_fold(src: &[Op], start: usize, out: &mut Vec<Op>) -> Option<usize> {
-    let (chain, region, scissor) = foldable_layer(&src[start])?;
+    let fold = foldable_layer(&src[start])?;
+    let (chain, region, scissor) = (fold.chain, fold.region, fold.scissor);
     let mut depth = 0usize;
     let mut end = None;
     for (offset, op) in src[start..].iter().enumerate() {
@@ -137,7 +154,33 @@ fn try_fold(src: &[Op], start: usize, out: &mut Vec<Op>) -> Option<usize> {
     let end = end?;
     let members = &src[start + 1..end];
     let mut index = RunIndex::new();
-    let mut folded: Vec<Op> = Vec::with_capacity(members.len());
+    let mut folded: Vec<Op> = Vec::with_capacity(members.len() + 1);
+    // The layer's **own** bundle: `begin_layer` stamps `paint`'s phases into the target before the
+    // body runs, so the composite multiplies that stamp as well — the isolation, not the stage, is
+    // what the fold removes. It is one more member, drawn first, and it covers the layer's own box,
+    // which is the region: the disjointness proof below then refuses every body that shares that
+    // box with it. That is not an accident of the index, it is the answer — a group whose own paint
+    // sits under its content overlaps itself, which is the one question isolation answers.
+    if let Some(surface) = fold
+        .paint
+        .surface
+        .as_ref()
+        .filter(|chain| !chain.is_empty())
+    {
+        folded.push(Op::SurfaceDirect {
+            region: fold.region,
+            content: fold.content,
+            paint: riode_core::foundation::LayerPaint {
+                surface: Some(compose(surface, chain)),
+                boundary: fold.paint.boundary,
+                ..riode_core::foundation::LayerPaint::default()
+            },
+            // The stamp was drawn under the layer's own box, the clip `begin_layer` gives it.
+            scissor: Some(fold.region),
+            instances: None,
+        });
+        index.insert(padded(fold.region));
+    }
     for op in members {
         let Op::SurfaceDirect {
             region: box_region,

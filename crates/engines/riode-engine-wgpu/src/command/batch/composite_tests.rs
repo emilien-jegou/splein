@@ -303,3 +303,40 @@ fn a_folded_member_inherits_the_layers_scissor() {
     };
     assert_eq!(*scissor, Some(clip), "the folded box lost the repaint clip");
 }
+
+/// The layer's own paint, under its content, is a member too: `begin_layer` stamps it into the
+/// target before the body runs, so the composite multiplies it as well. It covers the layer's box,
+/// which means any content at all overlaps it — and a group that overlaps itself is the question
+/// isolation exists to answer.
+#[test]
+fn a_layer_whose_own_paint_sits_under_its_content_keeps_its_layer() {
+    let region = box_at(0.0, 0.0, 200.0, 100.0);
+    let paint = riode_core::foundation::LayerPaint {
+        surface: Some(riode_core::foundation::Chain::collect([Scale(1.0)])),
+        ..layer_paint(one(Box::new(Scale(0.5))))
+    };
+    let mut ops = vec![begin(region, None, paint)];
+    ops.push(surface(box_at(0.0, 0.0, 80.0, 40.0), member_paint()));
+    ops.push(end(region));
+    assert_eq!(
+        fold_composite_layers(&mut ops),
+        0,
+        "the layer's own stamp was dropped, so its fill vanished from the frame",
+    );
+}
+
+/// The same paint with nothing under it: the stamp is the whole content, so folding it is one draw
+/// carrying both stages, and no group alpha can differ — there is no second layer of content.
+#[test]
+fn a_layer_whose_own_paint_is_all_it_paints_is_folded() {
+    let region = box_at(0.0, 0.0, 200.0, 100.0);
+    let paint = riode_core::foundation::LayerPaint {
+        surface: Some(riode_core::foundation::Chain::collect([Scale(1.0)])),
+        ..layer_paint(one(Box::new(Scale(0.5))))
+    };
+    let mut ops = vec![begin(region, None, paint)];
+    ops.push(end(region));
+    assert_eq!(fold_composite_layers(&mut ops), 1);
+    assert_eq!(ops.len(), 1, "the layer pair was kept");
+    assert_eq!(passes_at(&ops, 0), 2, "the stamp lost the layer's stage");
+}
