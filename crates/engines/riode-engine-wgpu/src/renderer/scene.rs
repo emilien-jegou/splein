@@ -220,6 +220,8 @@ impl WgpuRenderer {
             chunk_cache_misses: Some(costs.chunk_misses),
             draw_calls: census.map(|census| u64::from(census.draws)),
             merged_draws: census.map(|census| u64::from(census.merged)),
+            texture_blocked_draws: census.map(|census| u64::from(census.texture_blocked)),
+            instance_blocked_draws: census.map(|census| u64::from(census.instance_blocked)),
             culled_draws: census.map(|census| u64::from(census.culled)),
             replayed_ops: census.map(|census| u64::from(census.replay_ops)),
             replayed_vertices: census.map(|census| u64::from(census.replay_vertices)),

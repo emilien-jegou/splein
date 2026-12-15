@@ -122,6 +122,11 @@ pub struct FrameRecord {
     /// batching did, what the repaint no longer paid for, and what the frame still issued. A change
     /// that lowers `renderer_draw_calls` without moving either of these did not batch anything.
     pub renderer_merged_draws: Option<u64>,
+    /// Draws a bindless lane and an instance lane would each have taken, and the per-draw path kept
+    /// apart. Read against `renderer_merged_draws`: that is what batching did, these are what the two
+    /// lanes it does not have would have done.
+    pub renderer_texture_blocked: Option<u64>,
+    pub renderer_instance_blocked: Option<u64>,
     pub renderer_culled_draws: Option<u64>,
     /// Vertices a retained chunk re-emitted this frame, copied back into the live buffers.
     ///
@@ -1723,6 +1728,8 @@ impl BenchExtension {
             renderer_glyph_vertices: diagnostics.renderer.glyph_vertices,
             renderer_image_vertices: diagnostics.renderer.image_vertices,
             renderer_merged_draws: diagnostics.renderer.merged_draws,
+            renderer_texture_blocked: diagnostics.renderer.texture_blocked_draws,
+            renderer_instance_blocked: diagnostics.renderer.instance_blocked_draws,
             renderer_culled_draws: diagnostics.renderer.culled_draws,
             renderer_replayed_vertices: diagnostics.renderer.replayed_vertices,
             gpu_scene_ns: gpu.and_then(|times| times.scene_ns),
@@ -1833,6 +1840,8 @@ const FRAME_METRIC_NAMES: &[&str] = &[
     "renderer_glyph_vertices",
     "renderer_image_vertices",
     "renderer_merged_draws",
+    "renderer_texture_blocked",
+    "renderer_instance_blocked",
     "renderer_culled_draws",
     "renderer_replayed_vertices",
     "renderer_triangles",
@@ -1863,6 +1872,8 @@ const FRAME_METRIC_ALIASES: &[(&str, &str)] = &[
     ("uploaded_bytes", "renderer_uploaded_bytes"),
     ("compositions", "renderer_compositions"),
     ("merged_draws", "renderer_merged_draws"),
+    ("texture_blocked", "renderer_texture_blocked"),
+    ("instance_blocked", "renderer_instance_blocked"),
     ("culled_draws", "renderer_culled_draws"),
     ("replayed_vertices", "renderer_replayed_vertices"),
 ];
@@ -2437,6 +2448,8 @@ fn collect_frame_metrics(
         ("renderer_glyph_vertices", frame.renderer_glyph_vertices),
         ("renderer_image_vertices", frame.renderer_image_vertices),
         ("renderer_merged_draws", frame.renderer_merged_draws),
+        ("renderer_texture_blocked", frame.renderer_texture_blocked),
+        ("renderer_instance_blocked", frame.renderer_instance_blocked),
         ("renderer_culled_draws", frame.renderer_culled_draws),
         ("renderer_replayed_vertices", frame.renderer_replayed_vertices),
         ("renderer_compositions", frame.renderer_compositions),
@@ -2515,6 +2528,8 @@ const FRAME_METRIC_ARMS: &[FrameMetricArm] = &[
     FrameMetricArm { id: "frame.draw_calls", value: |frame| frame.renderer_draw_calls.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.scene_ops", value: |frame| frame.renderer_scene_ops.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.merged_draws", value: |frame| frame.renderer_merged_draws.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.texture_blocked", value: |frame| frame.renderer_texture_blocked.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.instance_blocked", value: |frame| frame.renderer_instance_blocked.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.culled_draws", value: |frame| frame.renderer_culled_draws.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.replayed_vertices", value: |frame| frame.renderer_replayed_vertices.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.uploaded_bytes", value: |frame| frame.renderer_uploaded_bytes.map(|value| value as f64), optional: true },
@@ -2907,6 +2922,8 @@ mod tests {
             ("passes", "renderer_passes"),
             ("compositions", "renderer_compositions"),
             ("merged_draws", "renderer_merged_draws"),
+    ("texture_blocked", "renderer_texture_blocked"),
+    ("instance_blocked", "renderer_instance_blocked"),
             ("culled_draws", "renderer_culled_draws"),
             ("replayed_vertices", "renderer_replayed_vertices"),
             ("uploaded_bytes", "renderer_uploaded_bytes"),

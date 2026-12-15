@@ -3186,6 +3186,8 @@ fn comparison_metric_name(metric: &str) -> String {
         "frame.compositions" => "Pipelines built".into(),
         // The attribution half: what stopped doing the work the counts above report.
         "frame.merged_draws" => "Draws merged".into(),
+        "frame.texture_blocked" => "Draws a bindless lane would merge".into(),
+        "frame.instance_blocked" => "Draws an instance lane would merge".into(),
         "frame.culled_draws" => "Draws culled".into(),
         "frame.replayed_vertices" => "Vertices replayed".into(),
         "frame.gpu_scene_ns" => "GPU Scene pass".into(),
@@ -3393,6 +3395,8 @@ fn frame_timing_ns(frame: &FrameRecord, metric: &str) -> Option<f64> {
         "frame.uploaded_bytes" => frame.renderer_uploaded_bytes? as f64,
         "frame.compositions" => frame.renderer_compositions? as f64,
         "frame.merged_draws" => frame.renderer_merged_draws? as f64,
+        "frame.texture_blocked" => frame.renderer_texture_blocked? as f64,
+        "frame.instance_blocked" => frame.renderer_instance_blocked? as f64,
         "frame.culled_draws" => frame.renderer_culled_draws? as f64,
         "frame.replayed_vertices" => frame.renderer_replayed_vertices? as f64,
         "frame.gpu_scene_ns" => frame.gpu_scene_ns? as f64,

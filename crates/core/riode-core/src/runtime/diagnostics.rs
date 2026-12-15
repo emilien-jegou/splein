@@ -98,6 +98,15 @@ pub struct RendererCounters {
     /// reports 2 primitives for a frame that submitted 2 048. A backend that cannot count draws
     /// leaves this absent rather than guessing.
     pub triangles: Option<u64>,
+    /// Draws the plan would have merged into a bindless lane it does not have, and into an instance
+    /// lane it does not have.
+    ///
+    /// The counterfactual beside `merged_draws`, and the difference between "the lane fired" and "the
+    /// lane was refused, N times". The plan computes both and neither was reported: a frame of cards
+    /// of one style is exactly the shape an instance lane would collapse, so a number that cannot say
+    /// how many draws it would have taken cannot argue for building it.
+    pub texture_blocked_draws: Option<u64>,
+    pub instance_blocked_draws: Option<u64>,
     pub rect_vertices: Option<u64>,
     pub glyph_vertices: Option<u64>,
     pub image_vertices: Option<u64>,
