@@ -286,12 +286,23 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     if the anonymous time is upload, the fix is a shared quad/uniform write, not the fold. (3) Then
     the cliff, which is the 7× between 128 and 256 boxes and the largest single number in the arm.
   - The cliff between 64 and 128 boxes is now named, and it is not the composite: at 64 boxes the
-    frame runs 65 passes with `layer_passes=0` and `composite_passes=64`, meaning the layer's content
-    is drawn in the parent pass and only its composite is a pass of its own; at 128 it runs 237 passes
-    with `layer_passes=108`. So the content pass materialises somewhere past a hundred boxes and takes
-    the frame up 7× with it. Why that threshold exists is the one open question in this item, and the
-    answers are in `renderer/layers/` (retained slots are capped at 16, content slots at 16) and
-    `scene_pass/layer_ops/end.rs`.
+    frame runs 65 passes with `layer_passes=0` and `composite_passes=64`, meaning every layer's
+    content came out of the retained-layer cache; at 128 it runs 237 passes with
+    `layer_passes=108`. And it is answered: **`MAX_CACHED_LAYERS` is 64**
+    (`renderer/layers/cache.rs:78`). A cached layer is the layer's own texture, keyed by layer
+    identity and evicted least-recently-*shown* (`over_budget`, `cache.rs:36-64`). Sixty-four boxes
+    is exactly the cap, so the whole frame is content replay and not one layer pass is recorded;
+    a hundred and twenty-eight is twice it, so the frame asks for more keys than the cache can hold
+    and the second half misses — 108 of 128 by measurement, which is what an LRU at capacity looks
+    like rather than a threshold anyone chose. Worse than partial: the eviction stamp is the frame a
+    key was last *reached*, and a frame reaches all 128 in document order, so the entries the next
+    frame wants first are the ones this frame evicted last. The arm is thrashing, and the 7× is the
+    cost of re-rasterising half a frame's boxes every frame. That retires the 16-slot guesses
+    (`MAX_CONTENT_SLOTS` is the *pool* of size-keyed scratch targets, a different question); the
+    entry cap and the byte cap (`MAX_CACHED_LAYER_BYTES`, 64 MiB) are both named in `cache.rs` as
+    ceilings of a policy, and a workload that climbs past the entry cap is the evidence needed to
+    argue about which one should bind. It is also not this item's fix: the fold removes the layer,
+    which is the only thing that removes the cache entry with it.
   - Instrument: `bench/material_density` climbs this mechanism at scale instead of at one rung. Its
     three arms are one axis apart — no material, an instanced single-pass stage, and the same stage
     behind a composite, which is precisely the layer-pair-per-box shape measured above — at a fixed
