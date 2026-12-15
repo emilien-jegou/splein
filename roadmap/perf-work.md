@@ -210,6 +210,18 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     removes a layer pair for every row that is not currently fading. (2) A subtree that cannot
     overlap itself can have the alpha pushed into its leaves instead of isolated, which is the only
     fold that helps the genuinely translucent case.
+  - [x] **Fold 1 landed.** `Pass::identity` is the door: default `false`, because a pass that stays
+    silent costs a pass and a pass that claims it wrongly loses a picture. `Opacity` answers
+    `self.0 >= 1.0` (its constructor clamps to `0.0..=1.0`, so that is the only identity value),
+    `BlendedPass` answers `mode.is_normal() && inner.identity()`, `Chain::is_identity` is the
+    conjunction, and `LayerPaint::requires_isolation` now reads
+    `!is_empty() && !is_identity()`. So `opacity=1.0` opens no layer at all, while any chain that
+    does something still isolates — which is the only case where the group-alpha overlap question
+    arises, so fold 2's risk analysis is unchanged. Four tests in `layer_paint_tests.rs` pin the
+    fold, the mixed chain, and the blend arm; the change cannot fire on the `has_overlay &&
+    has_context_child` arm, which is `layer_decision`'s and untouched. Unmeasured at fold 1 alone:
+    the `fading` arm runs `0.88`, so this needs a ladder run with the opacity value pushed to 1.0 to
+    show its delta, or the `proportion` opacity arm measured at both values.
   - Verified risk for fold 2, and it is a correctness risk, not a perf one: group opacity is *not*
     per-primitive opacity wherever two things in the subtree overlap. So the fold needs an
     overlap proof per subtree — and the only existing machinery that reasons about this is the
