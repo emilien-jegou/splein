@@ -120,8 +120,31 @@ pub struct EncodeCensus {
     pub chain_pass_ns: u64,
     /// Bind groups built for effect draws: the cache misses, not the draws.
     pub bind_groups: u32,
+    /// Effect group acquisitions that came from the view cache: the hits beside the misses above.
+    ///
+    /// Read as a ratio against `bind_groups`. A frame whose hits are zero is not caching anything,
+    /// and the reason is structural rather than a bug: the key names the source and target
+    /// *views*, and a per-node offscreen layer owns a view of its own, so two boxes drawn through
+    /// two layers cannot share a group however identical they are.
+    pub bind_group_hits: u32,
     /// Time spent obtaining them, hit or built, in nanoseconds.
     pub bind_groups_ns: u64,
+    /// Time spent preparing an effect draw, before its data is uploaded: composing the chain's
+    /// WGSL for this group and looking the pipeline up.
+    pub effect_setup_ns: u64,
+    /// Time spent uploading an effect draw's quad and uniform block.
+    ///
+    /// Together with `effect_setup_ns` and `effect_issue_ns` this partitions `materials_ns`, which
+    /// is what the first reading of the density ladder was missing: it could say an effect draw cost
+    /// 55 µs and not which half of it to attack.
+    pub effect_upload_ns: u64,
+    /// Time spent issuing an effect draw: pipeline, vertex buffer, the ortho group and the draw.
+    ///
+    /// Contains `bind_groups_ns`, which is nested inside it rather than beside it — acquiring the
+    /// texture group is part of issuing the draw. So
+    /// `effect_setup_ns + effect_upload_ns + effect_issue_ns == materials_ns`, and the bind time is
+    /// a sub-span of the third.
+    pub effect_issue_ns: u64,
 }
 
 impl EncodeCensus {
@@ -157,7 +180,11 @@ impl EncodeCensus {
         self.composite_ns += other.composite_ns;
         self.chain_pass_ns += other.chain_pass_ns;
         self.bind_groups += other.bind_groups;
+        self.bind_group_hits += other.bind_group_hits;
         self.bind_groups_ns += other.bind_groups_ns;
+        self.effect_setup_ns += other.effect_setup_ns;
+        self.effect_upload_ns += other.effect_upload_ns;
+        self.effect_issue_ns += other.effect_issue_ns;
     }
 }
 
@@ -205,7 +232,11 @@ thread_local! {
         composite_ns: 0,
         chain_pass_ns: 0,
         bind_groups: 0,
+        bind_group_hits: 0,
         bind_groups_ns: 0,
+        effect_setup_ns: 0,
+        effect_upload_ns: 0,
+        effect_issue_ns: 0,
     }) };
 }
 

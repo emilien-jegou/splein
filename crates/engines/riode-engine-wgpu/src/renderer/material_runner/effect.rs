@@ -52,9 +52,11 @@ impl<'a> MaterialRunner<'a> {
             needs_accumulated: composed.input == crate::compose::GroupInput::Accumulated,
             replace: !last,
         }) else {
+            encode_census::record(started, encode_census::material_sink);
             return;
         };
-
+        encode_census::record(started, encode_census::effect_setup_sink);
+        let prepared = encode_census::timer();
         let Some((geo_offset, u_offset)) = self.upload_effect_data(
             region,
             node,
@@ -66,8 +68,12 @@ impl<'a> MaterialRunner<'a> {
             capture,
             group,
         ) else {
+            encode_census::record(prepared, encode_census::effect_upload_sink);
+            encode_census::record(started, encode_census::material_sink);
             return;
         };
+        encode_census::record(prepared, encode_census::effect_upload_sink);
+        let issued = encode_census::timer();
         pass.set_pipeline(&entry.pipeline);
         pass.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
         pass.set_bind_group(
@@ -106,11 +112,14 @@ impl<'a> MaterialRunner<'a> {
             _ => false,
         };
         encode_census::record(bind_started, encode_census::bind_group_sink);
-        encode_census::bind_group_built(built);
-        encode_census::bind_group_built(accumulated_built);
+        encode_census::bind_group_obtained(built);
+        encode_census::bind_group_obtained(accumulated_built);
 
         encode_census::draw();
         pass.draw(start..start + count, 0..1);
+        // Issuing contains the bind acquisition, so the three sub-spans sum to the total above
+        // rather than overlapping it.
+        encode_census::record(issued, encode_census::effect_issue_sink);
         encode_census::record(started, encode_census::material_sink);
     }
     #[allow(clippy::too_many_arguments)]

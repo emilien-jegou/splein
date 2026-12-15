@@ -126,13 +126,31 @@ fn report_census(census: &EncodeCensus, frames: f64) {
         census.submit_ns as f64 / frames,
     );
     fixed("  bind groups / frame", census.bind_groups as f64 / frames);
+    fixed(
+        "  bind group reuses / frame",
+        census.bind_group_hits as f64 / frames,
+    );
     us(
         "  creating bind groups",
         census.bind_groups_ns as f64 / frames,
     );
+    // The effect draw split: setup and upload and issue partition the total, and the bind time
+    // above is a sub-span of the third rather than a fourth share.
     us(
         "  in effect draws",
         census.materials_ns as f64 / frames,
+    );
+    us(
+        "    preparing them",
+        census.effect_setup_ns as f64 / frames,
+    );
+    us(
+        "    uploading their data",
+        census.effect_upload_ns as f64 / frames,
+    );
+    us(
+        "    issuing them",
+        census.effect_issue_ns as f64 / frames,
     );
 }
 

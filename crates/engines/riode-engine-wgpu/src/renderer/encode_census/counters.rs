@@ -100,10 +100,20 @@ pub(crate) fn record(start: Option<Instant>, sink: fn(&mut EncodeCensus) -> &mut
     });
 }
 
-/// An effect draw's bind group was built rather than taken from the view cache.
-pub(crate) fn bind_group_built(built: bool) {
-    if built && enabled() {
-        update(|census| census.bind_groups += 1);
+/// An effect draw's bind group was obtained: built, or taken from the view cache.
+///
+/// Both outcomes are recorded, because the ratio is the question. A frame that builds every group
+/// says the cache cannot help it — the key is the view pair and each layer owns a view — while a
+/// frame that hits says the group was shared and the remaining cost is elsewhere.
+pub(crate) fn bind_group_obtained(built: bool) {
+    if enabled() {
+        update(|census| {
+            if built {
+                census.bind_groups += 1;
+            } else {
+                census.bind_group_hits += 1;
+            }
+        });
     }
 }
 
@@ -140,6 +150,18 @@ pub(crate) fn chain_pass_sink(census: &mut EncodeCensus) -> &mut u64 {
 
 pub(crate) fn bind_group_sink(census: &mut EncodeCensus) -> &mut u64 {
     &mut census.bind_groups_ns
+}
+
+pub(crate) fn effect_setup_sink(census: &mut EncodeCensus) -> &mut u64 {
+    &mut census.effect_setup_ns
+}
+
+pub(crate) fn effect_upload_sink(census: &mut EncodeCensus) -> &mut u64 {
+    &mut census.effect_upload_ns
+}
+
+pub(crate) fn effect_issue_sink(census: &mut EncodeCensus) -> &mut u64 {
+    &mut census.effect_issue_ns
 }
 
 pub(crate) fn targets_sink(census: &mut EncodeCensus) -> &mut u64 {

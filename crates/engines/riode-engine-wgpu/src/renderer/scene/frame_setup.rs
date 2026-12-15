@@ -35,9 +35,11 @@ impl WgpuRenderer {
             format_args!(
                 "passes={} layer_passes={} composite_passes={} pyramid_passes={} culled_layers={} \
                  draws={} merged={} texture_blocked={} instance_blocked={} culled={} \
-                 materials={} bind_groups={} target_rebuilds={} compositions={} replay_ops={} \
+                 materials={} bind_groups={} bind_group_hits={} target_rebuilds={} compositions={} \
+                 replay_ops={} \
                  start_pass_ns={} layer_open_ns={} composite_ns={} chain_pass_ns={} targets_ns={} \
-                 bind_groups_ns={} materials_ns={} copy_ns={} pyramid_ns={} compose_ns={} \
+                 bind_groups_ns={} materials_ns={} effect_setup_ns={} effect_upload_ns={} \
+                 effect_issue_ns={} copy_ns={} pyramid_ns={} compose_ns={} \
                  flush_ns={} finish_ns={} submit_ns={}",
                 census.passes,
                 census.layer_passes,
@@ -51,6 +53,7 @@ impl WgpuRenderer {
                 census.culled,
                 census.materials,
                 census.bind_groups,
+                census.bind_group_hits,
                 census.target_rebuilds,
                 census.compositions,
                 census.replay_ops,
@@ -61,6 +64,9 @@ impl WgpuRenderer {
                 census.targets_ns,
                 census.bind_groups_ns,
                 census.materials_ns,
+                census.effect_setup_ns,
+                census.effect_upload_ns,
+                census.effect_issue_ns,
                 census.copy_ns,
                 census.pyramid_ns,
                 census.compose_ns,
