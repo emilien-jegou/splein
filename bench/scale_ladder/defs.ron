@@ -20,7 +20,7 @@
                 // and a run whose `reactive_bindings` tracks the list is the defect this arm exists
                 // to catch. Counts do not move with the host.
                 "frame.dirtied_nodes", "frame.reactive_bindings", "frame.paint_bindings",
-                "frame.damage_nodes", "frame.layout_visits",
+                "frame.damage_nodes", "frame.layout_visits", "frame.layout_nodes",
                 // The frame as a partition, including the residual nobody has named.
                 "frame.input_ns", "frame.motion_ns", "frame.drain_ns", "frame.post_layout_ns",
                 "frame.overlay_ns", "frame.unattributed_ns"],

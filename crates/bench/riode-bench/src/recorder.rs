@@ -88,9 +88,15 @@ pub struct FrameRecord {
     /// Creating the view over the acquired image, and the backend's own `present` call.
     pub renderer_view_cpu_ns: Option<u64>,
     pub renderer_present_call_cpu_ns: Option<u64>,
+    /// Nodes the layout pass evaluated, which is the denominator `frame.layout_ns` never had.
+    ///
+    /// Distinct from `layout_visits` on purpose, and the distinction is the whole audit: visits are the
+    /// *regions* the box report keeps (outermost recomputed boxes plus cache hits), so a page of nested
+    /// boxes reports one visit for a subtree that evaluated hundreds of nodes. Dividing a duration by
+    /// visits reads a per-region price; dividing it by this reads a per-node one.
     pub layout_nodes: u64,
     /// Nodes the frame decided to change, bindings the drains walked to decide it, nodes the damage
-    /// plan entered, and layout's disposition decisions (recompute + cache hit + boundary).
+    /// plan entered, and the regions layout reported (outermost recomputed boxes plus cache hits).
     ///
     /// The proportionality measurement in counts: `dirtied_nodes` is what the change touched,
     /// `reactive_bindings` is what it cost to find out, and a pair whose second member tracks the
@@ -2598,6 +2604,7 @@ const FRAME_METRIC_ARMS: &[FrameMetricArm] = &[
     FrameMetricArm { id: "frame.paint_bindings", value: |frame| Some(frame.paint_bindings as f64), optional: false },
     FrameMetricArm { id: "frame.damage_nodes", value: |frame| Some(frame.damage_nodes as f64), optional: false },
     FrameMetricArm { id: "frame.layout_visits", value: |frame| Some(frame.layout_visits as f64), optional: false },
+    FrameMetricArm { id: "frame.layout_nodes", value: |frame| Some(frame.layout_nodes as f64), optional: false },
     FrameMetricArm { id: "frame.layout_ns", value: |frame| Some(frame.layout_ns as f64), optional: false },
     FrameMetricArm { id: "frame.post_layout_ns", value: |frame| Some(frame.post_layout_ns as f64), optional: false },
     FrameMetricArm { id: "frame.spatial_ns", value: |frame| Some(frame.spatial_ns as f64), optional: false },

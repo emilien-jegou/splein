@@ -85,3 +85,66 @@ fn a_node_that_is_not_a_boundary_is_not_timed() {
     );
     assert_eq!(result.subtrees[0].rect.width, 100.0);
 }
+
+/// A row of recomputed siblings is kept whole, and the count of what layout evaluated stays a count
+/// of nodes.
+///
+/// The two numbers a reader wants are different ones and only one of them was reported: the retained
+/// rectangles are the outermost regions the report draws, and the per-node count is the work. A page
+/// of flat siblings used to make the record pay a scan of every retained rect per node, so the report
+/// cost grew with the square of the page inside the pass it was reporting on.
+#[test]
+fn a_row_of_siblings_keeps_every_region_and_counts_every_node() {
+    let mut arena = TreeArena::new();
+    let root = arena.insert(LayoutNode::new(NodeKind::Group));
+    let rows: Vec<NodeId> = (0..16)
+        .map(|_| arena.insert(LayoutNode::new(NodeKind::Group)))
+        .collect();
+    arena.set_children(root, rows.clone());
+    arena.get_mut(root).style.width = Size::Fixed(120.0);
+    arena.get_mut(root).style.height = Size::Fixed(64.0);
+    for row in rows {
+        arena.get_mut(row).style.width = Size::Fixed(120.0);
+        arena.get_mut(row).style.height = Size::Fixed(4.0);
+    }
+    let mut result = LayoutResult::default();
+    layout_node_full(
+        &mut arena,
+        root,
+        Constraints::tight(120.0, 64.0),
+        &mut result,
+        Point::ZERO,
+    );
+    assert_eq!(
+        result.recomputed_nodes.len(),
+        16,
+        "no row contains another, so every one of them is an outermost region"
+    );
+    assert_eq!(
+        result.total_nodes, 16,
+        "one count per node evaluated below the root, which the report skips on purpose"
+    );
+}
+
+/// A parent that recomputed absorbs the descendants it recorded, whichever order they ran in.
+#[test]
+fn a_parent_absorbs_the_descendants_it_recorded() {
+    let (mut arena, root, child) = two_nested_boundaries();
+    let mut result = LayoutResult::default();
+    layout_node_full(
+        &mut arena,
+        root,
+        Constraints::tight(200.0, 200.0),
+        &mut result,
+        Point::ZERO,
+    );
+    // The root is skipped by the report on purpose, so the child is the only region left even though
+    // both nodes recomputed.
+    assert_eq!(result.recomputed_nodes.len(), 1);
+    assert_eq!(result.recomputed_nodes[0].width, 40.0);
+    assert_eq!(
+        result.total_nodes, 1,
+        "the child is the one node evaluated below the root"
+    );
+    assert_ne!(child, root);
+}

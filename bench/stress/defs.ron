@@ -25,6 +25,7 @@
                 // GPU or fill; one that is slow with a huge count is a walk.
                 "frame.passes", "frame.draw_calls", "frame.scene_ops", "frame.triangles",
                 "frame.dirtied_nodes", "frame.damage_nodes", "frame.layout_visits",
+                "frame.layout_nodes",
                 "frame.reactive_bindings", "frame.replayed_vertices", "frame.uploaded_bytes",
                 "frame.merged_draws", "frame.instance_blocked", "frame.compositions",
                 "frame.gpu_scene_ns", "frame.present_interval_ns", "frame.unattributed_ns"],

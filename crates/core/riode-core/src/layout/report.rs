@@ -75,16 +75,40 @@ impl LayoutResult {
         self.laid_out = true;
     }
 
+    /// Where the node being laid out starts in the recomputed list.
+    ///
+    /// Taken before a node places its children. Everything recorded after the mark is a descendant,
+    /// which is what lets [`Self::record_recomputed`] bound its eviction to the subtree instead of
+    /// walking the frame's whole list: a page of sibling rows kept every record and paid a scan of
+    /// the frame per row, so the report cost O(nodes²) inside the pass it was reporting on.
+    #[inline]
+    pub(crate) fn subtree_mark(&self) -> usize {
+        self.recomputed_nodes.len()
+    }
+
     /// Records a node as recomputed in screen coordinates.
     ///
-    /// Keeps only outermost boxes: a node that recomputed subsumes its descendants'
-    /// reports (children perform before their parent records, so the parent arrives
-    /// last and evicts what it contains). Strict containment only — identical boxes
-    /// are all kept, so same-geometry siblings never collapse into one.
+    /// Keeps only outermost boxes: a node that recomputed subsumes its descendants' reports
+    /// (children perform before their parent records, so the parent arrives last and evicts what it
+    /// contains). Strict containment only — identical boxes are all kept, so same-geometry siblings
+    /// never collapse into one.
+    ///
+    /// The eviction starts at `subtree_mark`, so it only ever considers this node's descendants. That
+    /// is the same answer for everything layout placed inside this box, and the one place it differs
+    /// is a record made *before* this subtree began that happens to sit geometrically inside it — an
+    /// absolutely placed sibling overlapping this box. That report is kept rather than evicted, which
+    /// is the more useful of the two: the sibling did recompute on its own.
     #[inline]
-    pub(crate) fn record_recomputed(&mut self, screen_rect: ResolvedRect) {
-        self.recomputed_nodes
-            .retain(|r| !(rect_contains(screen_rect, *r) && screen_rect != *r));
+    pub(crate) fn record_recomputed(&mut self, screen_rect: ResolvedRect, subtree_mark: usize) {
+        // Splitting the tail off is what bounds the filter: a leaf's tail is empty and allocates
+        // nothing, and a container's is exactly the descendants it just placed.
+        let from = subtree_mark.min(self.recomputed_nodes.len());
+        let placed = self.recomputed_nodes.split_off(from);
+        self.recomputed_nodes.extend(
+            placed
+                .into_iter()
+                .filter(|r| !(rect_contains(screen_rect, *r) && screen_rect != *r)),
+        );
         self.recomputed_nodes.push(screen_rect);
         self.total_nodes += 1;
         self.laid_out = true;

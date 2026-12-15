@@ -103,6 +103,8 @@ pub(crate) enum MetricId {
     FrameDamageNodes,
     #[serde(rename = "frame.layout_visits")]
     FrameLayoutVisits,
+    #[serde(rename = "frame.layout_nodes")]
+    FrameLayoutNodes,
     #[serde(rename = "frame.layout_ns")]
     FrameLayoutNs,
     #[serde(rename = "frame.post_layout_ns")]
@@ -276,6 +278,7 @@ impl MetricId {
             "frame.paint_bindings" => Self::FramePaintBindings,
             "frame.damage_nodes" => Self::FrameDamageNodes,
             "frame.layout_visits" => Self::FrameLayoutVisits,
+            "frame.layout_nodes" => Self::FrameLayoutNodes,
             "frame.layout_ns" => Self::FrameLayoutNs,
             "frame.post_layout_ns" => Self::FramePostLayoutNs,
             "frame.spatial_ns" => Self::FrameSpatialNs,
@@ -367,6 +370,7 @@ impl MetricId {
             Self::FramePaintBindings => "frame.paint_bindings",
             Self::FrameDamageNodes => "frame.damage_nodes",
             Self::FrameLayoutVisits => "frame.layout_visits",
+            Self::FrameLayoutNodes => "frame.layout_nodes",
             Self::FrameLayoutNs => "frame.layout_ns",
             Self::FramePostLayoutNs => "frame.post_layout_ns",
             Self::FrameSpatialNs => "frame.spatial_ns",
@@ -907,7 +911,8 @@ fn validate_metrics(
             | MetricId::FrameReactiveBindings
             | MetricId::FramePaintBindings
             | MetricId::FrameDamageNodes
-            | MetricId::FrameLayoutVisits => {
+            | MetricId::FrameLayoutVisits
+            | MetricId::FrameLayoutNodes => {
                 metric.unit == "count"
                     && metric.source == "frame"
                     && metric.capability == "host_cpu"
@@ -1721,7 +1726,8 @@ pub(crate) fn classify(id: MetricId) -> (&'static str, &'static str, &'static st
         | MetricId::FrameReactiveBindings
         | MetricId::FramePaintBindings
         | MetricId::FrameDamageNodes
-        | MetricId::FrameLayoutVisits => ("count", "lower", "host_cpu"),
+        | MetricId::FrameLayoutVisits
+        | MetricId::FrameLayoutNodes => ("count", "lower", "host_cpu"),
         MetricId::FrameUploadedBytes => ("B", "lower", "engine_gpu"),
         // The GPU stages, attributed per pass. A stage's time is the device's, not the
         // host's, so the capability names the GPU rather than the CPU that read it back.
@@ -1902,6 +1908,7 @@ fn all_metric_ids() -> Vec<MetricId> {
         FramePaintBindings,
         FrameDamageNodes,
         FrameLayoutVisits,
+        FrameLayoutNodes,
         FrameLayoutNs,
         FramePostLayoutNs,
         FrameSpatialNs,

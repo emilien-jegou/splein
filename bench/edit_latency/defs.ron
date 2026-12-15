@@ -26,7 +26,7 @@
                 // The other half of every frame, so a before/after can say whether a CPU saving
                 // moved work onto the device or removed it.
                 "frame.gpu_scene_ns",
-                "frame.damage_nodes", "frame.layout_visits",
+                "frame.damage_nodes", "frame.layout_visits", "frame.layout_nodes",
                 // The frame as a partition, including the residual nobody has named.
                 "frame.input_ns", "frame.motion_ns", "frame.drain_ns", "frame.post_layout_ns",
                 "frame.overlay_ns", "frame.unattributed_ns"],
@@ -58,7 +58,7 @@
                 "frame.merged_draws", "frame.culled_draws", "frame.replayed_vertices",
                 "frame.dirtied_nodes", "frame.reactive_bindings", "frame.paint_bindings",
                 "frame.spatial_ns", "frame.present_ns",
-                "frame.damage_nodes", "frame.layout_visits",
+                "frame.damage_nodes", "frame.layout_visits", "frame.layout_nodes",
                 "frame.input_ns", "frame.motion_ns", "frame.drain_ns", "frame.post_layout_ns",
                 "frame.overlay_ns", "frame.unattributed_ns"],
             markers: [ReactiveUpdate, LayoutResolve, RasterBatch],

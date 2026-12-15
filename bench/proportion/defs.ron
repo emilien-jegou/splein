@@ -43,7 +43,7 @@
                 // the tree the damage walk and layout then visited. Counts do not move with the
                 // host, so they answer "is the pass proportional?" on a machine somebody is using.
                 "frame.dirtied_nodes", "frame.reactive_bindings", "frame.paint_bindings",
-                "frame.damage_nodes", "frame.layout_visits",
+                "frame.damage_nodes", "frame.layout_visits", "frame.layout_nodes",
                 // The frame, all of it: the stages the change costs and the residual nobody has
                 // named yet. A rung whose `unattributed` is most of the frame is a rung the
                 // instrumentation is not ready to explain.
@@ -84,7 +84,7 @@
             group_by: "scenario_parameters",
             frame_metrics: [
                 "frame.dirtied_nodes", "frame.reactive_bindings", "frame.paint_bindings",
-                "frame.damage_nodes", "frame.layout_visits",
+                "frame.damage_nodes", "frame.layout_visits", "frame.layout_nodes",
                 "frame.scene_ops", "frame.draw_calls", "frame.passes",
                 "frame.compile_ns", "frame.layout_ns", "frame.raster_ns", "frame.spatial_ns",
                 "frame.total_ns", "frame.replayed_vertices",

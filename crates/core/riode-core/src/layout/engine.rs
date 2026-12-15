@@ -577,6 +577,8 @@ struct FinalizeInput<'a> {
     h: f32,
     node_abs: Point,
     constraints: Constraints,
+    /// See [`LayoutResult::subtree_mark`]: where this node's descendants begin in the report.
+    subtree_mark: usize,
     result: &'a mut LayoutResult,
 }
 
@@ -588,6 +590,7 @@ fn finalize_layout(input: FinalizeInput<'_>) {
         h,
         node_abs,
         constraints,
+        subtree_mark,
         result,
     } = input;
     let prev = arena.get(node_id).resolved_rect;
@@ -617,7 +620,7 @@ fn finalize_layout(input: FinalizeInput<'_>) {
     if is_root {
         result.mark_laid_out();
     } else {
-        result.record_recomputed(abs_rect);
+        result.record_recomputed(abs_rect, subtree_mark);
     }
     if is_boundary && !is_root {
         result.record_boundary(abs_rect);
@@ -906,6 +909,9 @@ fn perform_node_layout_inner(
     result: &mut LayoutResult,
     parent_abs: Point,
 ) {
+    // Where this node's own subtree starts in the report, taken before anything below it runs: the
+    // eviction at the end of this pass may only look at what this node placed, never at the frame.
+    let subtree_mark = result.subtree_mark();
     let (w, h) = resolve_node_bounds(arena, node_id, constraints);
     let resize_window = arena.resize_window_active();
     refit_leaf_to_width(arena, node_id, w, resize_window);
@@ -1153,6 +1159,7 @@ fn perform_node_layout_inner(
         h,
         node_abs,
         constraints,
+        subtree_mark,
         result,
     });
 }
