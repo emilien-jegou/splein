@@ -73,6 +73,14 @@ a burst of a stated size, which is what makes them a workload rather than a user
 | `scroll_storm/` | what the mounted set is worth when the viewport never stops moving | rows 20k → 5M windowed, 200 → 51k unwindowed | `frame.layout_nodes`, `frame.scene_ops` |
 | `churn_storm/` | state changing faster than the frame can present it | pointer events 8 → 1k per frame, rows 100 → 51k, cards 4 → 4k | `frame.input_events`, `frame.dirtied_nodes`, `frame.layers` |
 
+`scroll_storm/` carries five arms rather than one knob, because "what is the mounted set worth" has two
+answers that differ by an order of magnitude. `flood` and `restate` are the same page — two thousand rows,
+all mounted — with one difference: `flood` changes every row's extent on every frame, `restate` rebuilds
+the same list from a clock read that changes nothing. `restate`'s rows carry no paint on purpose: `Chain`
+and `ShapeContainer` compare by `Arc::ptr_eq`, so a restated `fill=` builds a new shape and reads as a
+change (8 001 dirtied nodes and 680 ms a frame, against 0 and 40.6 ms bare). Reading the two arms together
+is what separates the price of a rebuild from the price of a change.
+
 Every one of them is read as a ladder rather than as one shape, because a level on its own says
 nothing about a host as noisy as a desktop. `climb` starts the knob cheap, doubles it until a rung
 misses its frame budget, and keeps the frontier:
@@ -121,10 +129,15 @@ for `size`. The declared starts are 500, 100 and 500.
 tree shows up as a number rather than as noise. `edit_latency/` puts the edit above twenty thousand
 unchanged rows for the same reason.
 
-Every workload steps on `use_frame_steps()`, not on `use_frame_clock()`. A clock-derived step moves
-once per sixtieth of a second whatever the frame rate is, so on an uncapped window — where frames are
-microseconds apart — all but a fraction of a percent of the measured frames would change nothing, and
-a percentile over that window would report the price of an idle frame. `cold_arm/` keeps the geometry fixed and moves only the paint state, so
+A workload's driver has to be chosen with one fact in mind, and it is not obvious from the name:
+`use_frame_steps()` is **per animation quantum, not per frame**. `advance_clock` runs `steps` ×
+`tick(step)` over whole 1/120 s quanta and a `Timer` fires once per call, so a ticker fires once per
+quantum — the frame trace measured 3 to 12 fires on a 400 ms frame and *zero* on a cheap one. Two
+consequences, both measured: a counter-driven step advances by the quantum count, so a modulo-two
+oscillation is cancelled on any even frame and the arm reports work on one frame in four; and a
+clock-derived offset leaves an uncapped window's frames idle, which is how `tide` once reported a p50 of
+0.01 ms. So a step that is a discrete increment per fire is right for a window that moves, and a driver
+that must move *every* frame reads the clock and spreads it per row (`flood`). `cold_arm/` keeps the geometry fixed and moves only the paint state, so
 `swap - warm` is the price of one cold state and `churn - warm` is the price of never reusing one.
 
 ## Recording a run by hand

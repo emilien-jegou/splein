@@ -17,6 +17,10 @@
 //! - `flood` — the same rows with no window at all: every row is mounted and laid out, so the reading
 //!   is what virtualization is worth rather than what it costs. It is the baseline the other three are
 //!   read against, which is why its ladder starts two orders of magnitude below theirs.
+//! - `restate` — `flood`'s page with nothing changing: the same rows, mounted, rebuilt on every frame
+//!   from values identical to the ones already there. It is the one arm that separates *mounted again*
+//!   from *mounted once*: a framework that treats a rebuild as a change pays the whole list per frame,
+//!   and a framework that compares pays the rebuild and nothing else.
 //!
 //! Every row is a small tree of its own — three nested boxes, a border each, two text runs — because a
 //! row that is a single rect lets a batch lane collapse the frame into a handful of draws, and the
@@ -85,6 +89,7 @@ pub(crate) enum Arm {
     PingPong,
     Grid,
     Flood,
+    Restate,
 }
 
 impl Arm {
@@ -95,6 +100,8 @@ impl Arm {
             Self::Grid
         } else if scenario.ends_with("scenario.flood") {
             Self::Flood
+        } else if scenario.ends_with("scenario.restate") {
+            Self::Restate
         } else {
             Self::Tide
         }
@@ -106,6 +113,7 @@ impl Arm {
             Self::PingPong => "pingpong",
             Self::Grid => "grid",
             Self::Flood => "flood",
+            Self::Restate => "restate",
         }
     }
 }
@@ -128,6 +136,7 @@ pub(crate) fn Page(arm: Arm, rows: usize, flood_rows: usize, overscan: usize) ->
         Arm::PingPong => pingpong_page(rows, overscan).into_element(),
         Arm::Grid => grid_page(rows, overscan),
         Arm::Flood => flood_page(flood_rows).into_element(),
+        Arm::Restate => restate_page(flood_rows).into_element(),
     }
 }
 
@@ -159,6 +168,26 @@ fn Row(index: usize) -> impl IntoElement {
         .into_element()
 }
 
+/// One row of the restatement arm: the same three nested boxes, with no paint on any of them.
+///
+/// The bareness is the measurement, and it was found rather than chosen. `Chain` and `ShapeContainer`
+/// compare by `Arc::ptr_eq` (`foundation/{chain,shape}.rs`), so a box that restates the *same* `fill=` or
+/// border builds a new shape and its paint compares unequal: with a fill and a stroke on these rows the
+/// arm read **8 001 dirtied nodes and 680 ms a frame**, because every node marked itself on every frame
+/// for a declaration that had not changed. It reads zero with the paint gone, which is the reconcile's
+/// answer — and the gap between the two is the price of identity-as-equality, not of the rebuild.
+#[component(name = "scroll_storm::BareRow")]
+fn BareRow() -> impl IntoElement {
+    view! {
+        <row w="fill" h=ROW_H>
+            <col w="fill" h="fill">
+                <row w="fill" h="fill" />
+            </col>
+        </row>
+    }
+    .into_element()
+}
+
 /// One row of the unwindowed arm, whose height is the measured change rather than a constant.
 ///
 /// A mounted row that never changes costs nothing per frame, and that is not a defect: the compile
@@ -183,6 +212,47 @@ fn Cell(index: usize) -> impl IntoElement {
         </col>
     }
     .prop::<stroke>((1.0, Color::from(hue(index ^ 0x002C_2C))))
+    .into_element()
+}
+
+/// `flood`'s page with the rows restated instead of changed.
+///
+/// The pair with `flood` is the whole design: the same page, the same mounted rows, the same build per
+/// frame — and every value this arm states is the one it stated a frame ago. A framework that treats a
+/// rebuild as a change pays the list again on every frame (flood's number, minus the height work); one
+/// that compares pays the rebuild and lets layout, damage and the compile skip it. The readings are
+/// `frame.dirtied_nodes` and `frame.layout_nodes`, both of which a frame with nothing to do reports as
+/// zero, and `frame.total_ns` is what the rebuild alone costs.
+fn restate_page(rows: usize) -> Element {
+    let sc = use_scroll(0.0);
+    let clock = use_frame_clock();
+    let height = extent(ScrollTrack::uniform(ROW_H).total(rows));
+    // The clock read is the entire driver, and it is a read of nothing: it asks for the list to be
+    // rebuilt because a frame happened, not because anything it renders depends on time. That is what a
+    // page-level signal on a list of rows that do not read it does in a product.
+    let cells = ChildSegment::Dynamic(Rc::new(move || {
+        let _ = clock.get();
+        (0..rows)
+            // Keyed, because the arm is about a rebuild and not about a remount: an unkeyed row is a
+            // new row as far as the diff is concerned, and the cost it measures would be the mount
+            // again rather than the restatement. `Element::with_key` wraps the row rather than setting
+            // a prop on it, which is the only spelling a component honours — its own key is its body
+            // root's.
+            .map(|index| {
+                view! { <BareRow /> }
+                    .into_element()
+                    .with_key(format!("row-{index}"))
+            })
+            .collect()
+    }));
+    let content = view! { <g w="fill" h=height /> }.child_segments(vec![cells]);
+    view! {
+        <col w="fill" h="fill" fill=BG>
+            <scroll axis="y" w="fill" h="fill" handle=sc>
+                {content}
+            </scroll>
+        </col>
+    }
     .into_element()
 }
 

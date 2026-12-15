@@ -220,43 +220,54 @@ the shape to suspect before a fill-rate one.
     2 000-row / 32-row-touch workload in `bench/proportion/`, which must report bindings and nodes
     per pass and leave no stage unattributed.
 
-- [ ] 🧱 **Make a reconcile mark only what it changed [M]** — A container that reconciles is marked
-  dirty **unconditionally**, so a rebuilt-but-identical subtree is indistinguishable from a changed one
-  and pays a full re-solve. This is the whole of the layout share on every scrolling page: **63 % of
-  `scroll_storm.scenario.tide`'s frame** (8.72 ms of 12.18 ms, 326 nodes), **76 % of pingpong** (15.18
-  of 18.65) and **39 % of grid** (10.80 of 24.28).
-  - The code, and it is one call: `ContainerDef::reconcile` ends with
-    `arena.mark_dirty(id, MEASURE | LAYOUT | PAINT)` (`dsl/container_def.rs:417`) whatever the props
-    said. `mark_node_dirty` then clears the node's measure cache and calls `propagate_upward`, inserts
-    `SUBTREE_DIRTY | CONTENT_DIRTY`, pushes the node onto `dirty_outbox`, and `lift_content_dirty`
-    marks the chunk owner — the page's chunk root — so the compile re-emits the whole chunk as well.
-    Nothing above this call compares anything: `apply_style` and `apply_sizing` diff per field, and the
-    result of those diffs is thrown away.
-  - Why it fires every frame on a scroll page: a window mounts its cells by building fresh `Element`s
-    (`primitives/src/scroll/window/segment.rs::cells`), so every mounted row *and every nested child of
-    it* reaches `reconcile` on every frame of every scroll. The cost is not the mount; it is that every
-    one of them declares itself changed.
-  - The fix shape is a witness rather than a policy change: the write sites already know what they
-    wrote (`apply_style` lands ~40 fields, `apply_sizing` diffs three, `eval_first` commits the dynamic
-    props), so the reconcile can accumulate "did any of these actually differ" and mark
-    `MEASURE | LAYOUT | PAINT` only for what did. A first reconcile marks everything, which is the
-    existing behaviour and stays correct; a dynamic prop whose value changed marks; a prop whose value
-    did not, does not.
-  - Risk, and it is the reason this is [M] and not [S]: the mark is currently also the thing that makes
-    a *newly attached* binding drain (`eval_first` runs after the mark, and the drain reaches nodes
-    through the router entries the reconcile registers). A witness that skips the mark must not skip
-    registration, and `frame.dirtied_nodes` falling with `frame.scene_ops` unchanged is the counter
-    that proves the two were separated.
-  - Where: `dsl/container_def.rs:313-430` (`reconcile`), `dsl/prop.rs` (`apply_sizing`, the pattern to
-    copy), `tree/invalidation.rs` (`mark_node_dirty`, `lift_content_dirty`), `tree/arena.rs:629`
-    (`mark_dirty`), and the same terminal mark in `dsl/primitive_def.rs` for the leaf half.
-  - Budget: `scroll_storm.scenario.tide`'s `frame.layout_ns` with `frame.layout_nodes` held flat at 326,
-    against `frame.dirtied_nodes` — the arm mounts nine rows a frame, so a page that marks only what
-    changed reports a dirtied count near that nine and not near the mount. pingpong is the same
-    measurement with no row surviving the jump, so it is the arm where "nothing changed" cannot be an
-    artifact of the same rows being reused.
-  - Gate: the three windowed arms' layout share falls while `frame.scene_ops` and every correctness
-    suite stay green, and `flood` (which genuinely changes every row every frame) does not regress.
+- [ ] 🧱 **Give a paint a value identity, not an address [M]** — The largest measured term in the
+  suite, and it is one line of `PartialEq`. `Chain::eq` and `ShapeContainer::eq`
+  (`foundation/{chain,shape}.rs`) are `Arc::ptr_eq`, so a box that restates the *same* `fill=` or border
+  builds a new shape on every rebuild and compares **unequal**: the node marks, the column re-solves, the
+  chunk re-emits, and every painted box on the page pays for a declaration that did not change.
+  - Measured, and it is the whole difference between two runs of one page: `scroll_storm.scenario.restate`
+    with `fill=` and a `stroke=` on its rows reads **8 001 dirtied nodes, 12 004 layout nodes, 2.19 ms of
+    compile and 680 ms a frame**; the same page with the paint removed reads **0, 0, 22 µs and 40.6 ms**.
+    Nothing else differs between those two runs — same rows, same count, same rebuild.
+  - Why it is not simply "fix the comparison": the address *is* the identity the pipeline cache and the
+    instance lane want (two structurally equal chains are two programs until proven otherwise), so the
+    answer is a canonical one — intern a chain at `Chain::collect`/`ShapeContainer::new` and hand back the
+    same `Arc`, or give both types a composition signature computed once at construction and compare that.
+    The engine already trusts such a signature: the instance lane keys on the pipeline cache's program
+    signature, which is why "no two boxes of one `fill=` shared a key" was resolvable at all.
+  - Where: `foundation/{chain,shape}.rs` (the two `PartialEq` impls), `foundation/layer_paint.rs` (the
+    four slots), `dsl/paint_props.rs` and `primitives/` (the builders that construct one per element),
+    `engines/riode-engine-wgpu/src/compose/` (the signature the cache already computes).
+  - Budget: `scroll_storm.scenario.restate`'s `frame.dirtied_nodes` with a painted row — 0 when a
+    restated paint is equal, 8 001 today — and `frame.compile_ns` at 22 µs rather than 2.19 ms. The
+    caution is a *false* equality: a signature collision is a wrong shader, so the gate is the compose
+    suite plus `material_density`'s draw counts, not the frame time alone.
+  - Gate: a painted, restated page reports the same counts as an unpainted one, the compose and
+    reference-optimised-equivalence suites stay green, and `material_density`'s `frame.draw_calls` is
+    unchanged.
+
+- [ ] 🧱 **Spend less on a rebuild that changes nothing [L]** — With the mark and the paint identity
+  answered, the floor of a restated page is the rebuild walk itself: **`frame.drain_ns` 40.10 ms of a
+  40.60 ms frame** for 2 000 rows — 12 004 nodes reconciled, **3.3 µs per node**, every frame, for
+  elements whose every field equals the one already in the tree.
+  - The walk, in order: the segment re-flattens (2 000 `Element`s allocated), `reconcile_children` diffs
+    2 000 keys, each child runs a full `ContainerDef::reconcile` (provider publish, three router lookups,
+    `NodeBindings::from_store`, ~40 `settle` comparisons, `attach_declarations`, `eval_first`), and the
+    same happens once more for each nested box. All of it now ends in "nothing changed", which is the
+    point: the answer is cheap and the question is not.
+  - The shape that would fix it is identity at the element level — an `Element` that knows it is the same
+    build as last frame (a memoised row body keyed by its props, or an `Arc` the list reuses) so the whole
+    subtree is skipped without being walked. That is also what `snapshot structural sharing` wants, and it
+    is why this is [L] rather than [M]: it changes what an element *is*.
+  - Where: `dsl/{children,reconcile_children,container_def}.rs`, `dsl/element.rs` (the erased node), and
+    every list builder that allocates a subtree per frame (`primitives/src/scroll/window/segment.rs`,
+    `dsl/children.rs::keyed`).
+  - Budget: `scroll_storm.scenario.restate`'s `frame.drain_ns` per rebuilt row (20 µs today) and
+    `frame.total_ns` (40.6 ms for 2 000 restated rows). `proportion.scenario.pinned` is the control: 32
+    rows change, 4 000 are rebuilt-and-identical, so the same unit is read on a page that is not a scroll.
+  - Gate: a restated page's drain falls without its `frame.dirtied_nodes` moving off zero and without a
+    changed row going stale — `flood` (every row changes) must keep laying out, and the remount,
+    presence and keyed-list suites must stay green.
 
 - [ ] 📊 **Measure input and presentation latency [L]** — Correlate input, frame generation, submission and
   actual presentation using platform feedback where available.
@@ -323,6 +334,15 @@ the shape to suspect before a fill-rate one.
     window (`sample_seconds` closes a window, `sample_frames` caps it, at least twenty frames), and
     every uncapped workload now steps on `use_frame_steps()` rather than the frame clock, because a
     clock-derived step leaves most of an uncapped window's frames unchanged.
+  - `[x]` **The suite can price a rebuild that changes nothing.** `scroll_storm.scenario.restate` is
+    `flood`'s page with the driver moved from the rows to the list: the same mounted set, rebuilt on
+    every frame from a read of nothing (`use_frame_clock` in the segment builder), so `flood` and
+    `restate` are one page differing only in whether the rows it rebuilds say anything new. It needed
+    three things the suite did not have: the same segment in `bindings.children` as in `child_segments`
+    (the first is what the scheduler rebuilds from, the second is what a mount flattens — one without
+    the other renders once and never again), `Element::with_key` rather than `key=` on a component tag (a
+    component's key is its body root's), and a capture profile that demands no marker, because a frame
+    that changed nothing has no pass to time.
   - `[ ]` **There is no per-frame driver, and three readings were wrong because of it.** `use_frame_steps`
     is per *animation quantum* (`runtime/frame.rs::advance_clock` runs `steps` × `tick`, `steps` being
     whole 1/120 s quanta, and `reactive/hooks.rs::Timer::advance` fires a timer **once per call**), so a
@@ -564,6 +584,11 @@ the shape to suspect before a fill-rate one.
     bimodality was the defect: the phase counter advanced by the frame's quantum count, so an even count
     cancelled the parity. Virtualization's paint argument is weak in this engine and its
     layout-and-drain argument is the whole case.
+  - What those three arms are actually paying, read 2026-12-27 and it is not restatement: `frame.dirtied_nodes`
+    is **232 of the 326 nodes pingpong and tide lay out**, because a 240-point step per animation quantum,
+    paid three to twelve times a frame, moves the window further than the nine rows it holds — so the
+    window is largely *remounted* every frame, and its layout cost is the mount. The arm that separates
+    mounting from restating is `scenario.restate` below.
   - Gate: measure mounted/layout/paint work as logical counts grow; identify gaps in variable sizes,
     accessibility, keyboard focus, anchoring and scroll-position stability, with tests for each.
 
