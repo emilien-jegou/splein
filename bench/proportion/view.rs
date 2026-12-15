@@ -48,6 +48,15 @@ pub(crate) enum Kind {
     Opacity,
     /// `h` — a height change: the row's neighbours move, so this one is a relayout.
     Size,
+    /// The same 32 changed rows, in a tree that does **not** read a per-frame signal.
+    ///
+    /// The other three arms decide which rows are hot from a signal every row reads, so every row is
+    /// dirtied every frame by construction and `frame.dirtied_nodes` equals the row count whatever
+    /// the framework does. That is the probe's shape, not the framework's behaviour, and it hides the
+    /// question this workload exists to ask. Here the band reads the clock and nothing else does, so
+    /// `dirtied_nodes` is 32 at any tree size and what grows with the tree is the framework's own
+    /// walk — compile, damage, the per-frame passes that are proportional to the document.
+    Pinned,
 }
 
 impl Kind {
@@ -56,6 +65,7 @@ impl Kind {
         match scenario.rsplit('.').next() {
             Some("opacity") => Self::Opacity,
             Some("size") => Self::Size,
+            Some("pinned") => Self::Pinned,
             _ => Self::Colour,
         }
     }
@@ -66,6 +76,7 @@ impl Kind {
             Self::Colour => "colour",
             Self::Opacity => "opacity",
             Self::Size => "size",
+            Self::Pinned => "pinned",
         }
     }
 }
@@ -133,6 +144,22 @@ pub fn ProbeRow(
         .into_element(),
         Kind::Size => view! {
             <row w="fill" h=Prop::Static(ROW_HEIGHT).when(is_hot, HOT_HEIGHT) fill=row_ink>
+                <text color=INK>{label}</text>
+            </row>
+        }
+        .into_element(),
+        // `is_hot` is deliberately not evaluated here for a cold row: holding the computed is not
+        // reading it, and the read is what would subscribe this node to the frame clock.
+        Kind::Pinned if index >= BAND => view! {
+            <row w="fill" h=ROW_HEIGHT fill=row_ink>
+                <text color=INK>{label}</text>
+            </row>
+        }
+        .into_element(),
+        Kind::Pinned => view! {
+            <row w="fill" h=ROW_HEIGHT
+                 fill=Prop::Static(Paint::solid(row_ink))
+                     .when(hot.map(|steps| steps % 2 == 0), Paint::solid(HOT_FILL))>
                 <text color=INK>{label}</text>
             </row>
         }

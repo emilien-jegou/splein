@@ -1,8 +1,16 @@
-// Proportionality probe: one fixed tree, one changed row per frame, three kinds of change.
+// Proportionality probe: one fixed tree, one changed row per frame, four kinds of change.
 //
 // The scenarios are the same page three times over. What differs is only what the hot row changes —
 // its ink, its alpha, or its height — so every difference between them is the *kind* of work the
 // change implies rather than the amount of it.
+//
+// The first three arms decide which rows are hot from a signal *every row reads*, so every row is
+// dirtied every frame by construction: `frame.dirtied_nodes` equals the tree there no matter what the
+// framework does. That is the probe's shape and it hides the question. The `pinned` arm is the same
+// 32 changed rows in a tree where only they read the clock, so `dirtied_nodes` is 32 at every tree
+// size and whatever grows with the tree is the framework's own walk — compile, damage, passes. Read
+// the two together: a delta *between* arms is the kind of change, a growth *within* `pinned` is the
+// framework's proportionality.
 //
 // One caveat, because it changes how `opacity` should be read: an opacity prop puts a composite stage
 // on *every* row, not only on the band, and a height prop subscribes every row to layout. So the three
@@ -51,6 +59,24 @@
         ),
     ],
     reports: [
+        (
+            id: "probe_shape",
+            title: "The framework's own proportionality, with the probe's shape removed",
+            scenarios: ["scenario.pinned"],
+            // Per tree size, because the whole claim is about how a number moves as the tree grows.
+            group_by: "scenario_parameters",
+            frame_metrics: [
+                "frame.dirtied_nodes", "frame.reactive_bindings", "frame.paint_bindings",
+                "frame.damage_nodes", "frame.layout_visits",
+                "frame.scene_ops", "frame.draw_calls", "frame.passes",
+                "frame.compile_ns", "frame.layout_ns", "frame.raster_ns", "frame.total_ns",
+                "frame.replayed_vertices",
+            ],
+            counter_prefixes: ["marker."],
+            overview_metrics: ["frame.dirtied_nodes", "frame.scene_ops"],
+            overview_percentiles: [50, 95],
+            percentiles: [50, 90, 95, 99],
+        ),
         (
             id: "kind_attribution",
             title: "What one changed row costs, by kind of change",
@@ -134,6 +160,36 @@
                 // stage on *every* row, so 500 rows measured 39.5 ms — a ladder whose cheapest
                 // rung already fails cannot produce a frontier.
                 start: 100,
+                factor: 2.0,
+                ceiling: 200_000,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "pinned",
+            target: "proportion-bench",
+            description: "32 rows changing every frame in a tree that does not read a per-frame signal",
+            tags: ["proportion", "paint", "localised"],
+            capture: "work",
+            primary_metric: (metric: "frame.dirtied_nodes", statistic: P50),
+            warmup_frames: 20,
+            sample_frames: 2_000,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 5,
+            timeout_seconds: 10,
+            required_metadata: [
+                "proportion_rows", "proportion_kind",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            // The highest rung the other paint arms reach, so the sweep is comparable with them
+            // rather than ending somewhere the framework is already the only thing left.
+            climb: Some((
+                parameter: "proportion_rows",
+                start: 500,
                 factor: 2.0,
                 ceiling: 200_000,
                 budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
