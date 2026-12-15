@@ -359,6 +359,18 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     four boxes of four colours are four draws with each box its own colour. Each half was checked by
     disabling its fix — the replay one fails with the second box at the base colour, the payload one
     with four colours folded into one draw.
+  - **Read 2026-12-25, at the rung the item was priced on** (`material_density`, 2 048 boxes, p50,
+    against the post-lane numbers above):
+
+    | arm | `total_ns` | `raster_ns` | `draw_calls` | `triangles` |
+    | --- | --- | --- | --- | --- |
+    | `plain` | 6.43 → **4.93** (−23 %) | 4.78 → 3.52 | 4 → 4 | 4 102 → 4 102 |
+    | `shader` | 5.86 → **4.75** (−19 %) | 4.49 → 3.40 | 4 → 4 | 4 102 → 4 102 |
+
+    The draw count was already 4 — the lane had done that — so what these −20 % buy is the *path to
+    those four draws*: 2 048 ops that no longer exist to be built, walked, keyed, sorted and copied.
+    That is the item's claim with the picture held still, which is why both counters beside it are
+    unchanged.
 
 - [ ] ⚡ **Fold a one-pass composite into its parent [M]** — `opacity=` costs a full offscreen layer
   per node, at any value: `bench/proportion` opacity arm at 100 rows reports `frame.passes` 201
@@ -426,8 +438,15 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     one) and a fold refusal that the larger rung does not meet (a box whose padded bound touches its
     neighbour at one row height but not two). Until that is separated, `proportion`'s cheapest rung is
     not a clean reading of the fold — the rungs above it are.
-  - Still owed: `material_density.scenario.shader`'s composite arm, which was built for this shape and
-    **cannot be recorded today** — see the blocker on the fixed-cost item below.
+  - **Read 2026-12-25, `material_density.scenario.fading` at 128 boxes: it does not fold, and it
+    should not.** `frame.passes` **237**, `frame.draw_calls` 239, `frame.raster_ns` 10.35 ms of a
+    10.53 ms frame — one layer pass and one composite per box, i.e. the unfolded path, on an arm whose
+    boxes each carry a `fill` *and* a fade. That is the seventh fact from above doing its work: the
+    layer's own stamp sits under the content, so the group overlaps itself. And the algebra agrees
+    rather than merely the geometry: a group multiplies the *composited* result, while per-member
+    stages multiply each member before compositing, and source-over with a scaled source is not the
+    same expression in that order. So this arm is the composite path's floor, not a fold target — the
+    fold's target is an `opacity` node whose content is disjoint boxes, which is `proportion`'s arm.
   - The risk this item always carried is unchanged and is why the gate list above is long: group alpha
     is not per-leaf alpha wherever a subtree overlaps itself, so the fold's failure mode is a wrong
     picture rather than a slow frame.
@@ -483,10 +502,33 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     retained column list). `pre_encode_cpu_ns` is set on the windowed path — `render_frame` calls
     `render_scene_offscreen_inner`, which is the only writer — so the remaining place a `Some` can
     become a missing column is the recorder's write, which is where the next hour goes.
+  - **Fixed 2026-12-25, and the reading taken with it.** The defect was two hand-kept lists and one
+    gap: `FRAME_METRIC_ARMS` (what `frame_metric_value` / `frame_metric_is_optional` read) had no entry
+    for the three ids, and `collect_frame_metrics`'s optional table — the only place a `Some` becomes a
+    summary column — had no entry for the three *columns*. So the value was in the record and nowhere
+    else, which is what the file's own comment at `metric_id_name` warns about. Both lists now carry
+    them, and two tests hold the seam: every demandable id has an arm, and every arm a full frame can
+    answer is collected (each checked by removing its fix and watching the test name the metric).
+  - **The reading, `material_density.plain` at 2 048 boxes, p50 of 298 frames:**
+
+    | span | ms | share of frame |
+    | --- | --- | --- |
+    | `frame.total_ns` | 4.933 | — |
+    | `frame.pre_encode_ns` | 2.283 | 46 % |
+    | `frame.view_ns` | 0.005 | 0.1 % |
+    | `frame.present_call_ns` | 0.081 | 1.6 % |
+
+    The gate is answered, and not in the direction the item was built to find: the two `wgpu` calls a
+    frame cannot avoid — creating the acquired image's view and calling `present` — are **0.086 ms
+    together, 1.7 % of the frame**, so the floor is not call overhead. Inside `pre_encode` the two
+    named stages account for most of it (`scene_build_ns` 0.86 + `compile_ns` 1.15 = 2.01 of 2.28),
+    leaving ~0.27 ms for the plan, the upload flush and the ring reservation — which is where the
+    residual this item kept chasing actually lives.
   - Consequence for this file: items 3, 4 (the `shader` arm) and this one all read through
-    `material_density`, and every one of them is now gated on the same defect. It is a bench-tooling
-    bug, not an engine one, and it is older than today — the run that last recorded `material_density`
-    successfully predates these three spans in its demanded list.
+    `material_density`, and all three are now readable. The defect was bench tooling, not engine: the
+    run that last recorded `material_density` successfully is 3.1 hours older than the first run this
+    item took after the fix, and its demanded list has no `pre_encode_ns` in it — so the spans were
+    added to the demand and to the record, and to neither place a summary is read from.
 
 - [ ] 📊 **Audit work proportionality [M]** — Measure which stages and how many nodes run for opacity,
   color, translation, text, dimensions and handler changes, including fixed-size containment.
