@@ -6,6 +6,10 @@ use super::imports::*;
 
 use super::{LayerStackEntry, Op, Placement};
 
+#[path = "batch/fold.rs"]
+mod fold;
+use fold::SurfaceFold;
+
 #[path = "batch/plan.rs"]
 mod plan;
 
@@ -48,6 +52,8 @@ pub(crate) struct Batch {
     pub(super) chunk_layer_id: Option<riode_core::scene::command::LayerId>,
     /// How many layers this chunk has opened so far: the ordinal a nested layer is keyed by.
     pub(super) layer_ordinal: u32,
+    /// The surface run the emitter is still adding to: the last op, while it is still the last.
+    pub(super) fold: SurfaceFold,
 }
 
 /// One contiguous same-page stretch of glyph vertices, for the blur stage to
@@ -99,6 +105,7 @@ impl Batch {
             chunk_revision: 0,
             chunk_layer_id: None,
             layer_ordinal: 0,
+            fold: SurfaceFold::new(),
         }
     }
 
@@ -151,6 +158,7 @@ impl Batch {
         self.image_binds.clear();
         self.atlas_slots.clear();
         self.ops.clear();
+        self.fold.close_without_storing();
         self.barrier = false;
         if !self.layer_stack.is_empty() {
             tracing::warn!(
@@ -176,6 +184,9 @@ impl Batch {
     }
 
     pub(crate) fn truncate(&mut self, checkpoint: BatchCheckpoint) {
+        // The rolled-back stream takes the open run with it: what the fold is still accumulating
+        // belongs to an op that is about to stop existing.
+        self.fold.close(&mut self.ops);
         self.rect_verts.truncate(checkpoint.rect);
         self.glyph_verts.truncate(checkpoint.glyph);
         self.path_verts.truncate(checkpoint.path);

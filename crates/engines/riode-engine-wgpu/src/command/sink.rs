@@ -280,15 +280,11 @@ impl SceneSink for WgpuSink<'_> {
             Some(clip) => Some(clip.intersect(&region)),
             None => Some(region),
         };
-        self.batch.ops.push(Op::SurfaceDirect {
-            region,
-            content,
-            paint: m.paint.clone(),
-            scissor,
-            // One box per emitted op: the lane is the planner's to fill, and it can only do so
-            // against a run it has already proved disjoint.
-            instances: None,
-        });
+        // One draw, or a placement on the previous one: the fold decides, with the program in hand
+        // (see `batch/fold.rs`). Everything above stays the same either way — a box that joins a
+        // run is still its own box, its own scissor test and its own placement.
+        self.batch
+            .push_surface(region, content, m.paint.clone(), scissor);
     }
 
     fn after_children(&mut self, m: &PlacedMaterial) {

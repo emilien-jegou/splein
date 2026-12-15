@@ -59,11 +59,11 @@ pub(crate) struct Placement {
     pub(crate) content: ResolvedRect,
 }
 
-/// The placements one stamp draws beyond its own box, when the planner grouped several surfaces of
-/// one programme into it.
+/// The placements one stamp draws beyond its own box, when several surfaces of one programme were
+/// grouped into it — by the emitter as it wrote the stream, or by the planner across an op between.
 ///
-/// `None` on the ordinary path — a surface that is its own draw, which is every surface when
-/// nothing shares a paint — so grouping costs the frame nothing when it does not happen.
+/// `None` on the ordinary path — a surface that is its own draw, which is every surface when nothing
+/// shares a paint — so grouping costs the frame nothing when it does not happen.
 pub(crate) type Placements = std::sync::Arc<[Placement]>;
 
 impl Op {
@@ -110,8 +110,9 @@ pub(crate) enum Op {
         content: ResolvedRect,
         paint: LayerPaint,
         scissor: Option<ResolvedRect>,
-        /// The other boxes one draw stamps: the planner's instance lane, empty until the planner
-        /// groups (`.plan/run.rs`). See [`Op::placements`].
+        /// The other boxes one draw stamps: the instance lane, filled by the emitter while the
+        /// stream is being written (`batch/fold.rs`) and by the planner for what it can see across
+        /// an op in between (`.plan/run.rs`). See [`Op::placements`].
         instances: Option<Placements>,
     },
     /// One tessellated vector path: CPU ear-clip fill plus stroke ribbon,

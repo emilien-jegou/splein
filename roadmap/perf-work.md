@@ -278,17 +278,45 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
 - [ ] ⚡ **Emit the batch instead of one op per element [M]** — a page of one style emits an op
   per element and pays for it in four places at ~0.4-0.8 µs each: scene build 0.79 ms, plan 1.4,
   encode 1.09, at 2 048 boxes. Every one of them is O(ops) for a frame that draws four.
-  - Why: the four lanes that fold these ops together (vertex-range merge, instance lane) all run
-    *after* the op stream exists, and the instance lane in particular can only fire on a run whose
-    disjointness the plan has already proved. So the plan pays O(n log n) and O(n) to discover what
-    the emitter could have known: one paint, one program, disjoint boxes.
-  - Where: `command/{sink,batch}.rs` (where `material()` pushes one `SurfaceDirect` per element),
-    `command/batch/plan.rs` and its `run_index.rs`, `pipeline/compile/emit.rs`.
-  - Gate: `frame.scene_ops` on `material_density` stops tracking the box count, with `draw_calls`,
-    `triangles` and `frame.gpu_scene_ns` unchanged and `frame.plan_ns` proportional to ops rather
-    than to elements. The risk to respect is the run proof: emitting a batch early means proving
-    its members disjoint at emission, where the banker's rounding of `padded()` bounds is the only
-    thing standing between two touching boxes and a reorder.
+  - **Landed 2026-12-25, as an emission rule.** `command/batch/fold.rs`: `Batch::push_surface` keeps
+    the last op open and appends a placement to it when three facts hold — the same lane key
+    (`key::surface_lane_key`, the program and its payload, split out of `instance_lane` so the
+    emitter and the planner cannot disagree about what "same paint" means), a scissor that says
+    nothing the geometry does not, and a box provably disjoint from every member already in the run
+    (`plan/bounds::padded` — now the crate's one statement of that one-pixel rule, and
+    `plan/run_index::RunIndex`, reused rather than re-grown). A second member drops the op's scissor,
+    because a draw that covers a union can no longer clip to the first box.
+  - Reach is one op on purpose: an op that something else was emitted after is no longer the tail, so
+    the fold never has to reason about what it cannot see. That is what keeps it honest — layer
+    barriers, `after_children` bands, path and glyph ops all close the run for free, because they push
+    an op. What it costs is that two runs of one program with an op between them still reach the
+    planner, which is the case `the_planner_still_folds_across_what_the_emitter_could_not` pins.
+  - Two things on the planner's side had to follow. It now registers a folded op's **members**
+    individually in its run index — registering the union would claim that nothing sits between two
+    members, which is the opposite of what a union means, and would quietly weaken the reorder proof.
+    And `flush_run` **continues** the emitter's placement list instead of replacing it, so a run that
+    reaches across an op does not lose what was already folded.
+  - `frame.instance_blocked` changed meaning with it, which is worth reading twice: it now counts only
+    what the *planner* had to reach across an op. Zero on a page of one paint means the emitter had
+    them all, not that the lane is dead — the opposite of what that zero said last week.
+  - Verified headless: 10 new tests (`command/batch/fold_tests.rs`) — two boxes of one program are one
+    draw and the plan keeps it, touching boxes stay two draws, a distant box still joins, a different
+    program is its own draw, a clip tighter than the box keeps its scissor, an op between two boxes
+    closes the run, a fresh chunk does not join the one before it, a bare surface is untouched, a
+    rollback forgets the open run, and the planner still folds what the emitter could not. `riode-core`
+    971 and `riode-engine-wgpu` 217 pass; the workspace check is clean.
+  - **The one hop no test covers** is `material() → push_surface`: building a `WgpuSink` needs a device
+    and a queue, so the call is pinned by inspection, not by an assertion. A frame on screen is the
+    check that it is wired, and the demos are the ones that show it.
+  - Reading owed: `material_density.plain` and `.shader` at 2 048 boxes — expect `frame.scene_build_ns`,
+    `frame.plan_ns` and the encode stage to fall together while `frame.draw_calls`, `frame.triangles`
+    and `frame.gpu_scene_ns` hold. Note that `frame.scene_ops` is `batch.ops.len()` *after* planning, so
+    it was already the folded count; what this item moves is the cost of getting there, not that number.
+  - What it opens, if the numbers still track elements afterwards: the remaining per-element stream is
+    core's own `SceneCommand` per box (`pipeline/compile/emit.rs`), which every stage above walks before
+    the sink sees it. Folding there is the same rule one layer up, and it needs the disjointness proof
+    in a pass that does not have bounds yet.
+
 - [ ] ⚡ **Fold a one-pass composite into its parent [M]** — `opacity=` costs a full offscreen layer
   per node, at any value: `bench/proportion` opacity arm at 100 rows reports `frame.passes` 201
   (1 root + a layer pass and a composite pass per row), `frame.draw_calls` 243, `frame.raster_ns`

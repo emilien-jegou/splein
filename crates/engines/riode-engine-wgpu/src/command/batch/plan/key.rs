@@ -175,18 +175,15 @@ fn reads_nothing(pass: &dyn riode_core::foundation::Pass) -> bool {
 ///
 /// The placement comes back with the key because they are read off the same op and mean nothing
 /// apart: a key with no box to draw is not a batch member.
-pub(super) fn instance_lane(op: &Op) -> Option<(u64, Placement)> {
-    let Op::SurfaceDirect {
-        region,
-        content,
-        paint,
-        scissor,
-        ..
-    } = op
-    else {
-        return None;
-    };
-    if !instanceable(paint) || scissor.is_some_and(|clip| clip != *region) {
+/// The lane key of a material surface, when one draw could carry several of them.
+///
+/// Everything the draw reads that is not "where the box is" — and nothing about where the box is.
+/// The two callers differ only in what they can additionally check: the planner holds a whole op, so
+/// it can also read the op's scissor (`instance_lane`); the emitter holds the paint and the box, so it
+/// checks the scissor itself (`Batch::push_surface`). Splitting the key out is what keeps one answer
+/// to "is this the same program" for the two places that fold surfaces.
+pub(crate) fn surface_lane_key(paint: &LayerPaint) -> Option<u64> {
+    if !instanceable(paint) {
         return None;
     }
     let mut h = FxHasher::default();
@@ -200,8 +197,28 @@ pub(super) fn instance_lane(op: &Op) -> Option<(u64, Placement)> {
     // The program, not the paint's address: the two are equal only for the same program, and only
     // the second is equal for two boxes the engine built separately from one `fill=`.
     crate::material_pipeline::batched_surface_key(paint).hash(&mut h);
+    Some(h.finish())
+}
+
+/// [`surface_lane_key`] for a whole op: the same key, and the box it draws, when the op's own scissor
+/// says nothing a batch cannot.
+pub(super) fn instance_lane(op: &Op) -> Option<(u64, Placement)> {
+    let Op::SurfaceDirect {
+        region,
+        content,
+        paint,
+        scissor,
+        ..
+    } = op
+    else {
+        return None;
+    };
+    if scissor.is_some_and(|clip| clip != *region) {
+        return None;
+    }
+    let key = surface_lane_key(paint)?;
     Some((
-        h.finish(),
+        key,
         Placement {
             region: *region,
             content: *content,

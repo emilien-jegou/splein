@@ -25,7 +25,11 @@ fn vert_bounds(positions: impl Iterator<Item = [f32; 2]>) -> ResolvedRect {
 /// Conservative one-device-pixel outset. Two quads that only touch at an
 /// edge can still share a rasterized sample along that edge; inflating keeps
 /// them ordered.
-fn padded(rect: ResolvedRect) -> ResolvedRect {
+///
+/// The one statement of that padding in the crate: the planner registers an op's bounds through it,
+/// and the emitter proves two boxes disjoint through it (`Batch::push_surface`), so a run the planner
+/// accepts and a run the emitter accepts cannot disagree about what "touching" means.
+pub(crate) fn padded(rect: ResolvedRect) -> ResolvedRect {
     if rect.is_empty() {
         return rect;
     }

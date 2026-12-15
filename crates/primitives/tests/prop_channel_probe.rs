@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use riode_core::a11y::Role;
 use riode_core::foundation::path::PathData;
-use riode_core::foundation::{Color, ImageFit};
+use riode_core::foundation::{Chain, Color, ImageFit};
 use riode_core::input::{CursorIcon, HitTest};
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::scene::image::ImageSource;
@@ -42,6 +42,9 @@ struct Live {
     count: Signal<i32>,
     width: Signal<f32>,
     ink: Signal<Fill>,
+    /// A `Chain` slot: the scrollbar's thumb is a *pipeline*, not a paint, so a signal standing in
+    /// for one is a `Signal<Chain>` — the shape the umbrella prop has to accept as well.
+    chain: Signal<Chain>,
     role: Signal<Role>,
     cursor: Signal<CursorIcon>,
     hit: Signal<HitTest>,
@@ -57,6 +60,7 @@ fn live(rt: &Runtime) -> Live {
         count: Signal::new(Rc::clone(rt), 2),
         width: Signal::new(Rc::clone(rt), 120.0),
         ink: Signal::new(Rc::clone(rt), Fill::solid(Color::hex(0xE2E5EC))),
+        chain: Signal::new(Rc::clone(rt), Chain::empty()),
         role: Signal::new(Rc::clone(rt), Role::Button),
         cursor: Signal::new(Rc::clone(rt), CursorIcon::Pointer),
         hit: Signal::new(Rc::clone(rt), HitTest::Opaque),
@@ -101,7 +105,7 @@ fn every_widened_group_prop_takes_a_signal() {
         .scrollbar(l.bar)
         .snap(l.snap)
         .track_click(l.track)
-        .thumb_fill(l.ink);
+        .thumb_fill(l.chain);
 }
 
 /// The value half, on the group: an a11y fact written with a signal is announced from the signal's
@@ -165,7 +169,7 @@ fn the_viewport_words_evaluate_their_signal() {
         .scrollbar(l.bar)
         .snap(l.snap)
         .track_click(l.track)
-        .thumb_fill(l.ink);
+        .thumb_fill(l.chain);
     let options = element.viewport.as_ref().expect("a viewport was stated");
 
     assert_eq!(options.snap_padding(), 120.0);

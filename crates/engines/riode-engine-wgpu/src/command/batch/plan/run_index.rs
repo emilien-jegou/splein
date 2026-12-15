@@ -36,7 +36,7 @@ const BIG_CELLS: usize = 256;
 const CELL_BUDGET: usize = 16_384;
 
 /// Which draws a run already holds, indexed by the tiles their padded bounds cover.
-pub(super) struct RunIndex {
+pub(crate) struct RunIndex {
     tiles: FxHashMap<(i32, i32), Vec<u32>>,
     /// Bounds of every registered draw, by index: the exact test after a candidate is found.
     bounds: Vec<ResolvedRect>,
@@ -47,11 +47,11 @@ pub(super) struct RunIndex {
     /// How many exact bounds comparisons this index has asked for. Test instrumentation only, so it
     /// costs nothing in a release build while letting a probe assert the cost shape.
     #[cfg(test)]
-    pub(super) probes: std::cell::Cell<u64>,
+    pub(crate) probes: std::cell::Cell<u64>,
 }
 
 impl RunIndex {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         RunIndex {
             tiles: FxHashMap::default(),
             bounds: Vec::new(),
@@ -65,7 +65,7 @@ impl RunIndex {
     /// Whether any draw registered so far intersects `bounds`. Conservative in exactly one
     /// direction: `true` may be an over-approximation (an exhausted index says so), `false` is a
     /// proof that nothing registered overlaps.
-    pub(super) fn overlaps(&mut self, bounds: ResolvedRect) -> bool {
+    pub(crate) fn overlaps(&mut self, bounds: ResolvedRect) -> bool {
         if self.exhausted {
             return true;
         }
@@ -97,7 +97,7 @@ impl RunIndex {
     }
 
     /// Files one draw. Call only after [`RunIndex::overlaps`] answered `false` for the same bounds.
-    pub(super) fn insert(&mut self, bounds: ResolvedRect) {
+    pub(crate) fn insert(&mut self, bounds: ResolvedRect) {
         let index = counts::fitted(self.bounds.len());
         self.bounds.push(bounds);
         let Some(range) = cells_of(bounds) else {
@@ -124,7 +124,7 @@ impl RunIndex {
     }
 
     /// Forgets the run. The caller has flushed it, so nothing in here describes the live run.
-    pub(super) fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.tiles.clear();
         self.bounds.clear();
         self.big.clear();

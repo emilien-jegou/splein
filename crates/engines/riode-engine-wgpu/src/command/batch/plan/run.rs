@@ -19,6 +19,18 @@ impl RunStats {
     }
 }
 
+/// The placements an op already carries beyond its own box, which a planner run must extend rather
+/// than overwrite: the emitter folds the ones it can see while the stream is still being written.
+fn copied_placements(op: &Op) -> Vec<Placement> {
+    match op {
+        Op::SurfaceDirect {
+            instances: Some(rest),
+            ..
+        } => rest.to_vec(),
+        _ => Vec::new(),
+    }
+}
+
 /// Whether two ops are the same mergeable draw kind — the shape `try_merge` accepts.
 fn same_kind(last: &Op, next: &Op) -> bool {
     matches!(
@@ -84,8 +96,9 @@ pub(super) fn flush_run(
         let copied = copy_op(&item.op, src, out);
         if let Some((key, _)) = item.instance {
             // The first member is the op itself: its own box is `region`/`content`, so only the
-            // boxes that follow it are stored.
-            batched.insert(key, (new_ops.len(), Vec::new()));
+            // boxes that follow it are stored — and the emitter may already have put some there
+            // (`batch/fold.rs`), in which case this run continues that list rather than replacing it.
+            batched.insert(key, (new_ops.len(), copied_placements(&item.op)));
         }
         if let Some((last_key, last_key_without_texture)) = last {
             if last_key == item.key

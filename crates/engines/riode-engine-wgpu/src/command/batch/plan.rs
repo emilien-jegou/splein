@@ -7,7 +7,7 @@ use std::hash::{Hash, Hasher};
 #[path = "plan/bounds.rs"]
 mod bounds;
 
-pub(super) use bounds::VertexSlices;
+pub(super) use bounds::{padded, VertexSlices};
 
 #[path = "plan/copy.rs"]
 mod copy;
@@ -21,7 +21,8 @@ mod run_index;
 use bounds::op_bounds;
 use key::{instance_lane, op_key, op_key_without_texture};
 use run::{flush_run, RunStats};
-use run_index::RunIndex;
+pub(super) use key::surface_lane_key;
+pub(super) use run_index::RunIndex;
 
 /// Result counters for one planning pass.
 #[derive(Clone, Copy, Debug, Default)]
@@ -32,14 +33,17 @@ pub(crate) struct PlanStats {
     /// Draws that a bindless lane would have merged and the per-draw texture bind did not: two
     /// glyph runs on different atlas pages, or two images, alike in everything else.
     pub texture_blocked: usize,
-    /// Material surfaces the planner folded into another surface's op: the same program and
+    /// Material surfaces the *planner* folded into another surface's op: the same program and
     /// payload, disjoint bounds, and a scissor that says nothing their own geometry does not.
     ///
     /// The second counterfactual, beside `texture_blocked`, and the measurement R22 was missing:
     /// the audit called the missing instance lane a capability gap and no number in this tree said
-    /// what it costs. One draw each is what the sink emits, because a surface keys on the scissor
-    /// it derived from its own region — so the count is "boxes whose only difference is where they
-    /// sit". The op that absorbed them carries them, and this is how many it carries.
+    /// what it costs. The op that absorbed them carries them, and this is how many it carries.
+    ///
+    /// Read it knowing the emitter folds too (`batch/fold.rs`): what it can see is the tail of the
+    /// stream, so this counts the boxes that only a whole-stream proof could reach — the ones a
+    /// later op was emitted between. Zero therefore means "the emitter had them all", not "the lane
+    /// is dead", which is what it meant when the only folder was the planner.
     pub instance_blocked: usize,
 }
 
@@ -107,6 +111,9 @@ impl Batch {
     /// Runs are emitted in their original sequence, preserving painter order
     /// across any overlap and across layer/target barriers.
     pub(crate) fn plan(&mut self) -> PlanStats {
+        // The emitter's open run becomes part of the op it was folding into, so the stream the plan
+        // reads is the whole stream.
+        self.fold.close(&mut self.ops);
         let ops = std::mem::take(&mut self.ops);
         let before = ops.len();
         let mut out = Output {
@@ -140,12 +147,38 @@ impl Batch {
                 new_ops.push(copy_op(&op, self, &mut out));
                 continue;
             }
-            let bounds = op_bounds(&op, &self.verts());
-            if index.overlaps(bounds) {
+            // A folded surface is one op but several draws, and the run proof is about the *boxes*:
+            // registering only the union would swear that nothing sits between two members, which is
+            // the opposite of what the union means. So each member registers on its own, exactly as
+            // it would have if the emitter had left it as its own op.
+            let folded = match &op {
+                Op::SurfaceDirect {
+                    region,
+                    content,
+                    instances: Some(rest),
+                    ..
+                } => Some((*region, *content, &**rest)),
+                _ => None,
+            };
+            let overlapped = match &folded {
+                Some((region, content, rest)) => {
+                    Op::placements(region, content, Some(rest))
+                        .any(|placement| index.overlaps(padded(placement.region)))
+                }
+                None => index.overlaps(op_bounds(&op, &self.verts())),
+            };
+            if overlapped {
                 stats.absorb(flush_run(&mut run, self, &mut out, &mut new_ops));
                 index.clear();
             }
-            index.insert(bounds);
+            match &folded {
+                Some((region, content, rest)) => {
+                    for placement in Op::placements(region, content, Some(rest)) {
+                        index.insert(padded(placement.region));
+                    }
+                }
+                None => index.insert(op_bounds(&op, &self.verts())),
+            }
             let key = op_key(&op);
             let key_without_texture = op_key_without_texture(&op, key);
             let instance = instance_lane(&op);
