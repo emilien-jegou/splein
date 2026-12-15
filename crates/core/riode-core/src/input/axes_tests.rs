@@ -4,11 +4,10 @@
 
 use super::super::dsl::axis::{AxisBits, HOVERED, PRESSED};
 use super::super::foundation::{Point, ResolvedRect};
-use super::super::tree::{DirtyFlags, InputState, LayoutNode, NodeKind, NodeId, TreeArena};
+use super::super::tree::{DirtyFlags, InputState, LayoutNode, NodeId, NodeKind, TreeArena};
 use super::event::{PointerButton, PointerEvent, PointerId, PointerPhase};
 use super::router::PointerRouter;
 use super::HitTest;
-
 
 fn event(phase: PointerPhase, position: Point) -> PointerEvent {
     PointerEvent {
@@ -34,8 +33,18 @@ fn routed_document() -> (TreeArena, NodeId, NodeId, super::super::dsl::axis::Axe
     let root = arena.insert(LayoutNode::new(NodeKind::Group));
     let child = arena.insert(LayoutNode::new(NodeKind::Group));
     arena.set_children(root, vec![child]);
-    arena.get_mut(root).resolved_rect = ResolvedRect::new(0.0, 0.0, 100.0, 100.0);
-    arena.get_mut(child).resolved_rect = ResolvedRect::new(0.0, 0.0, 100.0, 100.0);
+    arena.get_mut(root).resolved_rect = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(100.0)
+        .height(100.0)
+        .build();
+    arena.get_mut(child).resolved_rect = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(100.0)
+        .height(100.0)
+        .build();
     arena.get_mut(child).style.hit_test = HitTest::Opaque;
     let bits = AxisBits::from_specs(&[HOVERED, PRESSED]);
     let handle = bits.handle.clone();
@@ -51,8 +60,15 @@ fn entering_and_leaving_a_node_flip_its_hovered_bit() {
     let (mut arena, root, child, handle) = routed_document();
     let mut router = PointerRouter::new();
 
-    router.dispatch(&mut arena, root, &event(PointerPhase::Move, Point::new(10.0, 10.0)));
-    assert!(handle.has("hovered"), "the pointer is over the child: hovered set");
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerPhase::Move, Point::new(10.0, 10.0)),
+    );
+    assert!(
+        handle.has("hovered"),
+        "the pointer is over the child: hovered set"
+    );
     // The write names a fact — this node's interaction state changed — not a domain. Which
     // domains re-evaluate is the reader's business, and the scheduler resolves the mark against the
     // subscribers the node registered; a write that pre-picked `PAINT` is what froze
@@ -69,7 +85,11 @@ fn entering_and_leaving_a_node_flip_its_hovered_bit() {
     );
 
     arena.get_mut(child).state.core.dirty = DirtyFlags::default();
-    router.dispatch(&mut arena, root, &event(PointerPhase::Move, Point::new(250.0, 250.0)));
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerPhase::Move, Point::new(250.0, 250.0)),
+    );
     assert!(!handle.has("hovered"), "the pointer left: hovered clear");
 }
 
@@ -78,11 +98,26 @@ fn a_press_sets_pressed_and_a_release_clears_it() {
     let (mut arena, root, _child, handle) = routed_document();
     let mut router = PointerRouter::new();
 
-    router.dispatch(&mut arena, root, &event(PointerPhase::Move, Point::new(10.0, 10.0)));
-    router.dispatch(&mut arena, root, &event(PointerPhase::Down, Point::new(10.0, 10.0)));
-    assert!(handle.has("pressed"), "the button is down on the child: pressed set");
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerPhase::Move, Point::new(10.0, 10.0)),
+    );
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerPhase::Down, Point::new(10.0, 10.0)),
+    );
+    assert!(
+        handle.has("pressed"),
+        "the button is down on the child: pressed set"
+    );
 
-    router.dispatch(&mut arena, root, &event(PointerPhase::Up, Point::new(10.0, 10.0)));
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerPhase::Up, Point::new(10.0, 10.0)),
+    );
     assert!(!handle.has("pressed"), "the button came up: pressed clear");
     assert!(handle.has("hovered"), "the release did not disturb hovered");
 }
@@ -97,9 +132,21 @@ fn an_undeclared_axis_is_never_written() {
     arena.get_mut(child).state.input.axes = Some(bits);
     let mut router = PointerRouter::new();
 
-    router.dispatch(&mut arena, root, &event(PointerPhase::Move, Point::new(10.0, 10.0)));
-    router.dispatch(&mut arena, root, &event(PointerPhase::Down, Point::new(10.0, 10.0)));
-    router.dispatch(&mut arena, root, &event(PointerPhase::Up, Point::new(10.0, 10.0)));
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerPhase::Move, Point::new(10.0, 10.0)),
+    );
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerPhase::Down, Point::new(10.0, 10.0)),
+    );
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerPhase::Up, Point::new(10.0, 10.0)),
+    );
     assert_eq!(
         handle.snapshot(),
         vec![("hovered", true)],
@@ -110,10 +157,19 @@ fn an_undeclared_axis_is_never_written() {
 #[test]
 fn a_node_without_axes_is_skipped_silently() {
     let (mut arena, root, _child, _handle) = routed_document();
-    arena.get_mut(root).resolved_rect = ResolvedRect::new(0.0, 0.0, 100.0, 100.0);
+    arena.get_mut(root).resolved_rect = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(100.0)
+        .height(100.0)
+        .build();
     let mut router = PointerRouter::new();
     // No panic, no write: dispatch over a document whose nodes lack axes.
-    router.dispatch(&mut arena, root, &event(PointerPhase::Move, Point::new(10.0, 10.0)));
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerPhase::Move, Point::new(10.0, 10.0)),
+    );
 }
 
 /// The handle is shared: a write through the node reaches every clone.
@@ -121,7 +177,11 @@ fn a_node_without_axes_is_skipped_silently() {
 fn the_handle_is_shared_with_the_node() {
     let (mut arena, root, child, handle) = routed_document();
     let mut router = PointerRouter::new();
-    router.dispatch(&mut arena, root, &event(PointerPhase::Move, Point::new(10.0, 10.0)));
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerPhase::Move, Point::new(10.0, 10.0)),
+    );
     // The write went through the node's handle and reached this clone — one
     // mask shared by the node, the condition clone, and the test.
     assert!(handle.has("hovered"), "the clone sees the node's write");

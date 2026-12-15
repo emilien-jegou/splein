@@ -10,7 +10,9 @@ pub struct Edges<T> {
     pub left: T,
 }
 
+#[bon::bon]
 impl<T> Edges<T> {
+    #[builder]
     pub const fn new(top: T, right: T, bottom: T, left: T) -> Self {
         Self {
             top,

@@ -1,5 +1,4 @@
-// Responsibility: A component tag's name-shaped writes — the axis override's handle write, and the
-// value an attribute name lowers to through the shared vocabulary table.
+// Responsibility: Lowers a component tag's name-shaped writes and attribute values.
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};

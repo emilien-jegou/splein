@@ -2,8 +2,8 @@
 
 mod keyframes_tests {
     use super::super::imports::*;
-    use super::super::Ease;
     use super::super::timeline;
+    use super::super::Ease;
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -19,24 +19,35 @@ mod keyframes_tests {
         let seen = Rc::new(RefCell::new(Vec::new()));
         let handle = cx.enter_keyed("tl", || {
             timeline()
-                .keyframes(
-                    0.0,
-                    0.3,
-                    {
-                        let seen = Rc::clone(&seen);
-                        move |v| seen.borrow_mut().push(v)
-                    },
-                    &[(0.0, 0.0, Ease::Linear), (0.5, 0.8, Ease::OutCubic), (1.0, 1.0, Ease::Linear)],
-                )
+                .keyframes()
+                .position(0.0)
+                .span(0.3)
+                .write({
+                    let seen = Rc::clone(&seen);
+                    move |v| seen.borrow_mut().push(v)
+                })
+                .points(&[
+                    (0.0, 0.0, Ease::Linear),
+                    (0.5, 0.8, Ease::OutCubic),
+                    (1.0, 1.0, Ease::Linear),
+                ])
+                .call()
                 .play()
         });
         handle.seek(1.0);
         let seen = seen.borrow();
-        assert_eq!(*seen.last().expect("the seek committed"), 1.0, "the landing value wins");
+        assert_eq!(
+            *seen.last().expect("the seek committed"),
+            1.0,
+            "the landing value wins"
+        );
         // A seek commits each leg AT the cursor: leg one at its landing
         // value, leg two at the final one.
         assert_eq!(seen.len(), 2, "one commit per leg at the end");
-        assert!(seen.iter().any(|v| (*v - 0.8).abs() < 0.01), "the mid keyframe's value landed: {seen:?}");
+        assert!(
+            seen.iter().any(|v| (*v - 0.8).abs() < 0.01),
+            "the mid keyframe's value landed: {seen:?}"
+        );
     }
 
     #[test]
@@ -47,15 +58,19 @@ mod keyframes_tests {
         let seen = Rc::new(RefCell::new(Vec::new()));
         let handle = cx.enter_keyed("tl", || {
             timeline()
-                .keyframes(
-                    0.0,
-                    0.3,
-                    {
-                        let seen = Rc::clone(&seen);
-                        move |v| seen.borrow_mut().push(v)
-                    },
-                    &[(0.0, 0.0, Ease::Linear), (0.5, 2.0, Ease::Linear), (1.0, 1.0, Ease::Linear)],
-                )
+                .keyframes()
+                .position(0.0)
+                .span(0.3)
+                .write({
+                    let seen = Rc::clone(&seen);
+                    move |v| seen.borrow_mut().push(v)
+                })
+                .points(&[
+                    (0.0, 0.0, Ease::Linear),
+                    (0.5, 2.0, Ease::Linear),
+                    (1.0, 1.0, Ease::Linear),
+                ])
+                .call()
                 .play()
         });
         handle.seek(0.5);
@@ -74,12 +89,17 @@ mod keyframes_tests {
         let cx = Cx::new(Rc::clone(&rt));
         let _ambient = ambient_guard(&rt);
         cx.enter_keyed("tl", || {
-            timeline().keyframes(
-                0.0,
-                0.3,
-                |_| {},
-                &[(0.0, 0.0, Ease::Linear), (0.6, 1.0, Ease::Linear), (0.6, 2.0, Ease::Linear)],
-            )
+            timeline()
+                .keyframes()
+                .position(0.0)
+                .span(0.3)
+                .write(|_| {})
+                .points(&[
+                    (0.0, 0.0, Ease::Linear),
+                    (0.6, 1.0, Ease::Linear),
+                    (0.6, 2.0, Ease::Linear),
+                ])
+                .call()
         });
     }
 }

@@ -1,11 +1,12 @@
 // Responsibility: The BlueZ head — adapters, devices, availability — as reactive state.
 
-use crate::device::{BtAdapter, BtDevice};
+use crate::adapter::BtAdapter;
+use crate::device::BtDevice;
 use riode_core::reactive::Computed;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::Signal;
 use riode_toolkit_common::{use_runtime, Availability};
-use riode_toolkit_dbus::{ManagedObject, ObjectManager};
+use riode_toolkit_dbus::{DBusObject, ManagedObject, ObjectManager};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -70,7 +71,6 @@ impl Bluetooth {
             self.adapters.set(Vec::new());
         }
     }
-
 }
 
 /// The BlueZ head, live over the system bus. With no bus (or no daemon) the
@@ -85,8 +85,11 @@ pub fn use_bluetooth() -> Bluetooth {
     let mut bluetooth = Bluetooth::new(Rc::clone(&runtime));
     match riode_toolkit_dbus::DBusConnection::connect(riode_toolkit_dbus::BusKind::System) {
         Ok(conn) => {
-            let objects =
-                ObjectManager::subscribe_conn(runtime.clone(), &conn, "org.bluez", "/");
+            let objects = ObjectManager::subscribe_conn(
+                runtime.clone(),
+                &conn,
+                DBusObject::new("org.bluez", "/"),
+            );
             bluetooth.objects = Some(objects.clone());
             // The object map is the source of truth: re-derive on every
             // InterfacesAdded/Removed/PropertiesChanged so a device pairing
@@ -95,8 +98,12 @@ pub fn use_bluetooth() -> Bluetooth {
             let watch_runtime = runtime.clone();
             let watch_objects = objects.clone();
             objects.objects().watch(move |_| {
-                watcher.devices.set(devices_of(&watch_runtime, &watch_objects));
-                watcher.adapters.set(adapters_of(&watch_runtime, &watch_objects));
+                watcher
+                    .devices
+                    .set(devices_of(&watch_runtime, &watch_objects));
+                watcher
+                    .adapters
+                    .set(adapters_of(&watch_runtime, &watch_objects));
             });
             bluetooth.devices.set(devices_of(&runtime, &objects));
             bluetooth.adapters.set(adapters_of(&runtime, &objects));
@@ -109,38 +116,36 @@ pub fn use_bluetooth() -> Bluetooth {
     }
 }
 
-fn devices_of(
-    runtime: &Rc<RefCell<ReactiveRuntime>>,
-    objects: &ObjectManager,
-) -> Vec<BtDevice> {
+fn devices_of(runtime: &Rc<RefCell<ReactiveRuntime>>, objects: &ObjectManager) -> Vec<BtDevice> {
     let map = objects.objects().get();
     map.iter()
         .filter(|(_, interfaces)| interfaces.contains_key("org.bluez.Device1"))
         .map(|(path, _)| {
-            BtDevice::new(ManagedObject::new(
-                Rc::clone(runtime),
-                objects.clone(),
-                path.to_string(),
-                "org.bluez.Device1",
-            ))
+            BtDevice::new(
+                ManagedObject::builder()
+                    .runtime(Rc::clone(runtime))
+                    .objects(objects.clone())
+                    .path(path.to_string())
+                    .interface("org.bluez.Device1")
+                    .build(),
+            )
         })
         .collect()
 }
 
-fn adapters_of(
-    runtime: &Rc<RefCell<ReactiveRuntime>>,
-    objects: &ObjectManager,
-) -> Vec<BtAdapter> {
+fn adapters_of(runtime: &Rc<RefCell<ReactiveRuntime>>, objects: &ObjectManager) -> Vec<BtAdapter> {
     let map = objects.objects().get();
     map.iter()
         .filter(|(_, interfaces)| interfaces.contains_key("org.bluez.Adapter1"))
         .map(|(path, _)| {
-            BtAdapter::new(ManagedObject::new(
-                Rc::clone(runtime),
-                objects.clone(),
-                path.to_string(),
-                "org.bluez.Adapter1",
-            ))
+            BtAdapter::new(
+                ManagedObject::builder()
+                    .runtime(Rc::clone(runtime))
+                    .objects(objects.clone())
+                    .path(path.to_string())
+                    .interface("org.bluez.Adapter1")
+                    .build(),
+            )
         })
         .collect()
 }

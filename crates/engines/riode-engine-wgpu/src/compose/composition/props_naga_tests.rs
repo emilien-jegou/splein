@@ -2,11 +2,11 @@
 
 use super::super::imports::*;
 use super::super::test_support;
+use super::super::Fusion;
 use super::super::{compose_group, GroupPhase};
 use riode_core::dsl::ApplyGroupProp;
-use riode_primitives::props::StrokeBottomProp;
 use riode_core::foundation::{Color, LayerPaint};
-use super::super::Fusion;
+use riode_primitives::props::StrokeBottomProp;
 
 /// A side rule is a band cut from the box's interior, and the only way to know its shader compiles
 /// and reads the right lanes is to compose it: `params` writes the mask as a number, and a mask that
@@ -24,7 +24,13 @@ fn a_side_rule_composes_over_the_box() {
     for fusion in [Fusion::Fused, Fusion::OnePerPass] {
         test_support::validate(
             &format!("side rule {fusion:?}"),
-            &compose_group(&paint, GroupPhase::Overlay, 0, fusion).wgsl,
+            &compose_group()
+                .paint(&paint)
+                .phase(GroupPhase::Overlay)
+                .group(0)
+                .fusion(fusion)
+                .call()
+                .wgsl,
         );
     }
 }
@@ -37,7 +43,10 @@ fn the_named_props_reach_their_slots() {
     let mut paint = LayerPaint::default();
     BlurProp::new(8.0).apply_group(&mut paint);
     OutlineProp::new(2.0, Color::hex(0x0078D6), 2.0).apply_group(&mut paint);
-    assert!(paint.composite.is_some(), "blur is a backdrop pass: composite");
+    assert!(
+        paint.composite.is_some(),
+        "blur is a backdrop pass: composite"
+    );
     assert!(
         paint.after_children.is_some(),
         "an outline is drawn over the box, not under it"
@@ -49,7 +58,13 @@ fn the_named_props_reach_their_slots() {
     ] {
         test_support::validate(
             &format!("named props {phase:?}"),
-            &compose_group(&paint, phase, 0, Fusion::Fused).wgsl,
+            &compose_group()
+                .paint(&paint)
+                .phase(phase)
+                .group(0)
+                .fusion(Fusion::Fused)
+                .call()
+                .wgsl,
         );
     }
 }
@@ -63,5 +78,14 @@ fn the_same_prop_twice_appends_rather_than_replacing() {
     BlurProp::new(2.0).apply_group(&mut paint);
     let chain = paint.composite.as_ref().expect("a composite chain");
     assert_eq!(chain.passes().len(), 2, "the second blur is appended");
-    test_support::validate("double blur", &compose_group(&paint, GroupPhase::Composite, 0, Fusion::Fused).wgsl);
+    test_support::validate(
+        "double blur",
+        &compose_group()
+            .paint(&paint)
+            .phase(GroupPhase::Composite)
+            .group(0)
+            .fusion(Fusion::Fused)
+            .call()
+            .wgsl,
+    );
 }

@@ -1,7 +1,9 @@
 // Responsibility: The scroll reader — `ScrollInfo` derived from a per-axis offset signal.
 
 use riode_core::reactive::computed::Computed;
-use riode_core::reactive::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
+use riode_core::reactive::hooks::{
+    current_scope, next_slot, no_scope, recall_value, remember_value,
+};
 use riode_core::reactive::readable::Readable;
 use riode_core::reactive::use_signal;
 use riode_core::reactive::Signal;
@@ -30,7 +32,10 @@ pub struct ScrollInfo {
 /// The offset signal is consumed, not created: pass the handle's
 /// `offset`/`max` or the `scroll_offset_y` binding the content child carries.
 /// The hook recalls across rebuilds so the direction watch is armed once.
-pub(crate) fn use_scroll_info(offset: Signal<f32>, max: impl Readable<f32> + 'static) -> ScrollInfo {
+pub(crate) fn use_scroll_info(
+    offset: Signal<f32>,
+    max: impl Readable<f32> + 'static,
+) -> ScrollInfo {
     let Some(scope) = current_scope() else {
         no_scope()
     };
@@ -42,7 +47,7 @@ pub(crate) fn use_scroll_info(offset: Signal<f32>, max: impl Readable<f32> + 'st
     }
 
     let dir = use_signal(0.0);
-    let previous = Rc::new(RefCell::new(offset.get()));
+    let previous = Rc::new(RefCell::new(offset()));
     offset.watch(move |value| {
         let delta = value - *previous.borrow();
         *previous.borrow_mut() = *value;
@@ -51,17 +56,14 @@ pub(crate) fn use_scroll_info(offset: Signal<f32>, max: impl Readable<f32> + 'st
         }
     });
     let max = Rc::new(max);
-    let progress = Computed::new(
-        scope.runtime(),
-        move || {
-            let max = max.read();
-            if max <= 0.0 {
-                0.0
-            } else {
-                (offset.get() / max).clamp(0.0, 1.0)
-            }
-        },
-    );
+    let progress = Computed::new(scope.runtime(), move || {
+        let max = max.read();
+        if max <= 0.0 {
+            0.0
+        } else {
+            (offset() / max).clamp(0.0, 1.0)
+        }
+    });
     let info = ScrollInfo {
         offset,
         progress,

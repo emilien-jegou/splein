@@ -12,7 +12,7 @@ use riode_core::foundation::{Chain, Size};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_primitives::group::group;
-use riode_primitives::scroll::{scroll_area, ScrollArea, ScrollAxis, ScrollAxes};
+use riode_primitives::scroll::{scroll_area, ScrollArea, ScrollAxes, ScrollAxis};
 
 /// A viewport 400 × 300, publishing to a child that reads the marker where its cells are built.
 fn page(seen: Rc<RefCell<Option<ScrollArea>>>) -> riode_core::dsl::element::Element {
@@ -49,7 +49,12 @@ fn a_context_prop_resolves_inside_a_segment_builder() {
     let seen = Rc::new(RefCell::new(None));
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter(|| page(Rc::clone(&seen)));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 300);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(400)
+        .height(300)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     for _ in 0..4 {
         engine.advance(1.0 / 60.0);

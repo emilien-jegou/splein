@@ -1,7 +1,7 @@
 // Single responsibility: The reveal arithmetic and the handle's own intent-vs-state contract.
 
-use super::*;
 use super::super::motion::ScrollMotion;
+use super::*;
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use std::cell::RefCell;
 
@@ -36,7 +36,12 @@ const VIEW: ResolvedRect = ResolvedRect {
 };
 
 fn row(y: f32, height: f32) -> ResolvedRect {
-    ResolvedRect::new(0.0, y, 400.0, height)
+    ResolvedRect::builder()
+        .x(0.0)
+        .y(y)
+        .width(400.0)
+        .height(height)
+        .build()
 }
 
 /// A handle that was never mounted has no viewport, so a reveal cannot measure and must not move
@@ -62,7 +67,14 @@ fn a_stop_below_the_band_scrolls_down_by_its_overshoot() {
 #[test]
 fn a_stop_above_the_band_scrolls_up_to_the_leading_margin() {
     // Row top at y=60 is 48 above the leading margin at 108.
-    let goal = reveal_goal(row(60.0, 20.0), VIEW, Direction::Vertical, 100.0, 400.0, 8.0);
+    let goal = reveal_goal(
+        row(60.0, 20.0),
+        VIEW,
+        Direction::Vertical,
+        100.0,
+        400.0,
+        8.0,
+    );
     assert_eq!(goal, Some(52.0));
 }
 
@@ -79,7 +91,14 @@ fn a_stop_inside_the_band_is_left_alone() {
 fn the_goal_never_leaves_the_scrollable_range() {
     // Far past the end clamps to max rather than asking for a negative offset.
     assert_eq!(
-        reveal_goal(row(5_000.0, 20.0), VIEW, Direction::Vertical, 0.0, 400.0, 8.0),
+        reveal_goal(
+            row(5_000.0, 20.0),
+            VIEW,
+            Direction::Vertical,
+            0.0,
+            400.0,
+            8.0
+        ),
         Some(400.0)
     );
     // A row above the content start clamps at 0.
@@ -104,8 +123,18 @@ fn a_sub_pixel_move_is_not_worth_starting() {
 /// The horizontal axis reads x/width and ignores y entirely.
 #[test]
 fn the_horizontal_axis_measures_widths() {
-    let view = ResolvedRect::new(0.0, 0.0, 300.0, 100.0);
-    let wide = ResolvedRect::new(400.0, 0.0, 50.0, 20.0);
+    let view = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(300.0)
+        .height(100.0)
+        .build();
+    let wide = ResolvedRect::builder()
+        .x(400.0)
+        .y(0.0)
+        .width(50.0)
+        .height(20.0)
+        .build();
     assert_eq!(
         reveal_goal(wide, view, Direction::Horizontal, 0.0, 500.0, 8.0),
         Some(158.0)

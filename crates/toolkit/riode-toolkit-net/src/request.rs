@@ -175,13 +175,13 @@ impl Request {
         // and a spent budget hands the response back rather than an error, because the caller
         // asked for the response and a non-2xx is a value here.
         let wire = match inner.retry.as_ref() {
-            Some(policy) => exchange_with_retry(
-                policy,
-                inner.transport.as_ref(),
-                &request,
-                cancel,
-                inner.limits,
-            )?,
+            Some(policy) => exchange_with_retry()
+                .policy(policy)
+                .transport(inner.transport.as_ref())
+                .request(&request)
+                .cancel(cancel)
+                .limits(inner.limits)
+                .call()?,
             None => inner.transport.exchange(&request, cancel, inner.limits)?,
         };
         Ok(Response::new(wire))

@@ -22,7 +22,7 @@ pub fn Page() -> impl IntoElement {
             } else if offset <= 0.0 {
                 direction.set(1.0);
             }
-            scrollview.scroll_by(direction.get() * AUTO_SCROLL_STEP_PX);
+            scrollview.scroll_by(direction() * AUTO_SCROLL_STEP_PX);
         });
     }
 

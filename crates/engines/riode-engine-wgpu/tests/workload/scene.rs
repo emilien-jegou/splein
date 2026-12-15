@@ -58,12 +58,12 @@ pub(crate) fn cards() -> usize {
 pub(crate) fn card(index: usize) -> ResolvedRect {
     let column = (index % COLUMNS) as f32;
     let row = (index / COLUMNS) as f32;
-    ResolvedRect::new(
-        MARGIN + column * (CARD_W + GAP),
-        MARGIN + row * (CARD_H + GAP),
-        CARD_W,
-        CARD_H,
-    )
+    ResolvedRect::builder()
+        .x(MARGIN + column * (CARD_W + GAP))
+        .y(MARGIN + row * (CARD_H + GAP))
+        .width(CARD_W)
+        .height(CARD_H)
+        .build()
 }
 
 /// One frosted card: a lens over the backdrop, with its own content inside.
@@ -83,7 +83,12 @@ pub(crate) fn frost_card(id: u64, rect: ResolvedRect) -> [SceneCommand; 3] {
             },
         },
         solid(
-            ResolvedRect::new(rect.x + 10.0, rect.y + 10.0, rect.width - 20.0, 12.0),
+            ResolvedRect::builder()
+                .x(rect.x + 10.0)
+                .y(rect.y + 10.0)
+                .width(rect.width - 20.0)
+                .height(12.0)
+                .build(),
             0xF2F4FF,
         ),
         SceneCommand::EndLayer { id: LayerId(id) },
@@ -171,7 +176,7 @@ fn shadow_paint() -> LayerPaint {
 
 /// The layer's paint extent, calculated by the primitive's declared reach.
 fn shadow_extent(rect: ResolvedRect, paint: &LayerPaint) -> ResolvedRect {
-    let geo = Geo::new(rect.width, rect.height, [0.0; 4], 0.0);
+    let geo = Geo::new([rect.width, rect.height], [0.0; 4], 0.0);
     paint.outsets(&geo).grow(&rect)
 }
 
@@ -195,7 +200,14 @@ pub(crate) fn card_id(index: usize) -> u64 {
 /// was bounded by the viewport and so repainted regardless.
 pub(crate) fn damage_for(marker_x: f32, changed: &[usize]) -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(marker_x, MARKER_Y, MARKER + STEP, MARKER));
+    damage.push(
+        ResolvedRect::builder()
+            .x(marker_x)
+            .y(MARKER_Y)
+            .width(MARKER + STEP)
+            .height(MARKER)
+            .build(),
+    );
     for &index in changed {
         // The taller box is the one hovering draws, so it covers both states of that card.
         damage.push(card_box(index, index));
@@ -291,9 +303,14 @@ mod tests {
 
     #[test]
     fn shadow_chunk_and_layer_extent_follow_the_primitive_reach() {
-        let rect = ResolvedRect::new(100.0, 80.0, 160.0, 100.0);
+        let rect = ResolvedRect::builder()
+            .x(100.0)
+            .y(80.0)
+            .width(160.0)
+            .height(100.0)
+            .build();
         let paint = shadow_paint();
-        let geo = Geo::new(rect.width, rect.height, [0.0; 4], 0.0);
+        let geo = Geo::new([rect.width, rect.height], [0.0; 4], 0.0);
         let expected = paint.outsets(&geo).grow(&rect);
 
         assert_eq!(shadow_extent(rect, &paint), expected);
@@ -307,7 +324,7 @@ mod tests {
 
         let chunk_rect = card(0);
         let chunk_paint = shadow_paint();
-        let chunk_geo = Geo::new(chunk_rect.width, chunk_rect.height, [0.0; 4], 0.0);
+        let chunk_geo = Geo::new([chunk_rect.width, chunk_rect.height], [0.0; 4], 0.0);
         assert_eq!(
             shadow_bounds(0),
             chunk_paint.outsets(&chunk_geo).grow(&chunk_rect)

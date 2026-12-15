@@ -2,14 +2,14 @@
 
 use super::imports::*;
 
+use super::super::super::compose::GroupPhase;
 use super::layer_trace::{BeginLayerTrace, CompositeTrace, TargetTrace};
 use super::pass_state::{apply_scissor, erase_pass};
+use super::{CaptureJoin, ScenePassExecutor};
 use composite_chain::CompositeChain;
 pub(super) use end::CompositeEnd;
 pub(super) use retained::LayerKeyInputs;
 pub(super) use retained::RetainedBegin;
-use super::{CaptureJoin, ScenePassExecutor};
-use super::super::super::compose::GroupPhase;
 
 #[path = "layer_ops/backdrop.rs"]
 mod backdrop;
@@ -76,13 +76,7 @@ impl<'a> ScenePassExecutor<'a> {
             cache,
         } = regions;
         let needs_backdrop = Self::layer_needs_backdrop(paint);
-        let target = Self::layer_target(
-            region,
-            region_sized,
-            self.sw,
-            self.sh,
-            resolution,
-        );
+        let target = Self::layer_target(region, region_sized, self.sw, self.sh, resolution);
         // The nesting depth names the frame's layer stack; the slot names a pooled target. They
         // were the same number until targets were chosen by size, and only the depth may be
         // handed to the frame plan.

@@ -14,11 +14,11 @@ use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Size, Viewport};
 use riode_core::input::{ClipboardPayload, FileDrop};
-use riode_core::scene::image::ImageSource;
 use riode_core::reactive::{
     use_clipboard, use_file_drop, use_window_size, Clipboard, Cx, ReactiveRuntime, Signal,
 };
 use riode_core::runtime::Engine;
+use riode_core::scene::image::ImageSource;
 use riode_primitives::group::group;
 
 /// The handles a component body captured, so the test can read them after the fact.
@@ -46,7 +46,12 @@ fn harness() -> (Engine, Rc<RefCell<Captured>>) {
             .h(Size::Fixed(120.0))
             .into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 320, 120);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(320)
+        .height(120)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -89,7 +94,11 @@ fn a_copied_picture_reaches_both_the_engine_and_the_reading_view() {
     let clipboard = captured.borrow().clipboard.clone().expect("the hook ran");
     let read = clipboard.read();
     assert!(read.get().is_none(), "nothing copied yet");
-    clipboard.write_image(ImageSource::from_static_rgba8(2, 1, &[1, 2, 3, 255, 4, 5, 6, 128]));
+    clipboard.write_image(ImageSource::from_static_rgba8(
+        2,
+        1,
+        &[1, 2, 3, 255, 4, 5, 6, 128],
+    ));
     engine.advance(1.0 / 60.0);
     engine.frame();
     let engine_side = engine.clipboard_payload().expect("the picture landed");
@@ -158,4 +167,3 @@ fn an_empty_file_list_never_becomes_the_clipboard() {
         "clearing a selection must not wipe a real copy"
     );
 }
-

@@ -266,9 +266,7 @@ fn exchange_over(
             .write_all(body)
             .map_err(|error| write_error(error, cancel))?;
     }
-    stream
-        .flush()
-        .map_err(|error| write_error(error, cancel))?;
+    stream.flush().map_err(|error| write_error(error, cancel))?;
 
     let bytes = read_capped(&mut stream, cancel, limits, budget)?;
     let parsed = parse::head(&bytes)?;
@@ -277,13 +275,13 @@ fn exchange_over(
 
     // Built through the constructor, not the struct: the framing said where the body ends, and the
     // content coding says what it is — one place undoes the second.
-    WireResponse::received(
-        parsed.status,
-        parsed.headers,
-        body,
-        request.url.clone(),
-        limits.max_body,
-    )
+    WireResponse::received()
+        .status(parsed.status)
+        .headers(parsed.headers)
+        .body(body)
+        .url(request.url.clone())
+        .max_body(limits.max_body)
+        .call()
 }
 
 fn render_head(request: &WireRequest) -> String {

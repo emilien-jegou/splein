@@ -55,6 +55,7 @@ pub const WHEEL_QUIET: f32 = 0.1;
 ///
 /// Also the velocity law — `damp(v, 0.0, λ, dt)` is the decay of a speed — which is why there is one
 /// primitive here and not two.
+#[bon::builder]
 pub fn damp(x: f32, y: f32, lambda: f32, dt: f32) -> f32 {
     y + (x - y) * (-lambda * dt).exp()
 }
@@ -98,12 +99,22 @@ pub struct Release {
 impl Release {
     /// A fling: the offset, its speed, and the λ that decays it.
     pub const fn fling(at: f32, velocity: f32, lambda: f32) -> Self {
-        Self { regime: Regime::Drive, at, velocity, lambda }
+        Self {
+            regime: Regime::Drive,
+            at,
+            velocity,
+            lambda,
+        }
     }
 
     /// A stopped drag: it lands where it stopped, whatever speed the tracker last saw.
     pub const fn stopped(at: f32) -> Self {
-        Self { regime: Regime::Idle, at, velocity: 0.0, lambda: 1.0 }
+        Self {
+            regime: Regime::Idle,
+            at,
+            velocity: 0.0,
+            lambda: 1.0,
+        }
     }
 
     /// Where the motion would come to rest on its own, ignoring the snap points.
@@ -473,7 +484,12 @@ impl ScrollMotion {
     fn step_smooth(&mut self, dt: f32) {
         let before = self.x;
         let gap = self.target - before;
-        let mut next = damp(before, self.target, self.lambda, dt);
+        let mut next = damp()
+            .x(before)
+            .y(self.target)
+            .lambda(self.lambda)
+            .dt(dt)
+            .call();
         let limit = self.intent_cap() * dt;
         if (next - before).abs() > limit && gap.abs() > limit {
             next = before + gap.signum() * limit;
@@ -499,7 +515,12 @@ impl ScrollMotion {
         }
         let v0 = self.v;
         self.x += self.v_target * dt + integral(v0 - self.v_target, self.lambda, dt);
-        self.v = damp(v0, self.v_target, self.lambda, dt);
+        self.v = damp()
+            .x(v0)
+            .y(self.v_target)
+            .lambda(self.lambda)
+            .dt(dt)
+            .call();
         if self.x < 0.0 || self.x > self.max {
             // A crawl can ask for content that is not there; a fling cannot, it was re-aimed.
             self.x = self.x.clamp(0.0, self.max);

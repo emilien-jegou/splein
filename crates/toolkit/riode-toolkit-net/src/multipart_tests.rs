@@ -33,7 +33,12 @@ fn the_boundary_in_the_header_is_the_boundary_in_the_body() {
 /// header value refuses, one level down.
 #[test]
 fn a_field_name_that_would_break_its_parameter_is_refused() {
-    for bad in ["a\"b", "a\r\ncontent-type: text/html", "line\nbreak", "nul\0"] {
+    for bad in [
+        "a\"b",
+        "a\r\ncontent-type: text/html",
+        "line\nbreak",
+        "nul\0",
+    ] {
         let error = Multipart::new()
             .text(bad, "value")
             .encode()

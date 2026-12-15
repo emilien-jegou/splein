@@ -11,12 +11,24 @@ const WIDTH: u32 = 320;
 const HEIGHT: u32 = 200;
 
 fn layer() -> ResolvedRect {
-    ResolvedRect::new(80.0, 50.0, 120.0, 80.0)
+    ResolvedRect::builder()
+        .x(80.0)
+        .y(50.0)
+        .width(120.0)
+        .height(80.0)
+        .build()
 }
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 
@@ -43,7 +55,12 @@ impl riode_core::foundation::Pass for BackdropTint {
 fn scene_with_backdrop_layer() -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::BeginLayer {

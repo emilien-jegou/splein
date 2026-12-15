@@ -66,8 +66,12 @@ impl MediaPlayers {
     /// new ones get a fresh group.
     pub fn handle(&self, names: &[String]) {
         let listed: HashSet<String> = names.iter().cloned().collect();
-        let known: HashSet<String> =
-            self.players.get().iter().map(|player| player.name().to_string()).collect();
+        let known: HashSet<String> = self
+            .players
+            .get()
+            .iter()
+            .map(|player| player.name().to_string())
+            .collect();
         if listed == known {
             return;
         }
@@ -82,7 +86,12 @@ impl MediaPlayers {
                     .cloned()
                     .unwrap_or_else(|| {
                         let (group, root) = self.fresh_groups(Rc::clone(&runtime), name);
-                        MprisPlayer::new(Rc::clone(&runtime), name.clone(), group, root)
+                        MprisPlayer::builder()
+                            .runtime(Rc::clone(&runtime))
+                            .name(name.clone())
+                            .group(group)
+                            .root(root)
+                            .build()
                     })
             })
             .collect();
@@ -95,22 +104,23 @@ impl MediaPlayers {
         &self,
         runtime: Rc<RefCell<ReactiveRuntime>>,
         name: &str,
-    ) -> (riode_toolkit_dbus::PropertyGroup, riode_toolkit_dbus::PropertyGroup) {
+    ) -> (
+        riode_toolkit_dbus::PropertyGroup,
+        riode_toolkit_dbus::PropertyGroup,
+    ) {
         match &self.conn {
             Some(conn) => (
                 riode_toolkit_dbus::PropertyGroup::subscribe_conn(
                     Rc::clone(&runtime),
                     conn,
-                    name,
-                    crate::wire::PLAYER_PATH,
-                    crate::wire::PLAYER_INTERFACE,
+                    riode_toolkit_dbus::DBusObject::new(name, crate::wire::PLAYER_PATH)
+                        .interface(crate::wire::PLAYER_INTERFACE),
                 ),
                 riode_toolkit_dbus::PropertyGroup::subscribe_conn(
                     runtime,
                     conn,
-                    name,
-                    crate::wire::PLAYER_PATH,
-                    crate::wire::ROOT_INTERFACE,
+                    riode_toolkit_dbus::DBusObject::new(name, crate::wire::PLAYER_PATH)
+                        .interface(crate::wire::ROOT_INTERFACE),
                 ),
             ),
             None => (

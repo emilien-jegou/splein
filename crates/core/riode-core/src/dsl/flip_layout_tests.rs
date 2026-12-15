@@ -2,12 +2,12 @@
 
 #[cfg(test)]
 mod flip_layout_tests {
-    use super::super::imports::Spring;
     use super::super::flip::{use_layout, use_ref};
-    use super::super::{ChildSegment, Element, ContainerDef};
-    use super::super::imports::{Key, Position, Sizing, Size, Transform};
     use super::super::imports::Cx;
+    use super::super::imports::Spring;
     use super::super::imports::{Engine, FrameReport};
+    use super::super::imports::{Key, Position, Size, Sizing, Transform};
+    use super::super::{ChildSegment, ContainerDef, Element};
     use std::rc::Rc;
 
     #[test]
@@ -71,49 +71,52 @@ mod flip_layout_tests {
                     child_segments: Vec::new(),
                     axes: None,
                 });
-                vec![spacer, Element::new(ContainerDef {
-                    placement: Default::default(),
-                    self_align: None,
-                    self_justify: None,
-                    sharing: Default::default(),
-                    slot: Default::default(),
-                    #[cfg(feature = "devtools")]
-                    props: Vec::new(),
-                    key: Some(Key::from("row")),
-                    providers: Vec::new(),
-                    core: Default::default(),
-                    width: Some(Sizing::of(Size::Fixed(100.0))),
-                    height: Some(Sizing::of(Size::Fixed(100.0))),
-                    transform: Transform::IDENTITY,
-                    paint: Default::default(),
-                    layout: Default::default(),
-                    padding: Default::default(),
-                    clip: Default::default(),
-                    is_overlay: false,
-                    has_layer: false,
-                    scrollable: false,
-                    overscroll: 0.0,
-                    enter: None,
-                    exit: None,
-                    scroll_timeline: None,
-                    layout_id: None,
-                    layout_motion: None,
-                    isolate_children: false,
-                    disabled: false,
-                    selected: false,
-                    aspect_ratio: None,
-                    presence: Default::default(),
-                    visible: true,
-                    hit_test: Default::default(),
-                    cursor: None,
-                    accessibility: crate::a11y::Accessibility::default(),
-                    handlers: Default::default(),
-                    element_ref: Some(target),
-                    portal_ref: None,
-                    bindings: Default::default(),
-                    child_segments: Vec::new(),
-                    axes: None,
-                })]
+                vec![
+                    spacer,
+                    Element::new(ContainerDef {
+                        placement: Default::default(),
+                        self_align: None,
+                        self_justify: None,
+                        sharing: Default::default(),
+                        slot: Default::default(),
+                        #[cfg(feature = "devtools")]
+                        props: Vec::new(),
+                        key: Some(Key::from("row")),
+                        providers: Vec::new(),
+                        core: Default::default(),
+                        width: Some(Sizing::of(Size::Fixed(100.0))),
+                        height: Some(Sizing::of(Size::Fixed(100.0))),
+                        transform: Transform::IDENTITY,
+                        paint: Default::default(),
+                        layout: Default::default(),
+                        padding: Default::default(),
+                        clip: Default::default(),
+                        is_overlay: false,
+                        has_layer: false,
+                        scrollable: false,
+                        overscroll: 0.0,
+                        enter: None,
+                        exit: None,
+                        scroll_timeline: None,
+                        layout_id: None,
+                        layout_motion: None,
+                        isolate_children: false,
+                        disabled: false,
+                        selected: false,
+                        aspect_ratio: None,
+                        presence: Default::default(),
+                        visible: true,
+                        hit_test: Default::default(),
+                        cursor: None,
+                        accessibility: crate::a11y::Accessibility::default(),
+                        handlers: Default::default(),
+                        element_ref: Some(target),
+                        portal_ref: None,
+                        bindings: Default::default(),
+                        child_segments: Vec::new(),
+                        axes: None,
+                    }),
+                ]
             })
         }))];
         let bindings = crate::tree::binding::DynamicBindings {
@@ -171,11 +174,13 @@ mod flip_layout_tests {
         engine.advance(1.0 / 60.0);
         let FrameReport { .. } = engine.frame();
 
-
         go_right.set(true);
         engine.advance(1.0 / 60.0);
         let FrameReport { .. } = engine.frame();
-        let _ = (engine.rect(Key::from("spacer")), engine.absolute_rect(Key::from("row")));
+        let _ = (
+            engine.rect(Key::from("spacer")),
+            engine.absolute_rect(Key::from("row")),
+        );
         assert!(
             moved.get().ty != 0.0 || moved.get().tx != 0.0,
             "the move armed an offset: {:?}",
@@ -191,5 +196,4 @@ mod flip_layout_tests {
         }
         panic!("the offset never settled: {:?}", moved.get());
     }
-
 }

@@ -43,7 +43,10 @@ fn windows(runtime: &Rc<RefCell<ReactiveRuntime>>, at: ResolvedRect, origin: boo
     })
 }
 
-fn setup() -> (Rc<RefCell<ReactiveRuntime>>, riode_core::reactive::AmbientGuard) {
+fn setup() -> (
+    Rc<RefCell<ReactiveRuntime>>,
+    riode_core::reactive::AmbientGuard,
+) {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let guard = riode_core::reactive::ambient_guard(&runtime);
     runtime.borrow_mut().begin_build_window();
@@ -57,7 +60,12 @@ fn setup() -> (Rc<RefCell<ReactiveRuntime>>, riode_core::reactive::AmbientGuard)
 fn a_canvas_scrolled_to_its_origin_windows_its_first_cell() {
     let (runtime, guard) = setup();
     // The viewport sits at content (sky, sky): the canvas's index 0 is at the viewport's top-left.
-    let at = ResolvedRect::new(SKY, SKY, 300.0, 140.0);
+    let at = ResolvedRect::builder()
+        .x(SKY)
+        .y(SKY)
+        .width(300.0)
+        .height(140.0)
+        .build();
 
     let shifted = windows(&runtime, at, true);
     assert_eq!(shifted.rows.start, 0, "row 0 is at the viewport's top");
@@ -81,11 +89,20 @@ fn a_canvas_scrolled_to_its_origin_windows_its_first_cell() {
 fn a_viewport_straddling_the_origin_windows_only_the_pixels_it_covers() {
     let (runtime, guard) = setup();
     // 40 px of dead space, then 100 px of canvas.
-    let at = ResolvedRect::new(0.0, 0.0, 300.0, 140.0);
+    let at = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(300.0)
+        .height(140.0)
+        .build();
 
     let shifted = windows(&runtime, at, true);
     assert_eq!(shifted.rows, 0..7, "100 px of rows plus overscan, not 140");
-    assert_eq!(shifted.cols, 0..15, "260 px of columns plus overscan, not 300");
+    assert_eq!(
+        shifted.cols,
+        0..15,
+        "260 px of columns plus overscan, not 300"
+    );
 
     drop(guard);
 }
@@ -95,7 +112,12 @@ fn a_viewport_straddling_the_origin_windows_only_the_pixels_it_covers() {
 #[test]
 fn the_origin_does_not_move_the_stated_extent() {
     let (runtime, guard) = setup();
-    let at = ResolvedRect::new(SKY, SKY, 300.0, 140.0);
+    let at = ResolvedRect::builder()
+        .x(SKY)
+        .y(SKY)
+        .width(300.0)
+        .height(140.0)
+        .build();
     let cx = Cx::new(Rc::clone(&runtime));
     let (shifted, unshifted) = cx.enter(|| {
         let grid = || (ScrollTrack::uniform(TILE), ScrollTrack::uniform(TILE));
@@ -118,7 +140,12 @@ fn the_origin_does_not_move_the_stated_extent() {
 #[test]
 fn a_builder_runs_before_the_first_derivation() {
     let (runtime, guard) = setup();
-    let at = ResolvedRect::new(0.0, 0.0, 300.0, 140.0);
+    let at = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(300.0)
+        .height(140.0)
+        .build();
     let cx = Cx::new(Rc::clone(&runtime));
     let (range, extent) = cx.enter(|| {
         let window = ScrollWindow::cells(

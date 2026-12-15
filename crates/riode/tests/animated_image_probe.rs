@@ -19,10 +19,10 @@ use std::rc::Rc;
 use riode::prelude::*;
 use riode::reactive::{Cx, ReactiveRuntime};
 use riode::runtime::Engine;
+use riode::scene::image::ImageSource;
 use riode::scene::{
     chunk_base, lower_chunk, PlacedClip, PlacedGlyphs, PlacedMaterial, PlacedSceneImage, SceneSink,
 };
-use riode::scene::image::ImageSource;
 
 thread_local! {
     /// The probe's grip on the player: `use_animation` returns to the view, not to the test.
@@ -90,7 +90,12 @@ impl Harness {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root = cx.enter_keyed("root", || sticker::Sticker().into_element());
-        let engine = Engine::with_runtime(Rc::clone(&runtime), root, 16, 16);
+        let engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(16)
+            .height(16)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         let mut harness = Self {
             engine,

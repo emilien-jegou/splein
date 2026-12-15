@@ -1,8 +1,8 @@
 // Responsibility: Floating bottom interactive HUD dock for font inspection and styling.
 
-use riode::prelude::*;
 use riode::paint::props::{fill, rounded, shadow, stroke};
 use riode::paint::Shadow;
+use riode::prelude::*;
 
 pub fn render_floating_hud() -> Element {
     view! {
@@ -10,15 +10,9 @@ pub fn render_floating_hud() -> Element {
             w="fit"
             h=48.0
             rounded=999
-            fill={0x0A0A0A}
-            stroke={(1.0, Color::white_alpha(0.15))}
-            shadow={Shadow::web_like(
-                0.0,
-                25.0,
-                50.0,
-                0.0,
-                Color::rgba(0.0, 0.0, 0.0, 0.25),
-            )}
+            fill=0x0A0A0A
+            stroke=(1.0, Color::white_alpha(0.15))
+            shadow=Shadow::web_like().offset_x(0.0).offset_y(25.0).blur(50.0).spread(0.0).color(Color::rgba().r(0.0).g(0.0).b(0.0).a(0.25).call()).call()
             anchor="bottom"
             mb=12.0
             is-overlay=true
@@ -30,31 +24,31 @@ pub fn render_floating_hud() -> Element {
                 w=280.0
                 h=36.0
                 rounded=999
-                stroke={(1.0, Color::white_alpha(0.15))}
+                stroke=(1.0, Color::white_alpha(0.15))
                 items="center"
                 mx=6
             >
-                <g ml=10.0><text fs=13.0 color=Color::WHITE>
+                <g ml=10.0 >
                     "The King asks the Queen to Risk a foxy Gift."
-                </text></g>
+                </g>
                 <g w="fill" />
-                <g mr=10.0><text fs=11.0 color={0x9B9B9B}>"Reset"</text></g>
+                <g mr=10.0 >"Reset"</g>
             </row>
             <row
                 w=180.0
                 h=36.0
                 rounded=999
-                fill={Color::white_alpha(0.10)}
+                fill=Color::white_alpha(0.10)
                 items="center"
                 gap=8.0
             >
-                <g ml=8.0><text fs=10.0 fw={700u16} color=0x999999>"W"</text></g>
-                <g w="fill" h=6.0 rounded=3.0 fill={Color::white_alpha(0.20)} />
-                <g mr=8.0><text fs=11.0 color=Color::WHITE>"400"</text></g>
+                <g ml=8.0 >"W"</g>
+                <g w="fill" h=6.0 rounded=3.0 fill=Color::white_alpha(0.20) />
+                <g mr=8.0 >"400"</g>
             </row>
             {hud_stepper("A/A", "1.2")}
             {hud_stepper("VA", "0px")}
-            <g w=1.0 h=16.0 fill={Color::white_alpha(0.15)} />
+            <g w=1.0 h=16.0 fill=Color::white_alpha(0.15) />
             <row items="center" gap=4.0>
                 {hud_button("I")}
                 {hud_button("AA")}
@@ -70,12 +64,12 @@ fn hud_stepper(label: &'static str, val: &'static str) -> Element {
         <row
             h=36.0
             rounded=999
-            fill={Color::white_alpha(0.10)}
+            fill=Color::white_alpha(0.10)
             items="center"
             gap=4.0
             mx=8.0
         >
-            <text fs=10.0 fw={700u16} color=0x999999>{label}</text>
+            <text fs=10.0 fw=700u16 color=0x999999>{label}</text>
             <text fs=12.0 color=Color::WHITE>"-"</text>
             <text fs=11.0 color=Color::WHITE>{val}</text>
             <text fs=12.0 color=Color::WHITE>"+"</text>
@@ -86,8 +80,8 @@ fn hud_stepper(label: &'static str, val: &'static str) -> Element {
 
 fn hud_button(label: &'static str) -> Element {
     view! {
-        <row w=28.0 h=28.0 rounded=999 items="center" justify="center">
-            <text fs=12.0 color={Color::white_alpha(0.70)}>{label}</text>
+        <row w=28.0 h=28.0 rounded=999 items="center" justify="center" >
+            {label}
         </row>
     }
     .into_element()

@@ -10,8 +10,8 @@ use super::*;
 /// being checked against its own idea of the number.
 #[test]
 fn the_level_a_read_names_is_the_one_the_chain_is_sized_with() {
-    use riode_core::foundation::Chain;
     use super::super::super::super::super::compose::GroupPhase;
+    use riode_core::foundation::Chain;
     // Level 0 is the sharp copy: a radius below one doubling of the kernel reads it.
     assert_eq!(ScenePassExecutor::capture_level(0.0), 0.0);
     assert_eq!(
@@ -19,7 +19,9 @@ fn the_level_a_read_names_is_the_one_the_chain_is_sized_with() {
         0.0
     );
     assert_eq!(
-        ScenePassExecutor::capture_level(super::super::super::super::super::compose::CAPTURE_SIGMA * 2.0),
+        ScenePassExecutor::capture_level(
+            super::super::super::super::super::compose::CAPTURE_SIGMA * 2.0
+        ),
         2.0,
         "one doubling of sigma above the kernel's own is one level past level 0"
     );
@@ -31,7 +33,12 @@ fn the_level_a_read_names_is_the_one_the_chain_is_sized_with() {
         );
     }
 
-    let content = ResolvedRect::new(0.0, 0.0, 320.0, 200.0);
+    let content = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(320.0)
+        .height(200.0)
+        .build();
     let frosted = LayerPaint {
         composite: Some(Chain::from(riode_primitives::primitives::Blur::new(8.0))),
         ..LayerPaint::default()
@@ -57,13 +64,18 @@ fn the_level_a_read_names_is_the_one_the_chain_is_sized_with() {
         None
     );
     assert_eq!(
-        ScenePassExecutor::phase_lod(&LayerPaint::default(), GroupPhase::Composite, &content, 1.0, 1.0),
+        ScenePassExecutor::phase_lod(
+            &LayerPaint::default(),
+            GroupPhase::Composite,
+            &content,
+            1.0,
+            1.0
+        ),
         None
     );
     // A capture on a coarser grid holds the same device radius one level lower.
-    let coarse =
-        ScenePassExecutor::phase_lod(&frosted, GroupPhase::Composite, &content, 1.0, 0.5)
-            .expect("the same reader");
+    let coarse = ScenePassExecutor::phase_lod(&frosted, GroupPhase::Composite, &content, 1.0, 0.5)
+        .expect("the same reader");
     assert_eq!(
         coarse.lod,
         ScenePassExecutor::capture_level(sigma * 0.5),
@@ -78,9 +90,14 @@ fn the_level_a_read_names_is_the_one_the_chain_is_sized_with() {
 /// ceiling of the widest `phase_lod` — the same numbers the plan records.
 #[test]
 fn the_chain_reaches_the_level_an_underlay_read_names() {
-    use riode_core::foundation::Chain;
     use super::super::super::super::super::compose::GroupPhase;
-    let content = ResolvedRect::new(0.0, 0.0, 320.0, 200.0);
+    use riode_core::foundation::Chain;
+    let content = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(320.0)
+        .height(200.0)
+        .build();
     // The only backdrop reader is the underlay. Before the sizing fold took it in, the chain was
     // sized at zero levels and the shader clamped the read to the sharp copy.
     let underlaid = LayerPaint {
@@ -88,7 +105,10 @@ fn the_chain_reaches_the_level_an_underlay_read_names() {
         ..LayerPaint::default()
     };
     let sigma = ScenePassExecutor::backdrop_sigma(&underlaid, &content, 1.0);
-    assert!(sigma > 0.0, "an underlay blur takes part in the sizing fold");
+    assert!(
+        sigma > 0.0,
+        "an underlay blur takes part in the sizing fold"
+    );
     let read = ScenePassExecutor::phase_lod(&underlaid, GroupPhase::Surface, &content, 1.0, 1.0)
         .expect("the underlay read names a level");
     assert_eq!(

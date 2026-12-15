@@ -40,6 +40,7 @@ pub struct DamageTile {
 /// damage agree exactly. `extra_damage` exists because a backend may paint more than the scene
 /// damaged: a resized or newly mapped surface repaints everything, and that has to be advertised
 /// too.
+#[bon::builder]
 pub fn damage_tiles(
     damage: &DamageRegion,
     extra_damage: &[ResolvedRect],
@@ -81,14 +82,26 @@ mod tests {
     fn region(rects: &[(f32, f32, f32, f32)]) -> DamageRegion {
         let mut r = DamageRegion::new();
         for (x, y, w, h) in rects {
-            r.push(ResolvedRect::new(*x, *y, *w, *h));
+            r.push(
+                ResolvedRect::builder()
+                    .x(*x)
+                    .y(*y)
+                    .width(*w)
+                    .height(*h)
+                    .build(),
+            );
         }
         r
     }
 
     #[test]
     fn tiles_clamp_fractional_damage_to_buffer_pixels() {
-        let tiles = damage_tiles(&region(&[(10.5, 20.5, 30.0, 40.0)]), &[], 800, 600);
+        let tiles = damage_tiles()
+            .damage(&region(&[(10.5, 20.5, 30.0, 40.0)]))
+            .extra_damage(&[])
+            .w(800)
+            .h(600)
+            .call();
         assert_eq!(
             tiles,
             vec![DamageTile {
@@ -102,16 +115,16 @@ mod tests {
 
     #[test]
     fn tiles_drop_degenerate_and_offscreen_rects() {
-        let tiles = damage_tiles(
-            &region(&[
+        let tiles = damage_tiles()
+            .damage(&region(&[
                 (0.0, 0.0, 0.0, 8.0),
                 (900.0, 900.0, 8.0, 8.0),
                 (4.0, 4.0, 8.0, 8.0),
-            ]),
-            &[],
-            800,
-            600,
-        );
+            ]))
+            .extra_damage(&[])
+            .w(800)
+            .h(600)
+            .call();
         assert_eq!(
             tiles,
             vec![DamageTile {
@@ -125,12 +138,17 @@ mod tests {
 
     #[test]
     fn tiles_union_extra_damage() {
-        let tiles = damage_tiles(
-            &region(&[(0.0, 0.0, 8.0, 8.0)]),
-            &[ResolvedRect::new(100.0, 100.0, 8.0, 8.0)],
-            800,
-            600,
-        );
+        let tiles = damage_tiles()
+            .damage(&region(&[(0.0, 0.0, 8.0, 8.0)]))
+            .extra_damage(&[ResolvedRect::builder()
+                .x(100.0)
+                .y(100.0)
+                .width(8.0)
+                .height(8.0)
+                .build()])
+            .w(800)
+            .h(600)
+            .call();
         assert_eq!(tiles.len(), 2);
     }
 }

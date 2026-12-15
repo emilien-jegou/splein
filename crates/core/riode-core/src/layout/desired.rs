@@ -4,7 +4,12 @@
 use super::imports::*;
 use super::measure::{compute_intrinsic, intrinsic_for, resolve_desired_dimension};
 
-pub(crate) fn refit_leaf_to_width(arena: &mut TreeArena, id: NodeId, width: f32, resize_window: bool) {
+pub(crate) fn refit_leaf_to_width(
+    arena: &mut TreeArena,
+    id: NodeId,
+    width: f32,
+    resize_window: bool,
+) {
     let style = arena.get(id).style.clone();
     if !arena.get(id).kind.is_leaf() {
         return;

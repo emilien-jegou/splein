@@ -26,7 +26,12 @@ fn mounted(width: u32, height: u32) -> (Engine, ElementRef) {
     let root: Element = cx.enter_keyed("root", || {
         view! { <text ref={bound.clone()} fs=20>"click me"</text> }.into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, width, height);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(width)
+        .height(height)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -37,7 +42,10 @@ fn mounted(width: u32, height: u32) -> (Engine, ElementRef) {
 fn a_ref_on_a_text_leaf_binds_its_node() {
     let (_engine, handle) = mounted(200, 100);
 
-    assert!(handle.is_bound(), "`ref=` on a leaf reaches the leaf's node");
+    assert!(
+        handle.is_bound(),
+        "`ref=` on a leaf reaches the leaf's node"
+    );
 }
 
 #[test]
@@ -81,7 +89,12 @@ fn the_slot_and_the_ref_both_hear_the_click() {
             .into_element()
         })
     };
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 100);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(100)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -95,7 +108,11 @@ fn the_slot_and_the_ref_both_hear_the_click() {
     engine.frame();
 
     assert_eq!(hits.get(), 1, "the leaf's own handler slot still fires");
-    assert_eq!(clicks.count(), 1, "and the ref's subscriber hears the same click");
+    assert_eq!(
+        clicks.count(),
+        1,
+        "and the ref's subscriber hears the same click"
+    );
 }
 
 /// `text(...)` is the builder form of the same element: the trait method is the binding, so both
@@ -106,7 +123,12 @@ fn the_builder_form_binds_the_same_way() {
     runtime.borrow_mut().begin_build_window();
     let handle = ElementRef::new(Rc::clone(&runtime));
     let leaf: Element = text("click me").bind_ref(handle.clone()).into_element();
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), leaf, 200, 100);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(leaf)
+        .width(200)
+        .height(100)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

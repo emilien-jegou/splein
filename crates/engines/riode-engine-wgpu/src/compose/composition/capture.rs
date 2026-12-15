@@ -39,7 +39,10 @@ pub const TAP_SPACING: f32 = 3.0;
 /// would blunt every small radius to fix the widest one.
 pub const CAPTURE_SIGMA: f32 = 1.154_700_5 * sqrt(TAP_SPACING * TAP_SPACING + 0.25);
 
-const _: () = assert!(TAP_SPACING >= 3.0, "a level under sigma 1.5 texels is not band-limited");
+const _: () = assert!(
+    TAP_SPACING >= 3.0,
+    "a level under sigma 1.5 texels is not band-limited"
+);
 const _: () = assert!(
     TAP_SPACING % 2.0 == 1.0,
     "an even tap spacing skips every other source texel"

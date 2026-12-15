@@ -62,13 +62,13 @@ pub(crate) struct RouterState<R: Route> {
 impl<R: Route> RouterState<R> {
     pub(crate) fn new(root: R, capacity: usize, runtime: &riode_toolkit_common::Runtime) -> Self {
         let stack = Signal::new(runtime.clone(), History::with_capacity(root, capacity));
-        let location = Computed::new(runtime.clone(), move || stack.get().current().clone());
+        let location = Computed::new(runtime.clone(), move || stack().current().clone());
         let cursor = stack;
-        let back = Computed::new(runtime.clone(), move || cursor.get().can_go_back());
+        let back = Computed::new(runtime.clone(), move || cursor().can_go_back());
         let ahead_seed = stack;
-        let ahead = Computed::new(runtime.clone(), move || ahead_seed.get().can_go_forward());
+        let ahead = Computed::new(runtime.clone(), move || ahead_seed().can_go_forward());
         let depth_seed = stack;
-        let depth = Computed::new(runtime.clone(), move || depth_seed.get().depth());
+        let depth = Computed::new(runtime.clone(), move || depth_seed().depth());
         let pending = Signal::new(runtime.clone(), None);
         Self {
             stack,
@@ -275,7 +275,7 @@ impl<R: Route> Router<R> {
         let saved = persist_with(use_signal(String::new()), storage, LOCATION_KEY);
         if !*once.borrow() {
             *once.borrow_mut() = true;
-            let stored = saved.get();
+            let stored = saved();
             if !stored.is_empty() {
                 match R::from_uri(&stored) {
                     Ok(route) => self.restore(route),
@@ -294,7 +294,7 @@ impl<R: Route> Router<R> {
         // `back` and a link all move the same computed value, so there is one place to keep in step.
         let location = self.location();
         use_effect(move || {
-            saved.set(location.get().to_uri());
+            saved.set(location().to_uri());
             Box::new(|| {}) as Teardown
         });
     }
@@ -307,7 +307,9 @@ impl<R: Route> Router<R> {
     pub fn restore(&self, route: R) {
         let landed = Committed::new(route);
         landed.warm(self);
-        self.state.stack.update(|stack| stack.reset(landed.route.clone()));
+        self.state
+            .stack
+            .update(|stack| stack.reset(landed.route.clone()));
         self.state.pending.set(None);
     }
 
@@ -381,4 +383,3 @@ impl<R: Route> Router<R> {
         }
     }
 }
-

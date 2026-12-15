@@ -1,7 +1,7 @@
 // Responsibility: Probes for paint-chain cache identity — an equivalent chain must reuse, and a changed value must not.
 
-use super::*;
 use super::super::super::foundation::{Boundary, Chain, Geo, LayerPaint, Mask, Pass};
+use super::*;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -53,7 +53,12 @@ impl Pass for Stateful {
 }
 
 fn rect() -> ResolvedRect {
-    ResolvedRect::new(0.0, 0.0, 100.0, 100.0)
+    ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(100.0)
+        .height(100.0)
+        .build()
 }
 
 /// One surface whose underlay is `chain`, so the command carries the chain's key.
@@ -105,7 +110,10 @@ fn a_bundles_landing_fields_are_part_of_its_key() {
     assert_ne!(base, scaled, "a layer at 2x reused the encode built for 1x");
     assert_ne!(base, unclamped, "a transparent read reused the clamped one");
     assert_ne!(base, masked, "an uncovered bundle reused the encode");
-    assert_ne!(scaled, unclamped, "two landing differences collapsed into one key");
+    assert_ne!(
+        scaled, unclamped,
+        "two landing differences collapsed into one key"
+    );
 }
 
 /// What a mask's stages *are* decides the key too: same count, different program.

@@ -1,8 +1,8 @@
 // Responsibility: The overlay pass — what an extension's chunk changed, and the damage that implies.
 
-use super::Scene;
 use super::super::chunk::{ChunkTag, SceneChunk};
 use super::super::command::hash_commands;
+use super::Scene;
 
 /// What one producer's overlay looked like: enough to tell an unchanged overlay from a moved or
 /// edited one without keeping its command stream alive.

@@ -35,7 +35,12 @@ impl Viewport {
         w: 0.0,
         h: 0.0,
         scale: 1.0,
-        safe: Edges::new(0.0, 0.0, 0.0, 0.0),
+        safe: Edges {
+            top: 0.0,
+            right: 0.0,
+            bottom: 0.0,
+            left: 0.0,
+        },
     };
 
     /// A window of `w`×`h` logical px at `scale`, with nothing reserved.
@@ -48,7 +53,12 @@ impl Viewport {
             } else {
                 1.0
             },
-            safe: Edges::new(0.0, 0.0, 0.0, 0.0),
+            safe: Edges::builder()
+                .top(0.0)
+                .right(0.0)
+                .bottom(0.0)
+                .left(0.0)
+                .build(),
         }
     }
 
@@ -80,7 +90,14 @@ mod tests {
 
     #[test]
     fn the_reserved_band_rides_along() {
-        let viewport = Viewport::new(390.0, 844.0, 3.0).with_safe(Edges::new(47.0, 0.0, 34.0, 0.0));
+        let viewport = Viewport::new(390.0, 844.0, 3.0).with_safe(
+            Edges::builder()
+                .top(47.0)
+                .right(0.0)
+                .bottom(34.0)
+                .left(0.0)
+                .build(),
+        );
         assert_eq!(viewport.safe.top, 47.0);
         assert_eq!(viewport.safe.bottom, 34.0);
         assert_eq!(viewport.scale, 3.0);

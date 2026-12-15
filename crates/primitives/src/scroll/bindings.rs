@@ -10,7 +10,7 @@ use super::*;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::{Point, ResolvedRect};
 use riode_core::input::KeyCode;
-use riode_core::input::{ClickInfo, KeyEvent, Propagation, GesturePhase, WheelInfo};
+use riode_core::input::{ClickInfo, GesturePhase, KeyEvent, Propagation, WheelInfo};
 use riode_core::reactive::Signal;
 use std::rc::Rc;
 
@@ -157,8 +157,8 @@ impl ScrollBindings {
             // Not this viewport's gesture yet: it takes one only if a channel it scrolls can move the
             // way the delta pushes. Pinned at that edge, it declines and the event travels outward —
             // which is what makes a page under a gallery scroll once the gallery is at its end.
-            let wanted =
-                (dx != 0.0 && self.can_move(&self.x, dx)) || (dy != 0.0 && self.can_move(&self.y, dy));
+            let wanted = (dx != 0.0 && self.can_move(&self.x, dx))
+                || (dy != 0.0 && self.can_move(&self.y, dy));
             if !wanted {
                 return Propagation::Bubble;
             }
@@ -320,10 +320,7 @@ impl ScrollBindings {
             return false;
         }
         let span = self.aim_span(channel.is_horizontal());
-        channel
-            .motion
-            .borrow_mut()
-            .nudge(delta, LAMBDA_KEYS, span);
+        channel.motion.borrow_mut().nudge(delta, LAMBDA_KEYS, span);
         true
     }
 
@@ -375,7 +372,7 @@ impl ScrollBindings {
             TrackClick::Page => {
                 // Toward the pointer, measured against the middle of the thumb: before it pages
                 // back, after it pages on. The thumb's own extent is what says where "before" stops.
-                let before = along < thumb_pos.get() + thumb_size.get() * 0.5;
+                let before = along < thumb_pos() + thumb_size() * 0.5;
                 let step = if before {
                     -PAGE_FRACTION * length
                 } else {
@@ -389,11 +386,11 @@ impl ScrollBindings {
                 // travel`): put the thumb's middle where the pointer is, so the clicked place in the
                 // document comes to the pointer. `scroll_to`, not `animate_to`: "jump to the spot"
                 // jumps, and a glide would read as the pager it is not.
-                let travel = (length - 2.0 * THUMB_EDGE - thumb_size.get()).max(0.0);
+                let travel = (length - 2.0 * THUMB_EDGE - thumb_size()).max(0.0);
                 let target = if travel <= 0.0 {
                     0.0
                 } else {
-                    (along - THUMB_EDGE - thumb_size.get() * 0.5) / travel * max
+                    (along - THUMB_EDGE - thumb_size() * 0.5) / travel * max
                 };
                 channel.scroll_to(target);
             }

@@ -8,6 +8,7 @@ use super::position::Position;
 use super::timeline::{StepKind, TimelineStep};
 use super::timeline_seq::TimelineBuilder;
 
+#[bon::bon]
 impl TimelineBuilder {
     /// Lays `points` — `(at, value, ease-into-it)` triples, `at` a fraction of
     /// `span` — as consecutive steps on one write, starting at `position`.
@@ -18,6 +19,7 @@ impl TimelineBuilder {
     /// the last one is where the property lands. Segments with zero length
     /// are refused by name — an instant jump inside a keyframe list is what
     /// two separate entries are for.
+    #[builder]
     pub fn keyframes(
         mut self,
         position: impl Into<Position>,
@@ -25,8 +27,14 @@ impl TimelineBuilder {
         write: impl Fn(f32) + 'static,
         points: &[(f32, f32, Ease)],
     ) -> Self {
-        assert!(span > 0.0, "keyframes: a span of {span} carries no time; give the property room");
-        assert!(points.len() >= 2, "keyframes: at least an anchor and a landing point");
+        assert!(
+            span > 0.0,
+            "keyframes: a span of {span} carries no time; give the property room"
+        );
+        assert!(
+            points.len() >= 2,
+            "keyframes: at least an anchor and a landing point"
+        );
         let start = position.into().resolve(self.last, &self.labels);
         let span = span.max(f32::EPSILON);
         let write = Rc::new(write);

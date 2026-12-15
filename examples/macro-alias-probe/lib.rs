@@ -6,8 +6,8 @@ use aurora::__primitives::props::*;
 /// Exercises core runtime paths and element-owned literal parsers through the facade alias.
 pub fn renamed_facade_view() -> impl IntoElement {
     view! {
-        <g glass={{ backend: Baseline, frost: 20.0 }}>
-            <text color="#FFFFFF">"renamed facade"</text>
+        <g glass={{ backend: Baseline, frost: 20.0 }} >
+            "renamed facade"
         </g>
     }
 }

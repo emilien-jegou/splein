@@ -113,9 +113,9 @@ impl GeometrySnapshot {
 
 #[cfg(test)]
 mod tests {
-    use super::{GeometrySnapshot, MeasuredElement};
-    use super::super::geometry::ResolvedRect;
     use super::super::super::tree::NodeId;
+    use super::super::geometry::ResolvedRect;
+    use super::{GeometrySnapshot, MeasuredElement};
 
     #[test]
     fn a_recycled_index_does_not_alias_the_previous_generation() {
@@ -125,14 +125,24 @@ mod tests {
         snapshot.put(
             old,
             MeasuredElement {
-                rect: ResolvedRect::new(10.0, 0.0, 1.0, 1.0),
+                rect: ResolvedRect::builder()
+                    .x(10.0)
+                    .y(0.0)
+                    .width(1.0)
+                    .height(1.0)
+                    .build(),
                 ..Default::default()
             },
         );
         snapshot.put(
             recycled,
             MeasuredElement {
-                rect: ResolvedRect::new(20.0, 0.0, 1.0, 1.0),
+                rect: ResolvedRect::builder()
+                    .x(20.0)
+                    .y(0.0)
+                    .width(1.0)
+                    .height(1.0)
+                    .build(),
                 ..Default::default()
             },
         );

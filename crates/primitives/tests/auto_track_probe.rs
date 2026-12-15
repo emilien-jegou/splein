@@ -66,7 +66,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("host", || BandsProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 1600, 800);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(1600)
+            .height(800)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -80,7 +85,9 @@ mod probe {
     /// box's local coordinate from another's measures the distance between their parents, not the
     /// offset of one inside the other.
     fn offset(engine: &Engine, container: &str, child: &str) -> (f32, f32) {
-        let box_ = engine.absolute_rect(container).expect("the container is laid out");
+        let box_ = engine
+            .absolute_rect(container)
+            .expect("the container is laid out");
         let inside = engine.absolute_rect(child).expect("the child is laid out");
         (inside.x - box_.x, inside.y - box_.y)
     }
@@ -94,7 +101,10 @@ mod probe {
             "the first band is 160 whatever its children measure, so the second starts at 160 + 10"
         );
         let fill = engine.rect("e").expect("the filling child is laid out");
-        assert_eq!(fill.height, 160.0, "`h=\"fill\"` reads the implicit band it lands in");
+        assert_eq!(
+            fill.height, 160.0,
+            "`h=\"fill\"` reads the implicit band it lands in"
+        );
     }
 
     #[test]

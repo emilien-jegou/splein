@@ -25,11 +25,13 @@ fn main() {
         eprintln!("riode-pam-helper: --fd is required");
         std::process::exit(2);
     };
-    std::process::exit(riode_toolkit_auth::run_helper(
-        fd,
-        &config_dir,
-        &service,
-        &user,
-        stub_script.as_deref(),
-    ));
+    std::process::exit(
+        riode_toolkit_auth::run_helper()
+            .fd(fd)
+            .config_dir(&config_dir)
+            .service(&service)
+            .user(&user)
+            .maybe_stub_script(stub_script.as_deref())
+            .call(),
+    );
 }

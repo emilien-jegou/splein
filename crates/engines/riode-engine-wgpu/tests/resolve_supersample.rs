@@ -32,12 +32,14 @@ const BAND: (usize, usize) = (16, 80);
 /// region in logical pixels would repaint a quarter of a supersampled frame.
 fn full_damage(scale: f32) -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(
-        0.0,
-        0.0,
-        WIDTH as f32 * scale,
-        HEIGHT as f32 * scale,
-    ));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32 * scale)
+            .height(HEIGHT as f32 * scale)
+            .build(),
+    );
     damage
 }
 
@@ -45,13 +47,23 @@ fn full_damage(scale: f32) -> DamageRegion {
 fn striped(scale: f32) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     let mut x = 0.0f32;
     let mut white = true;
     while x < WIDTH as f32 {
-        let rect = ResolvedRect::new(x, 0.0, stripe(scale), HEIGHT as f32);
+        let rect = ResolvedRect::builder()
+            .x(x)
+            .y(0.0)
+            .width(stripe(scale))
+            .height(HEIGHT as f32)
+            .build();
         chunk.push(SceneCommand::DrawSurface {
             rect,
             extent: rect,

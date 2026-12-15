@@ -1,7 +1,7 @@
 // Single responsibility: Intrinsic sizing and content-leaf measurement.
 
-use super::imports::*;
 use super::group_measure::measure_group_intrinsic;
+use super::imports::*;
 
 pub(crate) fn resolve_desired_dimension(size: Size, intrinsic: Px, parent_dim: Option<f32>) -> Px {
     match size {
@@ -190,13 +190,8 @@ pub(crate) fn intrinsic_for(
     }
 }
 
-pub(crate) fn aspect_fit_height(
-    style: &NodeStyle,
-    constraints: Constraints,
-) -> Option<Px> {
-    let ratio = style
-        .aspect_ratio
-        .filter(|r| r.is_finite() && *r > 0.0)?;
+pub(crate) fn aspect_fit_height(style: &NodeStyle, constraints: Constraints) -> Option<Px> {
+    let ratio = style.aspect_ratio.filter(|r| r.is_finite() && *r > 0.0)?;
     if !style.height.measures_content() {
         return None;
     }

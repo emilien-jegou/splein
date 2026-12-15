@@ -19,8 +19,8 @@ use riode_core::input::event::PointerEvent;
 use riode_core::input::{Callback, ClickInfo};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_primitives_macros::{view, Props};
 use riode_macros::component;
+use riode_primitives_macros::{view, Props};
 
 mod probe {
     use super::*;
@@ -55,7 +55,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root = cx.enter_keyed("probe", build);
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 120);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(200)
+            .height(120)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -75,17 +80,22 @@ mod probe {
             .into_element()
         });
 
-        assert!(RECORD.with(Cell::get), "the record's `click` member arrived");
-        assert!(CLAIMED.with(Cell::get), "the claimed `scroll` member arrived");
+        assert!(
+            RECORD.with(Cell::get),
+            "the record's `click` member arrived"
+        );
+        assert!(
+            CLAIMED.with(Cell::get),
+            "the claimed `scroll` member arrived"
+        );
     }
 
     /// A claim is not a required prop: a caller that declares the record alone still builds, and the
     /// absent claim runs nothing.
     #[test]
     fn an_absent_claim_is_nothing() {
-        let _engine = mounted(|| {
-            view! { <Viewport on:click={move |_: &ClickInfo| {}} /> }.into_element()
-        });
+        let _engine =
+            mounted(|| view! { <Viewport on:click={move |_: &ClickInfo| {}} /> }.into_element());
 
         assert!(RECORD.with(Cell::get), "the record's member still arrived");
         assert!(!CLAIMED.with(Cell::get), "an absent claim runs nothing");

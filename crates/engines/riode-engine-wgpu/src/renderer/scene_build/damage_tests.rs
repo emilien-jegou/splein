@@ -9,17 +9,28 @@ use riode_core::scene::scene::Scene;
 /// One chunk holding one layer whose paint states `paint` over a 120x80 box.
 fn chunk_with(paint: LayerPaint) -> riode_core::scene::SceneChunk {
     let mut scene = Scene::new();
-    let box_rect = ResolvedRect::new(80.0, 50.0, 120.0, 80.0);
-    let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, 320.0, 200.0), Point::ZERO);
+    let box_rect = ResolvedRect::builder()
+        .x(80.0)
+        .y(50.0)
+        .width(120.0)
+        .height(80.0)
+        .build();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(320.0)
+            .height(200.0)
+            .build(),
+        Point::ZERO,
+    );
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
         rect: box_rect,
         extent: box_rect,
         paint,
     });
-    chunk.push(SceneCommand::EndLayer {
-        id: LayerId(1),
-    });
+    chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
     chunk
 }
 
@@ -70,7 +81,14 @@ impl riode_core::foundation::Pass for Backdrop {
 
 fn repaint_rect() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(82.0, 52.0, 20.0, 20.0));
+    damage.push(
+        ResolvedRect::builder()
+            .x(82.0)
+            .y(52.0)
+            .width(20.0)
+            .height(20.0)
+            .build(),
+    );
     damage
 }
 
@@ -84,7 +102,14 @@ fn a_layer_that_reads_only_its_own_fragments_may_be_scissored() {
     let clips = repaint_clips(&chunk, &repaint_rect(), false);
     assert_eq!(
         clips,
-        vec![Some(ResolvedRect::new(82.0, 52.0, 20.0, 20.0))],
+        vec![Some(
+            ResolvedRect::builder()
+                .x(82.0)
+                .y(52.0)
+                .width(20.0)
+                .height(20.0)
+                .build()
+        )],
         "the repaint clip was dropped for a layer with no read outside its output"
     );
 }
@@ -127,7 +152,10 @@ fn a_capture_read_keeps_the_whole_chunk() {
         surface: Some(Chain::from_boxes(vec![Box::new(Backdrop)])),
         ..LayerPaint::default()
     });
-    assert!(reads_beyond_its_output(&chunk), "a backdrop read was not seen");
+    assert!(
+        reads_beyond_its_output(&chunk),
+        "a backdrop read was not seen"
+    );
     assert_eq!(repaint_clips(&chunk, &repaint_rect(), false), vec![None]);
 }
 
@@ -155,10 +183,28 @@ fn a_clear_frame_repaints_everything_whatever_the_layers_read() {
 #[test]
 fn a_distance_reading_chunk_widens_the_damage_and_a_plain_one_does_not() {
     let mut scene = Scene::new();
-    let mut plain = scene.new_chunk(ResolvedRect::new(0.0, 0.0, 320.0, 200.0), Point::ZERO);
+    let mut plain = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(320.0)
+            .height(200.0)
+            .build(),
+        Point::ZERO,
+    );
     plain.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(10.0, 10.0, 20.0, 20.0),
-        extent: ResolvedRect::new(10.0, 10.0, 20.0, 20.0),
+        rect: ResolvedRect::builder()
+            .x(10.0)
+            .y(10.0)
+            .width(20.0)
+            .height(20.0)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(10.0)
+            .y(10.0)
+            .width(20.0)
+            .height(20.0)
+            .build(),
         paint: LayerPaint::default(),
     });
     scene.push_chunk(plain);
@@ -170,10 +216,14 @@ fn a_distance_reading_chunk_widens_the_damage_and_a_plain_one_does_not() {
     let mut damage = repaint_rect();
     expand_unclipped_rebuilds(&scene, &mut damage);
     assert!(
-        damage
-            .rects()
-            .iter()
-            .any(|rect| rect.contains_rect(&ResolvedRect::new(0.0, 0.0, 320.0, 200.0))),
+        damage.rects().iter().any(|rect| rect.contains_rect(
+            &ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(320.0)
+                .height(200.0)
+                .build()
+        )),
         "the distance-reading chunk replays unclipped, so the erase has to cover its bounds"
     );
 

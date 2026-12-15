@@ -35,10 +35,19 @@ fn row(
             .w(Size::Fixed(400.0))
             .h(Size::Fixed(100.0))
             .child(left(left_handle).bind_ref(left_ref.clone()).into_element())
-            .child(right(right_handle).bind_ref(right_ref.clone()).into_element())
+            .child(
+                right(right_handle)
+                    .bind_ref(right_ref.clone())
+                    .into_element(),
+            )
             .into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 100);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(400)
+        .height(100)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -58,7 +67,11 @@ fn a_floor_holds_while_its_sibling_gives_way() {
         |_| group().w(Size::Fixed(OVERFLOWING)).min_w(OVERFLOWING),
         |_| group().w(Size::Fixed(OVERFLOWING)),
     );
-    assert_eq!(width(&left), OVERFLOWING, "a floored box keeps what it asked for");
+    assert_eq!(
+        width(&left),
+        OVERFLOWING,
+        "a floored box keeps what it asked for"
+    );
     assert_eq!(
         width(&right),
         OVERFLOWING - (2.0 * OVERFLOWING - 400.0),
@@ -86,8 +99,16 @@ fn fill_weights_split_the_free_space() {
         |_| group().w(Size::fill()),
         |_| group().w(Size::fill_weight(2)),
     );
-    assert!((width(&left) - 400.0 / 3.0).abs() < 0.01, "{}", width(&left));
-    assert!((width(&right) - 800.0 / 3.0).abs() < 0.01, "{}", width(&right));
+    assert!(
+        (width(&left) - 400.0 / 3.0).abs() < 0.01,
+        "{}",
+        width(&left)
+    );
+    assert!(
+        (width(&right) - 800.0 / 3.0).abs() < 0.01,
+        "{}",
+        width(&right)
+    );
 }
 
 /// A bare `fill` beside `fill(2)` is one share against two, not an even split — and the weight
@@ -98,8 +119,16 @@ fn a_bare_fill_is_one_share_against_a_weighted_one() {
         |_| group().w(Size::fill_weight(1)),
         |_| group().w(Size::fill_weight(2)),
     );
-    assert!((width(&left) - 400.0 / 3.0).abs() < 0.01, "{}", width(&left));
-    assert!((width(&right) - 800.0 / 3.0).abs() < 0.01, "{}", width(&right));
+    assert!(
+        (width(&left) - 400.0 / 3.0).abs() < 0.01,
+        "{}",
+        width(&left)
+    );
+    assert!(
+        (width(&right) - 800.0 / 3.0).abs() < 0.01,
+        "{}",
+        width(&right)
+    );
 }
 
 /// `max_w` wins over what allocation handed the box.
@@ -117,7 +146,13 @@ fn max_w_caps_a_fill() {
 #[test]
 fn a_clamp_is_the_same_box_as_three_props() {
     let (engine_a, clamped, _) = row(
-        |_| group().w(riode_core::foundation::Sizing::clamp(120.0, riode_core::foundation::Size::fill(), 160.0)),
+        |_| {
+            group().w(riode_core::foundation::Sizing::clamp(
+                120.0,
+                riode_core::foundation::Size::fill(),
+                160.0,
+            ))
+        },
         |_| group().w(Size::fill()),
     );
     let (engine_b, spelled, _) = row(
@@ -142,6 +177,14 @@ fn min_w_raises_a_crushed_box() {
         |_| group().w(Size::Fixed(OVERFLOWING)).min_w(240),
         |_| group().w(Size::Fixed(OVERFLOWING)).min_w(OVERFLOWING),
     );
-    assert_eq!(width(&left), 240.0, "the floor holds while its sibling keeps 260");
-    assert_eq!(width(&right), OVERFLOWING, "the second floor takes the rest of the overflow");
+    assert_eq!(
+        width(&left),
+        240.0,
+        "the floor holds while its sibling keeps 260"
+    );
+    assert_eq!(
+        width(&right),
+        OVERFLOWING,
+        "the second floor takes the rest of the overflow"
+    );
 }

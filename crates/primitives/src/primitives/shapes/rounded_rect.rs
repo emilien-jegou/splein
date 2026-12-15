@@ -35,6 +35,7 @@ pub struct RoundedRect {
     pub radius: [Length; 4],
 }
 
+#[bon::bon]
 impl RoundedRect {
     pub fn rect() -> Self {
         Self {
@@ -55,6 +56,7 @@ impl RoundedRect {
         }
     }
 
+    #[builder]
     pub fn corners(tl: f32, tr: f32, br: f32, bl: f32) -> Self {
         Self {
             radius: [tl.into(), tr.into(), br.into(), bl.into()],

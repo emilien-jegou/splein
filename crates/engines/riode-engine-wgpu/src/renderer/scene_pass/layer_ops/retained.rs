@@ -34,10 +34,9 @@ impl<'a> ScenePassExecutor<'a> {
     /// putting them back is a replace. A multiply or a plus landing would mean the output depends
     /// on what is under it in a way a copy cannot reproduce.
     pub(super) fn retains_composite(paint: &LayerPaint) -> bool {
-        paint
-            .composite
-            .as_ref()
-            .is_some_and(|chain| !chain.is_empty() && chain.landing() == riode_core::foundation::BlendMode::Normal)
+        paint.composite.as_ref().is_some_and(|chain| {
+            !chain.is_empty() && chain.landing() == riode_core::foundation::BlendMode::Normal
+        })
     }
 
     /// Shows this layer's retained composite instead of building it again.

@@ -145,8 +145,14 @@ impl Engine {
                 report.duration = t0.elapsed();
                 self.hot_reload.record_report(&report);
                 let (w, h) = self.presentation.logical_size;
-                self.presentation.pending_damage
-                    .push(ResolvedRect::new(0.0, 0.0, w as f32, h as f32));
+                self.presentation.pending_damage.push(
+                    ResolvedRect::builder()
+                        .x(0.0)
+                        .y(0.0)
+                        .width(w as f32)
+                        .height(h as f32)
+                        .build(),
+                );
                 None
             }
         }

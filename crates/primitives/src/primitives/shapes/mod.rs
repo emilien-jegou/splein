@@ -11,6 +11,7 @@ pub use squircle::{Squircle, SQUIRCLE_WGSL};
 // Ergonomic builder aliases: Shape::rounded(r), Shape::squircle(r), Shape::rect(), etc.
 pub struct Shape;
 
+#[bon::bon]
 impl Shape {
     pub fn rect() -> riode_core::foundation::ShapeContainer {
         riode_core::foundation::ShapeContainer::new(RoundedRect::rect())
@@ -20,8 +21,16 @@ impl Shape {
         riode_core::foundation::ShapeContainer::new(RoundedRect::rounded(r))
     }
 
+    #[builder]
     pub fn corners(tl: f32, tr: f32, br: f32, bl: f32) -> riode_core::foundation::ShapeContainer {
-        riode_core::foundation::ShapeContainer::new(RoundedRect::corners(tl, tr, br, bl))
+        riode_core::foundation::ShapeContainer::new(
+            RoundedRect::corners()
+                .tl(tl)
+                .tr(tr)
+                .br(br)
+                .bl(bl)
+                .call(),
+        )
     }
 
     /// Standard iOS-style squircle (superellipse corner with exponent $n = 4.0$).
@@ -68,7 +77,12 @@ impl Shape {
             Ok(riode_grammar::geometry::Shape::Rounded(radii)) => {
                 match radii.iter().all(|radius| *radius == radii[0]) {
                     true => Self::rounded(radii[0]),
-                    false => Self::corners(radii[0], radii[1], radii[2], radii[3]),
+                    false => Self::corners()
+                        .tl(radii[0])
+                        .tr(radii[1])
+                        .br(radii[2])
+                        .bl(radii[3])
+                        .call(),
                 }
             }
             Ok(riode_grammar::geometry::Shape::Squircle { radius, exponent }) => {
@@ -92,8 +106,14 @@ mod shape_grammar_tests {
     #[test]
     fn the_twin_agrees_with_the_constructors() {
         let passes = |container: riode_core::foundation::ShapeContainer| container.passes.len();
-        assert_eq!(passes(Shape::parse("rounded 8pt")), passes(Shape::rounded(8.0)));
-        assert_eq!(passes(Shape::parse("squircle 12pt")), passes(Shape::squircle(12.0)));
+        assert_eq!(
+            passes(Shape::parse("rounded 8pt")),
+            passes(Shape::rounded(8.0))
+        );
+        assert_eq!(
+            passes(Shape::parse("squircle 12pt")),
+            passes(Shape::squircle(12.0))
+        );
         assert_eq!(
             passes(Shape::parse("squircle 12pt 5")),
             passes(Shape::superellipse(12.0, 5.0))

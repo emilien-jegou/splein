@@ -18,11 +18,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
+use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime};
-use riode_core::runtime::Engine;
 use riode_core::runtime::incident::Incident;
+use riode_core::runtime::Engine;
 use riode_macros::component;
 use riode_primitives_macros::view;
 
@@ -107,7 +107,12 @@ fn engine(key: &'static str, props: fn() -> Element, w: u32, h: u32) -> Engine {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed(key, props);
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, w, h);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(w)
+        .height(h)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -120,7 +125,12 @@ fn inside(engine: &Engine, container: &str, child: &str) -> (f32, f32, f32, f32)
         .absolute_rect(container)
         .expect("the container is laid out");
     let box_ = engine.absolute_rect(child).expect("the child is laid out");
-    (box_.x - parent.x, box_.y - parent.y, box_.width, box_.height)
+    (
+        box_.x - parent.x,
+        box_.y - parent.y,
+        box_.width,
+        box_.height,
+    )
 }
 
 /// The incidents this engine filed whose message contains `needle`.
@@ -148,10 +158,18 @@ fn an_empty_stated_row_still_owns_its_space() {
 
 #[test]
 fn a_child_past_the_last_stated_row_lands_outside_and_is_reported() {
-    let engine = engine("bounded-host", || probe::BoundedProps::props().build(), 300, 400);
+    let engine = engine(
+        "bounded-host",
+        || probe::BoundedProps::props().build(),
+        300,
+        400,
+    );
     // Nine cells filled: the tenth takes a fourth line, which the container never stated. It sits
     // below the box rather than stretching a stated row to make room for it.
-    assert_eq!(inside(&engine, "bounded", "b8"), (200.0, 200.0, 100.0, 10.0));
+    assert_eq!(
+        inside(&engine, "bounded", "b8"),
+        (200.0, 200.0, 100.0, 10.0)
+    );
     assert_eq!(inside(&engine, "bounded", "b9"), (0.0, 300.0, 100.0, 10.0));
     let reported = filed(&engine, "layout overflow");
     assert_eq!(
@@ -183,7 +201,12 @@ fn without_a_stated_cross_list_the_fourth_line_is_implicit_and_not_overflow() {
 
 #[test]
 fn a_dense_pack_that_reorders_children_says_so() {
-    let engine = engine("dense-host", || probe::DenseProps::props().build(), 300, 300);
+    let engine = engine(
+        "dense-host",
+        || probe::DenseProps::props().build(),
+        300,
+        300,
+    );
     // The second wide child cannot fit on the first line, so it opens the second one and leaves the
     // third cell of the first line free. `dense` sends the narrow child back into it.
     assert_eq!(inside(&engine, "dense", "wide-a"), (0.0, 0.0, 200.0, 10.0));

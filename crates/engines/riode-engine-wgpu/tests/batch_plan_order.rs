@@ -12,8 +12,8 @@ const H: u32 = 160;
 
 fn rect(x: f32, y: f32, w: f32, h: f32, color: u32) -> SceneCommand {
     SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(x, y, w, h),
-        extent: ResolvedRect::new(x, y, w, h),
+        rect: ResolvedRect::builder().x(x).y(y).width(w).height(h).build(),
+        extent: ResolvedRect::builder().x(x).y(y).width(w).height(h).build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(color).into()),
             ..LayerPaint::default()
@@ -23,7 +23,15 @@ fn rect(x: f32, y: f32, w: f32, h: f32, color: u32) -> SceneCommand {
 
 fn scene(commands: Vec<SceneCommand>) -> Scene {
     let mut scene = Scene::new();
-    let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, W as f32, H as f32), Point::ZERO);
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        Point::ZERO,
+    );
     for command in commands {
         chunk.push(command);
     }
@@ -33,7 +41,14 @@ fn scene(commands: Vec<SceneCommand>) -> Scene {
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+    );
     damage
 }
 

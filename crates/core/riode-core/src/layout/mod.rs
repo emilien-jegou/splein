@@ -65,50 +65,52 @@ mod imports {
     // `Flex` is not here any more: the share of the free space a box claims is part of its size
     // (`Size::Fill { weight }`), and nothing in the layout pass names the type now that the `fit`
     // promotion is gone — only `NodeStyle::flex` returns one, one module over.
+    pub(super) use crate::dsl::ElementRef;
     pub(super) use crate::foundation::{
-        Alignment, Anchor, ArrangerRef, Available, Bound, ChildBox, Constraints,
+        Alignment, Anchor, ArrangerRef, Available, AxisMetrics, Bound, ChildBox, Constraints,
         DesiredSize, Direction, Distribution, Floor, Intrinsic, IntrinsicSize, LayoutPresence,
         Margin, Pack, Padding, Point, Position, Px, ResolvedRect, Room, Sharing, Size, Slot, Track,
         TrackList, Wrap,
     };
-    pub(super) use crate::tree::kind::MeasureCtx;
-    pub(super) use crate::tree::{DirtyFlags, LayoutCache, LayoutNode, NodeId, NodeStyle, TreeArena};
     pub(super) use crate::runtime::frame_profile::component_work_span;
-    pub(super) use crate::dsl::ElementRef;
+    pub(super) use crate::tree::kind::MeasureCtx;
+    pub(super) use crate::tree::{
+        DirtyFlags, LayoutCache, LayoutNode, NodeId, NodeStyle, TreeArena,
+    };
     // The report attributes time per subtree (`report::SubtreeLayout`), and the pass times
     // boundaries as it reaches them.
-    pub(super) use std::time::{Duration, Instant};
-    #[cfg(test)]
-    pub(super) use crate::reactive::ReactiveRuntime;
-    #[cfg(test)]
-    pub(super) use crate::reactive::ambient_guard;
-    #[cfg(test)]
-    pub(super) use crate::tree::NodeKind;
     #[cfg(test)]
     pub(super) use crate::dsl::place::Coord;
     #[cfg(test)]
+    pub(super) use crate::foundation::ZIndex;
+    #[cfg(test)]
     pub(super) use crate::input::hit::hit_chain;
     #[cfg(test)]
-    pub(super) use crate::foundation::ZIndex;
+    pub(super) use crate::reactive::ambient_guard;
+    #[cfg(test)]
+    pub(super) use crate::reactive::ReactiveRuntime;
+    #[cfg(test)]
+    pub(super) use crate::tree::NodeKind;
+    pub(super) use std::time::{Duration, Instant};
 }
 
 pub(crate) mod allocate_absolute;
 pub(crate) mod allocate_cross;
-pub(crate) mod baseline;
 pub(crate) mod allocate_main;
 pub(crate) mod bands;
+pub(crate) mod baseline;
 pub(crate) mod buckets;
 pub(crate) mod cross;
 pub(crate) mod custom;
 pub(crate) mod desired;
 pub(crate) mod engine;
 pub(crate) mod grid;
-pub(crate) mod intrinsics;
 pub(crate) mod group_measure;
+pub(crate) mod intrinsics;
 pub(crate) mod masonry;
-pub(crate) mod placement_order;
 pub(crate) mod measure;
 pub(crate) mod min_size;
+pub(crate) mod placement_order;
 pub(crate) mod prepare;
 pub(crate) mod report;
 pub(crate) mod share;

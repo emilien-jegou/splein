@@ -41,14 +41,14 @@ fn main() {
     riode_engine_wgpu::set_encode_census_enabled(
         std::env::var("RIODE_CENSUS").as_deref() != Ok("0"),
     );
-    let (mut extension, handle) = riode_bench::BenchExtension::create_bounded(
-        store_root,
-        &run_id,
-        scenario,
-        warmup_frames,
-        sample_frames,
-    )
-    .expect("create bounded benchmark recording");
+    let (mut extension, handle) = riode_bench::BenchExtension::create_bounded()
+        .store_root(store_root)
+        .run_id(&run_id)
+        .scenario_id(scenario)
+        .warmup_frames(warmup_frames)
+        .sample_frames(sample_frames)
+        .call()
+        .expect("create bounded benchmark recording");
     extension.set_process_started_at(process_started_at);
     handle
         .set_metadata("scrollview_logical_rows", rows::scrollview_row_count())

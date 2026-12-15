@@ -29,7 +29,12 @@ fn mounted(build: impl FnOnce(&Cx) -> Element) -> Engine {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed("root", || build(&cx));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 100);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(100)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -42,7 +47,9 @@ fn a_context_read_splices_as_a_run() {
         let grant = Data::live(cx.signal("from the provider".to_string()));
         IntoElement::into_element(
             // The read is the child, written where any other child value goes.
-            group().provider(grant).child(TITLE.get_or_else(|| "unprovided".into())),
+            group()
+                .provider(grant)
+                .child(TITLE.get_or_else(|| "unprovided".into())),
         )
     });
     let children = engine.with_arena(|arena, root| arena.children(root).len());
@@ -62,7 +69,10 @@ fn a_context_read_without_a_provider_falls_back() {
     });
     let children = engine.with_arena(|arena, root| arena.children(root).len());
     assert_eq!(children, 1, "the fallback still splices one run");
-    assert!(incidents().is_empty(), "a fallback is not a missing provider");
+    assert!(
+        incidents().is_empty(),
+        "a fallback is not a missing provider"
+    );
 }
 
 #[test]

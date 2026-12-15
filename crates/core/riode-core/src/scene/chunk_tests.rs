@@ -3,7 +3,12 @@
 use super::*;
 
 fn bounds() -> ResolvedRect {
-    ResolvedRect::new(0.0, 0.0, 10.0, 10.0)
+    ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(10.0)
+        .height(10.0)
+        .build()
 }
 
 fn anchored_chunk() -> SceneChunk {

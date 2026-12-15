@@ -1,6 +1,6 @@
 // Responsibility: Guards cached effect bindings against viewport-resize regressions.
 
-use riode_core::foundation::{Color, Chain, LayerPaint, Point, ResolvedRect};
+use riode_core::foundation::{Chain, Color, LayerPaint, Point, ResolvedRect};
 use riode_core::render::DamageRegion;
 use riode_core::scene::command::{LayerId, SceneCommand};
 use riode_core::scene::scene::Scene;
@@ -12,13 +12,23 @@ const WIDTH: u32 = 820;
 const INITIAL_HEIGHT: u32 = 520;
 const RESIZED_HEIGHT: u32 = 220;
 fn effect_rect() -> ResolvedRect {
-    ResolvedRect::new(40.0, 50.0, 140.0, 120.0)
+    ResolvedRect::builder()
+        .x(40.0)
+        .y(50.0)
+        .width(140.0)
+        .height(120.0)
+        .build()
 }
 
 fn scene_with_opacity_layer() -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, INITIAL_HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(INITIAL_HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::BeginLayer {
@@ -45,7 +55,14 @@ fn scene_with_opacity_layer() -> Scene {
 
 fn full_damage(width: u32, height: u32) -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, width as f32, height as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(width as f32)
+            .height(height as f32)
+            .build(),
+    );
     damage
 }
 

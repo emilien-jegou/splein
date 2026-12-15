@@ -10,16 +10,17 @@ mod imports {
     pub(super) use crate::dsl::reconciler::{reconcile, replace_child, ChildSlot};
     pub(super) use crate::dsl::IntoElement;
     pub(super) use crate::foundation::{Color, Key, Point, ResolvedRect, Transform};
-    pub(super) use crate::render::DamageRegion;
     #[cfg(feature = "hot-reload")]
     pub(super) use crate::hot_reload::{HotReload, HotReloadStats, ReloadReport, SharedFactory};
-    pub(super) use crate::input::selection::ContentSpan;
     #[cfg(feature = "devtools")]
     pub(super) use crate::input::router::{write_axis_bit, AxisTarget};
+    pub(super) use crate::input::selection::ContentSpan;
     pub(super) use crate::input::{
-        ClipboardPayload, Composition, CursorIcon, KeyEvent, PointerEvent, PointerOutcome, WheelInfo,
+        ClipboardPayload, Composition, CursorIcon, KeyEvent, PointerEvent, PointerOutcome,
+        WheelInfo,
     };
     pub(super) use crate::reactive::{Cx, ReactiveRuntime, Signal};
+    pub(super) use crate::render::DamageRegion;
     pub(super) use crate::runtime::diagnostics::EngineDiagnostics;
     pub(super) use crate::runtime::frame::{run_frame_passes, FramePass};
     pub(super) use crate::runtime::node_query::NodeQuery;
@@ -123,8 +124,10 @@ impl Drop for Engine {
     }
 }
 
+#[bon::bon]
 impl Engine {
     /// Creates an engine instance configured with an existing reactive runtime.
+    #[builder]
     pub fn with_runtime(
         runtime: Rc<RefCell<ReactiveRuntime>>,
         root: Element,
@@ -141,6 +144,7 @@ impl Engine {
     /// was opened from. What it does not do is answer the questions only a window can answer. It
     /// publishes no viewport, so `use_window_size()` keeps meaning the window's rectangle rather than
     /// the popup's for as long as the popup lives.
+    #[builder]
     pub fn satellite_with_runtime(
         runtime: Rc<RefCell<ReactiveRuntime>>,
         root: Element,
@@ -181,7 +185,12 @@ impl Engine {
         // would be unreachable from every key-based lookup while its own subtree worked.
         arena.bind_key(root_key, root_id);
         let engine = Self {
-            scheduler: FrameScheduler::new(arena, router, runtime, root_id),
+            scheduler: FrameScheduler::builder()
+                .arena(arena)
+                .router(router)
+                .runtime(runtime)
+                .root(root_id)
+                .build(),
             presentation: Presentation::new(width, height),
             frame_counter: 0,
             run: {
@@ -209,12 +218,12 @@ impl Engine {
 
     /// Constructs an engine instance with a fresh reactive runtime.
     pub fn new(root_element: Element, width: u32, height: u32) -> Self {
-        Self::with_runtime(
-            Rc::new(RefCell::new(ReactiveRuntime::new())),
-            root_element,
-            width,
-            height,
-        )
+        Self::with_runtime()
+            .runtime(Rc::new(RefCell::new(ReactiveRuntime::new())))
+            .root(root_element)
+            .width(width)
+            .height(height)
+            .call()
     }
 
     pub fn headless(width: u32, height: u32) -> Self {
@@ -295,22 +304,16 @@ impl Engine {
         // nearby widths for the next few frames, during which nearby-bucket
         // reuse replaces cold reshapes.
         self.scheduler.arena.note_viewport_resize();
-        self.presentation.pending_preserved_canvas_rect = Some(ResolvedRect::new(
-            0.0,
-            0.0,
-            ow.min(nw) as f32,
-            oh.min(nh) as f32,
-        ));
+        self.presentation.pending_preserved_canvas_rect = Some(
+            ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(ow.min(nw) as f32)
+                .height(oh.min(nh) as f32)
+                .build(),
+        );
         self.presentation.mark_full_damage();
     }
-
-
-
-
-
-
-
-
 
     /// Panic message from the last frame that unwound, if any.
     ///
@@ -321,19 +324,6 @@ impl Engine {
         self.last_frame_error.as_deref()
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
     /// Runs a read-only closure over the retained tree.
     ///
     /// Diagnostics need to walk nodes the public key API cannot reach — every sibling, every
@@ -342,9 +332,6 @@ impl Engine {
     pub fn with_arena<R>(&self, visit: impl FnOnce(&TreeArena, NodeId) -> R) -> R {
         self.nodes().with_arena(visit)
     }
-
-
-
 
     /// Runs `f` with this engine's runtime ambient.
     ///
@@ -356,5 +343,4 @@ impl Engine {
         let _guard = crate::reactive::ambient_guard(&self.runtime());
         f()
     }
-
 }

@@ -9,14 +9,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
-use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
+use riode_core::dsl::IntoElement;
+use riode_core::foundation::{Size, Sizing};
+use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
 use riode_core::runtime::incident::{self, IncidentKind};
 use riode_core::runtime::Engine;
-use riode_primitives_macros::view;
 use riode_macros::component;
-use riode_core::foundation::{Size, Sizing};
+use riode_primitives_macros::view;
 
 mod probe {
     use super::*;
@@ -45,7 +45,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("spinner-root", || SpinnerProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 100);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(200)
+            .height(100)
+            .call();
         let run = engine.run_id();
         runtime.borrow_mut().end_build_window(true);
 
@@ -67,7 +72,10 @@ mod probe {
             filed[0].message
         );
         assert!(
-            filed[0].detail.as_deref().is_some_and(|detail| detail.contains("node")),
+            filed[0]
+                .detail
+                .as_deref()
+                .is_some_and(|detail| detail.contains("node")),
             "the detail names the stuck bindings"
         );
 

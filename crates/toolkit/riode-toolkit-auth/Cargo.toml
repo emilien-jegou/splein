@@ -11,6 +11,7 @@ name = "riode-pam-helper"
 path = "src/bin/riode_pam_helper.rs"
 
 [dependencies]
+bon = "3.10.3"
 riode-core = { path = "../../core/riode-core", version = "0.2.0" }
 riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
 libc = "0.2"

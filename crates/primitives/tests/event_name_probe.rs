@@ -44,7 +44,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root = cx.enter_keyed("probe", build);
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 100);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(200)
+            .height(100)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();

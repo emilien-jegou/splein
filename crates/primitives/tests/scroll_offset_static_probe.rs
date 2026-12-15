@@ -25,7 +25,13 @@ fn a_static_scroll_offset_translates_the_box() {
             .key("moved")
             .scroll_offset_x(-96.0)
             .scroll_offset_y(-48.0)
-            .child(group().key("marker").w(Size::Fixed(10.0)).h(Size::Fixed(10.0)).into_element())
+            .child(
+                group()
+                    .key("marker")
+                    .w(Size::Fixed(10.0))
+                    .h(Size::Fixed(10.0))
+                    .into_element(),
+            )
             .into_element();
         group()
             .col()
@@ -34,7 +40,12 @@ fn a_static_scroll_offset_translates_the_box() {
             .child(moved)
             .into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 300, 200);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(300)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     for _ in 0..3 {
         engine.advance(1.0 / 60.0);

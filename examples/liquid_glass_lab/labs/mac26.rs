@@ -117,7 +117,11 @@ impl Pass for LabMac26 {
             [
                 half_size[0],
                 half_size[1],
-                if geo.exponent > 0.0 { geo.exponent } else { SUPERELLIPSE },
+                if geo.exponent > 0.0 {
+                    geo.exponent
+                } else {
+                    SUPERELLIPSE
+                },
                 SCALE_REF,
             ],
             [INNER_AMOUNT, INNER_HEIGHT, OUTER_AMOUNT, OUTER_HEIGHT],
@@ -141,7 +145,12 @@ impl Pass for LabMac26 {
                 HIGHLIGHT_THRESHOLD,
                 HIGHLIGHT_HEIGHT,
             ],
-            [HIGHLIGHT_SOFTNESS, HIGHLIGHT_INTENSITY, GLINT_GAIN, GLINT_TAU],
+            [
+                HIGHLIGHT_SOFTNESS,
+                HIGHLIGHT_INTENSITY,
+                GLINT_GAIN,
+                GLINT_TAU,
+            ],
             SHADOW,
             SHADOW_MISC,
             [SHADOW_DIST_OFFSET, 1.0, 1.0, EDGE_LINE[0]],

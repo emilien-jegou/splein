@@ -45,7 +45,12 @@ fn mounted(build: impl FnOnce() -> Element) -> Engine {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed("root", build);
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(240)
+        .height(120)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -149,7 +154,10 @@ fn a_blended_run_lands_on_the_pass_its_box_paints_into() {
             box_draw = surface;
         }
     }
-    assert!(box_draw.is_some(), "the box states a fill, so it paints a surface");
+    assert!(
+        box_draw.is_some(),
+        "the box states a fill, so it paints a surface"
+    );
     assert_eq!(
         run_layer,
         Some(true),
@@ -174,7 +182,12 @@ fn a_producer_carries_the_mode_and_the_frame_follows_it() {
         }
         .into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(240)
+        .height(120)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     frame(&mut engine);
     assert_eq!(

@@ -94,6 +94,7 @@ pub struct WireResponse {
     pub url: Url,
 }
 
+#[bon::bon]
 impl WireResponse {
     /// A response as the transport received it: framed body decoded, then its content coding
     /// undone.
@@ -105,6 +106,7 @@ impl WireResponse {
     ///
     /// `max_body` caps the **decoded** size: a small gzip body expands to as much memory as its
     /// sender likes.
+    #[builder]
     pub fn received(
         status: u16,
         headers: Vec<(HeaderName, HeaderValue)>,

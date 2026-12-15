@@ -28,7 +28,7 @@ fn tick_of(window: Duration) -> f32 {
 pub fn use_debounced<T: Clone + 'static>(source: &Signal<T>, window: Duration) -> Signal<T> {
     let runtime = use_runtime();
     let clock: ClockSlot = ClockSlot::clone(&clock_of(&runtime));
-    let settled = use_signal(source.get());
+    let settled = use_signal((*source)());
     // The write waiting for its window: the value and when it arrived.
     let pending: Rc<RefCell<Option<(T, Instant)>>> = use_cell(|| None);
 
@@ -76,7 +76,7 @@ pub fn use_debounced<T: Clone + 'static>(source: &Signal<T>, window: Duration) -
 pub fn use_throttled<T: Clone + 'static>(source: &Signal<T>, window: Duration) -> Signal<T> {
     let runtime = use_runtime();
     let clock: ClockSlot = ClockSlot::clone(&clock_of(&runtime));
-    let emitted = use_signal(source.get());
+    let emitted = use_signal((*source)());
     // (last emission, value waiting for the window to close)
     let state: Rc<RefCell<(Option<Instant>, Option<T>)>> = use_cell(|| (None, None));
 
@@ -227,11 +227,11 @@ pub fn use_stopwatch() -> Stopwatch {
 
     let ticking = clock.clone();
     use_interval_once(0.05, move || {
-        if !running.get() {
+        if !running() {
             return;
         }
-        if let Some(started) = started_at.get() {
-            elapsed.set(accumulated.get() + ticking.elapsed_since(started));
+        if let Some(started) = started_at() {
+            elapsed.set(accumulated() + ticking.elapsed_since(started));
         }
     });
 
@@ -271,7 +271,7 @@ pub fn use_idle(last_activity: &Signal<Instant>, threshold: Duration) -> Signal<
     let last = *last_activity;
 
     use_interval_once(tick_of(threshold), move || {
-        idle.set_if_changed(clock.elapsed_since(last.get()) >= threshold);
+        idle.set_if_changed(clock.elapsed_since(last()) >= threshold);
     });
 
     idle

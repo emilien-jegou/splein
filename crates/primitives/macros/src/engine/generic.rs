@@ -331,7 +331,7 @@ fn prop_name_check(prop: &syn::Ident, marker: &TokenStream2) -> TokenStream2 {
     }
 }
 
-#[allow(clippy::too_many_arguments)] // One recursive arm walk: parent condition, exposure and axes travel together.
+#[allow(clippy::too_many_arguments)] // Recursive lowering threads one conditional arm's syntax and emission state.
 fn lower_conditional_attributes(
     attributes: &[NodeAttribute],
     target: &str,
@@ -384,7 +384,7 @@ fn lower_conditional_attributes(
     Ok(lowered)
 }
 
-#[allow(clippy::too_many_arguments)] // The same walk, one arm deep.
+#[allow(clippy::too_many_arguments)] // A single arm needs the enclosing target, gate, and emitted prop checks.
 fn lower_conditional_attribute(
     attr: &riode_rsx::node::KeyedAttribute,
     target: &str,
@@ -824,7 +824,7 @@ fn apply_attributes(
     Ok((out, conditional_prop_checks))
 }
 
-#[allow(clippy::too_many_arguments)] // One attribute applied: scan, axes and the output chain are its inputs.
+#[allow(clippy::too_many_arguments)] // Attribute application shares the element's resolved scan and output chain.
 fn apply_element_attribute(
     tag: &str,
     tag_ident: &TokenStream2,

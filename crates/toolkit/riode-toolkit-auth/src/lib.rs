@@ -5,16 +5,16 @@ mod helper;
 mod pam;
 mod pam_appdata;
 mod pam_child;
-mod pam_replies;
 mod pam_fork;
 mod pam_heads;
+mod pam_replies;
 mod pam_stack;
 mod secret;
 mod wire;
 
 pub use greetd::{
-    exchange, read_response, run_auth, GreetdMessageType, GreetdRequest, GreetdResponse, GreetdStep,
-    DEFAULT_SOCKET,
+    exchange, read_response, run_auth, GreetdMessageType, GreetdRequest, GreetdResponse,
+    GreetdStep, DEFAULT_SOCKET,
 };
 pub use pam::{apply_event, PamConversation, Prompt};
 pub use pam_stack::PamStack;
@@ -71,5 +71,11 @@ pub fn auth_greetd(
     answers: impl FnMut(bool) -> Option<String>,
 ) -> GreetdStep {
     let socket = std::env::var("GREETD_SOCK").unwrap_or_else(|_| DEFAULT_SOCKET.to_string());
-    run_auth(&socket, username, cmd, answers, GREETD_TIMEOUT)
+    run_auth()
+        .socket(&socket)
+        .username(username)
+        .cmd(cmd)
+        .answers(answers)
+        .timeout(GREETD_TIMEOUT)
+        .call()
 }

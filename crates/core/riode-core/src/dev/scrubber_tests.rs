@@ -1,14 +1,18 @@
 // Single responsibility: Tests for the scrubber dev tool.
 
-
-use super::*;
-use super::super::imports::{Cx, ReactiveRuntime, Transition, ambient_guard};
 use super::super::super::anim::animate;
+use super::super::imports::{ambient_guard, Cx, ReactiveRuntime, Transition};
+use super::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 fn rect(x: f32, y: f32) -> ResolvedRect {
-    ResolvedRect::new(x, y, 320.0, 44.0)
+    ResolvedRect::builder()
+        .x(x)
+        .y(y)
+        .width(320.0)
+        .height(44.0)
+        .build()
 }
 
 /// Every `animate` needs a hook scope; one ambient runtime + keyed scope
@@ -46,7 +50,15 @@ fn layout_places_one_channel_per_track_in_the_panel() {
     assert_eq!(layout.thumbs.len(), 2);
     // Panel spans the area; its height fits two channels + gap +
     // padding (40 < the area's 44).
-    assert_eq!(layout.panel, ResolvedRect::new(16.0, 16.0, 320.0, 40.0));
+    assert_eq!(
+        layout.panel,
+        ResolvedRect::builder()
+            .x(16.0)
+            .y(16.0)
+            .width(320.0)
+            .height(40.0)
+            .build()
+    );
     assert_eq!(layout.channels[0].y, 16.0 + console.metrics.padding);
     assert_eq!(
         layout.channels[1].y,
@@ -137,12 +149,15 @@ fn commands_paint_panel_then_tracks_in_order() {
 #[test]
 fn metrics_scale_the_panel_with_the_track_count() {
     let metrics = ScrubberMetrics::default();
-    let tall = ResolvedRect::new(0.0, 0.0, 320.0, 200.0);
+    let tall = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(320.0)
+        .height(200.0)
+        .build();
     let one = metrics.panel_for(tall, 1);
     let three = metrics.panel_for(tall, 3);
-    let expected = metrics.padding * 2.0
-        + 3.0 * metrics.channel_height
-        + 2.0 * metrics.gap;
+    let expected = metrics.padding * 2.0 + 3.0 * metrics.channel_height + 2.0 * metrics.gap;
     assert_eq!(three.height, expected);
     assert!(three.height > one.height);
 }

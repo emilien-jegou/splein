@@ -36,15 +36,17 @@ impl StackingContext {
 /// Mirrors `enter_node_frame` exactly: a clipping node bounds its content with
 /// its render box, square. A descendant chunk therefore has to push whatever
 /// its parent pushed, or it paints outside a shrinking parent.
-pub(super) fn clips_imposed_by(
-    node: &LayoutNode,
-    abs_origin: Point,
-) -> InheritedClips {
+pub(super) fn clips_imposed_by(node: &LayoutNode, abs_origin: Point) -> InheritedClips {
     let mut clips = InheritedClips::new();
     if node.style.clip.any() {
         let painted = node.resolved_rect;
         clips.push(InheritedClip {
-            rect: ResolvedRect::new(abs_origin.x, abs_origin.y, painted.width, painted.height),
+            rect: ResolvedRect::builder()
+                .x(abs_origin.x)
+                .y(abs_origin.y)
+                .width(painted.width)
+                .height(painted.height)
+                .build(),
         });
     }
     clips
@@ -111,12 +113,12 @@ pub(crate) fn build_stacking_tree(
             *walk.count += 1;
             // The chunk origin is the child's rendered box origin, before its own transform.
             let child_origin = child_tx.transform_point(Point::ZERO);
-            let abs_rect = ResolvedRect::new(
-                child_origin.x,
-                child_origin.y,
-                painted.width,
-                painted.height,
-            );
+            let abs_rect = ResolvedRect::builder()
+                .x(child_origin.x)
+                .y(child_origin.y)
+                .width(painted.width)
+                .height(painted.height)
+                .build();
             walk.bounds.push(abs_rect);
 
             let effective_z = child.paint_layer().z();

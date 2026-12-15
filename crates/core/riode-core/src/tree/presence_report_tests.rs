@@ -9,9 +9,9 @@
 use super::*;
 use crate::dsl::presence::{Arrival, Departure, ExitCompletion, ExitDeclaration};
 use crate::dsl::presence_exit::{Base, ExitRun};
-use crate::tree::{LayoutNode, TreeArena};
 use crate::reactive::signal::Signal;
 use crate::reactive::ReactiveRuntime;
+use crate::tree::{LayoutNode, TreeArena};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -28,7 +28,12 @@ fn clock() -> (Signal<f32>, Signal<bool>) {
 fn node() -> (TreeArena, NodeId) {
     let mut arena = TreeArena::new();
     let mut node = LayoutNode::default();
-    node.resolved_rect = crate::foundation::ResolvedRect::new(0.0, 0.0, 40.0, 20.0);
+    node.resolved_rect = crate::foundation::ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(40.0)
+        .height(20.0)
+        .build();
     let id = arena.insert(node);
     (arena, id)
 }
@@ -95,11 +100,7 @@ fn an_axes_declaration_reports_the_axes_kind() {
     let (mut arena, id) = node();
     let declaration = ExitDeclaration::parse("opacity 0 y -20", crate::anim::Transition::ease(0.3))
         .expect("a declaration parses");
-    let run = ExitRun::start(
-        declaration.transition,
-        declaration.targets,
-        Base::default(),
-    );
+    let run = ExitRun::start(declaration.transition, declaration.targets, Base::default());
     arena.begin_leave(id, run);
 
     let pending = arena.pending_presence(id).expect("the box is leaving");

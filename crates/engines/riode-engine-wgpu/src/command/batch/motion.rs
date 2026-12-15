@@ -2,7 +2,32 @@
 
 use std::sync::Arc;
 
-use super::{Batch, TextMotion};
+use super::Batch;
+
+/// One text run's motion state, holding the run whose address identifies it.
+pub(in crate::command) struct TextMotion {
+    _run: Arc<riode_core::scene::GlyphRun>,
+    pub(crate) last_y: f32,
+    pub(crate) frame: u64,
+    pub(crate) moving: bool,
+}
+
+impl TextMotion {
+    /// Tracks `run` at `last_y` on `frame`, holding the run for the entry's lifetime.
+    pub(crate) fn tracking(
+        run: &Arc<riode_core::scene::GlyphRun>,
+        last_y: f32,
+        frame: u64,
+        moving: bool,
+    ) -> Self {
+        Self {
+            _run: Arc::clone(run),
+            last_y,
+            frame,
+            moving,
+        }
+    }
+}
 
 impl Batch {
     /// Whether `run` moved vertically since the previous frame; records this frame either way.
@@ -29,7 +54,12 @@ impl Batch {
             }
             _ => false,
         };
-        if sharp && self.text_motion.get(&run_id).is_none_or(|m| m.frame != current_frame) {
+        if sharp
+            && self
+                .text_motion
+                .get(&run_id)
+                .is_none_or(|m| m.frame != current_frame)
+        {
             self.text_motion.insert(
                 run_id,
                 TextMotion::tracking(run, screen_y, current_frame, moving),

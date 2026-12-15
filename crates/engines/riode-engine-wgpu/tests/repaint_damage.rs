@@ -37,7 +37,15 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 }
 
 fn tile_chunk(scene: &mut Scene) {
-    let mut chunk = scene.new_chunk(ResolvedRect::new(120.0, 80.0, 120.0, 60.0), Point::ZERO);
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(120.0)
+            .y(80.0)
+            .width(120.0)
+            .height(60.0)
+            .build(),
+        Point::ZERO,
+    );
     for (index, paint) in [
         // A backdrop reader forces the whole chunk to be replayed unclipped.
         LayerPaint {
@@ -52,7 +60,12 @@ fn tile_chunk(scene: &mut Scene) {
     .into_iter()
     .enumerate()
     {
-        let rect = ResolvedRect::new(120.0 + index as f32 * 60.0, 80.0, 60.0, 60.0);
+        let rect = ResolvedRect::builder()
+            .x(120.0 + index as f32 * 60.0)
+            .y(80.0)
+            .width(60.0)
+            .height(60.0)
+            .build();
         chunk.push(SceneCommand::BeginLayer {
             id: LayerId(index as u64 + 1),
             rect,
@@ -60,7 +73,12 @@ fn tile_chunk(scene: &mut Scene) {
             paint,
         });
         chunk.push(solid(
-            ResolvedRect::new(rect.x + 10.0, rect.y + 10.0, 30.0, 12.0),
+            ResolvedRect::builder()
+                .x(rect.x + 10.0)
+                .y(rect.y + 10.0)
+                .width(30.0)
+                .height(12.0)
+                .build(),
             0x1A1D29,
         ));
         chunk.push(SceneCommand::EndLayer {
@@ -74,8 +92,24 @@ fn tile_chunk(scene: &mut Scene) {
 /// whose effects composite over the base.
 fn scene_with_backdrop_layer_and_opacity() -> Scene {
     let mut scene = Scene::new();
-    let mut base = scene.new_chunk(ResolvedRect::new(0.0, 0.0, 320.0, 200.0), Point::ZERO);
-    base.push(solid(ResolvedRect::new(0.0, 0.0, 320.0, 200.0), 0xFFFFFF));
+    let mut base = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(320.0)
+            .height(200.0)
+            .build(),
+        Point::ZERO,
+    );
+    base.push(solid(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(320.0)
+            .height(200.0)
+            .build(),
+        0xFFFFFF,
+    ));
     scene.push_chunk(base);
     tile_chunk(&mut scene);
     scene
@@ -92,10 +126,22 @@ fn cached_chunk_with_a_backdrop_layer_repaints_stably() {
 
     scene.chunk_mut(1).expect("a second chunk").fresh = false;
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(126.0, 86.0, 8.0, 8.0));
+    damage.push(
+        ResolvedRect::builder()
+            .x(126.0)
+            .y(86.0)
+            .width(8.0)
+            .height(8.0)
+            .build(),
+    );
     for frame in 2..=4 {
         let current = paint(&mut renderer, &mut readback, &scene, &damage);
-        assert_stable(&previous, &current, None, &format!("cached chunk frame {frame}"));
+        assert_stable(
+            &previous,
+            &current,
+            None,
+            &format!("cached chunk frame {frame}"),
+        );
         previous = current;
     }
 }
@@ -106,12 +152,14 @@ fn orb_damage(from: (f32, f32), to: (f32, f32)) -> DamageRegion {
     let mut damage = DamageRegion::new();
     let x = from.0.min(to.0);
     let y = from.1.min(to.1);
-    damage.push(ResolvedRect::new(
-        x,
-        y,
-        ORB + from.0.max(to.0) - x,
-        ORB + from.1.max(to.1) - y,
-    ));
+    damage.push(
+        ResolvedRect::builder()
+            .x(x)
+            .y(y)
+            .width(ORB + from.0.max(to.0) - x)
+            .height(ORB + from.1.max(to.1) - y)
+            .build(),
+    );
     damage
 }
 
@@ -124,17 +172,32 @@ fn orb_motion_over_effect_tile_keeps_the_tile_stable() {
     let mut at = (150.0, 55.0);
     let scene = |x: f32, y: f32| {
         let mut scene = scene_with_backdrop_layer_and_opacity();
-        scene
-            .chunk_mut(0)
-            .expect("a chunk to paint")
-            .push(solid(ResolvedRect::new(x, y, ORB, ORB), 0xFF8C00));
+        scene.chunk_mut(0).expect("a chunk to paint").push(solid(
+            ResolvedRect::builder()
+                .x(x)
+                .y(y)
+                .width(ORB)
+                .height(ORB)
+                .build(),
+            0xFF8C00,
+        ));
         scene
     };
-    let mut previous = paint(&mut renderer, &mut readback, &scene(at.0, at.1), &full_damage());
+    let mut previous = paint(
+        &mut renderer,
+        &mut readback,
+        &scene(at.0, at.1),
+        &full_damage(),
+    );
     for step in 0..3 {
         let next = (at.0 + 4.0, at.1);
         let damage = orb_damage(at, next);
-        let current = paint(&mut renderer, &mut readback, &scene(next.0, next.1), &damage);
+        let current = paint(
+            &mut renderer,
+            &mut readback,
+            &scene(next.0, next.1),
+            &damage,
+        );
         assert_stable(
             &previous,
             &current,

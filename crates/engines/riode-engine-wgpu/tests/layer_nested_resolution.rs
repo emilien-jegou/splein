@@ -15,7 +15,7 @@
 
 mod common;
 
-use common::{full_damage, paint, pixel, renderer, look_right, WIDTH};
+use common::{full_damage, look_right, paint, pixel, renderer, WIDTH};
 use riode_core::foundation::{Chain, LayerPaint, Point, ResolvedRect};
 use riode_core::scene::command::{LayerId, SceneCommand};
 use riode_core::scene::scene::Scene;
@@ -52,11 +52,26 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 fn scene(parent_resolution: f32) -> Scene {
     let (px, py, pw, ph) = PARENT;
     let (cx, cy, cw, ch) = CHILD;
-    let parent = ResolvedRect::new(px, py, pw, ph);
-    let child = ResolvedRect::new(cx, cy, cw, ch);
+    let parent = ResolvedRect::builder()
+        .x(px)
+        .y(py)
+        .width(pw)
+        .height(ph)
+        .build();
+    let child = ResolvedRect::builder()
+        .x(cx)
+        .y(cy)
+        .width(cw)
+        .height(ch)
+        .build();
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, 200.0),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(200.0)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::BeginLayer {
@@ -70,13 +85,31 @@ fn scene(parent_resolution: f32) -> Scene {
     });
     // The bands live *inside* the parent: a nested child's capture is the parent's target, so
     // this is what its read walks.
-    chunk.push(solid(ResolvedRect::new(0.0, 0.0, SEAM_A, 200.0), RED));
     chunk.push(solid(
-        ResolvedRect::new(SEAM_A, 0.0, SEAM_B - SEAM_A, 200.0),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(SEAM_A)
+            .height(200.0)
+            .build(),
+        RED,
+    ));
+    chunk.push(solid(
+        ResolvedRect::builder()
+            .x(SEAM_A)
+            .y(0.0)
+            .width(SEAM_B - SEAM_A)
+            .height(200.0)
+            .build(),
         BLUE,
     ));
     chunk.push(solid(
-        ResolvedRect::new(SEAM_B, 0.0, WIDTH as f32 - SEAM_B, 200.0),
+        ResolvedRect::builder()
+            .x(SEAM_B)
+            .y(0.0)
+            .width(WIDTH as f32 - SEAM_B)
+            .height(200.0)
+            .build(),
         GREEN,
     ));
     chunk.push(SceneCommand::BeginLayer {
@@ -98,7 +131,7 @@ fn scene(parent_resolution: f32) -> Scene {
 /// The row as painted, at the given parent resolution.
 fn row(parent_resolution: f32) -> Vec<u8> {
     let (mut renderer, mut readback) = renderer();
-    
+
     paint(
         &mut renderer,
         &mut readback,

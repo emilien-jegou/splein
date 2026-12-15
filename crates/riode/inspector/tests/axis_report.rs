@@ -10,10 +10,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::dsl::axis::{AxisKind, AxisSource};
-use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
+use riode_core::dsl::IntoElement;
+use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_inspector::sample_boxes;
-use riode_core::dsl::IntoElement;
 use riode_macros::{axes, component, expose};
 use riode_primitives_macros::view;
 
@@ -47,17 +47,29 @@ fn axes_of_a_mounted_panel() -> Vec<riode_core::dsl::axis::AxisReport> {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
-    let root = cx.enter_keyed("root", || {
-        view! { <Panel @pinned={true} /> }.into_element()
-    });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+    let root = cx.enter_keyed("root", || view! { <Panel @pinned={true} /> }.into_element());
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
 
-    let boxes = engine
-        .nodes()
-        .with_arena(|arena, root| sample_boxes(arena, root, riode_core::foundation::ResolvedRect::new(0.0, 0.0, 200.0, 200.0)));
+    let boxes = engine.nodes().with_arena(|arena, root| {
+        sample_boxes(
+            arena,
+            root,
+            riode_core::foundation::ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(200.0)
+                .height(200.0)
+                .build(),
+        )
+    });
     boxes
         .iter()
         .flat_map(|b| b.axes.clone())
@@ -103,17 +115,29 @@ fn a_plain_box_reports_the_engines_own_names_with_their_off_value() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
-    let root = cx.enter_keyed("plain", || {
-        view! { <g w=50.0 h=50.0 /> }.into_element()
-    });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 100, 100);
+    let root = cx.enter_keyed("plain", || view! { <g w=50.0 h=50.0 /> }.into_element());
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(100)
+        .height(100)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
 
-    let boxes = engine
-        .nodes()
-        .with_arena(|arena, root| sample_boxes(arena, root, riode_core::foundation::ResolvedRect::new(0.0, 0.0, 100.0, 100.0)));
+    let boxes = engine.nodes().with_arena(|arena, root| {
+        sample_boxes(
+            arena,
+            root,
+            riode_core::foundation::ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(100.0)
+                .height(100.0)
+                .build(),
+        )
+    });
     let axes = boxes
         .iter()
         .flat_map(|b| b.axes.clone())
@@ -135,7 +159,10 @@ fn a_plain_box_reports_the_engines_own_names_with_their_off_value() {
     }
     // `selected` is *written* off rather than defaulted: the selection rule latches it at build, so
     // the report says a writer has spoken — the distinction that survives when both read `false`.
-    let selected = axes.iter().find(|a| a.name == "selected").expect("selected");
+    let selected = axes
+        .iter()
+        .find(|a| a.name == "selected")
+        .expect("selected");
     assert_eq!(selected.source, AxisSource::Written);
     assert_eq!(selected.flag, Some(false));
 }

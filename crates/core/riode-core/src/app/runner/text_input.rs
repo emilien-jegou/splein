@@ -9,6 +9,7 @@ use super::imports::*;
 /// would eventually be stale, and a stale `ime_allowed` means an input method parked over a readonly
 /// view, eating every key. The caret area is refreshed only when it moves, because the platform
 /// re-lays out its candidate window on every call.
+#[bon::builder]
 pub fn sync_text_input(
     surface: &dyn Surface,
     engine: &Engine,
@@ -33,4 +34,3 @@ pub fn sync_text_input(
     surface.set_ime_area(next);
     (wants, Some(next))
 }
-

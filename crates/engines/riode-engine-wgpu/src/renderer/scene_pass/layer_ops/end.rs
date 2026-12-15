@@ -1,7 +1,7 @@
 // Responsibility: Composites a closed layer target onto its parent.
 
-use super::*;
 use super::super::imports::{GpuPhase, LayerSlot};
+use super::*;
 
 #[path = "end/sources.rs"]
 mod sources;
@@ -44,10 +44,7 @@ struct PlainComposite<'a> {
 }
 
 impl<'a> ScenePassExecutor<'a> {
-    pub(crate) fn execute_end_layer(
-        &mut self,
-        end: CompositeEnd<'_>,
-    ) -> Option<Ended<'a>> {
+    pub(crate) fn execute_end_layer(&mut self, end: CompositeEnd<'_>) -> Option<Ended<'a>> {
         let CompositeEnd {
             enc,
             runner,
@@ -121,7 +118,11 @@ impl<'a> ScenePassExecutor<'a> {
             });
         }
         let src = sources(self.layers, &open, child)?;
-        if paint.composite.as_ref().is_some_and(|effect| !effect.is_empty()) {
+        if paint
+            .composite
+            .as_ref()
+            .is_some_and(|effect| !effect.is_empty())
+        {
             let (pass, chain_ortho) = composite_chain::run(
                 self.layers,
                 self.gpu,
@@ -235,7 +236,7 @@ impl<'a> ScenePassExecutor<'a> {
             (&mut *enc).begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("riode-wgpu-retained-restore"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                depth_slice: None,
+                    depth_slice: None,
                     view,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -267,12 +268,14 @@ impl<'a> ScenePassExecutor<'a> {
     fn note_surface_write(&mut self, target: LayerTarget) {
         // Device extent, not texels: what the composite wrote is a region of the *frame*, and a
         // node that declared a resolution (II.7.4) covers its region in fewer texels.
-        self.capture.note_write(ResolvedRect::new(
-            target.origin.x,
-            target.origin.y,
-            target.device_width,
-            target.device_height,
-        ));
+        self.capture.note_write(
+            ResolvedRect::builder()
+                .x(target.origin.x)
+                .y(target.origin.y)
+                .width(target.device_width)
+                .height(target.device_height)
+                .build(),
+        );
     }
 
     /// The parent a composite lands on, and its ortho slot.
@@ -307,12 +310,12 @@ impl<'a> ScenePassExecutor<'a> {
         let chain = self.plan.plan_chain(
             GroupPhase::Composite,
             paint,
-            ResolvedRect::new(
-                target.origin.x,
-                target.origin.y,
-                target.device_width,
-                target.device_height,
-            ),
+            ResolvedRect::builder()
+                .x(target.origin.x)
+                .y(target.origin.y)
+                .width(target.device_width)
+                .height(target.device_height)
+                .build(),
             backdrop,
         );
         // A composite chain of more than one group ping-pongs through the layer-sized pair;

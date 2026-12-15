@@ -131,7 +131,14 @@ fn render_ease(ease: Ease) -> TokenStream2 {
                 number(x2.get()),
                 number(y2.get()),
             );
-            quote! { ::riode::anim::Ease::curve(#x1, #y1, #x2, #y2) }
+            quote! {
+                ::riode::anim::Ease::curve(::riode::anim::Curve {
+                    x1: #x1,
+                    y1: #y1,
+                    x2: #x2,
+                    y2: #y2,
+                })
+            }
         }
     }
 }

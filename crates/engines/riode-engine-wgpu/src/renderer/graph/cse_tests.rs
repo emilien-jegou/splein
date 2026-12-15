@@ -4,7 +4,12 @@ use super::plan::GroupRecord;
 use super::*;
 
 fn region_at(x: f32, y: f32) -> ResolvedRect {
-    ResolvedRect::new(x, y, 100.0, 50.0)
+    ResolvedRect::builder()
+        .x(x)
+        .y(y)
+        .width(100.0)
+        .height(50.0)
+        .build()
 }
 
 fn raster_at(group: u16, passes: u16, region: ResolvedRect) -> GroupRecord<'static> {

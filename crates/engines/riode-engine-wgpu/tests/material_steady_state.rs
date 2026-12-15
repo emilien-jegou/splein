@@ -17,11 +17,13 @@ use riode_primitives::Fill;
 
 mod common;
 
-use common::{paint_counted, renderer_at, WIDTH, HEIGHT};
+use common::{paint_counted, renderer_at, HEIGHT, WIDTH};
 
 /// A `surface` chain of `passes` fills: the composition shape, without a primitive's parameters.
 fn paint(passes: usize) -> LayerPaint {
-    let chain: Chain = (0..passes).fold(Chain::empty(), |chain, _| chain.with_pass(Fill::solid(0x101014)));
+    let chain: Chain = (0..passes).fold(Chain::empty(), |chain, _| {
+        chain.with_pass(Fill::solid(0x101014))
+    });
     LayerPaint {
         surface: Some(chain),
         ..LayerPaint::default()
@@ -31,7 +33,12 @@ fn paint(passes: usize) -> LayerPaint {
 /// A whole surface painted with `paint`.
 fn scene_of(paint: &LayerPaint) -> Scene {
     let mut scene = Scene::new();
-    let bounds = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let bounds = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build();
     let mut chunk = scene.new_chunk(bounds, Point::ZERO);
     chunk.push(SceneCommand::DrawSurface {
         rect: bounds,
@@ -44,7 +51,14 @@ fn scene_of(paint: &LayerPaint) -> Scene {
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 
@@ -78,11 +92,17 @@ fn a_signature_builds_once_and_a_warm_frame_builds_nothing() {
     // A second signature pays its own build, and does not disturb the first.
     let other = scene_of(&paint(6));
     assert!(
-        compositions(paint_counted(&mut renderer, &other, &damage), "new signature") > 0,
+        compositions(
+            paint_counted(&mut renderer, &other, &damage),
+            "new signature"
+        ) > 0,
         "a distinct signature is a distinct module, so it builds"
     );
     assert_eq!(
-        compositions(paint_counted(&mut renderer, &other, &damage), "new signature, warm"),
+        compositions(
+            paint_counted(&mut renderer, &other, &damage),
+            "new signature, warm"
+        ),
         0,
         "and it is cached like the first"
     );

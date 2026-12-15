@@ -2,8 +2,8 @@
 // and the seek that turns a crossing fraction into the pose to paint.
 
 use super::imports::Chain;
-use riode_grammar::Finite;
 use super::presence::{faded_composite, scaled_about_centre, ExitTargets};
+use riode_grammar::Finite;
 
 /// A `from=` + `timeline=` pair, resolved: a motion whose playhead is the box's own travel
 /// through the viewport.
@@ -56,6 +56,7 @@ impl PartialEq for ScrollTimeline {
     }
 }
 
+#[bon::bon]
 impl ScrollTimeline {
     /// A declaration before it has been attached to a box's paint.
     pub fn new(range: crate::anim::scroll_range::TimelineRange, from: ExitTargets) -> Self {
@@ -103,6 +104,7 @@ impl ScrollTimeline {
     /// `rect` sizes the band and places a scale about its centre; `viewport_h` sets the extent a
     /// `cover` band is measured against; `base_transform` is the box's declared transform, which
     /// the pose multiplies rather than replaces.
+    #[builder]
     pub fn pose(
         &mut self,
         progress: f32,

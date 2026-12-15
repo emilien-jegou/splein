@@ -81,7 +81,12 @@ fn lay_out(
         }
         container.into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 200);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(400)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -105,7 +110,10 @@ fn column(track: &str) -> f32 {
     let (_engine, refs) = lay_out(&format!("{track} | fill"), None, 2, stated_then_fill);
     let weighted = refs[1].rect().expect("the weighted child is laid out");
     let width = 400.0 - weighted.width;
-    assert_eq!(weighted.x, width, "the weighted column starts where the first ended");
+    assert_eq!(
+        weighted.x, width,
+        "the weighted column starts where the first ended"
+    );
     width
 }
 
@@ -137,7 +145,10 @@ fn a_named_end_still_places_its_neighbour() {
     let first = refs[0].rect().expect("the first child is laid out");
     assert_eq!(first.width, 120.0, "the child states its own size");
     let second = refs[1].rect().expect("the second child is laid out");
-    assert_eq!(second.x, 120.0, "the weighted column starts after the fit one");
+    assert_eq!(
+        second.x, 120.0,
+        "the weighted column starts after the fit one"
+    );
     assert_eq!(second.width, 280.0, "and takes the rest of the container");
 }
 

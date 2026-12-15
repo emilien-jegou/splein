@@ -4,7 +4,12 @@ use super::plan::GroupRecord;
 use super::*;
 
 fn region() -> ResolvedRect {
-    ResolvedRect::new(10.0, 20.0, 100.0, 50.0)
+    ResolvedRect::builder()
+        .x(10.0)
+        .y(20.0)
+        .width(100.0)
+        .height(50.0)
+        .build()
 }
 
 fn raster(group: u16, passes: u16, target: Target) -> GroupRecord<'static> {
@@ -78,7 +83,11 @@ fn the_census_counts_the_transient_bytes_of_the_whole_mip_chain() {
         format: Format::Rgba16Float,
         mips: 2,
     };
-    assert_eq!(spec.bytes(), (8 * 8 + 4 * 4 + 2 * 2) * 8, "3 levels, halving");
+    assert_eq!(
+        spec.bytes(),
+        (8 * 8 + 4 * 4 + 2 * 2) * 8,
+        "3 levels, halving"
+    );
 }
 
 #[test]
@@ -108,7 +117,11 @@ fn a_chain_inside_a_layer_writes_that_layer_not_the_surface() {
     plan.record_group(raster(0, 1, Target::Surface));
     let node = &plan.nodes()[0];
     assert_eq!(plan.spec(node.writes[0].resource).role, Role::Target);
-    assert_eq!(plan.spec(node.writes[0].resource).width, 200, "the layer's own target");
+    assert_eq!(
+        plan.spec(node.writes[0].resource).width,
+        200,
+        "the layer's own target"
+    );
     plan.record_layer_end(0);
     plan.record_group(raster(0, 1, Target::Surface));
     let node = &plan.nodes()[1];
@@ -154,8 +167,7 @@ fn a_split_chain_inside_a_layer_gets_a_pair_of_its_own() {
         "after the layer closes, a split surface chain uses the surface-sized pair again"
     );
     assert_ne!(
-        nodes[2].writes[0].resource,
-        half,
+        nodes[2].writes[0].resource, half,
         "an inner chain's halves are not the outer chain's halves"
     );
 }

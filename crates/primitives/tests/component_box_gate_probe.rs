@@ -13,12 +13,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
-use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
+use riode_core::dsl::IntoElement;
+use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_primitives_macros::view;
 use riode_macros::{axes, component, expose};
+use riode_primitives_macros::view;
 
 mod probe {
     use super::*;
@@ -38,7 +38,7 @@ mod probe {
             <g
                 key={"panel"}
                 @=axes
-               
+
                 w=100.0
                 h=40.0
                 fill=0x333333
@@ -64,7 +64,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("sheet", || ModeSheetProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 200);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(600)
+            .height(200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -117,7 +122,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("sheet", || SheetProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 200);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(600)
+            .height(200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -127,7 +137,11 @@ mod probe {
                 .expect("the panel box is laid out")
                 .width
         };
-        assert_eq!(width(&engine), 100.0, "the body's own `w` while the arm is inert");
+        assert_eq!(
+            width(&engine),
+            100.0,
+            "the body's own `w` while the arm is inert"
+        );
 
         // The press toggles the panel's own signal, which its `open` axis exposes; the caller's arm
         // resolves on that axis, so the box takes the arm's width without the caller rebuilding.
@@ -135,7 +149,11 @@ mod probe {
         engine.queue_pointer_up(10.0, 10.0);
         engine.advance(1.0 / 60.0);
         engine.frame();
-        assert_eq!(width(&engine), 320.0, "`if @open {{ w=320 }}` reached the box");
+        assert_eq!(
+            width(&engine),
+            320.0,
+            "`if @open {{ w=320 }}` reached the box"
+        );
 
         // And it lets go: the arm's statement is not sticky, so the body's own `w` comes back.
         engine.queue_pointer_down(10.0, 10.0);

@@ -86,10 +86,9 @@ pub use overflow::TextOverflow;
 pub use into_text::IntoText;
 pub use props::{text_color, TextViewProp};
 pub use selection::{
-    caret_at_point, caret_line_col, caret_line_col_at, caret_rect, caret_rect_at, expand_selection,
-    grapheme_boundaries,
-    is_word_char, line_byte_ranges, move_grapheme, offset_at_visual_line, selection_rects,
-    snap_to_boundary, word_bounds, word_edge, SelectionGranularity, TextSelection, CARET_WIDTH,
+    caret_at_point, caret_line_col, caret_rect, expand_selection, grapheme_boundaries, is_word_char,
+    line_byte_ranges, move_grapheme, selection_rects, snap_to_boundary, word_bounds, word_edge,
+    SelectionGranularity, TextSelection, CARET_WIDTH,
 };
 pub use riode_core::input::CaretAffinity;
 pub use props_settle::PropSettle;

@@ -2,7 +2,7 @@
 
 use crate::types::SessionState;
 use riode_core::reactive::{Computed, ReactiveRuntime};
-use riode_toolkit_dbus::{BusKind, DBusConnection, PropertyGroup};
+use riode_toolkit_dbus::{BusKind, DBusConnection, DBusObject, PropertyGroup};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -23,8 +23,10 @@ pub struct LoginSession {
     path: String,
 }
 
+#[bon::bon]
 impl LoginSession {
     /// The typed view over an already-subscribed group (tests feed events).
+    #[builder]
     pub fn new(
         runtime: Rc<RefCell<ReactiveRuntime>>,
         group: PropertyGroup,
@@ -40,6 +42,7 @@ impl LoginSession {
     }
 
     /// Subscribes to a session object over an existing connection.
+    #[builder]
     pub fn subscribe(
         runtime: Rc<RefCell<ReactiveRuntime>>,
         conn: &DBusConnection,
@@ -49,11 +52,14 @@ impl LoginSession {
         let group = PropertyGroup::subscribe_conn(
             Rc::clone(&runtime),
             conn,
-            "org.freedesktop.login1",
-            path,
-            SESSION_INTERFACE,
+            DBusObject::new("org.freedesktop.login1", path).interface(SESSION_INTERFACE),
         );
-        Self::new(runtime, group, id, path.to_string())
+        Self::builder()
+            .runtime(runtime)
+            .group(group)
+            .id(id)
+            .path(path.to_string())
+            .build()
     }
 
     /// The session's bus object path.
@@ -115,7 +121,9 @@ impl LoginSession {
         std::thread::spawn(move || {
             // The connect itself is blocking system-bus I/O: it belongs on
             // the backend thread, never on the caller (reactive thread).
-            let Ok(conn) = DBusConnection::connect(BusKind::System) else { return };
+            let Ok(conn) = DBusConnection::connect(BusKind::System) else {
+                return;
+            };
             let Ok(proxy) = conn.proxy("org.freedesktop.login1", &path, SESSION_INTERFACE) else {
                 return;
             };
@@ -131,7 +139,9 @@ impl LoginSession {
         let method = method.to_string();
         std::thread::spawn(move || {
             // The connect is blocking system-bus I/O: backend thread only.
-            let Ok(conn) = DBusConnection::connect(BusKind::System) else { return };
+            let Ok(conn) = DBusConnection::connect(BusKind::System) else {
+                return;
+            };
             let Ok(proxy) = conn.proxy("org.freedesktop.login1", &path, SESSION_INTERFACE) else {
                 return;
             };

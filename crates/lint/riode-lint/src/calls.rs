@@ -40,7 +40,6 @@ impl Nest {
     }
 }
 
-
 /// Joins physical lines into logical lines, so a matcher can read a call as one
 /// shape.
 ///
@@ -230,7 +229,6 @@ fn opens_parameters(current: &str) -> bool {
     }
 }
 
-
 /// Line numbers of `pub fn` definitions that exceed the positional budget.
 ///
 /// The receiver is not an argument: `.chain()` on `self` is the shape the rule
@@ -246,7 +244,7 @@ pub(crate) fn wide_signatures(lines: &[String], budget: usize) -> Vec<usize> {
             || trimmed.starts_with("pub async fn ")
             || trimmed.starts_with("pub const fn ")
             || trimmed.starts_with("pub unsafe fn ");
-        if !is_public_fn {
+        if !is_public_fn || is_component(lines, index) || is_builder(lines, index) {
             index += 1;
             continue;
         }
@@ -275,6 +273,32 @@ pub(crate) fn wide_signatures(lines: &[String], budget: usize) -> Vec<usize> {
         }
     }
     out
+}
+
+/// Component parameters are named props at the RSX call site, not positional
+/// Rust arguments, so signature width is not a useful warning for them.
+fn is_component(lines: &[String], declaration: usize) -> bool {
+    lines[..declaration]
+        .iter()
+        .rev()
+        .map(|line| line.trim())
+        .take_while(|line| line.is_empty() || line.starts_with("///") || line.starts_with("#["))
+        .any(|line| line == "#[component]")
+}
+
+/// Builder methods expose named setters instead of their positional signature.
+fn is_builder(lines: &[String], declaration: usize) -> bool {
+    lines[..declaration]
+        .iter()
+        .rev()
+        .map(|line| line.trim())
+        .take_while(|line| line.is_empty() || line.starts_with("///") || line.starts_with("#["))
+        .any(|line| {
+            line == "#[builder]"
+                || line.starts_with("#[builder(")
+                || line == "#[bon::builder]"
+                || line.starts_with("#[bon::builder(")
+        })
 }
 
 /// Whether one parameter list entry is a named argument (`self` is not: it is

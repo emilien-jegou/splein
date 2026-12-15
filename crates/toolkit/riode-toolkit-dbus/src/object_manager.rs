@@ -6,8 +6,9 @@
 // reactive thread only.
 
 use crate::cancel::Cancel;
-use crate::object_collector::spawn_collector;
 use crate::connection::{BusKind, DBusConnection};
+use crate::object_collector::spawn_collector;
+use crate::target::DBusObject;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
 use riode_toolkit_common::{Availability, Bridge, Subscription};
@@ -55,11 +56,10 @@ impl ObjectManager {
     pub fn subscribe(
         runtime: Rc<RefCell<ReactiveRuntime>>,
         kind: BusKind,
-        destination: &str,
-        path: &str,
+        target: DBusObject<'_>,
     ) -> Self {
         match DBusConnection::connect(kind) {
-            Ok(conn) => Self::subscribe_conn(runtime, &conn, destination, path),
+            Ok(conn) => Self::subscribe_conn(runtime, &conn, target),
             Err(_) => {
                 // The bus itself is absent: the degraded head, no backend thread.
                 let head = Self {
@@ -78,8 +78,7 @@ impl ObjectManager {
     pub fn subscribe_conn(
         runtime: Rc<RefCell<ReactiveRuntime>>,
         conn: &DBusConnection,
-        destination: &str,
-        path: &str,
+        target: DBusObject<'_>,
     ) -> Self {
         let (bridge, sender) = Bridge::channel();
         let availability = Availability::new(Rc::clone(&runtime));
@@ -92,7 +91,13 @@ impl ObjectManager {
         // somebody has to remember.
         let lease = Some(Subscription::new(&runtime, Rc::new(move || bridge.pump())));
         let cancel = Cancel::default();
-        spawn_collector(sender, conn.clone(), destination, path, cancel.clone());
+        spawn_collector(
+            sender,
+            conn.clone(),
+            target.destination,
+            target.path,
+            cancel.clone(),
+        );
         Self {
             objects,
             availability,

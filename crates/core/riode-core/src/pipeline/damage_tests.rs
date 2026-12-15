@@ -37,14 +37,31 @@ fn page(child: impl FnOnce(ResolvedRect) -> LayoutNode) -> Page {
     arena.window = VIEWPORT;
     let root = arena.insert(LayoutNode::default());
     let mut viewport = LayoutNode::default();
-    viewport.resolved_rect = ResolvedRect::new(0.0, 0.0, VIEWPORT.0, VIEWPORT.1);
+    viewport.resolved_rect = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(VIEWPORT.0)
+        .height(VIEWPORT.1)
+        .build();
     viewport.style.clip = ClipAxes::BOTH;
     viewport.style.scrollable = true;
     let viewport_id = arena.insert(viewport);
     let mut content = LayoutNode::default();
-    content.resolved_rect = ResolvedRect::new(0.0, 0.0, CONTENT.0, CONTENT.1);
+    content.resolved_rect = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(CONTENT.0)
+        .height(CONTENT.1)
+        .build();
     let content_id = arena.insert(content);
-    let child_id = arena.insert(child(ResolvedRect::new(0.0, 160.0, CONTENT.0, 40.0)));
+    let child_id = arena.insert(child(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(160.0)
+            .width(CONTENT.0)
+            .height(40.0)
+            .build(),
+    ));
     arena.set_children(content_id, vec![child_id]);
     arena.set_children(viewport_id, vec![content_id]);
     arena.set_children(root, vec![viewport_id]);
@@ -74,7 +91,12 @@ fn first_frame(page: &mut Page) {
 /// which is the frame that takes the shift path rather than a relayout.
 fn scrolled_frame(page: &mut Page, dy: f32) -> Vec<ResolvedRect> {
     let content = page.arena.get_mut(page.content);
-    content.resolved_rect = ResolvedRect::new(content.resolved_rect.x, dy, CONTENT.0, CONTENT.1);
+    content.resolved_rect = ResolvedRect::builder()
+        .x(content.resolved_rect.x)
+        .y(dy)
+        .width(CONTENT.0)
+        .height(CONTENT.1)
+        .build();
     content.state.core.dirty = DirtyFlags::SCROLL;
     let plan = DamagePlan::compute(
         &mut page.arena,

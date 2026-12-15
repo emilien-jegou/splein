@@ -119,9 +119,7 @@ pub(crate) fn extract_lines(engine: &ParleyEngine, x: &Extraction<'_>) -> (Vec<S
         spans
             .iter()
             .rev()
-            .find(|span| {
-                span.color.is_some() && cluster >= span.start && cluster < span.end
-            })
+            .find(|span| span.color.is_some() && cluster >= span.start && cluster < span.end)
             .and_then(|span| span.color)
             .unwrap_or(base_color)
     };
@@ -211,13 +209,15 @@ pub(crate) fn extract_lines(engine: &ParleyEngine, x: &Extraction<'_>) -> (Vec<S
 
         let width = line_content_width(&glyphs, text);
         max_line_w = max_line_w.max(width);
-        lines.push(ShapedLine::new(
-            glyphs,
-            width,
-            line_height,
-            baseline,
-            font_size,
-        ));
+        lines.push(
+            ShapedLine::builder()
+                .glyphs(glyphs)
+                .width(width)
+                .height(line_height)
+                .baseline(baseline)
+                .font_size(font_size)
+                .build(),
+        );
     }
 
     flush_keys(engine, pending);

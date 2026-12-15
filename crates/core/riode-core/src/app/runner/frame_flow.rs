@@ -7,12 +7,14 @@ use super::imports::{narrow, Rounding};
 
 use crate::app::extension::{AppExtension, OverlayCaps};
 use crate::app::painter::OverlayPainter;
-use crate::app::runner::backend::{Backend, Present, PresentOutcome, PresentReport, SurfaceRequest};
+use crate::app::runner::backend::{
+    Backend, Present, PresentOutcome, PresentReport, SurfaceRequest,
+};
+#[cfg(feature = "desktop")]
+use crate::app::surface::Surface;
 use crate::foundation::ResolvedRect;
 use crate::render::BackendError;
 use crate::runtime::{Engine, FrameDiagnostics};
-#[cfg(feature = "desktop")]
-use crate::app::surface::Surface;
 
 /// Ticks the engine, injects extension overlays, and presents exactly one frame.
 ///
@@ -22,6 +24,7 @@ use crate::app::surface::Surface;
 /// Public because a host that owns its own event loop — a layer-shell overlay, a headless
 /// driver — needs this exact sequence and must not re-derive it: one frame step, one present,
 /// one record. The winit loop calls it too, so there is one frame path, not a copy per platform.
+#[bon::builder]
 pub fn present_one(
     engine: &mut Engine,
     backend: &mut dyn Backend,
@@ -120,7 +123,12 @@ fn overlay_caps(engine: &Engine, backend: &dyn Backend) -> OverlayCaps {
     let (lw, lh) = engine.logical_size();
     OverlayCaps {
         backend: backend.tag(),
-        viewport: ResolvedRect::new(0.0, 0.0, lw as f32, lh as f32),
+        viewport: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(lw as f32)
+            .height(lh as f32)
+            .build(),
         background: engine.background(),
     }
 }
@@ -140,7 +148,11 @@ fn inject_overlays(
     engine.begin_overlay();
     for (producer, ext) in extensions.iter_mut().enumerate() {
         let producer = u32::try_from(producer).unwrap_or(u32::MAX);
-        ext.render_overlay(&mut OverlayPainter::new(engine.scene_mut(), producer), caps, diag);
+        ext.render_overlay(
+            &mut OverlayPainter::new(engine.scene_mut(), producer),
+            caps,
+            diag,
+        );
     }
     engine.end_overlay();
 }
@@ -205,6 +217,7 @@ pub struct FrameOutcome {
 /// Split out of the event arm because "drive a frame" and "decide what a window event means" are two
 /// jobs, and the arm was already the largest thing in this file.
 #[cfg(feature = "desktop")]
+#[bon::builder]
 pub fn drive_frame(
     surface: &dyn Surface,
     engine: &mut Engine,
@@ -219,13 +232,13 @@ pub fn drive_frame(
     for ext in extensions.iter_mut() {
         ext.on_window(surface, engine);
     }
-    let compute = present_one(
-        engine,
-        backend,
-        extensions,
-        pending_resize,
-        surface.scale_factor(),
-    );
+    let compute = present_one()
+        .engine(engine)
+        .backend(backend)
+        .extensions(extensions)
+        .maybe_resize_to(pending_resize)
+        .scale_factor(surface.scale_factor())
+        .call();
     FrameOutcome {
         compute,
         // A deferred present is a request for the next frame: the pixels this one owed are
@@ -233,4 +246,3 @@ pub fn drive_frame(
         wants_redraw: wants_redraw || engine.present_deferred(),
     }
 }
-

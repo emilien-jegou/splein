@@ -12,7 +12,7 @@ Measured, not guessed: every claim marked **probe** was run.
 ```rust
 #[component]
 fn Gate(children: Vec<Element>, open: Signal<bool>) -> impl IntoElement {
-    view! { <col> if open.get() { {children} } </col> }
+    view! { <col> if open() { {children} } </col> }
 }
 ```
 
@@ -149,7 +149,7 @@ Each finding with the code that shows it. Numbers match the ranking above.
 fn Gate(children: Vec<Element>, open: Signal<bool>) -> impl IntoElement {
     view! {
         <col gap=8>
-            if open.get() {
+            if open() {
                 {children}                 // E0507: the branch body is a re-runnable closure
             }
         </col>
@@ -157,7 +157,7 @@ fn Gate(children: Vec<Element>, open: Signal<bool>) -> impl IntoElement {
 }
 
 // compiles, and means the same thing the author thought {children} meant:
-if open.get() { {children.clone()} }
+if open() { {children.clone()} }
 ```
 
 **2 — duplicate keys from a clone (CRITICAL).**
@@ -208,7 +208,7 @@ fn Toast(children: Vec<Element>) -> impl IntoElement {
 }
 
 // caller — the leaver sits inside the branch's contract *and* the component's:
-if toast_open.get() {
+if toast_open() {
     <Toast><text fs=13>"saved"</text></Toast>
 }
 ```
@@ -242,7 +242,7 @@ fn Ticker(children: Vec<Element>) -> impl IntoElement {
     view! {
         <col>
             {children.clone()}
-            <text fs=12>{format!("{}", count.get())}</text>
+            <text fs=12>{format!("{}", count())}</text>
         </col>
     }
 }
@@ -339,9 +339,9 @@ where noted.
 ### What the review got right, and what it costs me
 
 - **Expression hoisting was a bad idea.** My P0 proposed hoisting a `{expr}` child out of the closure
-  and cloning it per run. That moves evaluation out of the branch (so `{format!("{}", count.get())}`
+  and cloning it per run. That moves evaluation out of the branch (so `{format!("{}", count())}`
   runs while the branch is closed, collects its dependency in the wrong scope, and returns a stale
-  value), and it cannot work at all for a row-local value: `for item in items.get() { {render_item(item)} }`
+  value), and it cannot work at all for a row-local value: `for item in items() { {render_item(item)} }`
   has no `item` outside the body. Withdrawn.
 - **`Vec<Element>::clone()` is not one refcount bump.** It allocates a vector and bumps every element.
   I wrote "one `Rc` bump" about a `Vec` clone; that is O(n). Corrected wherever it appears.
@@ -462,7 +462,7 @@ is fine; with two, the second inherits or loses the first's state as soon as the
 
 ```rust
 <col>
-    if show_first.get() { {children.build()} }   // Position 0 when present, absent otherwise
+    if show_first() { {children.build()} }   // Position 0 when present, absent otherwise
     {children.build()}                           // Position 1, or 0
 </col>
 ```

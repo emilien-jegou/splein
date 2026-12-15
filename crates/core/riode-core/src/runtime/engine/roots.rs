@@ -59,8 +59,14 @@ impl Engine {
                 let msg = incident.message;
                 self.last_frame_error = Some(msg);
                 let (w, h) = self.presentation.logical_size;
-                self.presentation.pending_damage
-                    .push(ResolvedRect::new(0.0, 0.0, w as f32, h as f32));
+                self.presentation.pending_damage.push(
+                    ResolvedRect::builder()
+                        .x(0.0)
+                        .y(0.0)
+                        .width(w as f32)
+                        .height(h as f32)
+                        .build(),
+                );
             }
         }
     }
@@ -145,8 +151,14 @@ impl Engine {
                 let msg = incident.message;
                 self.last_frame_error = Some(msg);
                 let (w, h) = self.presentation.logical_size;
-                self.presentation.pending_damage
-                    .push(ResolvedRect::new(0.0, 0.0, w as f32, h as f32));
+                self.presentation.pending_damage.push(
+                    ResolvedRect::builder()
+                        .x(0.0)
+                        .y(0.0)
+                        .width(w as f32)
+                        .height(h as f32)
+                        .build(),
+                );
             }
         }
     }
@@ -156,7 +168,12 @@ impl Engine {
     /// Same shape as [`Self::publish_viewport`], and for the same reason: `note_window_focus` hands
     /// back the signal and the write happens outside the borrow.
     pub fn publish_focus(&self, focused: bool) {
-        let signal = { self.scheduler.runtime.borrow_mut().note_window_focus(focused) };
+        let signal = {
+            self.scheduler
+                .runtime
+                .borrow_mut()
+                .note_window_focus(focused)
+        };
         if let Some(signal) = signal {
             signal.set(focused);
         }
@@ -197,7 +214,8 @@ impl Engine {
             return;
         }
         let (w, h) = self.presentation.logical_size;
-        let viewport = crate::foundation::Viewport::new(w as f32, h as f32, self.presentation.scale_factor);
+        let viewport =
+            crate::foundation::Viewport::new(w as f32, h as f32, self.presentation.scale_factor);
         let signal = { self.scheduler.runtime.borrow_mut().note_viewport(viewport) };
         if let Some(signal) = signal {
             signal.set(viewport);

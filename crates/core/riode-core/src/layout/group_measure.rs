@@ -1,9 +1,9 @@
 // Single responsibility: Bottom-up intrinsic size computation for flex Group containers.
 
-use super::imports::*;
 use super::baseline;
-use super::desired::{compute_child_desired, compute_child_desired_for_height};
 use super::buckets::plan_lines;
+use super::desired::{compute_child_desired, compute_child_desired_for_height};
+use super::imports::*;
 
 /// Computes intrinsic bounding size of a flex group from its children.
 ///
@@ -41,7 +41,10 @@ fn measure_child_mains(input: ChildIntrinsic<'_>) -> (Vec<f32>, Vec<f32>, f32, f
         let child_node = arena.get(child);
         // A share in the child's margin is taken of the size the child was offered, which is the
         // containing block it was measured in.
-        let margin = child_node.style.margin.resolved(Some(constraints.max_width));
+        let margin = child_node
+            .style
+            .margin
+            .resolved(Some(constraints.max_width));
         let (main_d, cross_d) = match dir {
             Direction::Horizontal => (
                 child_desired.width.get() + margin.horizontal(None),
@@ -113,8 +116,8 @@ fn wrapped_intrinsic(group: WrappedGroup<'_>) -> Option<IntrinsicSize> {
     let mut wide = 0.0_f32;
     let mut tall = 0.0_f32;
     for (index, &(start, end)) in lines.iter().enumerate() {
-        let line_w: f32 =
-            mains[start..end].iter().sum::<f32>() + (end.saturating_sub(start + 1)) as f32 * gap_main;
+        let line_w: f32 = mains[start..end].iter().sum::<f32>()
+            + (end.saturating_sub(start + 1)) as f32 * gap_main;
         wide = wide.max(line_w);
         let line_c: f32 = crosses[start..end].iter().cloned().fold(0.0, f32::max);
         let baseline_c = if dir == Direction::Horizontal {

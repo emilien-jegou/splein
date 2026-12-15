@@ -7,6 +7,7 @@ description = "Color toolkit hooks for riode: median-cut image quantization"
 license.workspace = true
 
 [dependencies]
+bon = "3.10.3"
 riode-core = { path = "../../core/riode-core", version = "0.2.0" }
 riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
 image = { workspace = true }

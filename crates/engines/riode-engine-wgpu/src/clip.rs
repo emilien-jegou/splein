@@ -53,7 +53,7 @@ mod tests {
     use super::*;
 
     fn rect(x: f32, y: f32, w: f32, h: f32) -> ResolvedRect {
-        ResolvedRect::new(x, y, w, h)
+        ResolvedRect::builder().x(x).y(y).width(w).height(h).build()
     }
 
     #[test]
@@ -75,7 +75,10 @@ mod tests {
         stack.push(&rect(0.0, 0.0, 200.0, 40.0), ClipAxes::X);
         stack.push(&rect(0.0, 0.0, 400.0, 400.0), ClipAxes::BOTH);
         let current = stack.current().expect("two clips fold");
-        assert_eq!(current.width, 200.0, "the first clip owns the horizontal extent");
+        assert_eq!(
+            current.width, 200.0,
+            "the first clip owns the horizontal extent"
+        );
         assert_eq!(
             current.height, 400.0,
             "nothing cut the vertical axis before the second clip, so its own extent is the cut"

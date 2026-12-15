@@ -23,10 +23,15 @@ const BOX: (f32, f32, f32, f32) = (40.0, 40.0, 160.0, 100.0);
 
 fn scene(mask: Option<Mask>) -> Scene {
     let (x, y, w, h) = BOX;
-    let rect = ResolvedRect::new(x, y, w, h);
+    let rect = ResolvedRect::builder().x(x).y(y).width(w).height(h).build();
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(common::WIDTH as f32)
+            .height(common::HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::DrawSurface {
@@ -156,11 +161,21 @@ fn tiles_with_the_same_passes_do_not_share_a_composition() {
     ];
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(common::WIDTH as f32)
+            .height(common::HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     for (x, mask) in tiles {
-        let rect = ResolvedRect::new(x, 70.0, 80.0, 60.0);
+        let rect = ResolvedRect::builder()
+            .x(x)
+            .y(70.0)
+            .width(80.0)
+            .height(60.0)
+            .build();
         chunk.push(SceneCommand::DrawSurface {
             rect,
             extent: rect,
@@ -199,10 +214,15 @@ fn tiles_with_the_same_passes_do_not_share_a_composition() {
 #[test]
 fn a_mask_cuts_the_composite_not_the_surface_under_it() {
     let (x, y, w, h) = BOX;
-    let rect = ResolvedRect::new(x, y, w, h);
+    let rect = ResolvedRect::builder().x(x).y(y).width(w).height(h).build();
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(common::WIDTH as f32)
+            .height(common::HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     // The layer's content is red; its composite chain writes green over the whole box, and the

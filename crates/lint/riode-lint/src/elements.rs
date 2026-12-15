@@ -99,11 +99,80 @@ pub(crate) fn text_child_sites(text: &str) -> Vec<usize> {
             continue;
         };
         let children = text[tag_end + 1..].trim_start();
-        if children.starts_with("<text") && is_sole_child(text, children, parent) {
+        if children.starts_with("<text")
+            && !text_child_has_event(children)
+            && is_sole_child(text, children, parent)
+        {
             out.push(open);
         }
     }
     out
+}
+
+/// Whether the text element owns an event handler that must not move to its parent.
+///
+/// The shorthand replaces the `<text>` node with text owned by the container. That
+/// is not semantics-preserving when the child has an event: `on:input` is dispatched
+/// by the element it is written on, and a group is not an alias for its text child.
+fn text_child_has_event(children: &str) -> bool {
+    let bytes = children.as_bytes();
+    let Some(end) = opening_tag_end(bytes, 5) else {
+        return false;
+    };
+    let mut cursor = 5;
+    while cursor < end {
+        while cursor < end && bytes[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        }
+        let start = cursor;
+        while cursor < end
+            && !bytes[cursor].is_ascii_whitespace()
+            && !matches!(bytes[cursor], b'=' | b'/' | b'>')
+        {
+            cursor += 1;
+        }
+        if start == cursor {
+            cursor += 1;
+            continue;
+        }
+        if children[start..cursor].starts_with("on:") {
+            return true;
+        }
+        while cursor < end && bytes[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        }
+        if cursor < end && bytes[cursor] == b'=' {
+            cursor += 1;
+            while cursor < end && bytes[cursor].is_ascii_whitespace() {
+                cursor += 1;
+            }
+            if cursor < end && bytes[cursor] == b'{' {
+                let mut depth = 0usize;
+                while cursor < end {
+                    match bytes[cursor] {
+                        b'{' => depth += 1,
+                        b'}' => {
+                            depth = depth.saturating_sub(1);
+                            if depth == 0 {
+                                cursor += 1;
+                                break;
+                            }
+                        }
+                        b'"' => cursor = skip_quoted_value(bytes, cursor),
+                        _ => {}
+                    }
+                    cursor += 1;
+                }
+            } else if cursor < end && bytes[cursor] == b'"' {
+                cursor = skip_quoted_value(bytes, cursor);
+            } else {
+                while cursor < end && !bytes[cursor].is_ascii_whitespace() {
+                    cursor += 1;
+                }
+            }
+        }
+    }
+    false
 }
 
 /// Whether the `<text>` at the start of `children` is the parent's only child.

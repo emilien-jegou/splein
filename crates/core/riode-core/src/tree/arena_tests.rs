@@ -1,8 +1,8 @@
 // Responsibility: Regression tests for arena geometry-cache validity and sound access.
 
-use super::TreeArena;
 use super::super::imports::ResolvedRect;
 use super::super::node::LayoutNode;
+use super::TreeArena;
 
 #[test]
 fn shared_absolute_transform_queries_cache_and_refresh_by_frame() {
@@ -10,8 +10,18 @@ fn shared_absolute_transform_queries_cache_and_refresh_by_frame() {
     let parent = arena.insert(LayoutNode::default());
     let child = arena.insert(LayoutNode::default());
     arena.set_children(parent, vec![child]);
-    arena.get_mut(parent).resolved_rect = ResolvedRect::new(10.0, 0.0, 20.0, 20.0);
-    arena.get_mut(child).resolved_rect = ResolvedRect::new(3.0, 0.0, 5.0, 5.0);
+    arena.get_mut(parent).resolved_rect = ResolvedRect::builder()
+        .x(10.0)
+        .y(0.0)
+        .width(20.0)
+        .height(20.0)
+        .build();
+    arena.get_mut(child).resolved_rect = ResolvedRect::builder()
+        .x(3.0)
+        .y(0.0)
+        .width(5.0)
+        .height(5.0)
+        .build();
 
     assert_eq!(arena.node_absolute_transform(child).tx, 13.0);
     assert_eq!(arena.node_absolute_transform(child).tx, 13.0);
@@ -27,8 +37,18 @@ fn watched_geometry_uses_current_ancestor_translation_without_relayout() {
     let parent = arena.insert(LayoutNode::default());
     let child = arena.insert(LayoutNode::default());
     arena.set_children(parent, vec![child]);
-    arena.get_mut(parent).resolved_rect = ResolvedRect::new(10.0, 0.0, 20.0, 20.0);
-    arena.get_mut(child).resolved_rect = ResolvedRect::new(3.0, 0.0, 5.0, 5.0);
+    arena.get_mut(parent).resolved_rect = ResolvedRect::builder()
+        .x(10.0)
+        .y(0.0)
+        .width(20.0)
+        .height(20.0)
+        .build();
+    arena.get_mut(child).resolved_rect = ResolvedRect::builder()
+        .x(3.0)
+        .y(0.0)
+        .width(5.0)
+        .height(5.0)
+        .build();
     let mut published = None;
     arena.publish_watched([parent], |_, geometry| published = Some(geometry));
     let initial = published.take().expect("parent geometry was published");

@@ -73,7 +73,12 @@ fn rig(live_stroke: bool) -> Rig {
             .into_element()
         }
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 40, 40);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(40)
+        .height(40)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

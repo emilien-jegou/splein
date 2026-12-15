@@ -4,7 +4,7 @@ use crate::types::{Degradation, PowerProfile};
 use riode_core::reactive::Computed;
 use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::Availability;
-use riode_toolkit_dbus::{BusKind, PropertyGroup};
+use riode_toolkit_dbus::{BusKind, DBusObject, PropertyGroup};
 use std::cell::RefCell;
 use std::rc::Rc;
 use tracing::instrument;
@@ -26,9 +26,11 @@ pub fn use_power_profiles(runtime: Rc<RefCell<ReactiveRuntime>>) -> PowerProfile
     let group = PropertyGroup::subscribe(
         Rc::clone(&runtime),
         BusKind::System,
-        "org.freedesktop.UPower.PowerProfiles",
-        "/org/freedesktop/UPower/PowerProfiles",
-        "org.freedesktop.UPower.PowerProfiles",
+        DBusObject::new(
+            "org.freedesktop.UPower.PowerProfiles",
+            "/org/freedesktop/UPower/PowerProfiles",
+        )
+        .interface("org.freedesktop.UPower.PowerProfiles"),
     );
     let profile_group = group.clone();
     let profile = Computed::new(Rc::clone(&runtime), move || {

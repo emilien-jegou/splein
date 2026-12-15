@@ -23,14 +23,8 @@ impl ExtentAxis {
     /// Where the viewport is looking on this axis, and how much of it there is.
     fn band(self, visible: ResolvedRect, origin: f32) -> (f64, f64) {
         match self {
-            Self::Rows => (
-                local_at(visible.y, origin),
-                f64::from(visible.height),
-            ),
-            Self::Cols => (
-                local_at(visible.x, origin),
-                f64::from(visible.width),
-            ),
+            Self::Rows => (local_at(visible.y, origin), f64::from(visible.height)),
+            Self::Cols => (local_at(visible.x, origin), f64::from(visible.width)),
         }
     }
 }
@@ -50,6 +44,7 @@ impl ExtentAxis {
 /// Defaults follow [`ScrollWindow`](super::ScrollWindow)'s: grow by whole viewports, one viewport of
 /// lead. `origin` is the pixel position of index 0 inside the box, for a canvas that has dead space
 /// before its first cell.
+#[bon::builder]
 pub fn open_extent(
     area: Prop<ScrollArea>,
     track: ScrollTrack,

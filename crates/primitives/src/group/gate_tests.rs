@@ -36,7 +36,12 @@ fn a_gated_change_follows_the_transition_instead_of_snapping() {
         let x = def.bindings.pose.as_ref().and_then(|pose| pose.x.clone());
         (element, x, hovered)
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 320, 120);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(320)
+        .height(120)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

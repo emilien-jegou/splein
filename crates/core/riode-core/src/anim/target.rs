@@ -24,7 +24,7 @@ pub trait AnimTarget: Clone + 'static {
 
 impl AnimTarget for Signal<f32> {
     fn value(&self) -> f32 {
-        self.get()
+        (*self)()
     }
 
     fn write(&self, value: f32) {
@@ -34,7 +34,7 @@ impl AnimTarget for Signal<f32> {
 
 impl AnimTarget for Animated {
     fn value(&self) -> f32 {
-        self.get()
+        self()
     }
 
     fn write(&self, value: f32) {
@@ -61,7 +61,8 @@ impl TimelineBuilder {
         let landing = target.clone();
         let entry = self.push(start, &segment, Rc::new(move |v| landing.write(v)));
         let origin = target.clone();
-        self.deferred_from.push((entry, Rc::new(move || origin.value())));
+        self.deferred_from
+            .push((entry, Rc::new(move || origin.value())));
         self
     }
 }

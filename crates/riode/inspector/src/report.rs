@@ -1,8 +1,8 @@
 // Responsibility: The hover report — the one-line label text the inspector draws beside the cursor.
 
 use crate::model::InspectedBox;
-use riode_core::tree::{PresenceCompletion, PresencePhase};
 use riode_core::foundation::{Color, ResolvedRect};
+use riode_core::tree::{PresenceCompletion, PresencePhase};
 
 /// Label font size, in logical px: small on purpose, it hovers over content.
 pub const LABEL_SIZE: f32 = 12.0;
@@ -119,19 +119,32 @@ fn fill_text(fill: Option<Color>) -> String {
         return "fill none".to_string();
     };
     let byte = crate::scalar::byte;
-    format!("#{:02X}{:02X}{:02X}", byte(color.r), byte(color.g), byte(color.b))
+    format!(
+        "#{:02X}{:02X}{:02X}",
+        byte(color.r),
+        byte(color.g),
+        byte(color.b)
+    )
 }
 
 /// The label box for `text` shaped at [`LABEL_SIZE`], padded, anchored so its
 /// top-left sits at `(x, y)` but clamped inside `viewport` — a label near the
 /// window's right or bottom edge flips inward instead of drawing off-window.
-pub fn label_rect(_text: &str, shaped_width: f32, x: f32, y: f32, viewport: ResolvedRect) -> ResolvedRect {
+#[bon::builder]
+pub fn label_rect(
+    text: &str,
+    shaped_width: f32,
+    x: f32,
+    y: f32,
+    viewport: ResolvedRect,
+) -> ResolvedRect {
+    let _ = text;
     let width = shaped_width + LABEL_PAD * 2.0;
     let height = LABEL_SIZE + LABEL_PAD * 2.0;
-    ResolvedRect::new(
-        (x + width).min(viewport.right()) - width,
-        (y + height).min(viewport.bottom()) - height,
-        width,
-        height,
-    )
+    ResolvedRect::builder()
+        .x((x + width).min(viewport.right()) - width)
+        .y((y + height).min(viewport.bottom()) - height)
+        .width(width)
+        .height(height)
+        .build()
 }

@@ -22,7 +22,14 @@ const HEIGHT: u32 = 90;
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 
@@ -30,11 +37,21 @@ fn full_damage() -> DamageRegion {
 fn scene(handle: &SceneImage) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::DrawSceneImage {
-        rect: ResolvedRect::new(10.0, 10.0, 60.0, 60.0),
+        rect: ResolvedRect::builder()
+            .x(10.0)
+            .y(10.0)
+            .width(60.0)
+            .height(60.0)
+            .build(),
         image: handle.clone(),
         tint: Color::WHITE,
         cut: None,
@@ -140,9 +157,5 @@ fn the_same_frame_is_not_uploaded_twice() {
     let third = renderer
         .render_scene_offscreen_counted(&scene(&handle), Color::hex(0x000000), &damage)
         .expect("render");
-    assert_eq!(
-        third.images_uploaded,
-        Some(1),
-        "one new frame, one upload"
-    );
+    assert_eq!(third.images_uploaded, Some(1), "one new frame, one upload");
 }

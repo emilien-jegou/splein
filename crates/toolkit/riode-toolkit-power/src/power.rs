@@ -5,7 +5,7 @@ use riode_core::reactive::Computed;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::Signal;
 use riode_toolkit_common::Availability;
-use riode_toolkit_dbus::{DBusConnection, GroupSet, PropertyGroup};
+use riode_toolkit_dbus::{DBusConnection, DBusObject, GroupSet, PropertyGroup};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -76,9 +76,8 @@ impl Power {
         self.service_group = PropertyGroup::subscribe_conn(
             Rc::clone(&self.runtime),
             &conn,
-            "org.freedesktop.UPower",
-            "/org/freedesktop/UPower",
-            "org.freedesktop.UPower",
+            DBusObject::new("org.freedesktop.UPower", "/org/freedesktop/UPower")
+                .interface("org.freedesktop.UPower"),
         );
         self.conn = Some(conn);
         self
@@ -123,9 +122,8 @@ impl Power {
             Some(conn) => PropertyGroup::subscribe_conn(
                 Rc::clone(&self.runtime),
                 conn,
-                "org.freedesktop.UPower",
-                path,
-                "org.freedesktop.UPower.Device",
+                DBusObject::new("org.freedesktop.UPower", path)
+                    .interface("org.freedesktop.UPower.Device"),
             ),
             None => PropertyGroup::detached(Rc::clone(&self.runtime)),
         };

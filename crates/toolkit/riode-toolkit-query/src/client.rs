@@ -221,7 +221,11 @@ impl QueryClient {
     /// goes through this rather than re-deriving the slot.
     fn held<K: Key + Send, T: Clone + 'static>(&self, key: &K) -> Option<Rc<Entry<K, T>>> {
         let slot = slot_of::<K, T>(key);
-        let value = self.entries.borrow().get(&slot).map(|slot| Rc::clone(&slot.value))?;
+        let value = self
+            .entries
+            .borrow()
+            .get(&slot)
+            .map(|slot| Rc::clone(&slot.value))?;
         value.downcast::<Entry<K, T>>().ok()
     }
 
@@ -297,8 +301,7 @@ impl QueryClient {
 
     /// How many call sites hold a claim on `key`'s entry, if it exists (tests, devtools).
     pub fn observers<K: Key + Send, T: Clone + 'static>(&self, key: &K) -> Option<usize> {
-        self.held::<K, T>(key)
-            .map(|entry| entry.observers.count())
+        self.held::<K, T>(key).map(|entry| entry.observers.count())
     }
 
     /// Takes a claim on `key`'s entry: while the lease lives, [`Self::sweep`] will not touch it.
@@ -342,7 +345,7 @@ impl QueryClient {
         self.entries
             .borrow()
             .get(&slot_of::<K, T>(key))
-            .map(|slot| (slot.fetching)())
+            .map(|slot| slot.fetching.get())
             .unwrap_or(false)
     }
 }

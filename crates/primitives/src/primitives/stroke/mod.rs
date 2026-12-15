@@ -100,7 +100,7 @@ pub(in crate::primitives) fn colour(spec: riode_grammar::colour::Spec) -> Color 
     match spec {
         riode_grammar::colour::Spec::Hex(hex) => {
             let (r, g, b, a) = hex.channels();
-            Color::rgba8(r, g, b, a)
+            Color::rgba8().r(r).g(g).b(b).a(a).call()
         }
         riode_grammar::colour::Spec::Named(named) => named_colour(named),
     }
@@ -109,12 +109,12 @@ pub(in crate::primitives) fn colour(spec: riode_grammar::colour::Spec) -> Color 
 /// The `Color` a colour word means, in one table for both stroke props.
 fn named_colour(named: riode_grammar::colour::Named) -> Color {
     match named {
-        riode_grammar::colour::Named::Transparent => Color::rgba8(0, 0, 0, 0),
+        riode_grammar::colour::Named::Transparent => Color::rgba8().r(0).g(0).b(0).a(0).call(),
         riode_grammar::colour::Named::Black => Color::BLACK,
-        riode_grammar::colour::Named::White => Color::rgba8(255, 255, 255, 255),
-        riode_grammar::colour::Named::Red => Color::rgba8(255, 0, 0, 255),
-        riode_grammar::colour::Named::Green => Color::rgba8(0, 255, 0, 255),
-        riode_grammar::colour::Named::Blue => Color::rgba8(0, 0, 255, 255),
+        riode_grammar::colour::Named::White => Color::rgba8().r(255).g(255).b(255).a(255).call(),
+        riode_grammar::colour::Named::Red => Color::rgba8().r(255).g(0).b(0).a(255).call(),
+        riode_grammar::colour::Named::Green => Color::rgba8().r(0).g(255).b(0).a(255).call(),
+        riode_grammar::colour::Named::Blue => Color::rgba8().r(0).g(0).b(255).a(255).call(),
     }
 }
 
@@ -129,13 +129,16 @@ mod stroke_grammar_tests {
         // constructor is the `pt` spelling: `Stroke::new` speaks points.
         assert_eq!(
             "1pt #FFFFFF14".parse::<Stroke>(),
-            Ok(Stroke::new(1.0, Color::rgba8(0xFF, 0xFF, 0xFF, 0x14)))
+            Ok(Stroke::new(
+                1.0,
+                Color::rgba8().r(0xFF).g(0xFF).b(0xFF).a(0x14).call()
+            ))
         );
         assert_eq!(
             "1 #FFFFFF14".parse::<Stroke>(),
             Ok(Stroke {
                 width: Measure::Pixels(Finite::constant(1.0)),
-                color: Color::rgba8(0xFF, 0xFF, 0xFF, 0x14),
+                color: Color::rgba8().r(0xFF).g(0xFF).b(0xFF).a(0x14).call(),
             }),
             "a bare number on a stroke is one device pixel"
         );
@@ -144,7 +147,7 @@ mod stroke_grammar_tests {
             "1px white".parse::<Stroke>(),
             Ok(Stroke {
                 width: Measure::Pixels(Finite::constant(1.0)),
-                color: Color::rgba8(255, 255, 255, 255),
+                color: Color::rgba8().r(255).g(255).b(255).a(255).call(),
             })
         );
         // No colour is black, the default the grammar fills.
@@ -191,7 +194,9 @@ mod stroke_grammar_tests {
 
     #[test]
     fn a_malformed_stroke_is_reported() {
-        let error = "1 white 2".parse::<Stroke>().expect_err("a stroke has no gap");
+        let error = "1 white 2"
+            .parse::<Stroke>()
+            .expect_err("a stroke has no gap");
         assert!(error.contains("outline"), "{error}");
     }
 }
@@ -229,5 +234,3 @@ impl IntoProp<Chain> for Stroke {
         Prop::Static(Chain::collect([self]))
     }
 }
-
-

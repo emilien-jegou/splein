@@ -4,7 +4,8 @@
 use super::fixture::Fixture;
 use crate::policy::{counts, hint};
 
-const SHORTHAND_SITE: &str = "fn build() {\n    let t = Transition::from_str(\"spring:snappy\");\n}\n";
+const SHORTHAND_SITE: &str =
+    "fn build() {\n    let t = Transition::from_str(\"spring:snappy\");\n}\n";
 
 #[test]
 fn a_literal_parse_is_a_shorthand_site() {
@@ -193,7 +194,10 @@ fn two_opaque_arguments_in_one_call_are_a_site() {
 
     assert_eq!(
         fixture.checks(),
-        vec!["practice:flag-argument".to_string(), "practice:flag-argument".to_string()]
+        vec![
+            "practice:flag-argument".to_string(),
+            "practice:flag-argument".to_string()
+        ]
     );
 }
 
@@ -220,7 +224,10 @@ fn a_hook_with_more_than_three_positional_arguments_is_a_site() {
 
     let checks = fixture.checks();
 
-    assert!(checks.contains(&"practice:shorthand-arity".to_string()), "{checks:?}");
+    assert!(
+        checks.contains(&"practice:shorthand-arity".to_string()),
+        "{checks:?}"
+    );
 }
 
 /// A plain function with the same shape is not a hook: the chain form the rule
@@ -310,14 +317,13 @@ fn an_allowance_clears_a_practice_site() {
 #[test]
 fn an_allowance_on_the_signature_clears_a_long_body() {
     let body = "    work();\n".repeat(80);
-    let allowed = format!("fn big() {{ // riode-lint: allow(long-body): a dispatcher over generated arms\n{body}}}\n");
+    let allowed = format!(
+        "fn big() {{ // riode-lint: allow(long-body): a dispatcher over generated arms\n{body}}}\n"
+    );
     let denied = format!("fn big() {{\n{body}}}\n");
     let fixture = Fixture::new(&[("crates/app/src/lib.rs", allowed.as_str())]);
     let plain = Fixture::new(&[("crates/app/src/lib.rs", denied.as_str())]);
 
-    assert_eq!(
-        plain.checks(),
-        vec!["practice:long-body".to_string()]
-    );
+    assert_eq!(plain.checks(), vec!["practice:long-body".to_string()]);
     assert!(fixture.findings().is_empty());
 }

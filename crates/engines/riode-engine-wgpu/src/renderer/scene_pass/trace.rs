@@ -4,6 +4,10 @@ use super::imports::*;
 
 use super::pass_state::scissor_rect;
 
+#[path = "trace/draw.rs"]
+mod draw;
+use draw::{trace_begin_layer, trace_stamped, trace_vertex_range};
+
 pub(super) struct RasterTrace<'a> {
     pub sw: u32,
     pub sh: u32,
@@ -12,6 +16,13 @@ pub(super) struct RasterTrace<'a> {
     pub applied_scissor: Option<(u32, u32, u32, u32)>,
     pub rect_vertices: &'a [RectVertex],
     pub glyph_vertices: &'a [GlyphVertex],
+}
+
+/// Inputs shared by the trace line for vertex-range draws.
+pub(super) struct DrawTrace<'a> {
+    pub scissor: &'a Option<ResolvedRect>,
+    pub bind: u32,
+    pub trace: &'a RasterTrace<'a>,
 }
 
 impl RasterTrace<'_> {
@@ -40,7 +51,14 @@ fn glyph_bounds(start: u32, count: u32, vertices: &[GlyphVertex]) -> Option<Reso
             )
         },
     );
-    Some(ResolvedRect::new(x0, y0, x1 - x0, y1 - y0))
+    Some(
+        ResolvedRect::builder()
+            .x(x0)
+            .y(y0)
+            .width(x1 - x0)
+            .height(y1 - y0)
+            .build(),
+    )
 }
 
 fn rect_vertex_positions(start: u32, count: u32, vertices: &[RectVertex]) -> Vec<[f32; 2]> {
@@ -167,7 +185,12 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
             content,
             paint,
         } => {
-            let viewport = ResolvedRect::new(0.0, 0.0, trace.sw as f32, trace.sh as f32);
+            let viewport = ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(trace.sw as f32)
+                .height(trace.sh as f32)
+                .build();
             let output = crate::layer_geometry::composite_output_bounds(paint, region, &viewport);
             riode_core::runtime::frame_trace::event(
                 "raster.op",
@@ -186,78 +209,4 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
             );
         }
     }
-}
-
-
-/// A vertex-range draw's trace inputs: what the shared line interpolates.
-struct DrawTrace<'a> {
-    scissor: &'a Option<ResolvedRect>,
-    bind: u32,
-    trace: &'a RasterTrace<'a>,
-}
-
-/// The shared shape of a vertex-range draw's trace line: kind, range, bind
-/// when the draw carries a texture, and the scissor pair.
-fn trace_vertex_range(index: usize, kind: &str, range: (u32, u32), draw: &DrawTrace) {
-    let (start, count) = range;
-    let trace = draw.trace;
-    let target = trace.target();
-    let target_size = format!("{}x{}", trace.sw, trace.sh);
-    riode_core::runtime::frame_trace::event(
-        "raster.op",
-        format_args!(
-            "index={index} kind={kind} target={target} target_size={target_size} start={start} count={count} bind={} scissor={} applied_scissor={:?}",
-            draw.bind,
-            scissor_details(draw.scissor, trace.sw, trace.sh),
-            trace.applied_scissor,
-        ),
-    );
-}
-
-
-/// The shared shape of a stamped paint draw's trace line: the region/content
-/// pair, the scissor pair, and the paint's two shape facts.
-#[allow(clippy::too_many_arguments)]
-fn trace_stamped(
-    index: usize,
-    kind: &str,
-    boxes: (ResolvedRect, ResolvedRect),
-    scissor: &Option<ResolvedRect>,
-    trace: &RasterTrace<'_>,
-    shape: bool,
-    surface: bool,
-) {
-    let (region, content) = boxes;
-    let target = trace.target();
-    let target_size = format!("{}x{}", trace.sw, trace.sh);
-    riode_core::runtime::frame_trace::event(
-        "raster.op",
-        format_args!(
-            "index={index} kind={kind} target={target} target_size={target_size} region={region:?} content={content:?} scissor={scissor:?} {} applied_scissor={:?} shape={shape} surface={surface}",
-            scissor_details(scissor, trace.sw, trace.sh),
-            trace.applied_scissor,
-        ),
-    );
-}
-
-
-/// The begin-layer trace line: the layer's two boxes and the paint's chain facts.
-fn trace_begin_layer(
-    index: usize,
-    region: ResolvedRect,
-    content: ResolvedRect,
-    paint: &LayerPaint,
-    trace: &RasterTrace<'_>,
-) {
-    let target = trace.target();
-    let target_size = format!("{}x{}", trace.sw, trace.sh);
-    riode_core::runtime::frame_trace::event(
-        "raster.op",
-        format_args!(
-            "index={index} kind=begin-layer parent_target={target} new_layer={} target_size={target_size} region={region:?} content={content:?} underlay={} surface={}",
-            trace.next_layer,
-            paint.underlay.is_some(),
-            paint.surface.is_some(),
-        ),
-    );
 }

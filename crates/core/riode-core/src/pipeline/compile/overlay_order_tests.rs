@@ -2,9 +2,9 @@
 // backdrop paints before the content — the paint half of what `layout/overlay_tests.rs` proves for hits
 // and geometry, over the same realised tree.
 
+use super::super::super::dsl::popup_overlay::probe;
 use super::imports::*;
 use super::partition::Partition;
-use super::super::super::dsl::popup_overlay::probe;
 use super::{CompileRequest, CompileResult, CompileView};
 
 const WINDOW: (f32, f32) = (400.0, 300.0);
@@ -24,7 +24,12 @@ fn chunk_order(window: &mut probe::Window) -> Vec<Option<u64>> {
         scene: &mut scene,
         damage: &mut damage,
         view: CompileView {
-            viewport: ResolvedRect::new(0.0, 0.0, WINDOW.0, WINDOW.1),
+            viewport: ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(WINDOW.0)
+                .height(WINDOW.1)
+                .build(),
             resize_window: false,
             density: 1.0,
         },
@@ -50,7 +55,9 @@ fn at(order: &[Option<u64>], owner: NodeId) -> usize {
 fn the_backdrop_paints_before_the_content_it_sits_under() {
     let mut window = probe::menu();
     let order = chunk_order(&mut window);
-    let backdrop = window.backdrop.expect("a dismissible menu carries its backdrop");
+    let backdrop = window
+        .backdrop
+        .expect("a dismissible menu carries its backdrop");
     let backdrop_at = at(&order, backdrop);
     let menu_at = at(&order, window.marker);
     assert!(
@@ -68,7 +75,9 @@ fn the_whole_popup_paints_after_the_page() {
     let mut window = probe::menu();
     let order = chunk_order(&mut window);
     let page_at = at(&order, window.page);
-    let backdrop = window.backdrop.expect("a dismissible menu carries its backdrop");
+    let backdrop = window
+        .backdrop
+        .expect("a dismissible menu carries its backdrop");
     for (name, owner) in [("backdrop", backdrop), ("menu", window.marker)] {
         let owner_at = at(&order, owner);
         assert!(

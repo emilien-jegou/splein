@@ -32,7 +32,10 @@ fn col_child_ys(gap_x: f32, gap_y: f32) -> Vec<f32> {
             .child(box10())
             .into_element()
     });
-    child_positions(&runtime, root).iter().map(|p| p.1).collect()
+    child_positions(&runtime, root)
+        .iter()
+        .map(|p| p.1)
+        .collect()
 }
 
 /// X positions of three 10-px children in a 100×100 row, `gap_x` applied.
@@ -51,18 +54,26 @@ fn row_child_xs(gap_x: f32) -> Vec<f32> {
             .child(box10())
             .into_element()
     });
-    child_positions(&runtime, root).iter().map(|p| p.0).collect()
+    child_positions(&runtime, root)
+        .iter()
+        .map(|p| p.0)
+        .collect()
 }
 
 fn box10() -> Element {
-    group().w(Size::Fixed(10.0)).h(Size::Fixed(10.0)).into_element()
+    group()
+        .w(Size::Fixed(10.0))
+        .h(Size::Fixed(10.0))
+        .into_element()
 }
 
-fn child_positions(
-    runtime: &Rc<RefCell<ReactiveRuntime>>,
-    root: Element,
-) -> Vec<(f32, f32)> {
-    let mut engine = Engine::with_runtime(Rc::clone(runtime), root, 100, 100);
+fn child_positions(runtime: &Rc<RefCell<ReactiveRuntime>>, root: Element) -> Vec<(f32, f32)> {
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(runtime))
+        .root(root)
+        .width(100)
+        .height(100)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -87,7 +98,11 @@ fn gap_y_is_the_vertical_gap_of_a_col() {
 #[test]
 fn gap_x_in_a_col_does_not_move_children_vertically() {
     let ys = col_child_ys(24.0, 0.0);
-    assert_eq!(ys, vec![0.0, 10.0, 20.0], "gap_x is horizontal, even in a col");
+    assert_eq!(
+        ys,
+        vec![0.0, 10.0, 20.0],
+        "gap_x is horizontal, even in a col"
+    );
 }
 
 #[test]

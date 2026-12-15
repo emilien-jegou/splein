@@ -180,7 +180,7 @@ pub(super) fn lower(el: &Element, flow: &FlowTables, tag: &str) -> syn::Result<T
     Ok(quote! { #chain.build() })
 }
 
-#[allow(clippy::too_many_arguments)] // One attribute walk, threaded the lowering context a component tag resolved once.
+#[allow(clippy::too_many_arguments)] // The component tag's resolved lowering context is shared across one ordered attribute walk.
 fn lower_attributes(
     el: &Element,
     cond_exposed: &std::collections::HashMap<String, TokenStream2>,

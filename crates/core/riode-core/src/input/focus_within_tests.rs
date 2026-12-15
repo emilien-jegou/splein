@@ -1,10 +1,10 @@
 // Responsibility: Proof of focus-within — focus bits walk the declaring chain, and an empty field's press takes focus.
 
-use super::imports::*;
-use super::selection_tests::Run;
-use super::router::PointerRouter;
-use super::PointerEvent;
 use super::super::dsl::axis::Axes;
+use super::imports::*;
+use super::router::PointerRouter;
+use super::selection_tests::Run;
+use super::PointerEvent;
 /// A field document: a box group that declares `@focused`, wrapped in an
 /// outer group that does not, around an editable run. Returns the arena, the
 /// run, and the box's mask handle — what the box's ring condition holds.
@@ -59,7 +59,10 @@ fn focus_moving_between_fields_clears_the_field_left_behind() {
 
     let mut router = PointerRouter::new();
     router.set_focus(&mut arena, Some(runs[0]));
-    assert!(handles[0].has("focused"), "the first field's box sees the owner");
+    assert!(
+        handles[0].has("focused"),
+        "the first field's box sees the owner"
+    );
     assert!(!handles[1].has("focused"), "the other box does not");
 
     router.set_focus(&mut arena, Some(runs[1]));
@@ -75,7 +78,12 @@ fn focus_moving_between_fields_clears_the_field_left_behind() {
 #[test]
 fn pressing_an_empty_editable_run_takes_focus() {
     let (mut arena, run, _field, handle) = field_document("");
-    arena.get_mut(run).resolved_rect = ResolvedRect::new(0.0, 0.0, 280.0, 36.0);
+    arena.get_mut(run).resolved_rect = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(280.0)
+        .height(36.0)
+        .build();
     let mut router = PointerRouter::new();
     router.root = Some(_field);
     // The press chain the press handler built for a press on the run: the

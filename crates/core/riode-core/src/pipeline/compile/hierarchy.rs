@@ -1,8 +1,8 @@
 // Single responsibility: Node tree visual bounds evaluation, framing, and command emission.
 
-use super::imports::*;
 use super::counters::CompileCounters;
 use super::emit::{emit_node_content, enter_node_frame, exit_node_frame, NodeLayer};
+use super::imports::*;
 
 fn note_unsettled_content(arena: &mut TreeArena, id: NodeId) {
     let unsettled = arena
@@ -101,10 +101,8 @@ pub(crate) fn compile_node_hierarchy(
     density: f32,
     counters: &mut CompileCounters,
 ) {
-    let _component_compile_span = component_work_span(
-        arena.get(id).component_owner.as_ref(),
-        "scene_emit",
-    );
+    let _component_compile_span =
+        component_work_span(arena.get(id).component_owner.as_ref(), "scene_emit");
     let node = arena.get(id);
     // A stacking context root offsets its chunk from the inherited origin; flow nodes nest locally.
     // Every node is placed by its render box, so a node whose box is mid-flight lands
@@ -181,7 +179,12 @@ pub(crate) fn compile_node_hierarchy(
     // `extent` is that box grown by the paint outsets and covers everything
     // the stages actually touch. Splitting them keeps an outward band from
     // inflating the geometry or being cut by a quad or layer region.
-    let rect = ResolvedRect::new(0.0, 0.0, painted.width, painted.height);
+    let rect = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(painted.width)
+        .height(painted.height)
+        .build();
     let layer = NodeLayer {
         needs_layer,
         direct_paint,
@@ -255,4 +258,3 @@ pub(crate) fn compile_node_hierarchy(
         .dirty
         .remove(DirtyFlags::PAINT | DirtyFlags::SCROLL | DirtyFlags::SUBTREE_DIRTY);
 }
-

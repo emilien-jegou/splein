@@ -123,7 +123,12 @@ fn union(a: &ResolvedRect, b: &ResolvedRect) -> ResolvedRect {
     let y = a.y.min(b.y);
     let right = (a.x + a.width).max(b.x + b.width);
     let bottom = (a.y + a.height).max(b.y + b.height);
-    ResolvedRect::new(x, y, right - x, bottom - y)
+    ResolvedRect::builder()
+        .x(x)
+        .y(y)
+        .width(right - x)
+        .height(bottom - y)
+        .build()
 }
 
 #[cfg(test)]
@@ -131,7 +136,7 @@ mod tests {
     use super::*;
 
     fn rect(x: f32, y: f32, w: f32, h: f32) -> ResolvedRect {
-        ResolvedRect::new(x, y, w, h)
+        ResolvedRect::builder().x(x).y(y).width(w).height(h).build()
     }
 
     /// Two cards side by side: the second is served by the first's copy.

@@ -73,11 +73,11 @@ pub fn Page() -> impl IntoElement {
                 </text>
             </col>
             <row gap=34 items="start" justify="center">
-                <MaskCard label="ellipse" note="inscribed, hard edge" tint={0xE8543F} coverage={ellipse_mask()} />
-                <MaskCard label="feathered" note="18 px ramp" tint={0xF0A03C} coverage={feathered_mask()} />
-                <MaskCard label="subtract" note="a band cut out" tint={0x4E9E6B} coverage={cut_band_mask()} />
-                <MaskCard label="union" note="box plus band" tint={0x3D7BD6} coverage={union_band_mask()} />
-                <MaskCard label="intersect" note="only where both" tint={0x8A5BD6} coverage={intersect_band_mask()} />
+                <MaskCard label="ellipse" note="inscribed, hard edge" tint=0xE8543F coverage=ellipse_mask() />
+                <MaskCard label="feathered" note="18 px ramp" tint=0xF0A03C coverage=feathered_mask() />
+                <MaskCard label="subtract" note="a band cut out" tint=0x4E9E6B coverage=cut_band_mask() />
+                <MaskCard label="union" note="box plus band" tint=0x3D7BD6 coverage=union_band_mask() />
+                <MaskCard label="intersect" note="only where both" tint=0x8A5BD6 coverage=intersect_band_mask() />
             </row>
             <text fs=13.0 fw=400 color=MUTED>
                 {"Fields: MaskEllipse / MaskBox / MaskBand, combined with union · intersect · subtract"}

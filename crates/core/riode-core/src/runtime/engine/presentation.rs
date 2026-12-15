@@ -51,8 +51,14 @@ impl Presentation {
     /// Marks the whole logical viewport damaged, for the next frame to repaint.
     pub(super) fn mark_full_damage(&mut self) {
         let (w, h) = self.logical_size;
-        self.pending_damage
-            .push(ResolvedRect::new(0.0, 0.0, w as f32, h as f32));
+        self.pending_damage.push(
+            ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(w as f32)
+                .height(h as f32)
+                .build(),
+        );
     }
 
     /// Moves the damage banked between frames into the frame's own ring.

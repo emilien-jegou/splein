@@ -107,7 +107,10 @@ impl Engine {
         // has no such event, so the root is primed here from the arena the engine already owns.
         let root = self.with_arena(|_, root| root);
         self.input.pointer.router_mut().set_root(root);
-        self.input.pointer.router_mut().select_all(&mut self.scheduler.arena)
+        self.input
+            .pointer
+            .router_mut()
+            .select_all(&mut self.scheduler.arena)
     }
 
     /// Undoes the focused editable run's last edit.
@@ -115,14 +118,16 @@ impl Engine {
     /// The keyboard path (`Ctrl+Z`) is the same code; this is for an Edit menu that has no key to
     /// synthesise. `false` means nothing undid — no leaf, no history, or nothing left to undo.
     pub fn undo(&mut self) -> bool {
-        self.input.pointer
+        self.input
+            .pointer
             .router_mut()
             .undo_focused(&mut self.scheduler.arena)
     }
 
     /// Re-applies the focused editable run's last undone edit.
     pub fn redo(&mut self) -> bool {
-        self.input.pointer
+        self.input
+            .pointer
             .router_mut()
             .redo_focused(&mut self.scheduler.arena)
     }
@@ -142,7 +147,11 @@ impl Engine {
                     if !arena.is_valid(node) {
                         return None;
                     }
-                    let span = arena.get(node).kind.primitive()?.selected_span(&arena.get(node).state)?;
+                    let span = arena
+                        .get(node)
+                        .kind
+                        .primitive()?
+                        .selected_span(&arena.get(node).state)?;
                     (node, span.focus)
                 }
             };
@@ -150,16 +159,21 @@ impl Engine {
                 return None;
             }
             let layout_node = arena.get(node);
-            let local = layout_node.kind.primitive()?.caret_geometry(&layout_node.state, offset)?;
+            let local = layout_node
+                .kind
+                .primitive()?
+                .caret_geometry(&layout_node.state, offset)?;
             let origin = arena
                 .node_absolute_transform(node)
                 .transform_point(Point::new(local.x, local.y));
-            Some(ResolvedRect::new(
-                origin.x,
-                origin.y,
-                local.width.max(1.0),
-                local.height.max(1.0),
-            ))
+            Some(
+                ResolvedRect::builder()
+                    .x(origin.x)
+                    .y(origin.y)
+                    .width(local.width.max(1.0))
+                    .height(local.height.max(1.0))
+                    .build(),
+            )
         })
     }
 
@@ -226,13 +240,17 @@ impl Engine {
     /// Read once per frame by the runner: focus moves without a window event, so a value pushed
     /// only on key or pointer events would leave an IME open over a readonly view.
     pub fn wants_text_input(&self) -> bool {
-        self.input.pointer
+        self.input
+            .pointer
             .router()
             .edits_focused_content(&self.scheduler.arena)
     }
 
     /// Cursor shape for the platform: I-beam while hovering selectable content.
     pub fn cursor_icon(&self) -> CursorIcon {
-        self.input.pointer.router().cursor_icon(&self.scheduler.arena)
+        self.input
+            .pointer
+            .router()
+            .cursor_icon(&self.scheduler.arena)
     }
 }

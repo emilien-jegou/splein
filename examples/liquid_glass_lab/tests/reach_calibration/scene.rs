@@ -1,10 +1,10 @@
 // Responsibility: The measurement page and card a port's reach is calibrated against.
 
 use riode::foundation::{Geo, LayerPaint, Point, ResolvedRect};
+use riode::paint::Fill;
+use riode::paint::Shape;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
-use riode::paint::Shape;
-use riode::paint::Fill;
 
 pub(super) const W: u32 = 900;
 pub(super) const H: u32 = 700;
@@ -33,12 +33,17 @@ pub(super) struct Card {
 
 impl Card {
     pub(super) fn rect(self) -> ResolvedRect {
-        ResolvedRect::new(AT.0, AT.1, self.w, self.h)
+        ResolvedRect::builder()
+            .x(AT.0)
+            .y(AT.1)
+            .width(self.w)
+            .height(self.h)
+            .build()
     }
 
     /// The geometry a port resolves its handles against: the card box and its corners.
     pub(super) fn geo(self) -> Geo {
-        Geo::new(self.w, self.h, [RADIUS; 4], 0.0)
+        Geo::new([self.w, self.h], [RADIUS; 4], 0.0)
     }
 }
 
@@ -59,7 +64,12 @@ pub(super) fn scene(
     page: Page,
 ) -> Scene {
     let mut scene = Scene::new();
-    let viewport = ResolvedRect::new(0.0, 0.0, W as f32, H as f32);
+    let viewport = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(W as f32)
+        .height(H as f32)
+        .build();
     let mut chunk = scene.new_chunk(viewport, Point::ZERO);
     let surface = |rect: ResolvedRect, color: u32| SceneCommand::DrawSurface {
         rect,
@@ -74,7 +84,12 @@ pub(super) fn scene(
         let mut x = 0.0;
         let mut stripe = 0;
         while x < W as f32 {
-            let rect = ResolvedRect::new(x, 0.0, STRIPE.min(W as f32 - x), H as f32);
+            let rect = ResolvedRect::builder()
+                .x(x)
+                .y(0.0)
+                .width(STRIPE.min(W as f32 - x))
+                .height(H as f32)
+                .build();
             let color = if stripe % 2 == 0 { 0xF0F0F0 } else { 0x101014 };
             chunk.push(surface(rect, color));
             x += STRIPE;
@@ -91,7 +106,12 @@ pub(super) fn scene(
         extent: card.rect(),
         paint: wear,
     });
-    let mark = ResolvedRect::new(AT.0 + 24.0, AT.1 + 20.0, 60.0, 14.0);
+    let mark = ResolvedRect::builder()
+        .x(AT.0 + 24.0)
+        .y(AT.1 + 20.0)
+        .width(60.0)
+        .height(14.0)
+        .build();
     chunk.push(surface(mark, 0x405060));
     chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
     scene.push_chunk(chunk);

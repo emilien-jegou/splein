@@ -9,13 +9,18 @@ use riode_core::foundation::ResolvedRect;
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
 
+use super::super::{ScrollArea, ScrollAxes, ScrollOffsets};
 use super::units::CoordRange;
 use super::{ScrollTrack, ScrollWindow};
-use super::super::{ScrollArea, ScrollAxes, ScrollOffsets};
 
 /// A vertical viewport 140 px tall, looking at the top of its content.
 fn area(runtime: &Rc<RefCell<ReactiveRuntime>>) -> ScrollArea {
-    let visible = ResolvedRect::new(0.0, 0.0, 300.0, 140.0);
+    let visible = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(300.0)
+        .height(140.0)
+        .build();
     ScrollArea {
         axes: ScrollAxes::Y,
         visible: Signal::new(Rc::clone(runtime), visible),
@@ -55,14 +60,17 @@ fn a_window_built_inside_a_segment_closure_reports_the_body_range() {
         );
         (element, in_body)
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 300, 140);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(300)
+        .height(140)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
 
-    let from_segment = drained
-        .take()
-        .expect("the drain built a window of its own");
+    let from_segment = drained.take().expect("the drain built a window of its own");
     assert_eq!(
         from_segment, in_body,
         "a window built at drain time is the window a body builds"

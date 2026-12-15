@@ -1,16 +1,16 @@
 // Responsibility: The network head — manager state, device lists, connect, saved profiles.
 
-use riode_toolkit_dbus::ManagedObject;
+use crate::nm_calls::{connection_dict, device_for_ap, with_manager};
 use crate::settings::SavedProfile;
 use crate::types::{Connectivity, FailReason};
-use crate::wired::WiredDevice;
-use crate::nm_calls::{connection_dict, device_for_ap, with_manager};
 use crate::wifi::{WifiDevice, WifiNetwork};
+use crate::wired::WiredDevice;
 use riode_core::reactive::Computed;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::Signal;
 use riode_toolkit_common::{Availability, BridgeSender};
-use riode_toolkit_dbus::{DBusConnection, ObjectManager, PropertyGroup};
+use riode_toolkit_dbus::ManagedObject;
+use riode_toolkit_dbus::{DBusConnection, DBusObject, ObjectManager, PropertyGroup};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -68,15 +68,12 @@ impl Network {
         self.manager = PropertyGroup::subscribe_conn(
             Rc::clone(&runtime),
             conn,
-            NM,
-            "/org/freedesktop/NetworkManager",
-            NM,
+            DBusObject::new(NM, "/org/freedesktop/NetworkManager").interface(NM),
         );
         self.objects = ObjectManager::subscribe_conn(
             Rc::clone(&runtime),
             conn,
-            NM,
-            "/org/freedesktop/NetworkManager",
+            DBusObject::new(NM, "/org/freedesktop/NetworkManager"),
         );
         self
     }
@@ -221,12 +218,14 @@ impl Network {
             map.iter()
                 .filter(|(_, interfaces)| interfaces.contains_key(interface))
                 .map(|(path, _)| {
-                    wrap(ManagedObject::new(
-                        Rc::clone(&runtime),
-                        objects.clone(),
-                        path.to_string(),
-                        interface,
-                    ))
+                    wrap(
+                        ManagedObject::builder()
+                            .runtime(Rc::clone(&runtime))
+                            .objects(objects.clone())
+                            .path(path.to_string())
+                            .interface(interface)
+                            .build(),
+                    )
                 })
                 .collect()
         })
@@ -252,8 +251,10 @@ impl Network {
                 return;
             };
             let settings = connection_dict(&security, &ssid, psk.as_deref());
-            let result: zbus::Result<zbus::zvariant::OwnedObjectPath> =
-                proxy.call("AddAndActivateConnection", &(settings, device_path, ap_path));
+            let result: zbus::Result<zbus::zvariant::OwnedObjectPath> = proxy.call(
+                "AddAndActivateConnection",
+                &(settings, device_path, ap_path),
+            );
             if let Err(error) = &result {
                 tracing::warn!(target: "riode::toolkit", "connect: {error}");
             }
@@ -284,10 +285,7 @@ mod tests {
             "AccessPoints".to_string(),
             OwnedValue::try_from(access_points).expect("owned access points"),
         )]);
-        let tree = HashMap::from([(
-            path,
-            HashMap::from([(WIFI.to_string(), props)]),
-        )]);
+        let tree = HashMap::from([(path, HashMap::from([(WIFI.to_string(), props)]))]);
         objects.handle(&ObjectEvent::Sync(tree));
         assert_eq!(device_for_ap(&objects, "/ap0").as_deref(), Some("/dev0"));
     }

@@ -112,12 +112,12 @@ impl DamagePlan {
 
         // Layout path: Full / boundary tree resolution with hierarchical pruning
         let root_node = arena.get(root);
-        let root_rect = ResolvedRect::new(
-            0.0,
-            0.0,
-            root_node.resolved_rect.width,
-            root_node.resolved_rect.height,
-        );
+        let root_rect = ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(root_node.resolved_rect.width)
+            .height(root_node.resolved_rect.height)
+            .build();
         let root_clip = if root_node.style.clip.any() {
             Some(root_node.style.clip.bound(&root_rect))
         } else {
@@ -245,19 +245,19 @@ fn overlay_lane(
         return viewport_box;
     }
     let lane = if delta.y != 0.0 {
-        ResolvedRect::new(
-            own.x - 1.0,
-            viewport_box.y,
-            own.width + 2.0,
-            viewport_box.height,
-        )
+        ResolvedRect::builder()
+            .x(own.x - 1.0)
+            .y(viewport_box.y)
+            .width(own.width + 2.0)
+            .height(viewport_box.height)
+            .build()
     } else {
-        ResolvedRect::new(
-            viewport_box.x,
-            own.y - 1.0,
-            viewport_box.width,
-            own.height + 2.0,
-        )
+        ResolvedRect::builder()
+            .x(viewport_box.x)
+            .y(own.y - 1.0)
+            .width(viewport_box.width)
+            .height(own.height + 2.0)
+            .build()
     };
     lane.intersect(&viewport_box)
 }
@@ -266,7 +266,12 @@ fn overlay_lane(
 fn absolute_box(arena: &TreeArena, id: NodeId) -> ResolvedRect {
     let origin = arena.node_absolute_point(id);
     let rect = arena.get(id).resolved_rect;
-    ResolvedRect::new(origin.x, origin.y, rect.width, rect.height)
+    ResolvedRect::builder()
+        .x(origin.x)
+        .y(origin.y)
+        .width(rect.width)
+        .height(rect.height)
+        .build()
 }
 
 /// Recomputes `subtree_bounds` for every ancestor of the dirty roots.
@@ -333,12 +338,12 @@ fn ancestor_clipping(arena: &TreeArena, id: NodeId) -> (Option<Clip>, Option<Res
         let node = arena.get(parent);
         if node.style.clip.any() {
             let origin = arena.node_absolute_point(parent);
-            let box_rect = ResolvedRect::new(
-                origin.x,
-                origin.y,
-                node.resolved_rect.width,
-                node.resolved_rect.height,
-            );
+            let box_rect = ResolvedRect::builder()
+                .x(origin.x)
+                .y(origin.y)
+                .width(node.resolved_rect.width)
+                .height(node.resolved_rect.height)
+                .build();
             let axes = node.style.clip;
             clip = Some(clip.map_or_else(|| axes.bound(&box_rect), |c| axes.narrow(c, &box_rect)));
             // Innermost wins: ancestors overwrite only when nothing closer set.
@@ -402,7 +407,9 @@ fn resolve_shift(
     let (true, Some(raw_viewport), Some(old)) = (transform_only, context.viewport, old) else {
         return false;
     };
-    let viewport = context.clip.map_or(raw_viewport, |clip| clip.restrict(&raw_viewport));
+    let viewport = context
+        .clip
+        .map_or(raw_viewport, |clip| clip.restrict(&raw_viewport));
     if viewport.is_empty() {
         return false;
     }
@@ -544,7 +551,12 @@ fn resolve_spatial_and_damage(
         if local_tx != Transform::IDENTITY {
             tx = tx.multiply(&local_tx);
         }
-        (tx, node.style.clip, node.style.clip.any() && node.style.scrollable, painted)
+        (
+            tx,
+            node.style.clip,
+            node.style.clip.any() && node.style.scrollable,
+            painted,
+        )
     };
 
     let node_abs = node_tx.transform_point(Point::new(0.0, 0.0));
@@ -570,13 +582,26 @@ fn resolve_spatial_and_damage(
     let shifted = resolve_shift(arena, id, full_bounds, context, damage);
 
     let next_clip = if clip_axes.any() {
-        let box_rect = ResolvedRect::new(node_abs.x, node_abs.y, painted.width, painted.height);
-        Some(active_clip.map_or_else(|| clip_axes.bound(&box_rect), |c| clip_axes.narrow(c, &box_rect)))
+        let box_rect = ResolvedRect::builder()
+            .x(node_abs.x)
+            .y(node_abs.y)
+            .width(painted.width)
+            .height(painted.height)
+            .build();
+        Some(active_clip.map_or_else(
+            || clip_axes.bound(&box_rect),
+            |c| clip_axes.narrow(c, &box_rect),
+        ))
     } else {
         active_clip
     };
     let next_viewport = if is_scroll_viewport {
-        let box_rect = ResolvedRect::new(node_abs.x, node_abs.y, painted.width, painted.height);
+        let box_rect = ResolvedRect::builder()
+            .x(node_abs.x)
+            .y(node_abs.y)
+            .width(painted.width)
+            .height(painted.height)
+            .build();
         Some(box_rect)
     } else {
         scroll_viewport
@@ -620,7 +645,11 @@ fn resolve_spatial_and_damage(
     n.state.paint.last_painted_bounds = Some(full_bounds);
     n.state.paint.last_painted_flow = Some(flow_bounds);
     n.state.paint.subtree_bounds = subtree_bounds;
-    n.state.core.subtree_static = if proven { StaticProof::Static } else { StaticProof::Dynamic };
+    n.state.core.subtree_static = if proven {
+        StaticProof::Static
+    } else {
+        StaticProof::Dynamic
+    };
     subtree_bounds
 }
 

@@ -1,9 +1,9 @@
 // Responsibility: Proof that `enter="… stagger 0.04"` on the element is the same
 // spacing the `Stagger` builder computes — the index is the engine's, not the author's.
 
-use super::*;
 use super::super::imports::ChildSegment;
 use super::super::imports::{Engine, Position, Transform};
+use super::*;
 
 /// A row that enters with the given declaration, keyed by its index so the
 /// test can read it back.
@@ -19,8 +19,12 @@ fn entering_row(index: usize, declaration: &ExitDeclaration) -> Element {
         key: Some(Key::from(format!("row{index}"))),
         providers: Vec::new(),
         core: Default::default(),
-        width: Some(crate::foundation::Sizing::of(crate::foundation::Size::Fixed(100.0))),
-        height: Some(crate::foundation::Sizing::of(crate::foundation::Size::Fixed(20.0))),
+        width: Some(crate::foundation::Sizing::of(
+            crate::foundation::Size::Fixed(100.0),
+        )),
+        height: Some(crate::foundation::Sizing::of(
+            crate::foundation::Size::Fixed(20.0),
+        )),
         transform: Transform::IDENTITY,
         paint: Default::default(),
         layout: Default::default(),
@@ -58,11 +62,8 @@ fn entering_row(index: usize, declaration: &ExitDeclaration) -> Element {
 /// delay by child index. This pins that the spacing is exactly `Stagger`'s.
 #[test]
 fn the_element_site_stagger_is_one_offset_per_child_index() {
-    let declaration = ExitDeclaration::parse(
-        "opacity 0 stagger 0.04",
-        Transition::ease(0.2),
-    )
-    .expect("the phase grammar takes the stagger word");
+    let declaration = ExitDeclaration::parse("opacity 0 stagger 0.04", Transition::ease(0.2))
+        .expect("the phase grammar takes the stagger word");
     assert_eq!(declaration.stagger, Some(0.04));
 
     let mut engine = Engine::headless(400, 300);
@@ -85,8 +86,12 @@ fn the_element_site_stagger_is_one_offset_per_child_index() {
         key: None,
         providers: Vec::new(),
         core: Default::default(),
-        width: Some(crate::foundation::Sizing::of(crate::foundation::Size::Fixed(400.0))),
-        height: Some(crate::foundation::Sizing::of(crate::foundation::Size::Fixed(300.0))),
+        width: Some(crate::foundation::Sizing::of(
+            crate::foundation::Size::Fixed(400.0),
+        )),
+        height: Some(crate::foundation::Sizing::of(
+            crate::foundation::Size::Fixed(300.0),
+        )),
         transform: Transform::IDENTITY,
         paint: Default::default(),
         layout: Default::default(),

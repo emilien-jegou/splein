@@ -5,7 +5,7 @@ use riode::paint::props::*;
 // The desktop toolkit: XDG entries and icons, read live.
 use riode_toolkit_desktop::{use_desktop_entries, use_icon_theme, AppEntry, IconTheme};
 
-/// One question, asked outside the view: a `{…}` child is a value, and a branch written there is
+/// One question, asked outside the view: a braced child is a value, and a branch written there is
 /// refused on purpose.
 fn Pgdesktop_themed(icons: &IconTheme, icon: &str) -> &'static str {
     if icons.has(icon) { "Pgdesktop_themed" } else { "unthemed" }

@@ -17,8 +17,8 @@ use std::rc::Rc;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::IntoElement;
-use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
 use riode_core::foundation::Sizing;
+use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::tree::NodeId;
 use riode_macros::{axes, component, expose};
@@ -145,7 +145,12 @@ fn two_children_configure_a_third_with_no_signal_of_their_own() {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root: Element = cx.enter_keyed("form", || FormProps::props().build());
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     frame(&mut engine);
 
@@ -186,7 +191,9 @@ fn two_children_configure_a_third_with_no_signal_of_their_own() {
         "a prop derived from two children's axes follows both"
     );
     assert!(
-        leaves(&engine).iter().any(|(_, w)| (*w - 100.0).abs() < 0.01),
+        leaves(&engine)
+            .iter()
+            .any(|(_, w)| (*w - 100.0).abs() < 0.01),
         "and the width is the one that reached layout"
     );
 }
@@ -197,7 +204,12 @@ fn a_body_publishes_an_axis_it_does_not_own() {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root: Element = cx.enter_keyed("page", || PageProps::props().build());
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     frame(&mut engine);
 

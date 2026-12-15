@@ -81,12 +81,9 @@ fn with_properties_proxy(name: &str, job: impl FnOnce(&zbus::blocking::Proxy)) {
         tracing::warn!(target: "riode::toolkit", "{name}: no session bus");
         return;
     };
-    let Ok(proxy) = zbus::blocking::Proxy::new(
-        &conn,
-        name,
-        PLAYER_PATH,
-        "org.freedesktop.DBus.Properties",
-    ) else {
+    let Ok(proxy) =
+        zbus::blocking::Proxy::new(&conn, name, PLAYER_PATH, "org.freedesktop.DBus.Properties")
+    else {
         tracing::warn!(target: "riode::toolkit", "{name}: no properties proxy");
         return;
     };

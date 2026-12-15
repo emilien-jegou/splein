@@ -27,11 +27,18 @@ pub struct RectVector {
     pub h: f32,
 }
 
+#[bon::bon]
 impl RectVector {
     /// A vector with every component at zero.
-    pub const ZERO: Self = Self::new(0.0, 0.0, 0.0, 0.0);
+    pub const ZERO: Self = Self {
+        x: 0.0,
+        y: 0.0,
+        w: 0.0,
+        h: 0.0,
+    };
 
     /// Builds a vector from four components.
+    #[builder]
     pub const fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
         Self { x, y, w, h }
     }
@@ -43,7 +50,12 @@ impl RectVector {
 
     /// Rebuilds from integration order.
     fn from_array(v: [f32; 4]) -> Self {
-        Self::new(v[0], v[1], v[2], v[3])
+        Self {
+            x: v[0],
+            y: v[1],
+            w: v[2],
+            h: v[3],
+        }
     }
 
     /// Component-wise distance used for settle detection.
@@ -138,8 +150,10 @@ pub struct RectTrack {
     pub spring: Spring,
 }
 
+#[bon::bon]
 impl RectTrack {
     /// Starts a track at `from` heading toward `to`, launching with `velocity`.
+    #[builder]
     pub fn new(spring: Spring, from: RectVector, to: RectVector, velocity: RectVector) -> Self {
         Self {
             position: from,

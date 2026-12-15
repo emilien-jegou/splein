@@ -23,10 +23,30 @@ pub fn fill(rect: ResolvedRect, color: Color) -> SceneCommand {
 pub fn outline(rect: ResolvedRect, color: Color, thickness: f32) -> Vec<SceneCommand> {
     let inner_y = rect.y + thickness;
     let inner_h = (rect.height - thickness * 2.0).max(0.0);
-    let top = ResolvedRect::new(rect.x, rect.y, rect.width, thickness);
-    let bottom = ResolvedRect::new(rect.x, rect.bottom() - thickness, rect.width, thickness);
-    let left = ResolvedRect::new(rect.x, inner_y, thickness, inner_h);
-    let right = ResolvedRect::new(rect.right() - thickness, inner_y, thickness, inner_h);
+    let top = ResolvedRect::builder()
+        .x(rect.x)
+        .y(rect.y)
+        .width(rect.width)
+        .height(thickness)
+        .build();
+    let bottom = ResolvedRect::builder()
+        .x(rect.x)
+        .y(rect.bottom() - thickness)
+        .width(rect.width)
+        .height(thickness)
+        .build();
+    let left = ResolvedRect::builder()
+        .x(rect.x)
+        .y(inner_y)
+        .width(thickness)
+        .height(inner_h)
+        .build();
+    let right = ResolvedRect::builder()
+        .x(rect.right() - thickness)
+        .y(inner_y)
+        .width(thickness)
+        .height(inner_h)
+        .build();
     vec![
         fill(top, color),
         fill(bottom, color),
@@ -37,6 +57,7 @@ pub fn outline(rect: ResolvedRect, color: Color, thickness: f32) -> Vec<SceneCom
 
 /// The label: badge rect first, then the shaped run's glyphs on top, inset by
 /// the badge's own padding. `origin` is where the glyphs start.
+#[bon::builder]
 pub fn label(
     badge: ResolvedRect,
     origin: Point,

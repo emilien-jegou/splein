@@ -146,7 +146,7 @@ pub fn build_ui() -> impl IntoElement {
                 <text fs=24.0 fw=700 color=Color::WHITE>
                     "Shader-Level Post-Processing & Blending"
                 </text>
-                <text fs=13.0 color={0xA6ADC8}>
+                <text fs=13.0 color=0xA6ADC8>
                     "Live subtrees distorted by post-composite shaders and non-linear blend modes"
                 </text>
             </col>
@@ -189,13 +189,13 @@ pub fn build_ui() -> impl IntoElement {
                     items="center"
                     justify="space_between"
                 >
-                    <text fs=12.0 fw=600 color={0xCDD6F4}>
+                    <text fs=12.0 fw=600 color=0xCDD6F4>
                         "SURFACE + OVERLAY"
                     </text>
                     <text fs=20.0 fw=700 color=Color::WHITE>
                         "Squircle Card"
                     </text>
-                    <text fs=12.0 color={0xF5C2E7}>
+                    <text fs=12.0 color=0xF5C2E7>
                         "Gold border overlay"
                     </text>
                 </col>
@@ -211,13 +211,13 @@ pub fn build_ui() -> impl IntoElement {
                     items="center"
                     justify="space_between"
                 >
-                    <text fs=12.0 fw=600 color={0xA6E3A1}>
+                    <text fs=12.0 fw=600 color=0xA6E3A1>
                         "SUBTREE BLEND"
                     </text>
                     <text fs=20.0 fw=700 color=Color::WHITE>
                         "Screen Composite"
                     </text>
-                    <text fs=14.0 fw=700 color={0x94E2D5} blend=BlendMode::Additive>
+                    <text fs=14.0 fw=700 color=0x94E2D5 blend=BlendMode::Additive>
                         "Additive Glow Text"
                     </text>
                 </col>
@@ -230,10 +230,10 @@ pub fn build_ui() -> impl IntoElement {
                 fill=0x1E1E2E
                 py=10.0
                 px=20.0
-            >
-                <text fs=12.0 color={0x9399B2}>
+             >
+
                     "Zero fixed-function GPU blend state permutations — 100% shader-evaluated"
-                </text>
+
             </g>
         </col>
     }

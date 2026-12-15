@@ -13,7 +13,9 @@
 mod common;
 
 use common::{paint, renderer as fresh, HEIGHT, WIDTH};
-use riode_core::foundation::{Chain, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect};
+use riode_core::foundation::{
+    Chain, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect,
+};
 use riode_core::render::DamageRegion;
 use riode_core::scene::command::{LayerId, SceneCommand};
 use riode_core::scene::scene::Scene;
@@ -61,12 +63,24 @@ impl Pass for LookAside {
 }
 
 fn card() -> ResolvedRect {
-    ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3)
+    ResolvedRect::builder()
+        .x(CARD.0)
+        .y(CARD.1)
+        .width(CARD.2)
+        .height(CARD.3)
+        .build()
 }
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 
@@ -84,7 +98,12 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 /// One isolated card whose composite reads its own content sideways, over a flat background.
 fn content_scene() -> Scene {
     let mut scene = Scene::new();
-    let viewport = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let viewport = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build();
     let mut base = scene.new_chunk(viewport, Point::ZERO);
     base.push(solid(viewport, 0xFFFFFF));
     scene.push_chunk(base);
@@ -111,10 +130,22 @@ fn content_scene() -> Scene {
 #[test]
 fn a_content_reader_repaints_its_whole_box() {
     let (mut renderer, mut readback) = fresh();
-    paint(&mut renderer, &mut readback, &content_scene(), &full_damage());
+    paint(
+        &mut renderer,
+        &mut readback,
+        &content_scene(),
+        &full_damage(),
+    );
 
     let mut left_half = DamageRegion::new();
-    left_half.push(ResolvedRect::new(CARD.0, CARD.1, CARD.2 / 2.0, CARD.3));
+    left_half.push(
+        ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2 / 2.0)
+            .height(CARD.3)
+            .build(),
+    );
     let partial = paint(&mut renderer, &mut readback, &content_scene(), &left_half);
 
     let (mut reference, mut reference_readback) = fresh();

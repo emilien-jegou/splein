@@ -56,20 +56,43 @@ enum Phase {
 
 fn scene(boundary: Boundary, phase: Phase) -> Scene {
     let (x, y, w, h) = BOX;
-    let boxed = ResolvedRect::new(x, y, w, h);
+    let boxed = ResolvedRect::builder().x(x).y(y).width(w).height(h).build();
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     // Two hard halves, so the capture's right edge is unambiguous: the clamped read repeats blue.
-    chunk.push(solid(ResolvedRect::new(0.0, 0.0, SEAM, HEIGHT as f32), RED));
     chunk.push(solid(
-        ResolvedRect::new(SEAM, 0.0, WIDTH as f32 - SEAM - EDGE, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(SEAM)
+            .height(HEIGHT as f32)
+            .build(),
+        RED,
+    ));
+    chunk.push(solid(
+        ResolvedRect::builder()
+            .x(SEAM)
+            .y(0.0)
+            .width(WIDTH as f32 - SEAM - EDGE)
+            .height(HEIGHT as f32)
+            .build(),
         BLUE,
     ));
     chunk.push(solid(
-        ResolvedRect::new(WIDTH as f32 - EDGE, 0.0, EDGE, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(WIDTH as f32 - EDGE)
+            .y(0.0)
+            .width(EDGE)
+            .height(HEIGHT as f32)
+            .build(),
         GREEN,
     ));
     chunk.push(SceneCommand::BeginLayer {
@@ -178,7 +201,11 @@ fn a_uv_folded_inside_the_texture_can_still_be_outside_the_copy() {
 #[test]
 fn a_composite_read_past_the_capture_obeys_the_declared_boundary() {
     let clamped = pixel(&render(Boundary::Clamp, Phase::Composite), INSIDE, ROW);
-    let transparent = pixel(&render(Boundary::Transparent, Phase::Composite), INSIDE, ROW);
+    let transparent = pixel(
+        &render(Boundary::Transparent, Phase::Composite),
+        INSIDE,
+        ROW,
+    );
 
     assert!(
         clamped[1] > 200 && clamped[0] < 60 && clamped[2] < 60,

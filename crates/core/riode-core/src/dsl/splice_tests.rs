@@ -11,7 +11,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// A run factory that records every string handed to it.
-fn recorder() -> (Rc<RefCell<Vec<String>>>, impl FnMut(Prop<String>) -> Element) {
+fn recorder() -> (
+    Rc<RefCell<Vec<String>>>,
+    impl FnMut(Prop<String>) -> Element,
+) {
     let seen = Rc::new(RefCell::new(Vec::new()));
     let sink = Rc::clone(&seen);
     let run = move |content: Prop<String>| {

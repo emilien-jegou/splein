@@ -59,13 +59,12 @@ pub(super) fn parse_shadow(
     })?;
     let shadow = base;
     let (inset, layers) = match spec {
-        riode_primitives_grammar::shadow::Spec::None => return Ok(quote! { #shadow::elevation(0.0) }),
+        riode_primitives_grammar::shadow::Spec::None => {
+            return Ok(quote! { #shadow::elevation(0.0) })
+        }
         riode_primitives_grammar::shadow::Spec::Elevation(elevation) => {
             let elevation = finite_number(elevation, input.span(), prop, input)?;
-            return Ok(with_inset(
-                quote! { #shadow::elevation(#elevation) },
-                false,
-            ));
+            return Ok(with_inset(quote! { #shadow::elevation(#elevation) }, false));
         }
         riode_primitives_grammar::shadow::Spec::Layers { inset, layers } => (inset, layers),
     };
@@ -81,7 +80,15 @@ pub(super) fn parse_shadow(
                 Some(token) => parse_single_color(prop, input, token)?,
                 None => quote! { ::riode::foundation::Color::BLACK },
             };
-            parsed.push(quote! { #shadow::web_like(#ox, #oy, #blur, #spread, #color) });
+            parsed.push(quote! {
+                #shadow::web_like()
+                    .offset_x(#ox)
+                    .offset_y(#oy)
+                    .blur(#blur)
+                    .spread(#spread)
+                    .color(#color)
+                    .call()
+            });
         } else {
             parsed.push(quote! { .add_layer(#ox, #oy, #blur) });
         }
@@ -101,8 +108,6 @@ fn with_inset(base: TokenStream2, inset: bool) -> TokenStream2 {
     }
 }
 
-
-
 #[cfg(test)]
 mod shadow_tests {
     use super::*;
@@ -121,7 +126,9 @@ mod shadow_tests {
     /// {blur} 0pt #00000040"` names.
     #[test]
     fn a_hole_lowers_to_a_dynamic_prop() {
-        let lowered = shadow("0 8 {blur} 0 #00000040").expect("a holed shadow lowers").to_string();
+        let lowered = shadow("0 8 {blur} 0 #00000040")
+            .expect("a holed shadow lowers")
+            .to_string();
         assert!(
             lowered.contains("Prop :: Dynamic"),
             "the value is built at read time: {lowered}"

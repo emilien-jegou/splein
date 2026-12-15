@@ -1,8 +1,8 @@
 // Responsibility: The window's vocabulary — spans, coordinates, edges, growth quanta — and the one
 // per-axis extent rule that turns a track table into the size a content box states.
 
-use super::range::ratchet;
 use super::super::tracks::ScrollTrack;
+use super::range::ratchet;
 use std::ops::{Range, RangeFrom, RangeFull};
 
 /// One axis of logical indices: where it begins, and where it stops (or `None` for open).
@@ -138,7 +138,9 @@ pub(super) fn axis_extent(args: AxisExtent<'_>) -> f64 {
     }
     let quantum = match args.grow {
         Grow::Page => args.viewport,
-        Grow::Cell => args.track.size(args.track.index_at(args.offset + args.viewport)) as f64,
+        Grow::Cell => args
+            .track
+            .size(args.track.index_at(args.offset + args.viewport)) as f64,
         Grow::Px(px) => px as f64,
         Grow::None => return args.claimed.max(args.viewport.max(1.0) * 2.0),
     };

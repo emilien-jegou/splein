@@ -101,7 +101,12 @@ fn laid_out(root: fn() -> Element, frames: usize) -> Engine {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed("insets", root);
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, HOST.0, HOST.1);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(HOST.0)
+        .height(HOST.1)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     for _ in 0..frames {
         engine.advance(1.0 / 60.0);
@@ -152,8 +157,14 @@ fn an_inset_wins_its_own_axis_and_anchor_keeps_the_other() {
     // companion prop for a point: the inset's name is the edge it moves.
     let engine = layout(|| probe::DockedAcrossProps::props().build());
     let boxed = rect(&engine, "box");
-    assert_eq!(boxed.x, 300.0, "`anchor` still supplies the horizontal answer");
-    assert_eq!(boxed.y, 10.0, "the stated `top` beats the anchor's vertical answer");
+    assert_eq!(
+        boxed.x, 300.0,
+        "`anchor` still supplies the horizontal answer"
+    );
+    assert_eq!(
+        boxed.y, 10.0,
+        "the stated `top` beats the anchor's vertical answer"
+    );
 }
 
 #[test]

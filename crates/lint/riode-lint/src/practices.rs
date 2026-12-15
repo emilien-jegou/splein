@@ -11,22 +11,14 @@ use crate::elements;
 use crate::files;
 use crate::practices_table::{Matcher, MAX_POSITIONAL};
 
+use crate::practices_matchers::{
+    binds_identity_to_display, double_signal_call, is_hook, is_opaque, last_segment,
+    parses_a_literal,
+};
 /// Re-exported so the policy's printout and hints read the one table without
 /// knowing it moved.
 pub(crate) use crate::practices_table::PRACTICES;
 use crate::Config;
-
-/// Arguments whose meaning cannot be read at the call site.
-const OPAQUE_ARGUMENTS: &[&str] = &[
-    "true",
-    "false",
-    "None",
-    "vec![]",
-    "Vec::new()",
-    "Default::default()",
-    "\"\"",
-    "&[]",
-];
 
 /// Collects one finding per site of every rule in [`PRACTICES`].
 ///
@@ -37,17 +29,42 @@ const OPAQUE_ARGUMENTS: &[&str] = &[
 /// `=` and a quote; a call's own argument list, counted at depth zero.
 pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
     let mut violations = Violations::new();
-    for path in files::rust_files(root, config) {
-        let relative = files::relative(root, &path);
-        if !files::is_test_path(&relative) {
-            violations.extend(FileScan::new(&relative, files::lines(&path)).inspect());
-        }
+    let sources: Vec<_> = files::rust_files(root, config)
+        .into_iter()
+        .map(|path| {
+            let relative = files::relative(root, &path);
+            (relative, files::lines(&path))
+        })
+        .filter(|(relative, _)| !files::is_test_path(relative))
+        .collect();
+    let mut signal_fields = std::collections::HashSet::new();
+    let mut signal_methods = std::collections::HashSet::new();
+    for (_, lines) in &sources {
+        let test_regions = files::cfg_test_regions(lines);
+        let shipped: Vec<_> = lines
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| {
+                !test_regions
+                    .iter()
+                    .any(|(start, end)| *index + 1 >= *start && *index + 1 <= *end)
+            })
+            .map(|(_, line)| line.clone())
+            .collect();
+        signal_fields.extend(crate::practices_matchers::signal_fields(&shipped));
+        signal_methods.extend(crate::practices_matchers::signal_methods(&shipped));
+    }
+    for (relative, lines) in sources {
+        violations
+            .extend(FileScan::new(&relative, lines, &signal_fields, &signal_methods).inspect());
     }
     violations
 }
 
 struct FileScan<'a> {
     relative: &'a str,
+    signal_fields: &'a std::collections::HashSet<String>,
+    signal_methods: &'a std::collections::HashSet<String>,
     lines: Vec<String>,
     allowed: Allowed,
     test_regions: Vec<(usize, usize)>,
@@ -55,11 +72,18 @@ struct FileScan<'a> {
 }
 
 impl<'a> FileScan<'a> {
-    fn new(relative: &'a str, lines: Vec<String>) -> Self {
+    fn new(
+        relative: &'a str,
+        lines: Vec<String>,
+        signal_fields: &'a std::collections::HashSet<String>,
+        signal_methods: &'a std::collections::HashSet<String>,
+    ) -> Self {
         let allowed = Allowed::read(&lines);
         let test_regions = files::cfg_test_regions(&lines);
         Self {
             relative,
+            signal_fields,
+            signal_methods,
             lines,
             allowed,
             test_regions,
@@ -94,6 +118,9 @@ impl<'a> FileScan<'a> {
                         needles.iter().any(|needle| parses_a_literal(line, needle))
                     }
                     Matcher::DisplayIdentity => binds_identity_to_display(line),
+                    Matcher::DoubleSignalCall => {
+                        double_signal_call(line, self.signal_fields, self.signal_methods)
+                    }
                     Matcher::OpaqueArguments
                     | Matcher::HookArity
                     | Matcher::Call(_)
@@ -192,7 +219,8 @@ impl<'a> FileScan<'a> {
                 | Matcher::RedundantBraces
                 | Matcher::PropSeparator
                 | Matcher::DisplayIdentity
-                | Matcher::LongBody => false,
+                | Matcher::LongBody
+                | Matcher::DoubleSignalCall => false,
             };
             if found {
                 record(
@@ -225,58 +253,6 @@ fn element_sites(matcher: &Matcher, text: &str) -> Vec<usize> {
     }
 }
 
-/// Whether `line` bounds a type parameter by `Display` or `ToString`.
-///
-/// The needle is the bound sign in front of the word, not the word: `fmt::Display`
-/// and `riode::Display` are paths, and a plain substring rule would report every
-/// one of them as an identity by rendering.
-fn binds_identity_to_display(line: &str) -> bool {
-    ["Display", "ToString"].iter().any(|word| {
-        line.match_indices(word).any(|(at, _)| {
-            let after = &line[at + word.len()..];
-            if after.starts_with(|c: char| c.is_alphanumeric() || c == '_') {
-                return false; // `DisplayList` is another word
-            }
-            let before = line[..at].trim_end();
-            match before.chars().next_back() {
-                Some('+') => true,
-                Some(':') => !before[..before.len() - 1].trim_end().ends_with(':'),
-                _ => false,
-            }
-        })
-    })
-}
-
-/// Whether `line` parses one of `needle`'s grammars from a string literal.
-fn parses_a_literal(line: &str, needle: &str) -> bool {
-    line.match_indices(needle).any(|(at, _)| {
-        let Some(rest) = line[at + needle.len()..].strip_prefix('(') else {
-            return false;
-        };
-        is_literal(rest.trim_start())
-    })
-}
-
-/// Whether `text` opens with a string literal, raw (`r"…"`, `r#"…"#`) or not.
-fn is_literal(text: &str) -> bool {
-    text.starts_with('"') || text.starts_with("r\"") || text.starts_with("r#")
-}
-
-/// Whether an argument's meaning is unreadable at the call site.
-fn is_opaque(argument: &str) -> bool {
-    OPAQUE_ARGUMENTS.contains(&argument.trim())
-}
-
-/// Whether `callee`'s last path segment is a hook.
-fn is_hook(callee: &str) -> bool {
-    last_segment(callee).starts_with("use_")
-}
-
-/// The last segment of a path callee: `riode::use_layout` reports `use_layout`.
-fn last_segment(callee: &str) -> &str {
-    callee.rsplit("::").next().unwrap_or(callee)
-}
-
 #[cfg(test)]
 #[path = "fixture.rs"]
 mod fixture;
@@ -284,6 +260,10 @@ mod fixture;
 #[cfg(test)]
 #[path = "practices_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "practices_double_call_tests.rs"]
+mod double_call_tests;
 
 #[cfg(test)]
 #[path = "practices_spelling_tests.rs"]

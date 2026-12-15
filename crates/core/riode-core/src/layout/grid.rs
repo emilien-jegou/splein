@@ -174,7 +174,11 @@ impl Grid {
         refused: SmallVec<[(usize, Refusal); 2]>,
         bound: Option<usize>,
     ) -> Self {
-        let cross = places.iter().map(|place| place.cross_end()).max().unwrap_or(0);
+        let cross = places
+            .iter()
+            .map(|place| place.cross_end())
+            .max()
+            .unwrap_or(0);
         let mut starts: SmallVec<[usize; 8]> = SmallVec::from_elem(0, cross + 1);
         for place in &places {
             for track in place.cross..place.cross_end() {
@@ -396,7 +400,11 @@ pub(crate) fn plan(main: usize, bound: Option<usize>, wants: &[Want], pack: Pack
     let dense = pack.is_dense();
     let mut cursor = (0, 0);
     for (item, want) in pending {
-        let start = if dense { (0, 0) } else { want.cursor_after(cursor) };
+        let start = if dense {
+            (0, 0)
+        } else {
+            want.cursor_after(cursor)
+        };
         let mut refusal = None;
         // A stated line is the only line this box may take.
         let placed = match want.at_cross {

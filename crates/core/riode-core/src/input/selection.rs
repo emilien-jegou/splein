@@ -845,10 +845,7 @@ pub(crate) fn collapse_caret_at_start(arena: &mut TreeArena, node: NodeId) {
     let Some(primitive) = arena.get(node).kind.primitive_rc() else {
         return;
     };
-    primitive.set_selected_span(
-        &mut arena.get_mut(node).state,
-        Some(ContentSpan::new(0, 0)),
-    );
+    primitive.set_selected_span(&mut arena.get_mut(node).state, Some(ContentSpan::new(0, 0)));
 }
 
 #[inline(always)]
@@ -940,17 +937,8 @@ fn cross_ranges(
     root: Option<NodeId>,
     active: &ActiveSelection,
 ) -> Vec<(NodeId, ContentSpan, SelectionGranularity)> {
-    // Single-node expansion (no hit root, or anchor and focus in one leaf):
-    // snap both endpoints, then apply the leaf's granularity expansion —
-    // exactly the per-leaf math the leaf protocol provides.
-    let single_node_span = |id: NodeId| single_node_span(arena, active, id);
     let Some(root) = root else {
-        if arena.is_valid(active.anchor_node) {
-            if let Some((span, gran)) = single_node_span(active.anchor_node) {
-                return vec![(active.anchor_node, span, gran)];
-            }
-        }
-        return vec![];
+        return single_node_range(arena, active);
     };
     let order = selectable_order(arena, root);
     let ia = order.iter().position(|id| *id == active.anchor_node);
@@ -959,54 +947,76 @@ fn cross_ranges(
         return vec![];
     };
     if active.anchor_node == active.focus_node {
-        if let Some((span, gran)) = single_node_span(active.anchor_node) {
-            return vec![(active.anchor_node, span, gran)];
-        }
+        return single_node_range(arena, active);
+    }
+    multi_node_ranges(arena, &order, active, ia, ib)
+}
+
+fn single_node_range(
+    arena: &TreeArena,
+    active: &ActiveSelection,
+) -> Vec<(NodeId, ContentSpan, SelectionGranularity)> {
+    if !arena.is_valid(active.anchor_node) {
         return vec![];
     }
+    single_node_span(arena, active, active.anchor_node)
+        .map(|(span, gran)| vec![(active.anchor_node, span, gran)])
+        .unwrap_or_default()
+}
+
+fn multi_node_ranges(
+    arena: &TreeArena,
+    order: &[NodeId],
+    active: &ActiveSelection,
+    ia: usize,
+    ib: usize,
+) -> Vec<(NodeId, ContentSpan, SelectionGranularity)> {
     let (lo, hi) = if ia <= ib { (ia, ib) } else { (ib, ia) };
     let forward = ia <= ib;
-    // Multi-node path: edge leaves are clipped to their sub-range (the word
-    // boundary of the snapped endpoint toward the interior), interior leaves
-    // fully covered. Mirrors the endpoint math the single-node path skips.
-    let endpoint_span = |id: NodeId, at: usize, edge_at_start: bool| {
-        endpoint_span(arena, active, id, at, edge_at_start)
-    };
+    // Clip the edge leaves to their endpoint sub-ranges and fully cover interior leaves.
     let mut out = Vec::with_capacity(hi - lo + 1);
     for (i, id) in order.iter().copied().enumerate() {
-        if i < lo || i > hi {
-            continue;
-        }
-        let len = content_len(arena, id);
-        if id == active.anchor_node {
-            if let Some((s, e)) = endpoint_span(id, active.anchor, forward) {
-                out.push((
-                    id,
-                    ContentSpan::new(if forward { s } else { e }, if forward { e } else { s }),
-                    SelectionGranularity::Character,
-                ));
-            }
-        } else if id == active.focus_node {
-            if let Some((s, e)) = endpoint_span(id, active.focus, !forward) {
-                out.push((
-                    id,
-                    ContentSpan::new(if forward { s } else { e }, if forward { e } else { s }),
-                    SelectionGranularity::Character,
-                ));
-            }
-        } else if len > 0 {
-            out.push((
-                id,
-                if forward {
-                    ContentSpan::new(0, len)
-                } else {
-                    ContentSpan::new(len, 0)
-                },
-                SelectionGranularity::Character,
-            ));
+        if (lo..=hi).contains(&i) {
+            append_cross_range(arena, active, &mut out, id, forward);
         }
     }
     out
+}
+
+fn append_cross_range(
+    arena: &TreeArena,
+    active: &ActiveSelection,
+    out: &mut Vec<(NodeId, ContentSpan, SelectionGranularity)>,
+    id: NodeId,
+    forward: bool,
+) {
+    let edge = if id == active.anchor_node {
+        Some((active.anchor, forward))
+    } else if id == active.focus_node {
+        Some((active.focus, !forward))
+    } else {
+        None
+    };
+    if let Some((at, edge_at_start)) = edge {
+        if let Some((start, end)) = endpoint_span(arena, active, id, at, edge_at_start) {
+            let span = if forward {
+                ContentSpan::new(start, end)
+            } else {
+                ContentSpan::new(end, start)
+            };
+            out.push((id, span, SelectionGranularity::Character));
+        }
+        return;
+    }
+    let len = content_len(arena, id);
+    if len > 0 {
+        let span = if forward {
+            ContentSpan::new(0, len)
+        } else {
+            ContentSpan::new(len, 0)
+        };
+        out.push((id, span, SelectionGranularity::Character));
+    }
 }
 
 fn paint_cross_selection(

@@ -3,11 +3,11 @@
 // stage that renders nonsense is caught by numbers instead of by eye.
 
 use riode::foundation::{Chain, Color, LayerPaint, Needs, Pass, Point, ResolvedRect};
+use riode::paint::{Fill, Glass};
 use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
-use riode::paint::{Fill, Glass};
 
 const W: u32 = 480;
 const H: u32 = 320;
@@ -19,7 +19,14 @@ const CTRL_STRIP: (f32, f32) = (240.0, 246.0);
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+    );
     damage
 }
 
@@ -32,13 +39,28 @@ fn px(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {
 fn scene_with(page: u32, stages: Vec<Box<dyn Pass>>) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         Point::ZERO,
     );
     // A drawn white page, not the clear colour: the backdrop snapshot must contain it.
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
-        extent: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        rect: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(page).into()),
             ..LayerPaint::default()
@@ -46,8 +68,18 @@ fn scene_with(page: u32, stages: Vec<Box<dyn Pass>>) -> Scene {
     });
     for (x0, x1) in [NEAR_STRIP, CTRL_STRIP] {
         chunk.push(SceneCommand::DrawSurface {
-            rect: ResolvedRect::new(x0, 60.0, x1 - x0, 200.0),
-            extent: ResolvedRect::new(x0, 60.0, x1 - x0, 200.0),
+            rect: ResolvedRect::builder()
+                .x(x0)
+                .y(60.0)
+                .width(x1 - x0)
+                .height(200.0)
+                .build(),
+            extent: ResolvedRect::builder()
+                .x(x0)
+                .y(60.0)
+                .width(x1 - x0)
+                .height(200.0)
+                .build(),
             paint: LayerPaint {
                 surface: Some(Fill::solid(0x000000).into()),
                 ..LayerPaint::default()
@@ -56,8 +88,18 @@ fn scene_with(page: u32, stages: Vec<Box<dyn Pass>>) -> Scene {
     }
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
-        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
-        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        rect: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
         paint: LayerPaint {
             composite: Some(Chain::from_boxes(stages)),
             ..LayerPaint::default()
@@ -67,8 +109,18 @@ fn scene_with(page: u32, stages: Vec<Box<dyn Pass>>) -> Scene {
     // glass is what shows through it. `Fill::solid(0x00000000)` is *opaque black* -- a
     // zero alpha needs the explicit constructor.
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
-        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        rect: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(Color::hex_alpha(0xFFFFFF, 0.0)).into()),
             ..LayerPaint::default()
@@ -137,12 +189,27 @@ fn measure(pixels: &[u8]) -> Report {
 fn scene_solid(page: u32, stages: Vec<Box<dyn Pass>>) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
-        extent: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        rect: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(page).into()),
             ..LayerPaint::default()
@@ -150,16 +217,36 @@ fn scene_solid(page: u32, stages: Vec<Box<dyn Pass>>) -> Scene {
     });
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
-        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
-        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        rect: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
         paint: LayerPaint {
             composite: Some(Chain::from_boxes(stages)),
             ..LayerPaint::default()
         },
     });
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
-        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        rect: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(Color::hex_alpha(0xFFFFFF, 0.0)).into()),
             ..LayerPaint::default()
@@ -178,20 +265,45 @@ fn scene_solid(page: u32, stages: Vec<Box<dyn Pass>>) -> Scene {
 fn scene_with_marker(marker: (f32, f32), stages: Vec<Box<dyn Pass>>) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
-        extent: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        rect: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(0xFFFFFF).into()),
             ..LayerPaint::default()
         },
     });
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(marker.0, 0.0, marker.1 - marker.0, H as f32),
-        extent: ResolvedRect::new(marker.0, 0.0, marker.1 - marker.0, H as f32),
+        rect: ResolvedRect::builder()
+            .x(marker.0)
+            .y(0.0)
+            .width(marker.1 - marker.0)
+            .height(H as f32)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(marker.0)
+            .y(0.0)
+            .width(marker.1 - marker.0)
+            .height(H as f32)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(0x000000).into()),
             ..LayerPaint::default()
@@ -199,8 +311,18 @@ fn scene_with_marker(marker: (f32, f32), stages: Vec<Box<dyn Pass>>) -> Scene {
     });
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
-        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
-        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        rect: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
         paint: LayerPaint {
             composite: Some(Chain::from_boxes(stages)),
             ..LayerPaint::default()
@@ -208,8 +330,18 @@ fn scene_with_marker(marker: (f32, f32), stages: Vec<Box<dyn Pass>>) -> Scene {
     });
     // Transparent content: the quad exists so the composite pass has geometry.
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
-        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        rect: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(Color::hex_alpha(0xFFFFFF, 0.0)).into()),
             ..LayerPaint::default()
@@ -226,15 +358,15 @@ fn render(name: &'static str, page: u32, stages: Vec<Box<dyn Pass>>) -> Vec<u8> 
 
 fn render_any(name: &'static str, page: u32, scene: Scene) -> Vec<u8> {
     pollster::block_on(async {
-        let gpu = WgpuContext::init_headless(W, H).await.expect("headless gpu");
+        let gpu = WgpuContext::init_headless(W, H)
+            .await
+            .expect("headless gpu");
         let mut renderer = WgpuRenderer::new(gpu);
         let mut readback = ReadbackBuffer::new();
         renderer
             .render_scene_offscreen(&scene, Color::hex(0xFFFFFF), &full_damage())
             .expect("render");
-        let pixels = readback
-            .readback_rgba8(&renderer.gpu())
-            .expect("readback");
+        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
         println!("--- {name} page={page:#08x}");
         let r = measure(&pixels);
         println!(
@@ -285,10 +417,19 @@ fn a_flat_backdrop_gives_a_flat_face() {
     // Inside the card, clear of both strips (x 120..132 and 240..246).
     let (x0, x1, y0, y1) = (150usize, 236usize, 110usize, 210usize);
     let stages: Vec<(&str, Vec<Box<dyn Pass>>)> = vec![
-        ("android", vec![Box::new(liquid_glass_lab::labs::LabAndroid::new())]),
+        (
+            "android",
+            vec![Box::new(liquid_glass_lab::labs::LabAndroid::new())],
+        ),
         ("kit", vec![Box::new(liquid_glass_lab::labs::LabKit::new())]),
-        ("rn26", vec![Box::new(liquid_glass_lab::labs::LabMac26::new())]),
-        ("rn27", vec![Box::new(liquid_glass_lab::labs::LabMac27::new())]),
+        (
+            "rn26",
+            vec![Box::new(liquid_glass_lab::labs::LabMac26::new())],
+        ),
+        (
+            "rn27",
+            vec![Box::new(liquid_glass_lab::labs::LabMac27::new())],
+        ),
     ];
     for (name, boxes) in stages {
         let pixels = render(name, 0xFFFFFF, boxes);
@@ -326,10 +467,19 @@ fn every_stage_paints_a_plausible_panel() {
     );
 
     let stages: Vec<(&str, Vec<Box<dyn Pass>>)> = vec![
-        ("android", vec![Box::new(liquid_glass_lab::labs::LabAndroid::new())]),
+        (
+            "android",
+            vec![Box::new(liquid_glass_lab::labs::LabAndroid::new())],
+        ),
         ("kit", vec![Box::new(liquid_glass_lab::labs::LabKit::new())]),
-        ("rn26", vec![Box::new(liquid_glass_lab::labs::LabMac26::new())]),
-        ("rn27", vec![Box::new(liquid_glass_lab::labs::LabMac27::new())]),
+        (
+            "rn26",
+            vec![Box::new(liquid_glass_lab::labs::LabMac26::new())],
+        ),
+        (
+            "rn27",
+            vec![Box::new(liquid_glass_lab::labs::LabMac27::new())],
+        ),
     ];
 
     for (name, stages) in stages {
@@ -375,7 +525,11 @@ fn every_stage_paints_a_plausible_panel() {
 #[test]
 fn the_lens_displaces_by_its_amount_and_not_twice_it() {
     let stages: Vec<Box<dyn Pass>> = vec![Box::new(liquid_glass_lab::labs::LabAndroid::new())];
-    let pixels = render_any("android-marker", 0xFFFFFF, scene_with_marker((140.0, 150.0), stages));
+    let pixels = render_any(
+        "android-marker",
+        0xFFFFFF,
+        scene_with_marker((140.0, 150.0), stages),
+    );
     assert!(
         px(&pixels, 145, 160)[0] < 60,
         "the marker is not on the page at all"
@@ -480,9 +634,7 @@ fn android_grades_in_encoded_space() {
 /// rows: at the top it must stay black, at the bottom a sigma of ~35 has to wash it out.
 #[test]
 fn the_variable_blur_blurs_its_band_and_leaves_the_far_side_sharp() {
-    let stages: Vec<Box<dyn Pass>> = vec![Box::new(
-        liquid_glass_lab::labs::LabScrollEdge::new(),
-    )];
+    let stages: Vec<Box<dyn Pass>> = vec![Box::new(liquid_glass_lab::labs::LabScrollEdge::new())];
     let pixels = render("scroll_edge", 0xFFFFFF, stages);
     let sharp = px(&pixels, 126, 95)[0] as i32;
     let blurred = px(&pixels, 126, 235)[0] as i32;
@@ -515,9 +667,8 @@ fn the_baseline_frost_blurs_the_panel_body() {
     let sharp = render("frost0", 0xFFFFFF, glass(0.0));
     let frosted = render("frost20", 0xFFFFFF, glass(36.0));
     // Inside the strip and on the page 4 px to its left, both deep in the flat body.
-    let contrast = |pixels: &[u8]| -> i32 {
-        px(pixels, 243, 160)[0] as i32 - px(pixels, 236, 160)[0] as i32
-    };
+    let contrast =
+        |pixels: &[u8]| -> i32 { px(pixels, 243, 160)[0] as i32 - px(pixels, 236, 160)[0] as i32 };
     let before = contrast(&sharp);
     let after = contrast(&frosted);
     assert!(

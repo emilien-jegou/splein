@@ -9,7 +9,7 @@ pub mod mac27;
 pub mod scroll_edge;
 
 pub use android::LabAndroid;
-pub use glassen::{GlassenSlots, LabGlassen};
+pub use glassen::{GlassenSettings, GlassenSlots, LabGlassen};
 pub use kit::LabKit;
 pub use mac26::LabMac26;
 pub use mac27::LabMac27;

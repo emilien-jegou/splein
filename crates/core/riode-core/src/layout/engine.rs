@@ -2,7 +2,6 @@
 
 use smallvec::SmallVec;
 
-use super::imports::*;
 use super::allocate_absolute::{clamp_into, report_oversized, resolve_absolute_child};
 use super::allocate_cross::{
     child_alignment, child_justification, justified_offset, resolve_child_cross, CrossMargins,
@@ -10,18 +9,19 @@ use super::allocate_cross::{
 use super::allocate_main::{allocate_main_axis, MainAllocPlan, MainAxisItems};
 use super::baseline;
 use super::desired::{compute_child_desired, refit_leaf_to_width};
-use super::measure::compute_intrinsic;
-use super::intrinsics;
-use super::prepare::{self, prepare_axis, AxisInput, AxisPrep};
 use super::grid::{self, Grid, Want};
-use super::tracks::{self, Resolved};
+use super::imports::*;
+use super::intrinsics;
 use super::masonry;
+use super::measure::compute_intrinsic;
 use super::placement_order;
-use crate::dsl::boundary::Boundary;
-use crate::dsl::place;
+use super::prepare::{self, prepare_axis, AxisInput, AxisPrep};
 use super::report::LayoutResult;
 use super::share;
+use super::tracks::{self, Resolved};
 use super::wrap::{layout_wrapped, Sense, WrapLayout};
+use crate::dsl::boundary::Boundary;
+use crate::dsl::place;
 
 /// Publishes the space a box was offered into its `@available` axis, when it declares one.
 ///
@@ -30,7 +30,12 @@ use super::wrap::{layout_wrapped, Sense, WrapLayout};
 /// node interaction-dirty, whose meaning is already "this node's state moved, re-run its
 /// subscribers" — so the props that gate on `@available` re-resolve next frame, and the frame after
 /// that sees the same offer and settles.
-fn publish_available(arena: &mut TreeArena, node_id: NodeId, constraints: Constraints, pad: Padding) {
+fn publish_available(
+    arena: &mut TreeArena,
+    node_id: NodeId,
+    constraints: Constraints,
+    pad: Padding,
+) {
     let Some(axes) = arena.axes_of(node_id).map(|axes| axes.handle.clone()) else {
         return;
     };
@@ -65,12 +70,12 @@ pub(crate) fn place_child(arena: &mut TreeArena, child: NodeId, rect: ResolvedRe
     // already distributed against a clamped size; this catches what allocation imposed afterwards —
     // a `fill` handed more than its `max_w`, a line band shorter than its `min_h`.
     let flex = arena.get(child).style.flex();
-    let rect = ResolvedRect::new(
-        rect.x,
-        rect.y,
-        flex.clamp_width(rect.width),
-        flex.clamp_height(rect.height),
-    );
+    let rect = ResolvedRect::builder()
+        .x(rect.x)
+        .y(rect.y)
+        .width(flex.clamp_width(rect.width))
+        .height(flex.clamp_height(rect.height))
+        .build();
     // A pure translation schedules nothing: children lay out against the
     // tight (w, h) below, which is unchanged, and the cached path still
     // refreshes absolute geometry (see below). Marking here used to dirty
@@ -125,10 +130,8 @@ pub(crate) fn layout_node_full(
     result: &mut LayoutResult,
     parent_abs: Point,
 ) {
-    let _component_layout_span = component_work_span(
-        arena.get(node_id).component_owner.as_ref(),
-        "layout",
-    );
+    let _component_layout_span =
+        component_work_span(arena.get(node_id).component_owner.as_ref(), "layout");
     let dirty = arena.get(node_id).state.core.dirty;
     // A dirty descendant must still be visited: the cache only describes this node's own size,
     // and boundary resolution can land here even when this node was never marked dirty.
@@ -145,15 +148,24 @@ pub(crate) fn layout_node_full(
     if !needs_full_pass {
         if let Some(cached) = arena.get(node_id).state.core.cache.get_layout(&constraints) {
             let prev = arena.get(node_id).resolved_rect;
-            let final_rect = ResolvedRect::new(prev.x, prev.y, cached.width, cached.height);
+            let final_rect = ResolvedRect::builder()
+                .x(prev.x)
+                .y(prev.y)
+                .width(cached.width)
+                .height(cached.height)
+                .build();
             if final_rect != prev {
                 arena.get_mut(node_id).resolved_rect = final_rect;
                 arena.bump_tx_frame();
             }
             if arena.parent(node_id).is_some() {
                 let origin = absolute_origin(arena.get(node_id), parent_abs);
-                let abs_rect =
-                    ResolvedRect::new(origin.x, origin.y, cached.width, cached.height);
+                let abs_rect = ResolvedRect::builder()
+                    .x(origin.x)
+                    .y(origin.y)
+                    .width(cached.width)
+                    .height(cached.height)
+                    .build();
                 // Kept on the node as well as reported: a client reading its own geometry has no
                 // other way to learn where it landed, and this is the frame's cached result.
                 arena.get_mut(node_id).absolute_rect = abs_rect;
@@ -191,7 +203,6 @@ pub(crate) fn classify_children(arena: &TreeArena, node_id: NodeId) -> ChildBuck
     }
     buckets
 }
-
 
 struct SingleLine<'a> {
     normal: &'a [NodeId],
@@ -275,9 +286,7 @@ fn place_single_line(
         // Then the one alignment that could not be answered per child: a baseline is inside the box,
         // so the line has to know every child's metric before the first of them can move.
         if let Some(line) = baseline::group(arena, align, normal, &cross_content, Some(content_w)) {
-            for (i, offset) in
-                baseline::offsets(arena, align, normal, &cross_content, line)
-            {
+            for (i, offset) in baseline::offsets(arena, align, normal, &cross_content, line) {
                 cross_offset[i] = pad.top.points().get() + offset;
             }
         }
@@ -352,11 +361,7 @@ fn place_main_children(
         let main_alloc = plan.sizes[i];
         let main_box = plan.boxes[i];
         let main_m_start = {
-            let margin = arena
-                .get(child)
-                .style
-                .margin
-                .resolved(Some(content_w));
+            let margin = arena.get(child).style.margin.resolved(Some(content_w));
             match dir {
                 Direction::Horizontal => margin.left.points().get(),
                 Direction::Vertical => margin.top.points().get(),
@@ -368,20 +373,21 @@ fn place_main_children(
         // Where the box sits inside the room the line gave it: `self-justify` moves a box narrower
         // than its allocation, which is a box that claimed the line's leftover or one the allocator
         // handed more than it asked for.
-        let main_start = cursor + justified_offset(child_justification(arena, child), main_alloc, main_box);
+        let main_start =
+            cursor + justified_offset(child_justification(arena, child), main_alloc, main_box);
         let rect = match dir {
-            Direction::Horizontal => ResolvedRect::new(
-                pad.left.points().get() + main_start + main_m_start,
-                offset_cross,
-                main_len,
-                content_cross,
-            ),
-            Direction::Vertical => ResolvedRect::new(
-                offset_cross,
-                pad.top.points().get() + main_start + main_m_start,
-                content_cross,
-                main_len,
-            ),
+            Direction::Horizontal => ResolvedRect::builder()
+                .x(pad.left.points().get() + main_start + main_m_start)
+                .y(offset_cross)
+                .width(main_len)
+                .height(content_cross)
+                .build(),
+            Direction::Vertical => ResolvedRect::builder()
+                .x(offset_cross)
+                .y(pad.top.points().get() + main_start + main_m_start)
+                .width(content_cross)
+                .height(main_len)
+                .build(),
         };
         cursor += main_alloc;
         if i + 1 < normal.len() {
@@ -415,8 +421,18 @@ fn place_collapsed(
     let CollapsedFlow { dir, pad, flow_end } = flow;
     for &child in collapsed {
         let rect = match dir {
-            Direction::Vertical => ResolvedRect::new(pad.left.points().get(), pad.top.points().get() + flow_end, 0.0, 0.0),
-            Direction::Horizontal => ResolvedRect::new(pad.left.points().get() + flow_end, pad.top.points().get(), 0.0, 0.0),
+            Direction::Vertical => ResolvedRect::builder()
+                .x(pad.left.points().get())
+                .y(pad.top.points().get() + flow_end)
+                .width(0.0)
+                .height(0.0)
+                .build(),
+            Direction::Horizontal => ResolvedRect::builder()
+                .x(pad.left.points().get() + flow_end)
+                .y(pad.top.points().get())
+                .width(0.0)
+                .height(0.0)
+                .build(),
         };
         place_child(arena, child, rect);
         layout_node_full(arena, child, Constraints::tight(0.0, 0.0), result, node_abs);
@@ -447,21 +463,22 @@ fn place_absolute(
         // A fixed box measures and anchors against the WINDOW surface, not the
         // parent's content box — so both the desired size and the anchor
         // resolution use the window dims (T3.2).
-        let (bw, bh) = if fixed { arena.window_size() } else { (content_w, content_h) };
-        let d = compute_child_desired(
-            arena,
-            child,
-            Constraints::loose(bw, bh),
-            Some(bw),
-            Some(bh),
-        );
+        let (bw, bh) = if fixed {
+            arena.window_size()
+        } else {
+            (content_w, content_h)
+        };
+        let d = compute_child_desired(arena, child, Constraints::loose(bw, bh), Some(bw), Some(bh));
         // An inset is stated in the space the box is placed in — the parent's content box for an
         // absolute box, the window for a fixed one — while a reading arrives in window coordinates,
         // so this is the one conversion between the two.
         let origin = if fixed {
             Point::ZERO
         } else {
-            Point::new(node_abs.x + pad.left.points().get(), node_abs.y + pad.top.points().get())
+            Point::new(
+                node_abs.x + pad.left.points().get(),
+                node_abs.y + pad.top.points().get(),
+            )
         };
         // A followed coordinate is read out of the tree being placed, not out of the published
         // snapshot: the snapshot is filled *after* the pass, so reading it here would answer `None`
@@ -469,12 +486,16 @@ fn place_absolute(
         // absolute children here means a target declared earlier is already measured, which is what
         // makes `left={trigger.right()}` land in the same frame as the trigger.
         let insets = {
-            let node =
-                |of: &ElementRef| of.node_id().map(|id| arena.node_absolute_layout_rect(id));
+            let node = |of: &ElementRef| of.node_id().map(|id| arena.node_absolute_layout_rect(id));
             let (w, h) = arena.window_size();
             let read = place::Reads {
                 node: &node,
-                surface: ResolvedRect::new(0.0, 0.0, w, h),
+                surface: ResolvedRect::builder()
+                    .x(0.0)
+                    .y(0.0)
+                    .width(w)
+                    .height(h)
+                    .build(),
             };
             arena.get(child).style.insets.anchors_in(origin, read)
         };
@@ -490,17 +511,22 @@ fn place_absolute(
         // lands on the window surface.
         let (mut rect, child_abs) = if fixed {
             (
-                ResolvedRect::new(
-                    slot.x - node_abs.x,
-                    slot.y - node_abs.y,
-                    slot.width,
-                    slot.height,
-                ),
+                ResolvedRect::builder()
+                    .x(slot.x - node_abs.x)
+                    .y(slot.y - node_abs.y)
+                    .width(slot.width)
+                    .height(slot.height)
+                    .build(),
                 Point::new(slot.x, slot.y),
             )
         } else {
             (
-                ResolvedRect::new(pad.left.points().get() + slot.x, pad.top.points().get() + slot.y, slot.width, slot.height),
+                ResolvedRect::builder()
+                    .x(pad.left.points().get() + slot.x)
+                    .y(pad.top.points().get() + slot.y)
+                    .width(slot.width)
+                    .height(slot.height)
+                    .build(),
                 node_abs,
             )
         };
@@ -512,7 +538,12 @@ fn place_absolute(
             let region = match &boundary {
                 Boundary::Window => {
                     let (w, h) = arena.window_size();
-                    ResolvedRect::new(0.0, 0.0, w, h)
+                    ResolvedRect::builder()
+                        .x(0.0)
+                        .y(0.0)
+                        .width(w)
+                        .height(h)
+                        .build()
                 }
                 Boundary::Box(of) => of
                     .node_id()
@@ -562,10 +593,20 @@ fn finalize_layout(input: FinalizeInput<'_>) {
         result,
     } = input;
     let prev = arena.get(node_id).resolved_rect;
-    let final_rect = ResolvedRect::new(prev.x, prev.y, w, h);
+    let final_rect = ResolvedRect::builder()
+        .x(prev.x)
+        .y(prev.y)
+        .width(w)
+        .height(h)
+        .build();
     let is_boundary = arena.get(node_id).is_layout_boundary();
     let is_root = arena.parent(node_id).is_none();
-    let abs_rect = ResolvedRect::new(node_abs.x, node_abs.y, w, h);
+    let abs_rect = ResolvedRect::builder()
+        .x(node_abs.x)
+        .y(node_abs.y)
+        .width(w)
+        .height(h)
+        .build();
     if arena.get(node_id).resolved_rect != final_rect {
         arena.get_mut(node_id).resolved_rect = final_rect;
         arena.bump_tx_frame();
@@ -913,7 +954,12 @@ fn perform_node_layout_inner(
         // A band list the parent resolved for a sharing group stands in for the one the author
         // would have written on the axis this box stacks along: `share-rows="product"` is a promise
         // that the parent's pass answers with `rows="40pt | 60pt | 24pt"`.
-        let shared = arena.get(node_id).style.sharing.resolved(l.direction).cloned();
+        let shared = arena
+            .get(node_id)
+            .style
+            .sharing
+            .resolved(l.direction)
+            .cloned();
         let (stated_cols, stated_rows) = (l.cols.clone(), l.rows.clone());
         let (cols, rows) = match l.direction {
             Direction::Vertical => (stated_cols, shared.or(stated_rows)),
@@ -1051,7 +1097,11 @@ fn perform_node_layout_inner(
                 partition: partition.as_ref(),
                 // The *other* axis's list: `rows` across a `<row>`, `cols` across a `<col>`, and
                 // the implicit size for the same axis.
-                cross: if wrapped_h { rows.as_ref() } else { cols.as_ref() },
+                cross: if wrapped_h {
+                    rows.as_ref()
+                } else {
+                    cols.as_ref()
+                },
                 implicit: if wrapped_h {
                     auto_rows.as_ref()
                 } else {
@@ -1187,10 +1237,7 @@ fn resolve_node_bounds(
 
     // The bounds are the last word on this box's own size: they hold whatever intent, tight bound
     // or aspect ratio produced it, so a `max_w` is never merely advisory.
-    (
-        flex.clamp_width(w.max(0.0)),
-        flex.clamp_height(h.max(0.0)),
-    )
+    (flex.clamp_width(w.max(0.0)), flex.clamp_height(h.max(0.0)))
 }
 
 /// Resolves one axis: a tight bound is already final, so intent must not be re-applied.
@@ -1227,6 +1274,8 @@ fn resolve_axis(size: Size, bound: f32, is_tight: bool) -> f32 {
         }
         // Every content-measuring intent arrives here as the bound the measure already answered: this
         // is the root's box, and its size came from `compute_intrinsic`.
-        Size::Fill { .. } | Size::Auto | Size::Fit | Size::FitMin | Size::FitMax | Size::Fold => bound,
+        Size::Fill { .. } | Size::Auto | Size::Fit | Size::FitMin | Size::FitMax | Size::Fold => {
+            bound
+        }
     }
 }

@@ -1,7 +1,7 @@
 // Responsibility: The `RIODE_SHOW_DAMAGE` overlay: the quads it appends and the pass that draws them.
 
-use super::*;
 use super::super::gpu_time::GpuPhase;
+use super::*;
 
 impl WgpuRenderer {
     /// Appends the overlay's quads: one tinted rect over every region this frame was told to
@@ -21,15 +21,15 @@ impl WgpuRenderer {
     ) -> Option<(u32, u32)> {
         // Magenta at a third: unmistakable against any UI, and still transparent enough to read
         // the frame underneath it.
-        let tint = Color::rgba(1.0, 0.0, 0.55, 0.33);
+        let tint = Color::rgba().r(1.0).g(0.0).b(0.55).a(0.33).call();
         let start = counts::fitted(batch.rect_verts.len());
         for rect in rects {
-            let device = ResolvedRect::new(
-                rect.x * scale,
-                rect.y * scale,
-                rect.width * scale,
-                rect.height * scale,
-            );
+            let device = ResolvedRect::builder()
+                .x(rect.x * scale)
+                .y(rect.y * scale)
+                .width(rect.width * scale)
+                .height(rect.height * scale)
+                .build();
             batch.push_rect_dev(&device, tint);
         }
         let count = counts::fitted(batch.rect_verts.len()) - start;
@@ -47,7 +47,10 @@ impl WgpuRenderer {
         count: u32,
     ) {
         let (width, height) = (self.gpu.target.0.max(1), self.gpu.target.1.max(1));
-        let Ok(ortho) = self.buffers.alloc_ortho(width as f32, height as f32, Point::ZERO) else {
+        let Ok(ortho) = self
+            .buffers
+            .alloc_ortho(width as f32, height as f32, Point::ZERO)
+        else {
             return;
         };
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {

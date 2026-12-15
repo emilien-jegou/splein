@@ -53,9 +53,11 @@ fn measure_min_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
     }
 
     // Encapsulated polymorphic dispatch: no leaking of leaf variants
-    let min = arena.get(id).kind.primitive().map(|p| {
-        p.min_content(&style, axis)
-    });
+    let min = arena
+        .get(id)
+        .kind
+        .primitive()
+        .map(|p| p.min_content(&style, axis));
     let content_floor = min.unwrap_or_else(|| min_group_size(arena, id, axis));
     // A declared `Fixed` size is the flex BASIS, not the floor: the
     // `min-*: auto` floor is the content minimum, so a fixed-width box can

@@ -3,10 +3,10 @@
 
 #[cfg(test)]
 mod reorder_tests {
-    use super::super::reorder::{ReorderMove, ReorderState};
     use super::super::flip::use_ref;
     use super::super::imports::*;
-    use super::super::{ChildSegment, Element, ContainerDef};
+    use super::super::reorder::{ReorderMove, ReorderState};
+    use super::super::{ChildSegment, ContainerDef, Element};
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -126,7 +126,11 @@ mod reorder_tests {
         engine.advance(1.0 / 60.0);
         let FrameReport { .. } = engine.frame();
 
-        assert!(state.slots().len() == 3, "slots measured: {:?}", state.slots());
+        assert!(
+            state.slots().len() == 3,
+            "slots measured: {:?}",
+            state.slots()
+        );
         assert_eq!(state.slot_of("b"), 1);
 
         // Grab "b" at its centre, drag it past "c".
@@ -145,10 +149,7 @@ mod reorder_tests {
             vec!["a".to_string(), "c".to_string(), "b".to_string()],
         );
         assert_eq!(state.revision.get(), 1);
-        assert_eq!(
-            moves.borrow().as_slice(),
-            [ReorderMove { from: 1, to: 2 }],
-        );
+        assert_eq!(moves.borrow().as_slice(), [ReorderMove { from: 1, to: 2 }],);
         assert_eq!(state.held.get(), None);
         assert_eq!(state.want_centre.get(), None);
     }
@@ -212,7 +213,10 @@ mod reorder_tests {
         assert_eq!(state.nudge("gone", 1), None, "no such row, nothing moves");
         assert_eq!(
             moves.borrow().as_slice(),
-            [ReorderMove { from: 0, to: 1 }, ReorderMove { from: 0, to: 2 }],
+            [
+                ReorderMove { from: 0, to: 1 },
+                ReorderMove { from: 0, to: 2 }
+            ],
         );
     }
 
@@ -235,7 +239,10 @@ mod reorder_tests {
             let moves = Rc::clone(&moves);
             move |m: ReorderMove| moves.borrow_mut().push(m)
         });
-        engine.mount(list_element(&state, ["b", "c", "d"].map(row_element).to_vec()));
+        engine.mount(list_element(
+            &state,
+            ["b", "c", "d"].map(row_element).to_vec(),
+        ));
         engine.advance(1.0 / 60.0);
         engine.frame();
 
@@ -243,14 +250,18 @@ mod reorder_tests {
         // The pointer sits in the first slot — where the held row already is — and stays there, so
         // the first measurement asks for the slot the row occupies and nothing moves.
         state.drag("b", 50.0);
-        assert!(moves.borrow().is_empty(), "already in that slot: nothing moved");
+        assert!(
+            moves.borrow().is_empty(),
+            "already in that slot: nothing moved"
+        );
 
         // The container crawls: a row is prepended, so every box moved down under the same pointer.
         // The held row is now above what the pointer is over, and only a second measurement can tell.
         state.order.update(|rows| rows.insert(0, "a".to_string()));
-        engine.mount(
-            list_element(&state, ["a", "b", "c", "d"].map(row_element).to_vec()),
-        );
+        engine.mount(list_element(
+            &state,
+            ["a", "b", "c", "d"].map(row_element).to_vec(),
+        ));
         engine.advance(1.0 / 60.0);
         engine.frame();
 

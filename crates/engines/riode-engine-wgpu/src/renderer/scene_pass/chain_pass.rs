@@ -46,7 +46,8 @@ pub(super) fn start_pass<'p>(
             .scratch_slot(depth, parity)
             .map_or(&gpu.persistent_view, |slot| &slot.render_view),
     };
-    let ortho = match buffers.alloc_ortho(target.device_width, target.device_height, target.origin) {
+    let ortho = match buffers.alloc_ortho(target.device_width, target.device_height, target.origin)
+    {
         Ok(ortho) => ortho,
         Err(crate::renderer::buffers::RingFull { .. }) => {
             encode_census::record(started, encode_census::start_pass_sink);

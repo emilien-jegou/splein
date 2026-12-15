@@ -3,12 +3,16 @@
 
 #[cfg(test)]
 mod ease_tests {
-    use super::super::ease::Ease;
+    use super::super::ease::{Curve, Ease};
     use super::super::transition::Transition;
+
+    fn curve(x1: f32, y1: f32, x2: f32, y2: f32) -> Ease {
+        Ease::curve(Curve { x1, y1, x2, y2 })
+    }
 
     #[test]
     fn anchors_hold_at_the_ends() {
-        let e = Ease::curve(0.4, 0.0, 0.2, 1.0);
+        let e = curve(0.4, 0.0, 0.2, 1.0);
         assert_eq!(e.sample(0.0), 0.0);
         assert_eq!(e.sample(1.0), 1.0);
         assert_eq!(e.sample(-0.5), 0.0);
@@ -19,14 +23,14 @@ mod ease_tests {
     fn the_material_curve_matches_its_published_anchors() {
         // CSS's `cubic-bezier(0.4, 0, 0.2, 1)`: slow start, fast middle,
         // gentle settle. At midpoint progress the curve is near 0.8.
-        let mid = Ease::curve(0.4, 0.0, 0.2, 1.0).sample(0.5);
+        let mid = curve(0.4, 0.0, 0.2, 1.0).sample(0.5);
         assert!((0.68..=0.88).contains(&mid), "midpoint was {mid}");
     }
 
     #[test]
     fn an_overshooting_y_leaves_the_unit_interval() {
         // `cubic-bezier(0.34, 1.56, 0.64, 1)` — the material "bounce" curve.
-        let e = Ease::curve(0.34, 1.56, 0.64, 1.0);
+        let e = curve(0.34, 1.56, 0.64, 1.0);
         assert!(
             e.sample(0.8) > 1.0,
             "an overshooting curve exceeds 1 before settling: {}",
@@ -37,15 +41,15 @@ mod ease_tests {
 
     #[test]
     fn x_clamps_but_y_does_not() {
-        let clamped = Ease::curve(1.7, 0.0, 0.2, 1.0);
-        assert_eq!(clamped, Ease::curve(1.0, 0.0, 0.2, 1.0));
-        assert_ne!(Ease::curve(0.0, 1.7, 0.0, 1.0), Ease::curve(0.0, 1.0, 0.0, 1.0));
+        let clamped = curve(1.7, 0.0, 0.2, 1.0);
+        assert_eq!(clamped, curve(1.0, 0.0, 0.2, 1.0));
+        assert_ne!(curve(0.0, 1.7, 0.0, 1.0), curve(0.0, 1.0, 0.0, 1.0));
     }
 
     #[test]
     fn parse_accepts_the_css_spelling() {
         let e = Ease::parse("cubic-bezier(0.4, 0, 0.2, 1)").expect("the css spelling parses");
-        assert_eq!(e, Ease::curve(0.4, 0.0, 0.2, 1.0));
+        assert_eq!(e, curve(0.4, 0.0, 0.2, 1.0));
         assert!(Ease::parse("cubic-bezier(0.4, 0, 0.2)").is_none(), "three numbers are not a curve");
         assert!(Ease::parse("cubic-bezier(0.4, 0, 0.2, 1, 9)").is_none(), "five numbers are not a curve");
     }
@@ -53,9 +57,9 @@ mod ease_tests {
     #[test]
     fn a_transition_string_carries_a_curve_and_a_duration() {
         let t = Transition::parse("cubic-bezier(0.4, 0, 0.2, 1) 250ms").expect("curve + duration parses");
-        assert_eq!(t, Transition::ease(0.25).curve(Ease::curve(0.4, 0.0, 0.2, 1.0)));
+        assert_eq!(t, Transition::ease(0.25).curve(curve(0.4, 0.0, 0.2, 1.0)));
         let bare = Transition::parse("cubic-bezier(0.4, 0, 0.2, 1)").expect("a bare curve parses");
-        assert_eq!(bare, Transition::ease(0.3).curve(Ease::curve(0.4, 0.0, 0.2, 1.0)));
+        assert_eq!(bare, Transition::ease(0.3).curve(curve(0.4, 0.0, 0.2, 1.0)));
     }
 
     /// A step curve holds its step and never shows a value in between.

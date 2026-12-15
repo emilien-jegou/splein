@@ -86,7 +86,8 @@ impl std::str::FromStr for OutsetStroke {
     /// the author moves it out. Both lengths keep their unit and are resolved by the pass against the
     /// surface's density, exactly as the inset stroke's width is.
     fn from_str(s: &str) -> Result<Self, String> {
-        let spec = riode_primitives_grammar::stroke::parse_outset(s).map_err(|error| error.to_string())?;
+        let spec =
+            riode_primitives_grammar::stroke::parse_outset(s).map_err(|error| error.to_string())?;
         Ok(OutsetStroke {
             width: spec.width,
             color: super::colour(spec.colour),
@@ -122,7 +123,10 @@ mod outset_grammar_tests {
         // the `pt` spelling.
         let parsed = "2pt #6366F1 2pt".parse::<OutsetStroke>().expect("a ring");
         let built = OutsetStroke::new(2.0, Color::hex(0x6366F1), 2.0);
-        assert_eq!((parsed.width, parsed.color, parsed.gap), (built.width, built.color, built.gap));
+        assert_eq!(
+            (parsed.width, parsed.color, parsed.gap),
+            (built.width, built.color, built.gap)
+        );
         // The gap defaults to zero: a ring on the box's edge.
         let flush = "2 #6366F1".parse::<OutsetStroke>().expect("no gap");
         assert_eq!(flush.gap, Measure::ZERO);

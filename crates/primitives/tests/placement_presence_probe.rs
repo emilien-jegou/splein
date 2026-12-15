@@ -25,7 +25,12 @@ fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
 }
 
 fn engine(runtime: &Rc<RefCell<ReactiveRuntime>>, root: Element) -> Engine {
-    let mut engine = Engine::with_runtime(Rc::clone(runtime), root, 240, 120);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(runtime))
+        .root(root)
+        .width(240)
+        .height(120)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -67,7 +72,10 @@ mod presence {
             view! { <Tip content={content} open={open} /> }.into_element()
         });
         let mut engine = engine(&runtime, root);
-        assert!(engine.rect("leaver").is_some(), "the placed content mounted");
+        assert!(
+            engine.rect("leaver").is_some(),
+            "the placed content mounted"
+        );
 
         // The site goes away. Its content declared a departure, so it is still laid out.
         open.set(false);

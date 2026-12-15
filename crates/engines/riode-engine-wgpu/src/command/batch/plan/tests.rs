@@ -1,7 +1,7 @@
 // Responsibility: Second-phase batching unit coverage.
 
-use super::*;
 use super::test_support::*;
+use super::*;
 
 #[test]
 fn disjoint_same_key_glyphs_merge_into_one_draw() {
@@ -31,8 +31,18 @@ fn layer_ops_are_barriers_and_vertex_ranges_are_remapped() {
     });
     batch.ops.push(Op::BeginLayer {
         id: riode_core::scene::command::LayerId(1),
-        region: ResolvedRect::new(0.0, 0.0, 10.0, 10.0),
-        content: ResolvedRect::new(0.0, 0.0, 10.0, 10.0),
+        region: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(10.0)
+            .height(10.0)
+            .build(),
+        content: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(10.0)
+            .height(10.0)
+            .build(),
         scissor: None,
         paint: LayerPaint::default(),
         fresh: true,
@@ -47,8 +57,18 @@ fn layer_ops_are_barriers_and_vertex_ranges_are_remapped() {
         start: 0,
         count: 1,
         scissor: None,
-        region: ResolvedRect::new(0.0, 0.0, 10.0, 10.0),
-        content: ResolvedRect::new(0.0, 0.0, 10.0, 10.0),
+        region: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(10.0)
+            .height(10.0)
+            .build(),
+        content: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(10.0)
+            .height(10.0)
+            .build(),
         paint: LayerPaint::default(),
     });
     batch.plan();
@@ -82,7 +102,7 @@ fn overlapping_quads_never_change_relative_order() {
         let y = next(140.0);
         let w = 8.0 + next(30.0);
         let h = 8.0 + next(30.0);
-        rects.push(ResolvedRect::new(x, y, w, h));
+        rects.push(ResolvedRect::builder().x(x).y(y).width(w).height(h).build());
         let start = batch.glyph_verts.len() as u32;
         for [dx, dy] in [[0.0, 0.0], [w, 0.0], [0.0, h], [w, 0.0], [w, h], [0.0, h]] {
             batch.glyph_verts.push(GlyphVertex {

@@ -23,7 +23,10 @@ pub(super) fn parse_color(syntax: ColorSyntax, input: &LitStr) -> syn::Result<To
     let spec = riode_grammar::colour::parse(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
-            format!("invalid value for `{}`: `{raw}`: {error}", syntax.prop.value()),
+            format!(
+                "invalid value for `{}`: `{raw}`: {error}",
+                syntax.prop.value()
+            ),
         )
     })?;
     render_spec(&syntax.prop, input, hex_constructor, rgba_constructor, spec)
@@ -61,7 +64,14 @@ pub(super) fn render_spec(
                 finite_number(b, input.span(), prop, input)?,
                 finite_number(a, input.span(), prop, input)?,
             );
-            Ok(quote! { #rgba_constructor(#r, #g, #b, #a) })
+            Ok(quote! {
+                #rgba_constructor()
+                    .r(#r)
+                    .g(#g)
+                    .b(#b)
+                    .a(#a)
+                    .call()
+            })
         }
     }
 }

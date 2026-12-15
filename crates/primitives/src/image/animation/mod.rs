@@ -14,7 +14,7 @@
 //! ```ignore
 //! let frames = decode_animation(&bytes, ImageLimits::default())?;   // GIF, APNG, animated WebP
 //! let sticker = use_animation(frames);
-//! view! { <image src={sticker} w=96 h=96 /> }
+//! view! { <image src=sticker w=96 h=96 /> }
 //! ```
 
 mod imports {

@@ -7,11 +7,11 @@ use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_primitives::group::group;
-use riode_primitives_macros::view;
 use riode_primitives::field::input::InputProps;
 use riode_primitives::field::text_area::TextAreaProps;
+use riode_primitives::group::group;
 use riode_primitives::{Input_attr, TextArea_attr};
+use riode_primitives_macros::view;
 
 /// What a text run in the field shows: its content and whether it edits.
 struct TextNode {
@@ -25,9 +25,13 @@ fn mount(make_field: impl FnOnce() -> Element) -> Vec<TextNode> {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
-    let root: Element =
-        cx.enter_keyed("root", || group().child(make_field()).into_element());
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 300, 60);
+    let root: Element = cx.enter_keyed("root", || group().child(make_field()).into_element());
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(300)
+        .height(60)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -55,10 +59,7 @@ fn collect_runs(
                 .kind
                 .primitive()
                 .is_some_and(|primitive| primitive.editable());
-            out.push(TextNode {
-                content,
-                editable,
-            });
+            out.push(TextNode { content, editable });
         }
         collect_runs(arena, child, out);
     }
@@ -66,9 +67,7 @@ fn collect_runs(
 
 #[test]
 fn an_empty_field_mounts_the_run_and_the_placeholder() {
-    let mounted = mount(|| {
-        view! { <Input placeholder={"Search".to_string()} /> }.into_element()
-    });
+    let mounted = mount(|| view! { <Input placeholder={"Search".to_string()} /> }.into_element());
     let runs: Vec<&TextNode> = mounted.iter().filter(|n| n.editable).collect();
     assert_eq!(
         runs.len(),
@@ -87,9 +86,7 @@ fn an_empty_field_mounts_the_run_and_the_placeholder() {
 
 #[test]
 fn a_seeded_field_mounts_the_editable_run_without_the_placeholder() {
-    let mounted = mount(|| {
-        view! { <Input value={"hello".to_string()} /> }.into_element()
-    });
+    let mounted = mount(|| view! { <Input value={"hello".to_string()} /> }.into_element());
     assert_eq!(
         mounted.iter().filter(|n| !n.editable).count(),
         0,
@@ -102,9 +99,10 @@ fn a_seeded_field_mounts_the_editable_run_without_the_placeholder() {
 
 #[test]
 fn a_seeded_text_area_mounts_the_editable_run() {
-    let mounted = mount(|| {
-        view! { <TextArea value={"hi".to_string()} /> }.into_element()
-    });
+    let mounted = mount(|| view! { <TextArea value={"hi".to_string()} /> }.into_element());
     assert_eq!(mounted.len(), 1);
-    assert!(mounted[0].editable, "the seeded TextArea is the editable run");
+    assert!(
+        mounted[0].editable,
+        "the seeded TextArea is the editable run"
+    );
 }

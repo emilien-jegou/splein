@@ -2,8 +2,8 @@
 // one of them may be reused.
 
 use crate::workload_scene::{
-    card, card_box, card_id, cards, frost_card, layout, shadow_bounds, shadow_id, shadow_card, solid,
-    Layout, HEIGHT, MARKER, MARKER_Y, WIDTH,
+    card, card_box, card_id, cards, frost_card, layout, shadow_bounds, shadow_card, shadow_id,
+    solid, Layout, HEIGHT, MARKER, MARKER_Y, WIDTH,
 };
 use riode_core::foundation::{Point, ResolvedRect};
 use riode_core::scene::scene::Scene;
@@ -44,9 +44,19 @@ impl Bench {
     }
 
     pub(crate) fn scene(&mut self, marker_x: f32, hovered: usize) -> Scene {
-        let viewport = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+        let viewport = ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build();
         let mut scene = Scene::new();
-        let marker = ResolvedRect::new(marker_x, MARKER_Y, MARKER, MARKER);
+        let marker = ResolvedRect::builder()
+            .x(marker_x)
+            .y(MARKER_Y)
+            .width(MARKER)
+            .height(MARKER)
+            .build();
         if std::env::var_os("RIODE_BENCH_MARKER_CHUNK").is_none() {
             let mut base = scene.new_chunk(viewport, Point::ZERO);
             base.push(solid(viewport, 0x11131C));
@@ -67,9 +77,17 @@ impl Bench {
                     chunk
                 }),
                 self.mover.get_or_insert_with(|| {
-                    let local = ResolvedRect::new(0.0, 0.0, MARKER, MARKER);
-                    let mut chunk =
-                        SceneChunk::with_commands(marker, Point::new(marker_x, MARKER_Y), Vec::new());
+                    let local = ResolvedRect::builder()
+                        .x(0.0)
+                        .y(0.0)
+                        .width(MARKER)
+                        .height(MARKER)
+                        .build();
+                    let mut chunk = SceneChunk::with_commands(
+                        marker,
+                        Point::new(marker_x, MARKER_Y),
+                        Vec::new(),
+                    );
                     chunk.fresh = false;
                     chunk.push(solid(local, 0xFF8C00));
                     chunk
@@ -170,5 +188,10 @@ fn union(a: ResolvedRect, b: ResolvedRect) -> ResolvedRect {
     let bottom = (a.y + a.height).max(b.y + b.height);
     let x = a.x.min(b.x);
     let y = a.y.min(b.y);
-    ResolvedRect::new(x, y, right - x, bottom - y)
+    ResolvedRect::builder()
+        .x(x)
+        .y(y)
+        .width(right - x)
+        .height(bottom - y)
+        .build()
 }

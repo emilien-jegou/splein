@@ -23,9 +23,9 @@ use riode_core::foundation::Mask;
 use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::ImageSource;
-use riode_primitives::vector as vec;
 use riode_primitives::primitives::MaskBox;
 use riode_primitives::props::{mask, rounded};
+use riode_primitives::vector as vec;
 
 fn picture() -> riode_primitives::image::ImageElement {
     riode_primitives::image::image(ImageSource::from_rgba8(1, 1, vec![0, 0, 0, 0]))
@@ -68,7 +68,10 @@ fn a_mask_is_the_same_door() {
 
 #[test]
 fn a_vector_takes_the_same_prop() {
-    let leaf = vec::build().d("M 0 0 L 10 0").prop::<rounded>(8.0).into_leaf();
+    let leaf = vec::build()
+        .d("M 0 0 L 10 0")
+        .prop::<rounded>(8.0)
+        .into_leaf();
 
     assert!(leaf.props.paint.shape.is_some());
 }
@@ -140,15 +143,17 @@ fn a_live_paint_prop_is_read_on_the_drain_not_at_the_build() {
         "the build kept the write instead of reading it"
     );
 
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 40, 40);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(element)
+        .width(40)
+        .height(40)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
     let after_mount = READS.with(|reads| reads.get());
-    assert!(
-        after_mount > 0,
-        "the first paint drain read the value"
-    );
+    assert!(after_mount > 0, "the first paint drain read the value");
     let layers = layer_paints(&engine);
     assert_eq!(layers.len(), 1, "the layer the shape runs on");
     assert!(layers[0].shape.is_some(), "with the shape the prop states");

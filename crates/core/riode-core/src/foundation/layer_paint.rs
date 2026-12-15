@@ -165,9 +165,7 @@ impl LayerPaint {
     /// nothing is a quad's worth of attributes spent on arithmetic that always returns 1.
     pub fn image_cut(&self, bounds: crate::foundation::ResolvedRect) -> Option<ImageCut> {
         self.shape.as_ref()?;
-        let geo = self.resolve_shape_geo(Geo::new(
-            bounds.width,
-            bounds.height,
+        let geo = self.resolve_shape_geo(Geo::new([bounds.width, bounds.height],
             [0.0; 4],
             0.0,
         ));

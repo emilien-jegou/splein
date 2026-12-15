@@ -74,7 +74,10 @@ fn a_smooth_scroll_is_capped_by_the_viewport_not_by_the_gap() {
     let before = m.x;
     m.step(1.0 / 60.0, 10_000.0, V);
     let speed = (m.x - before) * 60.0;
-    assert!((speed - 2800.0).abs() < 1.0, "first frame ran at {speed} px/s");
+    assert!(
+        (speed - 2800.0).abs() < 1.0,
+        "first frame ran at {speed} px/s"
+    );
 }
 
 /// The whole point of closed forms: the same wall time covers the same distance at 60 Hz and 144 Hz.
@@ -91,7 +94,10 @@ fn the_same_wall_time_covers_the_same_distance_at_any_rate() {
         fast.step(1.0 / 144.0, 10_000.0, V);
     }
     assert!((slow.x - fast.x).abs() < 0.5, "{} vs {}", slow.x, fast.x);
-    assert!((slow.x - 100.0).abs() < 1e-2, "it settled on the asymptote, not short of it");
+    assert!(
+        (slow.x - 100.0).abs() < 1e-2,
+        "it settled on the asymptote, not short of it"
+    );
 }
 
 /// A hitched frame is shorter work, never a teleport: 100 ms in one step equals six frames of 1/60 s.
@@ -122,7 +128,11 @@ fn a_fling_lands_on_the_bound_without_over_travel() {
     let mut frames = 0;
     while m.step(1.0 / 60.0, 100.0, V) {
         frames += 1;
-        assert!(m.x <= 100.0 + 1e-3, "over-travelled to {} on frame {frames}", m.x);
+        assert!(
+            m.x <= 100.0 + 1e-3,
+            "over-travelled to {} on frame {frames}",
+            m.x
+        );
         assert!(frames < 200, "did not land");
     }
     assert!((m.x - 100.0).abs() < 1e-2, "landed at {}", m.x);
@@ -134,7 +144,11 @@ fn a_fling_that_cannot_reach_the_bound_keeps_its_velocity() {
     let mut m = at(V, 10_000.0);
     m.fling(500.0);
     m.step(1.0 / 60.0, 10_000.0, V);
-    assert!((m.v - 500.0 * (-10.0f32 / 60.0).exp()).abs() < 1e-2, "v = {}", m.v);
+    assert!(
+        (m.v - 500.0 * (-10.0f32 / 60.0).exp()).abs() < 1e-2,
+        "v = {}",
+        m.v
+    );
 }
 
 /// The rubber band's *resistance* is a fraction of the viewport, so a short and a tall window feel the
@@ -198,7 +212,10 @@ fn a_held_axis_is_never_moved_by_the_physics() {
     m.place(10.0);
     m.held = true;
     m.fling(3000.0);
-    assert!(!m.step(1.0 / 60.0, 10_000.0, V), "a held axis asked for a frame");
+    assert!(
+        !m.step(1.0 / 60.0, 10_000.0, V),
+        "a held axis asked for a frame"
+    );
     assert_eq!(m.x, 10.0);
     assert_eq!(m.v, 0.0);
 }
@@ -232,11 +249,19 @@ fn a_crawl_ramps_up_and_brakes_on_release() {
     let mut m = at(V, 10_000.0);
     m.crawl(600.0);
     m.step(1.0 / 60.0, 10_000.0, V);
-    assert!(m.v > 0.0 && m.v < 600.0, "the first frame jumped to {}", m.v);
+    assert!(
+        m.v > 0.0 && m.v < 600.0,
+        "the first frame jumped to {}",
+        m.v
+    );
     for _ in 0..30 {
         m.step(1.0 / 60.0, 10_000.0, V);
     }
-    assert!((m.v - 600.0).abs() < 30.0, "v = {} after half a second", m.v);
+    assert!(
+        (m.v - 600.0).abs() < 30.0,
+        "v = {} after half a second",
+        m.v
+    );
     let before = m.x;
     m.crawl(0.0);
     assert_eq!(m.lambda, LAMBDA_ACCEL);
@@ -294,7 +319,11 @@ fn a_wheel_gesture_that_ends_springs_back() {
     let mut frames = 0;
     while m.step(1.0 / 60.0, 300.0, V) {
         frames += 1;
-        assert!(frames < 120, "the wheel's spring never settled (x = {})", m.x);
+        assert!(
+            frames < 120,
+            "the wheel's spring never settled (x = {})",
+            m.x
+        );
     }
     assert!(m.x.abs() < 1e-3, "settled at {} instead of the top", m.x);
 }
@@ -393,7 +422,11 @@ fn a_wheel_band_returns_once_the_roll_goes_quiet() {
     let mut frames = 0;
     while m.step(1.0 / 60.0, 300.0, V) {
         frames += 1;
-        assert!(frames < 200, "the wheel's band never came back (x = {})", m.x);
+        assert!(
+            frames < 200,
+            "the wheel's band never came back (x = {})",
+            m.x
+        );
     }
     assert!(
         m.x.abs() < 1e-3,
@@ -415,11 +448,7 @@ fn a_roll_that_keeps_coming_keeps_the_band() {
             m.step(1.0 / 60.0, 300.0, V);
         }
     }
-    assert!(
-        m.x < -1.0,
-        "the band was dropped mid-roll at x = {}",
-        m.x
-    );
+    assert!(m.x < -1.0, "the band was dropped mid-roll at x = {}", m.x);
     assert_ne!(m.regime, Regime::Rubber);
 }
 
@@ -433,7 +462,10 @@ fn a_held_band_is_not_sprung_by_the_quiet_rule() {
     for _ in 0..60 {
         m.step(1.0 / 60.0, 300.0, V);
     }
-    assert_eq!(m.x, -40.0, "a held band was sprung out from under the finger");
+    assert_eq!(
+        m.x, -40.0,
+        "a held band was sprung out from under the finger"
+    );
     assert_ne!(m.regime, Regime::Rubber);
 }
 
@@ -539,8 +571,16 @@ fn a_coast_travels_five_times_a_throw() {
         assert!(coasted < 600, "a coast did not stop");
     }
     // v₀/λ either way: 100 px thrown, 500 px coasted.
-    assert!((throw.x - 100.0).abs() < 0.1, "a throw landed at {}", throw.x);
-    assert!((coast.x - 500.0).abs() < 0.5, "a coast landed at {}", coast.x);
+    assert!(
+        (throw.x - 100.0).abs() < 0.1,
+        "a throw landed at {}",
+        throw.x
+    );
+    assert!(
+        (coast.x - 500.0).abs() < 0.5,
+        "a coast landed at {}",
+        coast.x
+    );
     assert!(
         coasted > thrown * 3,
         "a coast took {coasted} frames against a throw's {thrown}"

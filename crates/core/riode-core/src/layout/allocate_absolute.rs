@@ -28,7 +28,12 @@ pub(crate) fn clamp_into(abs: Point, size: (f32, f32), region: ResolvedRect) -> 
 ///
 /// Silence would be the worst answer here, because the box is placed *somewhere* and looks deliberate.
 /// The registry collapses repeats, so a view that says it every frame costs one record.
-pub(crate) fn report_oversized(node: NodeId, boundary: &Boundary, size: (f32, f32), region: ResolvedRect) {
+pub(crate) fn report_oversized(
+    node: NodeId,
+    boundary: &Boundary,
+    size: (f32, f32),
+    region: ResolvedRect,
+) {
     if size.0 <= region.width && size.1 <= region.height {
         return;
     }
@@ -63,30 +68,44 @@ pub(crate) fn resolve_absolute_child(
     // only reader and there is one ladder behind both.
     let (x, width) = insets.across(
         anchor,
-        parent_width,
-        desired_w,
-        (m.left.points().get(), m.right.points().get()),
+        AxisMetrics::new(
+            parent_width,
+            desired_w,
+            (m.left.points().get(), m.right.points().get()),
+        ),
     );
     let (y, height) = insets.down(
         anchor,
-        parent_height,
-        desired_h,
-        (m.top.points().get(), m.bottom.points().get()),
+        AxisMetrics::new(
+            parent_height,
+            desired_h,
+            (m.top.points().get(), m.bottom.points().get()),
+        ),
     );
 
-    ResolvedRect::new(x, y, width, height)
+    ResolvedRect::builder()
+        .x(x)
+        .y(y)
+        .width(width)
+        .height(height)
+        .build()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::imports::*;
+    use super::*;
 
     #[test]
     fn oversized_end_anchored_child_stays_at_the_start_margin() {
         let mut node = LayoutNode::default();
         node.style.anchor = Some(Anchor::BottomRight);
-        node.style.margin = Margin::sides(6.0, 0.0, 0.0, 4.0);
+        node.style.margin = Margin::sides()
+            .top(6.0)
+            .right(0.0)
+            .bottom(0.0)
+            .left(4.0)
+            .call();
 
         let rect = resolve_absolute_child(&node, Anchors::default(), (20.0, 20.0), (30.0, 40.0));
 
@@ -103,6 +122,9 @@ mod tests {
 
         assert_eq!(rect.x, 0.0);
         assert_eq!(rect.y, 0.0);
-        assert_eq!(Anchor::Center.offset_in(20.0, 20.0, 30.0, 40.0), (0.0, 0.0));
+        assert_eq!(
+            Anchor::Center.offset_in([20.0, 20.0], [30.0, 40.0]),
+            (0.0, 0.0)
+        );
     }
 }

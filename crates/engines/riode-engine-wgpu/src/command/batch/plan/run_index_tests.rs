@@ -58,7 +58,7 @@ fn partitions(rects: &[ResolvedRect]) -> (Vec<usize>, Vec<usize>) {
 }
 
 fn rect(x: f32, y: f32, w: f32, h: f32) -> ResolvedRect {
-    ResolvedRect::new(x, y, w, h)
+    ResolvedRect::builder().x(x).y(y).width(w).height(h).build()
 }
 
 /// A deterministic pseudo-random scene: small boxes, big backdrops, negative coordinates, collapsed

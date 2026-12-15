@@ -55,7 +55,11 @@ impl Transport for ScriptTransport {
         _limits: Limits,
     ) -> Result<WireResponse, NetError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        self.script.lock().unwrap().pop_front().expect("script exhausted")
+        self.script
+            .lock()
+            .unwrap()
+            .pop_front()
+            .expect("script exhausted")
     }
 }
 
@@ -63,10 +67,20 @@ impl Transport for ScriptTransport {
 fn non_2xx_with_no_retry_is_a_value() {
     let transport = ScriptTransport::new(vec![Ok(response(404, &[]))]);
     let policy = RetryPolicy::new();
-    let result = exchange_with_retry(&policy, &transport, &request(), &Cancel::never(), Limits::default());
+    let result = exchange_with_retry()
+        .policy(&policy)
+        .transport(&transport)
+        .request(&request())
+        .cancel(&Cancel::never())
+        .limits(Limits::default())
+        .call();
     let response = result.expect("404 with Retry::None is a value, not an error");
     assert_eq!(response.status, 404);
-    assert_eq!(transport.calls.load(Ordering::SeqCst), 1, "no retry was run");
+    assert_eq!(
+        transport.calls.load(Ordering::SeqCst),
+        1,
+        "no retry was run"
+    );
 }
 
 #[test]
@@ -77,13 +91,28 @@ fn a_verdict_the_budget_cannot_pay_for_is_the_value_that_asked_for_it() {
     ]);
     let waits = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&waits);
-    let policy = RetryPolicy::new()
-        .with_wait(Arc::new(move |_| { counter.fetch_add(1, Ordering::SeqCst); }));
-    let response = exchange_with_retry(&policy, &transport, &request(), &Cancel::never(), Limits::default())
+    let policy = RetryPolicy::new().with_wait(Arc::new(move |_| {
+        counter.fetch_add(1, Ordering::SeqCst);
+    }));
+    let response = exchange_with_retry()
+        .policy(&policy)
+        .transport(&transport)
+        .request(&request())
+        .cancel(&Cancel::never())
+        .limits(Limits::default())
+        .call()
         .expect("a budget that is spent is not a failure: the last response is the answer");
     assert_eq!(response.status, 503);
-    assert_eq!(waits.load(Ordering::SeqCst), 1, "exactly one retry ran before stopping");
-    assert_eq!(transport.calls.load(Ordering::SeqCst), 2, "two attempts, one wait");
+    assert_eq!(
+        waits.load(Ordering::SeqCst),
+        1,
+        "exactly one retry ran before stopping"
+    );
+    assert_eq!(
+        transport.calls.load(Ordering::SeqCst),
+        2,
+        "two attempts, one wait"
+    );
 }
 
 #[test]
@@ -94,7 +123,13 @@ fn a_budget_of_zero_does_not_retry_at_all() {
         ..RetryPolicy::new()
     }
     .with_wait(Arc::new(|_| panic!("a zero budget waits for nothing")));
-    let response = exchange_with_retry(&policy, &transport, &request(), &Cancel::never(), Limits::default())
+    let response = exchange_with_retry()
+        .policy(&policy)
+        .transport(&transport)
+        .request(&request())
+        .cancel(&Cancel::never())
+        .limits(Limits::default())
+        .call()
         .expect("the 503 is the value");
     assert_eq!(response.status, 503);
     assert_eq!(transport.calls.load(Ordering::SeqCst), 1);
@@ -102,12 +137,15 @@ fn a_budget_of_zero_does_not_retry_at_all() {
 
 #[test]
 fn one_retry_then_success_is_ok() {
-    let transport = ScriptTransport::new(vec![
-        Ok(response(503, &[])),
-        Ok(response(200, &[])),
-    ]);
+    let transport = ScriptTransport::new(vec![Ok(response(503, &[])), Ok(response(200, &[]))]);
     let policy = RetryPolicy::new().with_wait(Arc::new(|_| {}));
-    let response = exchange_with_retry(&policy, &transport, &request(), &Cancel::never(), Limits::default())
+    let response = exchange_with_retry()
+        .policy(&policy)
+        .transport(&transport)
+        .request(&request())
+        .cancel(&Cancel::never())
+        .limits(Limits::default())
+        .call()
         .expect("one retry is within the default budget");
     assert_eq!(response.status, 200);
 }

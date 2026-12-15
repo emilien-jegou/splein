@@ -687,9 +687,11 @@ struct FrameWindow {
     stop: bool,
 }
 
+#[bon::bon]
 impl BenchExtension {
     /// Create a recorder that marks one scenario after warmup and exits the
     /// desktop event loop after exactly `sample_frames` recorded frames.
+    #[builder]
     pub fn create_bounded(
         store_root: impl AsRef<Path>,
         run_id: &str,
@@ -2963,8 +2965,14 @@ mod tests {
                 .unwrap()
                 .as_nanos()
         ));
-        let (mut extension, handle) =
-            BenchExtension::create_bounded(&path, "bounded-run", "bounded", 2, 3).unwrap();
+        let (mut extension, handle) = BenchExtension::create_bounded()
+            .store_root(&path)
+            .run_id("bounded-run")
+            .scenario_id("bounded")
+            .warmup_frames(2)
+            .sample_frames(3)
+            .call()
+            .unwrap();
         for frame_index in 1..=5 {
             extension.on_frame(&FrameDiagnostics {
                 frame_index,

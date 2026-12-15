@@ -109,10 +109,10 @@ pub fn LinearScrollRow(index: usize) -> impl IntoElement {
         0xE2E5EC
     };
     view! {
-        <row w=1200.0 h=SCROLL_VIEW_ROW_HEIGHT fill=color>
-            <text fs=14 color={0x0A0A0A}>
+        <row w=1200.0 h=SCROLL_VIEW_ROW_HEIGHT fill=color >
+
                 {format!("row {index:05} — pack my box with five dozen liquor jugs")}
-            </text>
+
         </row>
     }
 }
@@ -125,10 +125,10 @@ pub fn VirtualScrollRow(index: usize) -> impl IntoElement {
         0xE2E5EC
     };
     view! {
-        <row w="fill" h=VIRTUAL_ROW_HEIGHT fill=color>
-            <text fs=14 color={0x0A0A0A}>
+        <row w="fill" h=VIRTUAL_ROW_HEIGHT fill=color >
+
                 {format!("row {index:05} — pack my box with five dozen liquor jugs")}
-            </text>
+
         </row>
     }
 }

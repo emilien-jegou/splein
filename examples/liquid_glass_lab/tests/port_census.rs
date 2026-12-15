@@ -12,22 +12,45 @@
 
 use liquid_glass_lab::labs::{LabAndroid, LabKit, LabMac26, LabMac27};
 use riode::foundation::{Chain, Color, LayerPaint, Pass, Point, ResolvedRect};
+use riode::paint::Fill;
 use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{PlanCensus, WgpuContext, WgpuRenderer};
-use riode::paint::Fill;
 
 const W: u32 = 320;
 const H: u32 = 200;
 
 fn card(pass: Box<dyn Pass>) -> Scene {
     let mut scene = Scene::new();
-    let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, W as f32, H as f32), Point::ZERO);
-    let rect = ResolvedRect::new(40.0, 30.0, 200.0, 120.0);
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        Point::ZERO,
+    );
+    let rect = ResolvedRect::builder()
+        .x(40.0)
+        .y(30.0)
+        .width(200.0)
+        .height(120.0)
+        .build();
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
-        extent: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        rect: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(0xFFFFFF).into()),
             ..LayerPaint::default()
@@ -57,7 +80,14 @@ fn card(pass: Box<dyn Pass>) -> Scene {
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+    );
     damage
 }
 

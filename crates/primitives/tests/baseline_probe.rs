@@ -13,8 +13,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
+use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_macros::component;
@@ -111,7 +111,12 @@ fn laid_out(key: &'static str, props: fn() -> Element, w: u32, h: u32) -> Engine
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed(key, props);
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, w, h);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(w)
+        .height(h)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -124,14 +129,24 @@ fn inside(engine: &Engine, container: &str, child: &str) -> (f32, f32, f32, f32)
         .absolute_rect(container)
         .expect("the container is laid out");
     let box_ = engine.absolute_rect(child).expect("the child is laid out");
-    (box_.x - parent.x, box_.y - parent.y, box_.width, box_.height)
+    (
+        box_.x - parent.x,
+        box_.y - parent.y,
+        box_.width,
+        box_.height,
+    )
 }
 
 /// Two runs on a baseline still put both boxes at the line's start, because the build's shaper reports
 /// an ascent of zero for both — the equal case the rule has to stay honest about.
 #[test]
 fn a_baseline_line_starts_at_its_ascent() {
-    let engine = laid_out("mixed-host", || probe::MixedProps::props().build(), 300, 200);
+    let engine = laid_out(
+        "mixed-host",
+        || probe::MixedProps::props().build(),
+        300,
+        200,
+    );
     let small = inside(&engine, "mixed", "small");
     let big = inside(&engine, "mixed", "big");
     assert_eq!(small.1, 0.0, "both runs sit on the line's own baseline");
@@ -157,13 +172,22 @@ fn a_baseline_line_starts_at_its_ascent() {
 /// so with the baseline at the top of the line it sits exactly its own height above it.
 #[test]
 fn a_box_without_type_hangs_from_the_group_baseline() {
-    let engine = laid_out("no-type-host", || probe::NoTypeProps::props().build(), 300, 200);
+    let engine = laid_out(
+        "no-type-host",
+        || probe::NoTypeProps::props().build(),
+        300,
+        200,
+    );
     let plain = inside(&engine, "no-type", "plain");
     assert_eq!(
         plain.1, -10.0,
         "its bottom edge is the line's baseline, which is why the box starts above the line"
     );
-    assert_eq!(plain.1 + plain.3, 0.0, "and that edge is the baseline itself");
+    assert_eq!(
+        plain.1 + plain.3,
+        0.0,
+        "and that edge is the baseline itself"
+    );
 }
 
 /// `baseline(last)` is a word the grammar accepts and a rule the pass applies: the caption drops to
@@ -184,14 +208,21 @@ fn the_last_baseline_is_a_second_rule_not_a_second_alignment() {
 /// baseline group defined.
 #[test]
 fn a_child_can_leave_the_group() {
-    let engine = laid_out("opt-out-host", || probe::OptOutProps::props().build(), 300, 200);
+    let engine = laid_out(
+        "opt-out-host",
+        || probe::OptOutProps::props().build(),
+        300,
+        200,
+    );
     let row = inside(&engine, "host", "opt-out");
     let big = inside(&engine, "opt-out", "big");
     let small = inside(&engine, "opt-out", "small");
-    assert_eq!(big.1, 0.0, "the child that stayed in the group leads the line");
     assert_eq!(
-        small.1,
-        12.0,
+        big.1, 0.0,
+        "the child that stayed in the group leads the line"
+    );
+    assert_eq!(
+        small.1, 12.0,
         "the child that left is placed by its own edge: the row's 28.8 minus its own 16.8"
     );
     assert!(

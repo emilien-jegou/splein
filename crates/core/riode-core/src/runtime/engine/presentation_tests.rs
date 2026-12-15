@@ -1,8 +1,8 @@
 // Responsibility: Proof that a deferred frame is owed again — the whole viewport of it — and that the
 // flag which says so belongs to the frame that reported it.
 
-use super::Engine;
 use super::super::incident::serial;
+use super::Engine;
 
 /// An engine with an empty tree, which is enough: nothing in this file reads the tree.
 fn engine() -> Engine {

@@ -12,12 +12,12 @@
 //! ignored the declaration would land on the engine's default 0.2 s and still look plausible, so the
 //! assertions are relative to 0.25 s rather than "eventually true".
 
+use super::super::anim::Transition;
+use super::super::reactive::hooks::Cx;
 use super::imports::*;
 use super::presence::{Enter, ExitDeclaration};
-use super::{component_scope_named, Element};
-use super::super::anim::Transition;
 use super::unmount_disposal_tests::{boxed, mounted};
-use super::super::reactive::hooks::Cx;
+use super::{component_scope_named, Element};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -26,12 +26,17 @@ fn arriving(runtime: &Rc<RefCell<ReactiveRuntime>>, clock: &Rc<RefCell<Option<En
     let cx = Cx::new(Rc::clone(runtime));
     let hand_back = Rc::clone(clock);
     cx.enter_keyed("page", || {
-        component_scope_named("Arriving", "enter_hook_tests.rs", &[], move || -> Element {
-            // No `enter=` anywhere in this tree: the declaration is this call.
-            let enter = super::presence::use_enter(Transition::ease(0.25));
-            hand_back.borrow_mut().replace(enter);
-            Element::new(boxed("card"))
-        })
+        component_scope_named()
+            .path("Arriving")
+            .source_file("enter_hook_tests.rs")
+            .manifest(&[])
+            .body(move || -> Element {
+                // No `enter=` anywhere in this tree: the declaration is this call.
+                let enter = super::presence::use_enter(Transition::ease(0.25));
+                hand_back.borrow_mut().replace(enter);
+                Element::new(boxed("card"))
+            })
+            .call()
     })
 }
 
@@ -105,13 +110,18 @@ fn an_element_that_declares_its_trajectory_is_not_also_given_a_clock() {
     let cx = Cx::new(Rc::clone(&runtime));
     let hand_back = Rc::clone(&clock);
     let tree = cx.enter_keyed("page", || {
-        component_scope_named("Declared", "enter_hook_tests.rs", &[], move || -> Element {
-            let enter = super::presence::use_enter(Transition::ease(0.25));
-            hand_back.borrow_mut().replace(enter);
-            let mut card = boxed("card");
-            card.enter = ExitDeclaration::parse("opacity 0", Transition::ease(0.1));
-            Element::new(card)
-        })
+        component_scope_named()
+            .path("Declared")
+            .source_file("enter_hook_tests.rs")
+            .manifest(&[])
+            .body(move || -> Element {
+                let enter = super::presence::use_enter(Transition::ease(0.25));
+                hand_back.borrow_mut().replace(enter);
+                let mut card = boxed("card");
+                card.enter = ExitDeclaration::parse("opacity 0", Transition::ease(0.1));
+                Element::new(card)
+            })
+            .call()
     });
     let mut engine = mounted(&runtime, vec![tree]);
     let enter = filed(&clock);

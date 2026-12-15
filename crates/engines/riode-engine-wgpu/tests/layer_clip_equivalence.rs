@@ -24,7 +24,12 @@ const LAYER: (f32, f32, f32, f32) = (80.0, 50.0, 120.0, 80.0);
 const MARK: (f32, f32, f32, f32) = (100.0, 70.0, 20.0, 20.0);
 
 fn rect(tuple: (f32, f32, f32, f32)) -> ResolvedRect {
-    ResolvedRect::new(tuple.0, tuple.1, tuple.2, tuple.3)
+    ResolvedRect::builder()
+        .x(tuple.0)
+        .y(tuple.1)
+        .width(tuple.2)
+        .height(tuple.3)
+        .build()
 }
 
 fn solid(color: u32) -> LayerPaint {
@@ -37,7 +42,10 @@ fn solid(color: u32) -> LayerPaint {
 /// One chunk covering the surface, holding one isolated layer: a static field and a small mark.
 fn scene_with(mark: u32) -> Scene {
     let mut scene = Scene::new();
-    let mut chunk = scene.new_chunk(rect((0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32)), Point::ZERO);
+    let mut chunk = scene.new_chunk(
+        rect((0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32)),
+        Point::ZERO,
+    );
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
         rect: rect(LAYER),
@@ -69,7 +77,12 @@ fn mark_damage() -> DamageRegion {
 #[test]
 fn a_clipped_layer_repaint_matches_a_full_redraw() {
     let (mut renderer, mut readback) = fresh();
-    let _ = paint(&mut renderer, &mut readback, &scene_with(0xFF0000), &full_damage());
+    let _ = paint(
+        &mut renderer,
+        &mut readback,
+        &scene_with(0xFF0000),
+        &full_damage(),
+    );
 
     let counters = paint_counted(&mut renderer, &scene_with(0x00FF00), &mark_damage());
     assert!(
@@ -110,8 +123,18 @@ fn the_clipped_repaint_keeps_what_is_outside_the_damage() {
     // The other half of the same claim: the narrowed repaint must not disturb the frame outside the
     // strip. A frame that clipped and then cleared too much would pass the test above and fail this.
     let (mut renderer, mut readback) = fresh();
-    let first = paint(&mut renderer, &mut readback, &scene_with(0xFF0000), &full_damage());
-    let second = paint(&mut renderer, &mut readback, &scene_with(0x00FF00), &mark_damage());
+    let first = paint(
+        &mut renderer,
+        &mut readback,
+        &scene_with(0xFF0000),
+        &full_damage(),
+    );
+    let second = paint(
+        &mut renderer,
+        &mut readback,
+        &scene_with(0x00FF00),
+        &mark_damage(),
+    );
 
     let untouched = |x: usize, y: usize| {
         let at = (y * common::WIDTH as usize + x) * 4;

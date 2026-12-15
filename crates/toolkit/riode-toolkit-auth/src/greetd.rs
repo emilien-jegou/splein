@@ -13,11 +13,17 @@ pub const DEFAULT_SOCKET: &str = "/run/greetd/greetd.sock";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum GreetdRequest {
-    CreateSession { username: String },
+    CreateSession {
+        username: String,
+    },
     /// The answer to greetd's auth message (empty for non-secret messages).
-    PostAuthMessageResponse { response: String },
+    PostAuthMessageResponse {
+        response: String,
+    },
     /// Starts the session once authenticated. `cmd` defaults to the user's shell.
-    StartSession { cmd: Vec<String> },
+    StartSession {
+        cmd: Vec<String>,
+    },
     CancelSession,
 }
 
@@ -143,6 +149,7 @@ pub fn read_response(reader: &mut impl BufRead) -> std::io::Result<GreetdRespons
 /// Walks one full auth conversation against the socket: CreateSession, then
 /// PostAuthMessageResponse per message, then StartSession. `answers` yields
 /// one response per auth message (secret or not).
+#[bon::builder]
 pub fn run_auth(
     socket: &str,
     username: &str,
@@ -153,9 +160,12 @@ pub fn run_auth(
     let Ok(mut stream) = connect(socket, timeout) else {
         return GreetdStep::Failed("greetd socket unreachable".into());
     };
-    let Ok(response) = exchange(&mut stream, &GreetdRequest::CreateSession {
-        username: username.to_string(),
-    }) else {
+    let Ok(response) = exchange(
+        &mut stream,
+        &GreetdRequest::CreateSession {
+            username: username.to_string(),
+        },
+    ) else {
         return GreetdStep::Failed("greetd protocol error".into());
     };
     let mut current = response;
@@ -163,11 +173,14 @@ pub fn run_auth(
         match current {
             // greetd's "success" after the auth flow: start the session
             GreetdResponse::Success => {
-                return match exchange(&mut stream, &GreetdRequest::StartSession {
-                    cmd: cmd.to_vec(),
-                }) {
+                return match exchange(
+                    &mut stream,
+                    &GreetdRequest::StartSession { cmd: cmd.to_vec() },
+                ) {
                     Ok(GreetdResponse::Success) => GreetdStep::Authenticated,
-                    Ok(GreetdResponse::Error { description, .. }) => GreetdStep::Failed(description),
+                    Ok(GreetdResponse::Error { description, .. }) => {
+                        GreetdStep::Failed(description)
+                    }
                     Ok(_) => GreetdStep::Failed("unexpected reply".into()),
                     Err(error) => GreetdStep::Failed(error.to_string()),
                 };

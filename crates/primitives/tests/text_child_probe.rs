@@ -62,16 +62,23 @@ fn the_view_spelling_compiles_and_builds() {
     let count = cx.enter(|| riode_core::reactive::use_signal(12usize));
     let label: Option<String> = None;
 
-    let root = cx.enter_keyed("root", || riode_core::dsl::IntoElement::into_element({
-        view! {
-            <col>
-                <text>{count}</text>
-                <text>{label}</text>
-                <g>{count}</g>
-            </col>
-        }
-    }));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+    let root = cx.enter_keyed("root", || {
+        riode_core::dsl::IntoElement::into_element({
+            view! {
+                <col>
+                    <text>{count}</text>
+                    <text>{label}</text>
+                    <g>{count}</g>
+                </col>
+            }
+        })
+    });
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

@@ -3,16 +3,16 @@
 use super::selection::{current_selection, selectable, ActiveSelection, PendingPress};
 use crate::foundation::Key;
 use crate::foundation::Point;
-use crate::input::event::{
-    CancelInfo, ClickInfo, ContextInfo, CursorIcon, GesturePhase, HoverInfo, LongPressInfo, PinchInfo,
-    PointerButton, PointerEvent, PointerPhase, WheelInfo,
-};
-use crate::input::handlers::Propagation;
 use crate::input::clipboard_payload::ClipboardPayload;
+use crate::input::event::TrackerChange;
+use crate::input::event::{
+    CancelInfo, ClickInfo, ContextInfo, CursorIcon, GesturePhase, HoverInfo, LongPressInfo,
+    PinchInfo, PointerButton, PointerEvent, PointerPhase, WheelInfo,
+};
 use crate::input::handler::Handler;
+use crate::input::handlers::Propagation;
 use crate::input::hit::{hit_chain, HitNode, HitTest};
 use crate::input::keyboard::{KeyCode, KeyEvent};
-use crate::input::event::TrackerChange;
 use crate::input::tracker::PointerTracker;
 use crate::tree::NodeId;
 use crate::tree::TreeArena;
@@ -179,7 +179,6 @@ impl PointerRouter {
         self.focused
     }
 
-
     /// The payload the last copy left, whatever kind it was.
     pub fn clipboard(&self) -> Option<&ClipboardPayload> {
         self.clipboard.as_ref()
@@ -254,7 +253,11 @@ impl PointerRouter {
     /// follow it, as in the DOM — so this is a report, not a claim.
     fn context_event(&mut self, arena: &mut TreeArena, position: Point) -> bool {
         let info = ContextInfo { position };
-        let Some(target) = self.chain.first().map(|hit| hit.id).filter(|id| arena.is_valid(*id))
+        let Some(target) = self
+            .chain
+            .first()
+            .map(|hit| hit.id)
+            .filter(|id| arena.is_valid(*id))
         else {
             return false;
         };
@@ -271,9 +274,10 @@ impl PointerRouter {
                     .map_or_else(Handler::default, |handlers| handlers.context_menu.clone());
                 if slot.is_some() {
                     let _eval_node = crate::reactive::context::enter_node(node, &*arena);
-                    let propagation = crate::runtime::callback_budget::measure("input:context", || {
-                        slot.invoke(&info)
-                    });
+                    let propagation =
+                        crate::runtime::callback_budget::measure("input:context", || {
+                            slot.invoke(&info)
+                        });
                     handled = true;
                     if propagation == Propagation::Stop {
                         break;
@@ -320,10 +324,7 @@ impl PointerRouter {
 
     /// Offers a `long-press` to the chain that is holding the press.
     fn long_press_event(&mut self, arena: &mut TreeArena, position: Point, duration: f32) -> bool {
-        let info = LongPressInfo {
-            position,
-            duration,
-        };
+        let info = LongPressInfo { position, duration };
         let origin = self
             .press_chain
             .first()
@@ -387,9 +388,10 @@ impl PointerRouter {
                     .map_or_else(Handler::default, |handlers| handlers.pointer_cancel.clone());
                 if slot.is_some() {
                     let _eval_node = crate::reactive::context::enter_node(node, &*arena);
-                    let propagation = crate::runtime::callback_budget::measure("input:cancel", || {
-                        slot.invoke(&info)
-                    });
+                    let propagation =
+                        crate::runtime::callback_budget::measure("input:cancel", || {
+                            slot.invoke(&info)
+                        });
                     handled = true;
                     if propagation == Propagation::Stop {
                         break;
@@ -644,7 +646,10 @@ impl PointerRouter {
         arena: &TreeArena,
         captured: Option<NodeId>,
         state: DeliverState,
-        invoke: fn(&crate::input::handlers::HandlerSet, &crate::input::event::DragInfo) -> Option<Propagation>,
+        invoke: fn(
+            &crate::input::handlers::HandlerSet,
+            &crate::input::event::DragInfo,
+        ) -> Option<Propagation>,
     ) -> bool {
         let info = self.tracker.drag_info(state.position, state.held);
         if self.typed_claims(arena, captured, &info) {
@@ -961,9 +966,10 @@ impl PointerRouter {
                     .map_or_else(Handler::default, |handlers| handlers.pinch.clone());
                 if slot.is_some() {
                     let _eval_node = crate::reactive::context::enter_node(node, &*arena);
-                    let propagation = crate::runtime::callback_budget::measure("input:pinch", || {
-                        slot.invoke(info)
-                    });
+                    let propagation =
+                        crate::runtime::callback_budget::measure("input:pinch", || {
+                            slot.invoke(info)
+                        });
                     handled = true;
                     if propagation == Propagation::Stop {
                         break;
@@ -1014,9 +1020,10 @@ impl PointerRouter {
                     .map_or_else(Handler::default, |handlers| handlers.swipe.clone());
                 if slot.is_some() {
                     let _eval_node = crate::reactive::context::enter_node(node, &*arena);
-                    let propagation = crate::runtime::callback_budget::measure("input:swipe", || {
-                        slot.invoke(&info)
-                    });
+                    let propagation =
+                        crate::runtime::callback_budget::measure("input:swipe", || {
+                            slot.invoke(&info)
+                        });
                     handled = true;
                     if propagation == Propagation::Stop {
                         break;
@@ -1031,8 +1038,16 @@ impl PointerRouter {
     /// Where a gesture that just started belongs: the closest node that contains
     /// both contacts' targets.
     fn gesture_origin(&self, arena: &TreeArena) -> Option<NodeId> {
-        let first = self.press_chain.first().copied().filter(|n| arena.is_valid(*n));
-        let second = self.chain.first().map(|hit| hit.id).filter(|n| arena.is_valid(*n));
+        let first = self
+            .press_chain
+            .first()
+            .copied()
+            .filter(|n| arena.is_valid(*n));
+        let second = self
+            .chain
+            .first()
+            .map(|hit| hit.id)
+            .filter(|n| arena.is_valid(*n));
         match (first, second) {
             (Some(a), Some(b)) => Some(common_ancestor(arena, a, b)),
             (Some(a), None) => Some(a),
@@ -1079,8 +1094,8 @@ impl PointerRouter {
             };
             // Hover rides the typed channel too, so a tooltip or a hover-driven animation can listen
             // without declaring an `on_pointer_enter` slot it does not otherwise want.
-            handled |= super::super::event::dispatch_up(arena, entering, &info)
-                == Propagation::Stop;
+            handled |=
+                super::super::event::dispatch_up(arena, entering, &info) == Propagation::Stop;
             handled |= fire(arena, entering, |h| h.fire_pointer_enter(&info)).0;
             handled |= write_axis_bit(arena, entering, AxisTarget::Hovered, true);
         }
@@ -1129,55 +1144,18 @@ impl PointerRouter {
             };
         };
 
-        // `Ctrl+Insert`/`Shift+Insert`: the Windows and X11 spellings of copy and paste. They are
-        // separate from the letter chords because `Insert` types nothing, so neither path can be
-        // written in terms of `command_char`.
-        if matches!(key.code, KeyCode::Insert) && !key.alt && !key.meta {
-            if key.ctrl {
-                if let Some(copied) = self.clipboard_content_for(arena) {
-                    if !copied.is_empty() {
-                        self.clipboard = Some(ClipboardPayload::Text(copied));
-                    }
-                }
-                return true;
-            }
-            if key.shift {
-                let text = self.clipboard_text().unwrap_or_default().to_string();
-                return self.dispatch_paste(arena, &text);
-            }
-        }
+        self.dispatch_key_content(arena, node, key)
+    }
 
-        // The clipboard is engine state, so copy and cut read the active selection through the
-        // leaves' protocol here, before delegation. (With no laid-out content no span can exist
-        // anywhere, so skipping the old content/line gates for these paths is behavior-identical.)
-        if key.command_modifier() || key.ctrl {
-            if let Some(c) = key.command_char() {
-                if c.eq_ignore_ascii_case(&'c') || c.eq_ignore_ascii_case(&'x') {
-                    if c.eq_ignore_ascii_case(&'x') {
-                        self.cut_focused(arena, node);
-                    } else if let Some(copied) = self.clipboard_content_for(arena) {
-                        if !copied.is_empty() {
-                            self.clipboard = Some(ClipboardPayload::Text(copied));
-                        }
-                    }
-                    return false;
-                }
-                // Undo/redo are the run's, not the window's: `Ctrl+Z` with the caret in a field is
-                // never an app shortcut, and with the caret nowhere it falls through untouched.
-                // `Ctrl+Shift+Z` and `Ctrl+Y` both redo, because both are what platforms teach.
-                let history = match (c.to_ascii_lowercase(), key.shift) {
-                    ('z', false) => Some(false),
-                    ('z', true) | ('y', false) => Some(true),
-                    _ => None,
-                };
-                if let Some(forward) = history {
-                    if self.dispatch_history(arena, node, forward) {
-                        return true;
-                    }
-                }
-            }
+    fn dispatch_key_content(
+        &mut self,
+        arena: &mut TreeArena,
+        node: NodeId,
+        key: &KeyEvent,
+    ) -> bool {
+        if let Some(result) = self.dispatch_key_shortcuts(arena, node, key) {
+            return result;
         }
-
         // Every other key is content navigation: the focused leaf interprets
         // it against its own content (arrows, word edges, line boundaries,
         // select-all). `None` = not navigation; the router tracks focus, the
@@ -1210,6 +1188,83 @@ impl PointerRouter {
         self.apply_key_selection(arena, node, span)
     }
 
+    fn dispatch_key_shortcuts(
+        &mut self,
+        arena: &mut TreeArena,
+        node: NodeId,
+        key: &KeyEvent,
+    ) -> Option<bool> {
+        self.dispatch_insert_shortcut(arena, key)
+            .or_else(|| self.dispatch_copy_shortcut(arena, node, key))
+            .or_else(|| self.dispatch_history_shortcut(arena, node, key))
+    }
+
+    fn dispatch_insert_shortcut(&mut self, arena: &mut TreeArena, key: &KeyEvent) -> Option<bool> {
+        // `Ctrl+Insert`/`Shift+Insert`: the Windows and X11 spellings of copy and paste. They are
+        // separate from the letter chords because `Insert` types nothing, so neither path can be
+        // written in terms of `command_char`.
+        if matches!(key.code, KeyCode::Insert) && !key.alt && !key.meta {
+            if key.ctrl {
+                if let Some(copied) = self.clipboard_content_for(arena) {
+                    if !copied.is_empty() {
+                        self.clipboard = Some(ClipboardPayload::Text(copied));
+                    }
+                }
+                return Some(true);
+            }
+            if key.shift {
+                let text = self.clipboard_text().unwrap_or_default().to_string();
+                return Some(self.dispatch_paste(arena, &text));
+            }
+        }
+        None
+    }
+
+    fn dispatch_copy_shortcut(
+        &mut self,
+        arena: &mut TreeArena,
+        node: NodeId,
+        key: &KeyEvent,
+    ) -> Option<bool> {
+        // The clipboard is engine state, so copy and cut read the active selection through the
+        // leaves' protocol here, before delegation. (With no laid-out content no span can exist
+        // anywhere, so skipping the old content/line gates for these paths is behavior-identical.)
+        if key.command_modifier() || key.ctrl {
+            if let Some(c) = key.command_char() {
+                if c.eq_ignore_ascii_case(&'c') || c.eq_ignore_ascii_case(&'x') {
+                    if c.eq_ignore_ascii_case(&'x') {
+                        self.cut_focused(arena, node);
+                    } else if let Some(copied) = self.clipboard_content_for(arena) {
+                        if !copied.is_empty() {
+                            self.clipboard = Some(ClipboardPayload::Text(copied));
+                        }
+                    }
+                    return Some(false);
+                }
+            }
+        }
+        None
+    }
+
+    fn dispatch_history_shortcut(
+        &mut self,
+        arena: &mut TreeArena,
+        node: NodeId,
+        key: &KeyEvent,
+    ) -> Option<bool> {
+        if !(key.command_modifier() || key.ctrl) {
+            return None;
+        }
+        let c = key.command_char()?;
+        // `Ctrl+Z` stays with the focused run; `Ctrl+Shift+Z` and `Ctrl+Y` redo.
+        let forward = match (c.to_ascii_lowercase(), key.shift) {
+            ('z', false) => false,
+            ('z', true) | ('y', false) => true,
+            _ => return None,
+        };
+        self.dispatch_history(arena, node, forward).then_some(true)
+    }
+
     /// Routes a key release: the typed channel, then the `key-up` slots, then stop.
     ///
     /// Everything after the release branch in [`Self::dispatch_key`] is the *press* path — typing,
@@ -1218,7 +1273,12 @@ impl PointerRouter {
     /// legitimately do is end a state its press started: a peek overlay closing, a walk stopping, a
     /// chord layering itself. That is exactly what `on:key-up` and a `pressed: false` subscriber are
     /// for, so the path is the two walks and nothing else.
-    fn dispatch_key_release(&mut self, arena: &mut TreeArena, root: NodeId, key: &KeyEvent) -> bool {
+    fn dispatch_key_release(
+        &mut self,
+        arena: &mut TreeArena,
+        root: NodeId,
+        key: &KeyEvent,
+    ) -> bool {
         // No `refresh_primary` here, unlike the press path: a release moves no caret and edits no
         // content, so the band it would read is the one the press already left current.
         let origin = self.focused.filter(|n| arena.is_valid(*n)).unwrap_or(root);
@@ -1399,7 +1459,10 @@ mod cursor_tests {
     #[test]
     fn an_empty_chain_is_the_arrow() {
         assert_eq!(resolve(&[]), CursorIcon::Default);
-        assert_eq!(resolve(&[(None, false), (None, false)]), CursorIcon::Default);
+        assert_eq!(
+            resolve(&[(None, false), (None, false)]),
+            CursorIcon::Default
+        );
     }
 
     #[test]
@@ -1413,7 +1476,10 @@ mod cursor_tests {
 
     #[test]
     fn an_explicit_cursor_beats_the_implicit_beam_on_the_same_node() {
-        assert_eq!(resolve(&[(Some(CursorIcon::Pointer), true)]), CursorIcon::Pointer);
+        assert_eq!(
+            resolve(&[(Some(CursorIcon::Pointer), true)]),
+            CursorIcon::Pointer
+        );
         assert_eq!(resolve(&[(None, true)]), CursorIcon::Ibeam);
     }
 
@@ -1443,7 +1509,12 @@ pub(crate) enum AxisTarget {
 /// `if @hovered { w=320 }` came to compile and never move the box.
 ///
 /// A node without axes, or with the axis undeclared in its `AXES`, skips.
-pub(crate) fn write_axis_bit(arena: &mut TreeArena, id: NodeId, target: AxisTarget, on: bool) -> bool {
+pub(crate) fn write_axis_bit(
+    arena: &mut TreeArena,
+    id: NodeId,
+    target: AxisTarget,
+    on: bool,
+) -> bool {
     let Some(handle) = arena
         .get(id)
         .state

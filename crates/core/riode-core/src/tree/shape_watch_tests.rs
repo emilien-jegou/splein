@@ -1,8 +1,8 @@
 // Responsibility: Proofs of the shape epoch — it moves for what the partition reads and stays put otherwise.
 
+use super::super::super::foundation::{ClipAxes, Position, ResolvedRect, ZIndex};
 use super::super::{LayoutNode, NodeId, TreeArena};
 use super::shape_signature;
-use super::super::super::foundation::{ClipAxes, Position, ResolvedRect, ZIndex};
 
 fn arena() -> (TreeArena, NodeId) {
     let mut arena = TreeArena::new();
@@ -21,7 +21,12 @@ fn a_geometry_only_edit_does_not_move_the_shape() {
     let first = arena.shape_epoch();
 
     // The rect a layout pass writes, then the paint state a damage pass writes: neither is shape.
-    arena.get_mut(child).resolved_rect = ResolvedRect::new(0.0, 0.0, 10.0, 10.0);
+    arena.get_mut(child).resolved_rect = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(10.0)
+        .height(10.0)
+        .build();
     arena.get_mut(child).state.paint.subtree_bounds = ResolvedRect::ZERO;
     let again = arena.shape_epoch();
 
@@ -49,7 +54,11 @@ fn every_shape_fact_moves_the_epoch() {
         // Both style doors: the crate-internal node handle, and the public style edit.
         arena.get_mut(child).style.is_overlay = false;
         mutate(arena.get_mut(child));
-        assert_ne!(before, arena.shape_epoch(), "a shape fact did not move the epoch");
+        assert_ne!(
+            before,
+            arena.shape_epoch(),
+            "a shape fact did not move the epoch"
+        );
     }
 }
 
@@ -96,7 +105,11 @@ fn the_epoch_reads_the_shape_a_frame_ends_with() {
 
     arena.get_mut(child).style.is_overlay = true;
     arena.get_mut(child).style.is_overlay = false;
-    assert_eq!(before, arena.shape_epoch(), "the frame ended where it started");
+    assert_eq!(
+        before,
+        arena.shape_epoch(),
+        "the frame ended where it started"
+    );
 
     arena.get_mut(child).style.is_overlay = true;
     assert_ne!(
@@ -117,9 +130,17 @@ fn repeated_geometry_writes_leave_the_epoch_alone() {
     let settled = arena.shape_epoch();
 
     for frame in 0..16 {
-        arena.get_mut(child).resolved_rect =
-            ResolvedRect::new(0.0, frame as f32, 10.0, 10.0);
-        assert_eq!(settled, arena.shape_epoch(), "frame {frame} moved the shape");
+        arena.get_mut(child).resolved_rect = ResolvedRect::builder()
+            .x(0.0)
+            .y(frame as f32)
+            .width(10.0)
+            .height(10.0)
+            .build();
+        assert_eq!(
+            settled,
+            arena.shape_epoch(),
+            "frame {frame} moved the shape"
+        );
     }
     assert_eq!(
         shape_signature(&arena, root),

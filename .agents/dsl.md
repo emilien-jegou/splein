@@ -99,7 +99,7 @@ What that skeleton already encodes, in the order you would get it wrong:
 | `w="fill" h="fill"` on the root | boxes are `fit` by default, so a page states its size |
 | `col` | children sit in a **row** by default |
 | `s`, `weight`, `color` on every `<text>` | nothing is inherited |
-| `{count.map(...)}` | a derived value bound to a prop stays live, where `{count.get()}` would freeze |
+| `{count.map(...)}` | a derived value bound to a prop stays live, where `{count()}` would freeze |
 | `on:click={count.increment}` | handlers are stored as closures; a `Copy` signal moves in |
 | `rounded`/`fill` imported | layout props are built in, paint props are imported (`riode_primitives::props`) |
 
@@ -974,14 +974,14 @@ never changes pixels.
 | `{expr}` spliced as a **child of a `<g>`** | **no, captured at build** |
 | `{expr}` as a **`<text>`'s content** | yes — it is the content prop, so `Computed<String>` stays live |
 
-That row is the one that bites: `{count.get()}` between two boxes is evaluated
+That row is the one that bites: `{count()}` between two boxes is evaluated
 once, because a spliced child is an `Element` value, not a binding. The same
 expression inside `<text>` is a **prop** (its content), so it does stay live. To
 keep a spliced region live, use a prop, or a bare `if cond { … }`, or a keyed
 `for x in items { … }`, or a component that takes the signal and re-binds it.
 
 ```
-<g>{count.get()}</g>                                  <!-- frozen at build -->
+<g>{count()}</g>                                      <!-- frozen at build -->
 <text>{count.map(|n| format!("{n}"))}</text>          <!-- live: it is a prop -->
 ```
 
@@ -990,7 +990,7 @@ state lives in `use_signal`.
 
 ```rust
 let count = use_signal(0);           // Copy handle: free to move into any closure
-count.set(count.get() + 1);
+count.set(count() + 1);
 count.toggle(); count.increment(); count.update(|n| n += 2);
 let label = count.map(|n| format!("{n} items"));   // derived, memoised
 ```
@@ -1000,7 +1000,7 @@ let label = count.map(|n| format!("{n} items"));   // derived, memoised
 prop from a closure with `computed(move || …)`. `Signal::combine` merges handles.
 
 ```
-let fill = computed(move || if dark.get() { 0x101014 } else { 0xFFFFFF });
+let fill = computed(move || if dark() { 0x101014 } else { 0xFFFFFF });
 <g fill={fill} />
 ```
 
@@ -1031,15 +1031,15 @@ through the builder.
 
 ```
 <if {*on}>… <else>…</else> </if>
-<if score.get() >= 90>… <else if score.get() >= 50>…</else> <else>…</else> </if>
+<if score() >= 90>… <else if score() >= 50>…</else> <else>…</else> </if>
 ```
 
 The header is one Rust expression; `{*on}` is whatever you need to turn a handle
 into a `bool`.
 
 ```
-<for item in items.get() key={.id}>…</for>
-<for (index, item) in items.get() key={|i| i.id}>…</for>
+<for item in items() key={.id}>…</for>
+<for (index, item) in items() key={|i| i.id}>…</for>
 ```
 
 The header is `<for PATTERN in ITEMS key={…}>` — there is no `each=` — and the
@@ -1048,7 +1048,7 @@ pattern is a plain Rust pattern, so `(index, item)` is how the index arrives.
 the diff falls back to position, so state follows the slot instead of the item.
 
 ```
-<match {*state.get()}>
+<match {*state()}>
     <case Status::Loading>…</case>
     <case Ok(x) if x > 0>…</case>     <!-- `|` alternation and guards work -->
     <case _>…</case>                  <!-- required: this is a real Rust match -->
@@ -1150,7 +1150,7 @@ Three things to notice, and the third is the limit of the recipe:
   write at build time; a *live* length is a size prop fed an `f32` signal
   (`w={width}` — `IntoProp<Sizing>` is implemented for `Signal<f32>`,
   `Computed<f32>`, `f32` and `Sizing`) or a conditional setter
-  (`gap_when(move || dense.get(), 8.0)`). Do not expect
+  (`gap_when(move || dense(), 8.0)`). Do not expect
   `gap={TOKENS.get().map(|t| t.gap)}` to compile: `gap`/`s`/`lh` take a `Px` and
   `p`/`m` take `impl Into<Padding>`/`Into<Margin>`, all of which are numbers, not
   props.
@@ -1541,7 +1541,7 @@ view! {
     <text fs={14} lh={20.0} w="fill"
           editable caret_fill={caret_ink()}
           on_input={move |next: &str| sink.set(next.to_string())}>
-        {value.get()}
+        {value()}
     </text>
 }
 ```
@@ -1809,7 +1809,7 @@ through `NodeQuery` and plain Rust tests over view-builder output.
 | absolute pinned to the wrong box | it uses the *direct* parent, always | §3.8 |
 | `mt` on an absolute child moved it right | margins are insets for absolute, and centre bias is half | §3.8 |
 | animated `x` didn't move siblings | `x`/`y` are translate, not layout | §3.8 |
-| `{sig.get()}` in a view froze | `{}` children are built once | §6 |
+| `{sig()}` in a view froze | `{}` children are built once | §6 |
 | my component's local variable is stale | bodies run once | §6 |
 | `use_computed` doesn't exist | derive with `.map()` | §6 |
 | two shape props failed to compile | `rounded`/`squircle`/`superellipse` are exclusive | §5.3 |
@@ -1824,7 +1824,7 @@ through `NodeQuery` and plain Rust tests over view-builder output.
 | rounded image corners ignored | a leaf has no `rounded=`; hand it a shape stage with `paint=` | §10 |
 | `fill=0x18181BCC` came out opaque | a bare integer hex drops alpha | §5.2.1 |
 | a shadow string did nothing | `px` is accepted, and a non-length is a compile-time `Err` | §5.2 |
-| `{sig.get()}` froze in one place and worked in another | spliced children freeze, `<text>` content is a prop | §6 |
+| `{sig()}` froze in one place and worked in another | spliced children freeze, `<text>` content is a prop | §6 |
 | `wx={0}` zeroed nothing | it used to: `0` meant "unset"; now it is a value that wins on its axis | §3.7 |
 | padding did not keep content off the clip edge | padding is inside; the clip is at the border box | §3.7 |
 | `<g scrollable>` will not compile | the viewport is a tag: `<scroll axis="vertical">` states the axis, the clip and the band in one word | §8 |
@@ -1859,10 +1859,10 @@ prop literals at compile time. Handlers are stored as `Fn(&Event) + 'static`, so
 capture `Copy` signals or `Rc` clones — never a `&mut` borrow of something that
 outlives the frame.
 
-**`{*state.get()}` — what is the star?**
+**`{*state()}` — what is the star?**
 `Signal<T>` does not implement `Deref`, so the star is dereferencing whatever your
 own expression produced (an `Rc<bool>`, a `&bool`, a deref-wrapper). The form you
-usually want is `<if on.get()>`. Inside `{}` you are writing Rust, so any
+usually want is `<if on()>`. Inside `{}` you are writing Rust, so any
 expression that yields a `bool` is fine.
 
 **Can a child read the parent's `@name`?**

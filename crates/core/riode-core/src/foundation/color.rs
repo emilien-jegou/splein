@@ -11,6 +11,7 @@ pub struct Color {
     pub a: f32,
 }
 
+#[bon::bon]
 impl Color {
     pub const TRANSPARENT: Self = Self {
         r: 0.0,
@@ -49,6 +50,7 @@ impl Color {
         a: 1.0,
     };
 
+    #[builder]
     pub const fn rgba(r: f32, g: f32, b: f32, a: f32) -> Self {
         Self { r, g, b, a }
     }
@@ -138,6 +140,7 @@ impl Color {
         }
     }
 
+    #[builder]
     pub fn rgba8(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self {
             r: r as f32 / 255.0,
@@ -148,7 +151,12 @@ impl Color {
     }
 
     pub fn white_alpha(a: f32) -> Self {
-        Self::rgba(1.0, 1.0, 1.0, a)
+        Self {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a,
+        }
     }
 
     pub fn hex_alpha(v: u32, a: f32) -> Self {
@@ -244,7 +252,13 @@ impl std::fmt::Display for Color {
         fn channel(value: f32) -> u8 {
             (value.clamp(0.0, 1.0) * 255.0).round() as u8
         }
-        write!(f, "#{:02X}{:02X}{:02X}", channel(self.r), channel(self.g), channel(self.b))?;
+        write!(
+            f,
+            "#{:02X}{:02X}{:02X}",
+            channel(self.r),
+            channel(self.g),
+            channel(self.b)
+        )?;
         match channel(self.a) {
             255 => Ok(()),
             alpha => write!(f, "{alpha:02X}"),

@@ -61,7 +61,12 @@ fn child_count(open: bool) -> usize {
             .into_element()
         })
     };
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(240)
+        .height(120)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -140,7 +145,12 @@ fn matched_child_count(status: Status) -> usize {
             .into_element()
         })
     };
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(240)
+        .height(120)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -192,7 +202,12 @@ fn keyed_rows(rows: Vec<u32>) -> Vec<String> {
             .into_element()
         })
     };
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(240)
+        .height(120)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

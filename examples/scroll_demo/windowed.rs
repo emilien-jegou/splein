@@ -76,7 +76,12 @@ pub fn VirtualList(
     // A bounded axis states its own height; an open one states the prop that ratchets.
     let height = match len {
         Some(len) => bounded(track.total(len)),
-        None => open_extent(marker.clone(), track.clone(), ExtentAxis::Rows, 0.0),
+        None => open_extent()
+            .area(marker.clone())
+            .track(track.clone())
+            .axis(ExtentAxis::Rows)
+            .origin(0.0)
+            .call(),
     };
     let cells = windowed(
         marker,
@@ -112,7 +117,8 @@ pub fn VirtualTable(
         {
             let (rows, cols) = (row_track.clone(), col_track.clone());
             move |area| {
-                ScrollWindow::cells(area, rows.clone(), cols.clone()).spans(0..len_rows, 0..len_cols)
+                ScrollWindow::cells(area, rows.clone(), cols.clone())
+                    .spans(0..len_rows, 0..len_cols)
             }
         },
         cell,

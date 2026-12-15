@@ -1,0 +1,12 @@
+# Project-wide Rust complexity report. Run with `cccc .`.
+# Cognitive complexity p90 is 2 in the current report; the discrete cutoff can
+# include more than 10% when many functions tie at that score.
+languages = ["rust"]
+exclude = ["target/**"]
+format = "table"
+min = 2
+no-ignore = false
+jobs = 8
+pretty = false
+cache = true
+cache-file = ".cccc.cache"

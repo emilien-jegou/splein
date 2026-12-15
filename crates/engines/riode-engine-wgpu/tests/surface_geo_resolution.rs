@@ -15,9 +15,9 @@ mod common;
 
 use common::{full_damage, paint, pixel, renderer};
 use riode_core::foundation::{Chain, Geo, LayerPaint, Pass, Reach, ResolvedRect};
-use riode_primitives::Shape;
 use riode_core::scene::command::{LayerId, SceneCommand};
 use riode_core::scene::scene::Scene;
+use riode_primitives::Shape;
 
 /// The box, and the radius it is drawn with. Both corners and centre are read, so a probe that passed
 /// only by accident of the centre still has to answer for the corner it clipped.
@@ -64,10 +64,15 @@ impl Pass for CornerReading {
 /// One box with `paint` drawn in `phase`'s chain.
 fn scene(paint: LayerPaint) -> Scene {
     let (x, y, w, h) = BOX;
-    let boxed = ResolvedRect::new(x, y, w, h);
+    let boxed = ResolvedRect::builder().x(x).y(y).width(w).height(h).build();
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(common::WIDTH as f32)
+            .height(common::HEIGHT as f32)
+            .build(),
         riode_core::foundation::Point::ZERO,
     );
     chunk.push(SceneCommand::BeginLayer {
@@ -101,10 +106,7 @@ fn centre() -> (usize, usize) {
 /// between a square and an arc is a painted pixel against a clipped one.
 fn corner_arc() -> (usize, usize) {
     let (x, y, _w, _h) = BOX;
-    (
-        (x + RADIUS * 0.35) as usize,
-        (y + RADIUS * 0.35) as usize,
-    )
+    ((x + RADIUS * 0.35) as usize, (y + RADIUS * 0.35) as usize)
 }
 
 #[test]
@@ -152,7 +154,7 @@ fn an_overlay_phase_pass_reads_the_same_corners() {
     // `DrawAfterChildren` is what the sink turns into an overlay stamp, so a probe can reach the phase
     // without inventing a box with children.
     let (x, y, w, h) = BOX;
-    let boxed = ResolvedRect::new(x, y, w, h);
+    let boxed = ResolvedRect::builder().x(x).y(y).width(w).height(h).build();
     let layer = LayerPaint {
         shape: Some(Shape::rounded(RADIUS)),
         surface: Some(corner_reading()),
@@ -165,7 +167,12 @@ fn an_overlay_phase_pass_reads_the_same_corners() {
     };
     let mut scene = scene(layer);
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(common::WIDTH as f32)
+            .height(common::HEIGHT as f32)
+            .build(),
         riode_core::foundation::Point::ZERO,
     );
     chunk.push(SceneCommand::DrawAfterChildren {

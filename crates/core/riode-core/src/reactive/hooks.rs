@@ -7,13 +7,13 @@ use std::rc::Rc;
 use rustc_hash::FxHashSet;
 
 use crate::anim::transition::{ControllerHandle, Transition, TransitionCell};
+use crate::foundation::Viewport;
 use crate::reactive::computed::Computed;
 use crate::reactive::effect::Effect;
 use crate::reactive::readable::Readable;
 use crate::reactive::runtime::ReactiveRuntime;
 use crate::reactive::scope_identity::{KeyId, ScopeIdentity, ScopeKey};
 use crate::reactive::signal::Signal;
-use crate::foundation::Viewport;
 use crate::reactive::ticker::Ticker;
 
 thread_local! {
@@ -55,11 +55,8 @@ impl Drop for ListOwnerScope {
 
 /// Installs `owner` as the list whose children are being built.
 pub(crate) fn enter_list_owner(owner: u64) -> ListOwnerScope {
-    let previous = LIST_OWNER.with(|current| {
-        current
-            .borrow_mut()
-            .replace(ScopeIdentity::list(owner))
-    });
+    let previous =
+        LIST_OWNER.with(|current| current.borrow_mut().replace(ScopeIdentity::list(owner)));
     ListOwnerScope { previous }
 }
 
@@ -465,7 +462,7 @@ impl Cx {
         let out = self.signal(false);
         let handle = out;
         self.interval(seconds, move || {
-            let next = !handle.get();
+            let next = !handle();
             handle.set(next);
         });
         out
@@ -520,9 +517,7 @@ pub fn next_slot(scope: &HookScope) -> usize {
     // the location identifies the *kind* of hook a slot holds, which is what a shifted recall
     // needs to name. Recorded on the snapshot the hook holds, so the `recall_value` that follows
     // reads it without a second argument.
-    scope
-        .site
-        .set(Some(std::panic::Location::caller()));
+    scope.site.set(Some(std::panic::Location::caller()));
     CURRENT.with(|stack| {
         let stack = stack.borrow();
         match stack.last() {
@@ -558,7 +553,6 @@ fn recall<T: Clone + 'static>(scope: &HookScope, slot: usize) -> Option<Signal<T
 fn remember<T: Clone + 'static>(scope: &HookScope, slot: usize, signal: &Signal<T>) {
     remember_value(scope, slot, signal);
 }
-
 
 /// Returns whatever this instance filed at `slot`, if the type still matches.
 ///
@@ -785,12 +779,12 @@ impl Clipboard {
     /// would paste as nothing into a text field, and one that named only its plain rendering would
     /// not be rich at all — so the two travel together and no call site has to remember the second.
     pub fn write_html(&self, html: impl Into<String>, plain: impl Into<String>) {
-        self.runtime.borrow_mut().write_clipboard(
-            crate::input::ClipboardPayload::Html {
+        self.runtime
+            .borrow_mut()
+            .write_clipboard(crate::input::ClipboardPayload::Html {
                 html: html.into(),
                 plain: plain.into(),
-            },
-        );
+            });
     }
 
     /// What the clipboard holds, as a signal: updated by a copy, and by a paste from another app.
@@ -878,7 +872,7 @@ impl DragOut {
 /// let drop = use_file_drop();
 /// let highlighted = drop.map(|state| state.is_hovering());
 /// use_effect(move || {
-///     if let Some(path) = drop.get().dropped().first() {
+///     if let Some(path) = drop().dropped().first() {
 ///         open(path.clone());
 ///     }
 /// });
@@ -1359,7 +1353,7 @@ where
 ///
 /// ```ignore
 /// let user = use_async(move || fetch_user(id));
-/// match user.get() {
+/// match user() {
 ///     AsyncValue::Loading => view! { <Spinner /> },
 ///     AsyncValue::Ready(user) => view! { <Profile user=user /> },
 ///     AsyncValue::Failed(error) => view! { <Error message=error /> },
@@ -1407,7 +1401,7 @@ where
 ///
 /// ```ignore
 /// use_effect_post_layout(move |dt| {
-///     displayed_sig.set_if_changed(displayed.get());
+///     displayed_sig.set_if_changed(displayed());
 /// });
 /// ```
 pub fn use_effect_post_layout(frame: impl FnMut(f32) + 'static) {

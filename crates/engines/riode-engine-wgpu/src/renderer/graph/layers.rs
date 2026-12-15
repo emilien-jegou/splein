@@ -93,17 +93,16 @@ impl FramePlan {
         };
         self.captures.get(index).copied().flatten()
     }
-
 }
 
 /// The next level of a capture: each axis halves, floored at one texel.
 fn halve(region: ResolvedRect) -> ResolvedRect {
-    ResolvedRect::new(
-        region.x * 0.5,
-        region.y * 0.5,
-        (region.width * 0.5).max(1.0),
-        (region.height * 0.5).max(1.0),
-    )
+    ResolvedRect::builder()
+        .x(region.x * 0.5)
+        .y(region.y * 0.5)
+        .width((region.width * 0.5).max(1.0))
+        .height((region.height * 0.5).max(1.0))
+        .build()
 }
 
 #[cfg(test)]
@@ -112,7 +111,12 @@ mod tests {
     use super::*;
 
     fn region() -> ResolvedRect {
-        ResolvedRect::new(10.0, 20.0, 100.0, 50.0)
+        ResolvedRect::builder()
+            .x(10.0)
+            .y(20.0)
+            .width(100.0)
+            .height(50.0)
+            .build()
     }
 
     fn target(width: u32, height: u32) -> ResourceSpec {
@@ -152,7 +156,11 @@ mod tests {
         let nodes = plan.nodes();
         assert_eq!(nodes.len(), 4, "one copy plus one node per level built");
         assert_eq!(nodes[0].kind, NodeKind::Copy);
-        assert_eq!(nodes[0].reads.len(), 1, "the copy names the target it snapshots");
+        assert_eq!(
+            nodes[0].reads.len(),
+            1,
+            "the copy names the target it snapshots"
+        );
         assert_eq!(
             nodes[0].reads[0].resource,
             ResourceId(0),
@@ -164,7 +172,12 @@ mod tests {
             "and the version it reads is the one the frame has produced so far"
         );
         for (index, node) in nodes.iter().enumerate().skip(1) {
-            assert_eq!(node.kind, NodeKind::Downsample { level: index as u16 });
+            assert_eq!(
+                node.kind,
+                NodeKind::Downsample {
+                    level: index as u16
+                }
+            );
             assert_eq!(node.reads.len(), 1);
             assert_eq!(node.reads[0].resource, node.writes[0].resource);
             assert_eq!(
@@ -191,7 +204,11 @@ mod tests {
             .iter()
             .find(|node| node.kind == NodeKind::Copy)
             .expect("a copy node");
-        assert_eq!(copy.reads.len(), 1, "the copy names the target it snapshots");
+        assert_eq!(
+            copy.reads.len(),
+            1,
+            "the copy names the target it snapshots"
+        );
         assert_eq!(
             plan.spec(copy.reads[0].resource).width,
             300,

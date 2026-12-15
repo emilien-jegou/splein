@@ -93,7 +93,7 @@ one. Indent the fence two spaces so it stays inside the item.
 ````
   ```rust
   // before — what the author must write today, and what it costs
-  <g shadow={Shadow::blur(blur.get())} />
+  <g shadow={Shadow::blur(blur())} />
 
   // after — the proposed spelling
   <g shadow="0 8 {blur} #00000066" />

@@ -10,8 +10,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::dsl::element::Element;
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element_ref::ElementRef;
+use riode_core::dsl::IntoElement;
 use riode_core::foundation::ResolvedRect;
 use riode_core::input::event::ClickInfo;
 use riode_core::reactive::{Cx, ReactiveRuntime};
@@ -54,10 +54,13 @@ fn laid_out() -> (Engine, ElementRef) {
     let handle = ElementRef::new(Rc::clone(&runtime));
     let bound = handle.clone();
     let cx = Cx::new(Rc::clone(&runtime));
-    let root: Element = cx.enter_keyed("component-ref", || {
-        probe::beside(bound).into_element()
-    });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, HOST.0, HOST.1);
+    let root: Element = cx.enter_keyed("component-ref", || probe::beside(bound).into_element());
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(HOST.0)
+        .height(HOST.1)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -95,5 +98,9 @@ fn a_handle_on_a_component_tag_hears_its_clicks() {
     engine.advance(1.0 / 60.0);
     engine.frame();
 
-    assert_eq!(clicks.count(), 1, "the component's root carries the handle's channels");
+    assert_eq!(
+        clicks.count(),
+        1,
+        "the component's root carries the handle's channels"
+    );
 }

@@ -21,8 +21,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::str::FromStr;
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
+use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Intrinsic, Size};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
@@ -51,7 +51,12 @@ fn laid_out(key: &'static str, props: fn() -> Element, w: u32, h: u32) -> Engine
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed(key, props);
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, w, h);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(w)
+        .height(h)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -69,7 +74,12 @@ fn width(engine: &Engine, key: &'static str) -> f32 {
 /// The three words are three widths, in the only order a measurement can have.
 #[test]
 fn the_three_measurements_come_out_in_order() {
-    let engine = laid_out("three-host", || probe::ThreeProps::props().build(), 400, 300);
+    let engine = laid_out(
+        "three-host",
+        || probe::ThreeProps::props().build(),
+        400,
+        300,
+    );
     let (min, pref, max) = (
         width(&engine, "min"),
         width(&engine, "pref"),

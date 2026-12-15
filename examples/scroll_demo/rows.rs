@@ -48,7 +48,7 @@ pub fn ViewportRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
                     w="fill"
                     h="fill"
                     handle=handle
-                    thumb-fill={thumb_ink()}
+                    thumb-fill=thumb_ink()
                 >
                     <ScrollContent kind="view" />
                 </scroll>
@@ -69,10 +69,10 @@ pub fn VirtualScrollRow(
                 <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip>
-                <scroll axis="y" w="fill" h="fill" handle=handle thumb-fill={thumb_ink()}>
+                <scroll axis="y" w="fill" h="fill" handle=handle thumb-fill=thumb_ink()>
                     <VirtualList
                         len=logical_rows
-                        track={ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)}
+                        track=ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)
                         cell={|i, _| view! { <VRow index=i /> }}
                     />
                 </scroll>
@@ -91,8 +91,8 @@ pub fn FocusChip(
     let on_activate = { Rc::new(move || hits.set(hits.get() + 1)) as Rc<dyn Fn()> };
     view! {
         <Focusable input=input name=name on-activate=on_activate>
-            <row w=132 h=44 fill=SURFACE place="center">
-                <text fs=13 color=INK>{label}</text>
+            <row w=132 h=44 fill=SURFACE place="center" >
+                {label}
             </row>
         </Focusable>
     }
@@ -113,13 +113,13 @@ pub fn VirtualTableRow(label: &'static str, handle: ScrollHandle, logical_rows: 
                     h="fill"
                     axis="both"
                     handle=handle
-                    thumb-fill={thumb_ink()}
+                    thumb-fill=thumb_ink()
                 >
                     <VirtualTable
                         len-rows=logical_rows
                         len-cols=WIDE_ROW_COLS
-                        rows={ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)}
-                        cols={ScrollTrack::uniform(WIDE_ROW_W / WIDE_ROW_COLS as f32)}
+                        rows=ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)
+                        cols=ScrollTrack::uniform(WIDE_ROW_W / WIDE_ROW_COLS as f32)
                         cell={|r, c| view! { <VTableCell row=r col=c /> }}
                     />
                 </scroll>
@@ -137,8 +137,8 @@ pub fn VTableCell(row: usize, col: usize) -> impl IntoElement {
         0xE2E5EC
     };
     view! {
-        <col w="fill" h="fill" fill=bg place="center">
-            <text fs=12 color=INK>{format!("row {row:05} · col {col}")}</text>
+        <col w="fill" h="fill" fill=bg place="center" >
+            {format!("row {row:05} · col {col}")}
         </col>
     }
 }
@@ -158,7 +158,7 @@ pub fn TwoAxisRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
                     h="fill"
                     axis="both"
                     handle=handle
-                    thumb-fill={thumb_ink()}
+                    thumb-fill=thumb_ink()
                 >
                     <WideContent />
                 </scroll>
@@ -171,15 +171,15 @@ pub fn TwoAxisRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
 #[component]
 pub fn WideContent() -> impl IntoElement {
     view! {
-        <col w={WIDE_COLS as f32 * WIDE_CELL_W} cols={WIDE_COLS} gap=0>
+        <col w={WIDE_COLS as f32 * WIDE_CELL_W} cols=WIDE_COLS gap=0>
             for i in 0..(WIDE_COLS * WIDE_ROWS) {
                 <col
                     w=WIDE_CELL_W
                     h=WIDE_CELL_H
                     fill={if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC }}
                     place="center"
-                >
-                    <text fs=11 color=BODY>{format!("{}·{}", i / WIDE_COLS, i % WIDE_COLS)}</text>
+                 >
+                    {format!("{}·{}", i / WIDE_COLS, i % WIDE_COLS)}
                 </col>
             }
         </col>
@@ -197,9 +197,9 @@ pub fn FocusRow(input: Rc<InputController>) -> impl IntoElement {
             </row>
             <col w="fill" h="fill" p=18 gap=10 fill=SURFACE>
                 <row gap=12 items="center">
-                    <FocusChip input={input.clone()} name="chip-a" label="Tab 1" hits={hits.clone()} />
-                    <FocusChip input={input.clone()} name="chip-b" label="Tab 2" hits={hits.clone()} />
-                    <FocusChip input={input.clone()} name="chip-c" label="Tab 3" hits={hits.clone()} />
+                    <FocusChip input=input.clone() name="chip-a" label="Tab 1" hits=hits.clone() />
+                    <FocusChip input=input.clone() name="chip-b" label="Tab 2" hits=hits.clone() />
+                    <FocusChip input=input.clone() name="chip-c" label="Tab 3" hits=hits.clone() />
                 </row>
                 <text fs=12 lh=16.0 color=BODY selectable>
                     "Tab / Shift+Tab move the wash; Enter or Space fires the focused chip."
@@ -219,8 +219,8 @@ pub fn VRow(index: usize) -> impl IntoElement {
     };
     let row_label = format!("vrow {index:05} — pack my box with five dozen liquor jugs");
     view! {
-        <g w="fill" h=36.0 fill=bg>
-            <text fs=14 color=INK>{row_label}</text>
+        <g w="fill" h=36.0 fill=bg >
+            {row_label}
         </g>
     }
 }
@@ -234,10 +234,10 @@ pub fn ScrollContent(kind: &'static str) -> impl IntoElement {
                     w=1200.0
                     h=SCROLL_VIEW_ROW_HEIGHT
                     fill={if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC }}
-                >
-                    <text fs=14 color=INK>
+                 >
+
                         {format!("{kind} · row {i:02} — pack my box with five dozen liquor jugs")}
-                    </text>
+
                 </g>
             }
         </col>

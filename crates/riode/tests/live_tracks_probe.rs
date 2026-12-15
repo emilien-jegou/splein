@@ -89,7 +89,12 @@ fn laid_out(build: impl FnOnce() -> Element) -> Engine {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root: Element = cx.enter_keyed("root", build);
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 100);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(400)
+        .height(100)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -124,8 +129,16 @@ fn placed(engine: &Engine, key: &'static str) -> riode::foundation::ResolvedRect
 fn a_track_list_from_a_signal_partitions_the_box() {
     let engine = laid_out(|| table::Body().into_element());
     assert_eq!(rect(&engine, "a"), (0.0, 100.0), "a stated 100 px track");
-    assert_eq!(rect(&engine, "c"), (340.0, 60.0), "and a stated 60 px one at the end");
-    assert_eq!(rect(&engine, "b"), (100.0, 240.0), "the `fill` takes what is left");
+    assert_eq!(
+        rect(&engine, "c"),
+        (340.0, 60.0),
+        "and a stated 60 px one at the end"
+    );
+    assert_eq!(
+        rect(&engine, "b"),
+        (100.0, 240.0),
+        "the `fill` takes what is left"
+    );
 }
 
 #[test]
@@ -156,7 +169,11 @@ fn a_live_count_is_a_partition_too() {
     count().set(4);
     engine.advance(1.0 / 60.0);
     engine.frame();
-    assert_eq!(rect(&engine, "a"), (0.0, 100.0), "four equal tracks over 400 px");
+    assert_eq!(
+        rect(&engine, "a"),
+        (0.0, 100.0),
+        "four equal tracks over 400 px"
+    );
     assert_eq!(rect(&engine, "b"), (100.0, 100.0));
 }
 
@@ -167,8 +184,16 @@ fn a_wider_track_moves_its_neighbours_and_not_the_container() {
     columns().set(TrackList::from("140pt | fill | 60pt"));
     engine.advance(1.0 / 60.0);
     engine.frame();
-    assert_eq!(rect(&engine, "body"), before, "the row's own box does not move");
-    assert_eq!(rect(&engine, "b"), (140.0, 200.0), "the middle track starts later");
+    assert_eq!(
+        rect(&engine, "body"),
+        before,
+        "the row's own box does not move"
+    );
+    assert_eq!(
+        rect(&engine, "b"),
+        (140.0, 200.0),
+        "the middle track starts later"
+    );
 }
 
 /// The frozen-table case: one signal, two containers, and both move on the same frame — for a fixed
@@ -184,17 +209,33 @@ fn one_signal_drives_two_containers_together() {
         "240 px is available, so the clamp lands on its maximum"
     );
     assert_eq!(rect(&engine, "hc"), (280.0, 40.0));
-    assert_eq!(rect(&engine, "bb"), (80.0, 200.0), "the body agrees with the header");
+    assert_eq!(
+        rect(&engine, "bb"),
+        (80.0, 200.0),
+        "the body agrees with the header"
+    );
 
     columns().set(TrackList::from("160pt | clamp(120pt, fill, 200pt) | 40pt"));
     engine.advance(1.0 / 60.0);
     engine.frame();
     assert_eq!(rect(&engine, "ha"), (0.0, 160.0), "the first column grew");
-    assert_eq!(rect(&engine, "hb"), (160.0, 200.0), "so the middle starts later");
+    assert_eq!(
+        rect(&engine, "hb"),
+        (160.0, 200.0),
+        "so the middle starts later"
+    );
     assert_eq!(rect(&engine, "hc"), (360.0, 40.0));
     assert_eq!(
-        (rect(&engine, "ba"), rect(&engine, "bb"), rect(&engine, "bc")),
-        (rect(&engine, "ha"), rect(&engine, "hb"), rect(&engine, "hc")),
+        (
+            rect(&engine, "ba"),
+            rect(&engine, "bb"),
+            rect(&engine, "bc")
+        ),
+        (
+            rect(&engine, "ha"),
+            rect(&engine, "hb"),
+            rect(&engine, "hc")
+        ),
         "the two containers never disagree about a track, on the frame the list changed"
     );
 }

@@ -8,9 +8,9 @@ use super::super::super::app::window::{WindowId, WindowOptions, Windows};
 use super::super::super::dsl::{ChildSegment, Element, IntoElement};
 use super::super::super::reactive::ReactiveRuntime;
 use super::super::super::runtime::Engine;
-use super::build;
 use super::super::imports::*;
 use super::super::place::Coord;
+use super::build;
 
 /// A runtime that looks like an app's main window: declarations published, a window id, no surface.
 fn app() -> (Rc<RefCell<ReactiveRuntime>>, Rc<Windows>) {
@@ -54,29 +54,49 @@ fn popup() -> Element {
 fn a_popup_asks_for_one_surface_with_the_placement_it_was_written_with() {
     let (runtime, windows) = app();
     let popup = popup();
-    let _engine = Engine::with_runtime(Rc::clone(&runtime), popup.clone(), 400, 300);
+    let _engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(popup.clone())
+        .width(400)
+        .height(300)
+        .call();
 
     let asked = windows.take_popup_requests();
     assert_eq!(asked.len(), 1, "one tag, one surface");
     let ask = &asked[0];
-    assert_eq!(ask.request.parent, WindowId::MAIN, "it hangs off the window it asked from");
+    assert_eq!(
+        ask.request.parent,
+        WindowId::MAIN,
+        "it hangs off the window it asked from"
+    );
     assert_eq!(ask.request.anchor, trigger());
     assert_eq!(ask.request.side, PopupSide::Above);
     assert_eq!(ask.request.offset, (0.0, -8.0));
     assert_eq!(ask.request.size, (240, 180));
-    assert!(ask.request.grab, "a menu takes the seat unless it says `passive`");
+    assert!(
+        ask.request.grab,
+        "a menu takes the seat unless it says `passive`"
+    );
     assert_ne!(
         ask.marker, 0,
         "the ask names the node that declared it, or the loop cannot close it on unmount"
     );
-    assert!(ask.dismiss.is_none(), "nothing was asked to hear about a dismissal");
+    assert!(
+        ask.dismiss.is_none(),
+        "nothing was asked to hear about a dismissal"
+    );
 }
 
 #[test]
 fn a_rebuilt_popup_asks_for_nothing_more() {
     let (runtime, windows) = app();
     let popup = popup();
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), popup.clone(), 400, 300);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(popup.clone())
+        .width(400)
+        .height(300)
+        .call();
     windows.take_popup_requests();
 
     // The enclosing component re-runs: the marker is found again, so the surface is already up and
@@ -100,7 +120,12 @@ fn a_popup_that_is_not_one_box_asks_for_nothing() {
             Element::empty(),
         ])])
         .into_element();
-    let _engine = Engine::with_runtime(Rc::clone(&runtime), two, 400, 300);
+    let _engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(two)
+        .width(400)
+        .height(300)
+        .call();
     assert!(
         windows.take_popup_requests().is_empty(),
         "a surface is one rectangle, so it needs one box or none is asked for"
@@ -113,7 +138,12 @@ fn a_popup_without_a_size_or_an_anchor_asks_for_nothing() {
     let bare = build()
         .child_segments(vec![ChildSegment::Static(vec![Element::empty()])])
         .into_element();
-    let _engine = Engine::with_runtime(Rc::clone(&runtime), bare, 400, 300);
+    let _engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(bare)
+        .width(400)
+        .height(300)
+        .call();
     assert!(windows.take_popup_requests().is_empty());
 }
 
@@ -123,7 +153,12 @@ fn a_popup_asked_for_outside_an_app_asks_for_nothing() {
     // failure — the marker is still a marker.
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let popup = popup();
-    let _engine = Engine::with_runtime(Rc::clone(&runtime), popup, 400, 300);
+    let _engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(popup)
+        .width(400)
+        .height(300)
+        .call();
     assert!(runtime.borrow().windows().is_none());
 }
 
@@ -139,7 +174,12 @@ fn a_popup_can_ask_to_hear_about_its_own_dismissal() {
         .dismiss(move || flag.set(true))
         .child_segments(vec![ChildSegment::Static(vec![Element::empty()])])
         .into_element();
-    let _engine = Engine::with_runtime(Rc::clone(&runtime), tag, 400, 300);
+    let _engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(tag)
+        .width(400)
+        .height(300)
+        .call();
 
     let asked = windows.take_popup_requests();
     let dismiss = asked[0].dismiss.as_ref().expect("the app asked to be told");
@@ -158,9 +198,17 @@ fn a_passive_popup_does_not_grab_the_seat() {
         .passive()
         .child_segments(vec![ChildSegment::Static(vec![Element::empty()])])
         .into_element();
-    let _engine = Engine::with_runtime(Rc::clone(&runtime), tooltip, 400, 300);
+    let _engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(tooltip)
+        .width(400)
+        .height(300)
+        .call();
 
     let asked = windows.take_popup_requests();
     assert_eq!(asked.len(), 1);
-    assert!(!asked[0].request.grab, "a tooltip describes its anchor, it does not take it");
+    assert!(
+        !asked[0].request.grab,
+        "a tooltip describes its anchor, it does not take it"
+    );
 }

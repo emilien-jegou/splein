@@ -17,10 +17,10 @@ use common::{full_damage, paint, pixel, renderer_with, HEIGHT, WIDTH};
 use riode_core::foundation::{Chain, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect};
 use riode_core::scene::command::{LayerId, SceneCommand};
 use riode_core::scene::scene::Scene;
-use riode_engine_wgpu::RenderOptions;
-use riode_primitives::{Fill};
-use riode_engine_wgpu::compose::{GroupPhase};
 use riode_engine_wgpu::compose::Fusion;
+use riode_engine_wgpu::compose::GroupPhase;
+use riode_engine_wgpu::RenderOptions;
+use riode_primitives::Fill;
 
 /// Halves the accumulated colour; the pair below is order-dependent on purpose.
 struct Halve;
@@ -67,7 +67,12 @@ impl Pass for AddRed {
 
 fn scene() -> Scene {
     let mut scene = Scene::new();
-    let base = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let base = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build();
     let mut chunk = scene.new_chunk(base, Point::ZERO);
     chunk.push(SceneCommand::DrawSurface {
         rect: base,
@@ -77,7 +82,12 @@ fn scene() -> Scene {
             ..LayerPaint::default()
         },
     });
-    let card = ResolvedRect::new(60.0, 40.0, 160.0, 100.0);
+    let card = ResolvedRect::builder()
+        .x(60.0)
+        .y(40.0)
+        .width(160.0)
+        .height(100.0)
+        .build();
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
         rect: card,
@@ -116,8 +126,11 @@ fn render(reference: bool) -> Vec<u8> {
 #[test]
 fn the_reference_arm_and_the_optimized_one_draw_the_same_frame() {
     let optimized = render(false);
-    let optimized_groups =
-        riode_engine_wgpu::compose::group_count(&paint_of_card(), GroupPhase::Composite, Fusion::Fused);
+    let optimized_groups = riode_engine_wgpu::compose::group_count(
+        &paint_of_card(),
+        GroupPhase::Composite,
+        Fusion::Fused,
+    );
 
     let reference = render(true);
     let reference_groups = riode_engine_wgpu::compose::group_count(
@@ -128,8 +141,14 @@ fn the_reference_arm_and_the_optimized_one_draw_the_same_frame() {
 
     // Non-vacuity: the two arms really did take different partitions, so equality below is about
     // the picture and not about two identical renders.
-    assert_eq!(optimized_groups, 1, "the optimized arm did not fuse the card's two passes");
-    assert_eq!(reference_groups, 2, "the reference arm did not materialise both passes");
+    assert_eq!(
+        optimized_groups, 1,
+        "the optimized arm did not fuse the card's two passes"
+    );
+    assert_eq!(
+        reference_groups, 2,
+        "the reference arm did not materialise both passes"
+    );
 
     let mut differing = 0usize;
     for y in 0..HEIGHT as usize {

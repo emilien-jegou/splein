@@ -12,9 +12,9 @@
 //! because "the purge calls the disposer" is a claim about code and "the count came back" is a claim
 //! about state.
 
+use super::super::reactive::hooks::{use_signal, use_signal_keyed, Cx};
 use super::imports::*;
 use super::{component_scope_named, ChildSegment, ContainerDef};
-use super::super::reactive::hooks::{use_signal, use_signal_keyed, Cx};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -85,19 +85,26 @@ pub(super) fn container(key: &'static str, children: Vec<Element>) -> Element {
 fn card(runtime: &Rc<RefCell<ReactiveRuntime>>, parent: &'static str) -> Element {
     let cx = Cx::new(Rc::clone(runtime));
     cx.enter_keyed(parent, || {
-        component_scope_named("Card", "unmount_disposal_tests.rs", &[], || -> Element {
-            let _ordinal = use_signal(0u32);
-            let _keyed = use_signal_keyed("note", 0u32);
-            Element::new(boxed("card"))
-        })
+        component_scope_named()
+            .path("Card")
+            .source_file("unmount_disposal_tests.rs")
+            .manifest(&[])
+            .body(|| -> Element {
+                let _ordinal = use_signal(0u32);
+                let _keyed = use_signal_keyed("note", 0u32);
+                Element::new(boxed("card"))
+            })
+            .call()
     })
 }
 
-pub(super) fn mounted(
-    runtime: &Rc<RefCell<ReactiveRuntime>>,
-    children: Vec<Element>,
-) -> Engine {
-    let mut engine = Engine::with_runtime(Rc::clone(runtime), container("root", children), 200, 100);
+pub(super) fn mounted(runtime: &Rc<RefCell<ReactiveRuntime>>, children: Vec<Element>) -> Engine {
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(runtime))
+        .root(container("root", children))
+        .width(200)
+        .height(100)
+        .call();
     engine.advance(1.0 / 60.0);
     engine.frame();
     engine
@@ -181,10 +188,15 @@ fn a_component_with_only_keyed_hooks_releases_them_too() {
     fn keyed_card(runtime: &Rc<RefCell<ReactiveRuntime>>, parent: &'static str) -> Element {
         let cx = Cx::new(Rc::clone(runtime));
         cx.enter_keyed(parent, || {
-            component_scope_named("Keyed", "unmount_disposal_tests.rs", &[], || -> Element {
-                let _only = use_signal_keyed("only", 0u32);
-                Element::new(boxed("card"))
-            })
+            component_scope_named()
+                .path("Keyed")
+                .source_file("unmount_disposal_tests.rs")
+                .manifest(&[])
+                .body(|| -> Element {
+                    let _only = use_signal_keyed("only", 0u32);
+                    Element::new(boxed("card"))
+                })
+                .call()
         })
     }
 

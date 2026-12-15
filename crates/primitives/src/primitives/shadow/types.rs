@@ -94,11 +94,18 @@ impl<X: IntoF32, Y: IntoF32> IntoOffset for (X, Y) {
     }
 }
 
+#[bon::bon]
 impl Shadow {
     /// Drop shadow constructor: `Shadow::drop((0, 16), 33, "#00000066")`.
     pub fn drop<O: IntoOffset, B: IntoF32, C: Into<Color>>(offset: O, blur: B, color: C) -> Self {
         let (ox, oy) = offset.into_offset();
-        Self::web_like(ox, oy, blur.into_f32(), 0.0, color.into())
+        Self::web_like()
+            .offset_x(ox)
+            .offset_y(oy)
+            .blur(blur.into_f32())
+            .spread(0.0)
+            .color(color.into())
+            .call()
     }
 
     pub fn add_layer(mut self, offset_x: f32, offset_y: f32, blur: f32) -> Self {
@@ -128,6 +135,7 @@ impl Shadow {
         }
     }
 
+    #[builder]
     pub fn web_like(offset_x: f32, offset_y: f32, blur: f32, spread: f32, color: Color) -> Self {
         Self {
             offset: ShadowOffset::Explicit { offset_x, offset_y },
@@ -438,7 +446,8 @@ impl Pass for Shadow {
         if self.inset || self.shape == ShadowShape::Alpha {
             return Reach::ZERO;
         }
-        let outset = self.layers
+        let outset = self
+            .layers
             .iter()
             .take(6)
             .fold(Outsets::ZERO, |outsets, layer| {

@@ -2,27 +2,29 @@
 
 mod imports {
     pub(super) use crate::command::{Batch, LayerKey, Op, Placement};
-    pub(super) use crate::renderer::encode_census;
-    pub(super) use crate::renderer::gpu_time::GpuPhase;
+    pub(super) use crate::compose::Fusion;
     pub(super) use crate::context::WgpuContext;
     pub(super) use crate::glyph::atlas::GlyphAtlas;
     pub(super) use crate::glyph::Ink;
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
     pub(super) use crate::pipeline::{GlyphVertex, Pipelines, RectVertex};
     pub(super) use crate::renderer::buffers::{StagingBuffers, UniformSlot};
-    pub(super) use crate::texel::{self, Rounding};
+    pub(super) use crate::renderer::encode_census;
+    pub(super) use crate::renderer::gpu_time::GpuPhase;
     pub(super) use crate::renderer::graph::{
         BackdropRead, Format, FramePlan, ResourceId, ResourceSpec, Role, Target,
     };
     pub(super) use crate::renderer::layers::{
-        FilterSlotSpec, LayerPool, LayerSlot, LayerTarget, MipBindings, OpenLayer,
-        RetainComposite, RetainedKey, retained_extent,
+        retained_extent, FilterSlotSpec, LayerPool, LayerSlot, LayerTarget, MipBindings, OpenLayer,
+        RetainComposite, RetainedKey,
     };
     pub(super) use crate::renderer::material_runner::{
         Capture, CaptureRect, MaterialRunner, SurfaceDraw,
     };
-    pub(super) use riode_core::foundation::{Geo, LayerPaint, Outsets, Point, Resample, ResolvedRect};
-    pub(super) use crate::compose::Fusion;
+    pub(super) use crate::texel::{self, Rounding};
+    pub(super) use riode_core::foundation::{
+        Geo, LayerPaint, Outsets, Point, Resample, ResolvedRect,
+    };
 }
 
 use self::imports::*;
@@ -39,9 +41,9 @@ pub(crate) use layer_ops::CAPTURE_CLASS;
 mod layer_trace;
 mod pass_state;
 mod trace;
-use chain::{BundleDraw, PhaseDraw};
 pub(crate) use capture_plan::CapturePlan;
 pub(crate) use capture_share::CaptureShare;
+use chain::{BundleDraw, PhaseDraw};
 use layer_ops::{CompositeEnd, LayerCache, LayerRegions, RetainedBegin};
 use pass_state::{
     apply_bind_group_cached, apply_pipeline_cached, apply_scissor_cached, erase_pass, ScissorState,
@@ -563,7 +565,11 @@ impl<'a> ScenePassExecutor<'a> {
                 },
             );
         }
-        let keep = self.layers.stack.last().and_then(|layer| layer.keep.clone());
+        let keep = self
+            .layers
+            .stack
+            .last()
+            .and_then(|layer| layer.keep.clone());
         // A layer showing a retained composite writes pixels, but not new ones: it puts back what
         // the frame would have shown anyway, so nothing under it became stale.
         let restoring = self
@@ -648,9 +654,9 @@ impl<'a> ScenePassExecutor<'a> {
         state.close();
         let parent = self.current_target();
         let view = self.layers.parent_view(&self.gpu.persistent_view);
-        let Ok(ortho) = self
-            .buffers
-            .alloc_ortho(parent.device_width, parent.device_height, parent.origin)
+        let Ok(ortho) =
+            self.buffers
+                .alloc_ortho(parent.device_width, parent.device_height, parent.origin)
         else {
             tracing::debug!("riode-wgpu: no ortho slot to reopen the scene pass; ops will skip");
             state.pass = None;
@@ -833,7 +839,10 @@ impl<'a> ScenePassExecutor<'a> {
         // a page this atlas never created is dropped here rather than drawn against page 0, whose
         // coverage sits at different UVs.
         let Some(atlas_page) = self.atlas.page(page) else {
-            tracing::warn!(page, "riode: glyph range names an atlas page this renderer does not hold");
+            tracing::warn!(
+                page,
+                "riode: glyph range names an atlas page this renderer does not hold"
+            );
             return;
         };
         let Some(p) = state.pass.as_mut() else {
@@ -871,25 +880,14 @@ impl<'a> ScenePassExecutor<'a> {
                 &[state.ortho_offset.offset()],
                 &mut state.group0,
             );
-            apply_bind_group_cached(
-                p,
-                1,
-                atlas_page.bind_group(linear),
-                &[],
-                &mut state.group1,
-            );
+            apply_bind_group_cached(p, 1, atlas_page.bind_group(linear), &[], &mut state.group1);
             p.set_vertex_buffer(0, buffers.glyph_buf.slice(..));
             encode_census::draw();
-        p.draw(start..start + count, 0..1);
+            p.draw(start..start + count, 0..1);
         }
     }
 
-    fn paths(
-        &self,
-        state: &mut DrawState<'a>,
-        range: (u32, u32),
-        scissor: &Option<ResolvedRect>,
-    ) {
+    fn paths(&self, state: &mut DrawState<'a>, range: (u32, u32), scissor: &Option<ResolvedRect>) {
         let (start, count) = range;
         let pipes = self.pipes;
         let buffers = self.buffers;
@@ -973,7 +971,7 @@ impl<'a> ScenePassExecutor<'a> {
                 apply_bind_group_cached(p, 1, &img.bind, &[], &mut state.group1);
                 p.set_vertex_buffer(0, buffers.image_buf.slice(..));
                 encode_census::draw();
-        p.draw(start..start + count, 0..1);
+                p.draw(start..start + count, 0..1);
             }
         }
     }
@@ -1006,8 +1004,6 @@ impl<'a> ScenePassExecutor<'a> {
         );
     }
 }
-
-
 
 /// Decide, per `BeginLayer`, whether it can render into a region-sized target.
 ///
@@ -1177,15 +1173,15 @@ impl<'a> ScenePassExecutor<'a> {
             self.capture.note_write(rect);
         }
         let region_sized = region_sized_layers(&self.batch.ops, self.sw, self.sh);
-        self.capture_plan = capture_plan::capture_plan(&self.batch.ops, self.scale, self.sw, self.sh);
-        let mut state: DrawState<'a> =
-            begin_scene_pass(
-                enc_ptr,
-                &self.gpu.persistent_view,
-                scene_load,
-                UniformSlot::surface(),
-                self.gpu.timing.marks(GpuPhase::Scene),
-            );
+        self.capture_plan =
+            capture_plan::capture_plan(&self.batch.ops, self.scale, self.sw, self.sh);
+        let mut state: DrawState<'a> = begin_scene_pass(
+            enc_ptr,
+            &self.gpu.persistent_view,
+            scene_load,
+            UniformSlot::surface(),
+            self.gpu.timing.marks(GpuPhase::Scene),
+        );
         self.run_ops(
             &mut state,
             enc_ptr,
@@ -1231,14 +1227,7 @@ impl<'a> ScenePassExecutor<'a> {
                             self.culled_layers -= 1;
                         } else if skip == 0 {
                             self.end_layer(
-                                state,
-                                enc_ptr,
-                                scissor,
-                                region,
-                                content,
-                                paint,
-                                *start,
-                                *count,
+                                state, enc_ptr, scissor, region, content, paint, *start, *count,
                                 runner,
                             );
                         }
@@ -1287,7 +1276,12 @@ impl<'a> ScenePassExecutor<'a> {
             Op::Glyphs { scissor, .. } | Op::Images { scissor, .. } | Op::Path { scissor, .. } => {
                 let rect = match scissor {
                     Some(rect) => *rect,
-                    None => ResolvedRect::new(0.0, 0.0, self.sw as f32, self.sh as f32),
+                    None => ResolvedRect::builder()
+                        .x(0.0)
+                        .y(0.0)
+                        .width(self.sw as f32)
+                        .height(self.sh as f32)
+                        .build(),
                 };
                 self.capture.note_write(rect);
             }
@@ -1380,9 +1374,16 @@ impl<'a> ScenePassExecutor<'a> {
         }
         self.note_draw_write(op);
         match op {
-            Op::BeginLayer { .. } => {
-                self.begin_layer_op(state, op, enc_ptr, root_layer_regions, region_sized, index, skip, runner)
-            }
+            Op::BeginLayer { .. } => self.begin_layer_op(
+                state,
+                op,
+                enc_ptr,
+                root_layer_regions,
+                region_sized,
+                index,
+                skip,
+                runner,
+            ),
             Op::EndLayer {
                 start,
                 count,
@@ -1391,15 +1392,7 @@ impl<'a> ScenePassExecutor<'a> {
                 content,
                 paint,
             } => self.end_layer(
-                state,
-                enc_ptr,
-                scissor,
-                region,
-                content,
-                paint,
-                *start,
-                *count,
-                runner,
+                state, enc_ptr, scissor, region, content, paint, *start, *count, runner,
             ),
             Op::BaseQuads { start, count } => self.base_quads(state, *start, *count),
             Op::Chain {

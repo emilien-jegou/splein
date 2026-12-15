@@ -3,7 +3,9 @@
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
-use riode_core::reactive::hooks::{current_scope, next_slot, recall_value, remember_value, use_signal};
+use riode_core::reactive::hooks::{
+    current_scope, next_slot, recall_value, remember_value, use_signal,
+};
 use riode_core::reactive::ticker::Ticker;
 use riode_core::scene::scene_image::SceneImage;
 
@@ -165,9 +167,7 @@ pub fn use_video(source: VideoSource) -> VideoPlayer {
     let scope = current_scope();
     let slot = scope.as_ref().map(next_slot);
     let remembered = match (&scope, slot) {
-        (Some(scope), Some(slot)) if scope.is_stable() => {
-            recall_value::<Rc<Playback>>(scope, slot)
-        }
+        (Some(scope), Some(slot)) if scope.is_stable() => recall_value::<Rc<Playback>>(scope, slot),
         _ => None,
     };
     let inner = match remembered {

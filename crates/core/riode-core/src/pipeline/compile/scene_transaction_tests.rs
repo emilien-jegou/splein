@@ -2,8 +2,8 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::imports::*;
 use super::super::super::foundation::{BlendMode, Chain, Geo, Needs, Pass, Space};
+use super::imports::*;
 use super::partition::Partition;
 use super::{CompileRequest, CompileResult, CompileView};
 
@@ -43,7 +43,12 @@ impl Pass for Flag {
 
 fn boxed(x: f32, y: f32) -> LayoutNode {
     let mut node = LayoutNode::default();
-    node.resolved_rect = ResolvedRect::new(x, y, 40.0, 40.0);
+    node.resolved_rect = ResolvedRect::builder()
+        .x(x)
+        .y(y)
+        .width(40.0)
+        .height(40.0)
+        .build();
     node
 }
 
@@ -84,7 +89,12 @@ fn fingerprint(scene: &Scene) -> Vec<(Option<u64>, ResolvedRect, usize)> {
         .collect()
 }
 
-fn compile(arena: &mut TreeArena, partition: &mut Partition, scene: &mut Scene, root: NodeId) -> CompileResult {
+fn compile(
+    arena: &mut TreeArena,
+    partition: &mut Partition,
+    scene: &mut Scene,
+    root: NodeId,
+) -> CompileResult {
     let mut damage = crate::render::DamageRegion::new();
     CompileResult::compile(CompileRequest {
         arena,
@@ -93,7 +103,12 @@ fn compile(arena: &mut TreeArena, partition: &mut Partition, scene: &mut Scene, 
         scene,
         damage: &mut damage,
         view: CompileView {
-            viewport: ResolvedRect::new(0.0, 0.0, 200.0, 200.0),
+            viewport: ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(200.0)
+                .height(200.0)
+                .build(),
             resize_window: false,
             density: 1.0,
         },
@@ -115,7 +130,10 @@ fn a_compile_that_panics_leaves_the_previous_frame_published() {
 
     let _ = compile(&mut arena, &mut partition, &mut scene, root);
     let published = fingerprint(&scene);
-    assert!(!published.is_empty(), "the first frame has to have painted something");
+    assert!(
+        !published.is_empty(),
+        "the first frame has to have painted something"
+    );
     assert!(
         published.iter().any(|(_, _, commands)| *commands > 1),
         "and the chunk has to carry more than a marker, or a torn frame is invisible"
@@ -203,12 +221,20 @@ fn the_frame_after_a_failure_compiles_clean() {
         .map(|chunk| chunk.commands.len())
         .expect("the root keeps a retained chunk between frames");
     // A tree change the failing frame would have written into that retention.
-    arena.get_mut(arena.children(root)[0]).resolved_rect =
-        ResolvedRect::new(10.0, 10.0, 90.0, 90.0);
+    arena.get_mut(arena.children(root)[0]).resolved_rect = ResolvedRect::builder()
+        .x(10.0)
+        .y(10.0)
+        .width(90.0)
+        .height(90.0)
+        .build();
     BOOM.store(true, Ordering::Release);
     let _ = compile(&mut arena, &mut partition, &mut scene, root);
     BOOM.store(false, Ordering::Release);
 
     let _ = compile(&mut arena, &mut partition, &mut scene, root);
-    assert_eq!(fingerprint(&scene), published, "the recovered frame is the same frame");
+    assert_eq!(
+        fingerprint(&scene),
+        published,
+        "the recovered frame is the same frame"
+    );
 }

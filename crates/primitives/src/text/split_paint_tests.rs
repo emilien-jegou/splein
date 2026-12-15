@@ -1,10 +1,10 @@
 // Responsibility: Tests for the split paint walk — one clip-scoped glyph group per piece.
 
-use super::*;
 use super::super::config::TextConfig;
 use super::super::glyph::{ShapedGlyph, ShapedLine};
 use super::super::layout::TextLayout;
 use super::super::split::SplitGranularity;
+use super::*;
 use riode_core::foundation::{IntrinsicSize, Point};
 use riode_core::scene::chunk::SceneChunk;
 
@@ -23,7 +23,13 @@ fn one_line(n: usize) -> Arc<TextLayout> {
         })
         .collect();
     Arc::new(TextLayout::new(
-        vec![ShapedLine::new(glyphs, n as f32 * 10.0, 20.0, 12.0, 16.0)],
+        vec![ShapedLine::builder()
+            .glyphs(glyphs)
+            .width(n as f32 * 10.0)
+            .height(20.0)
+            .baseline(12.0)
+            .font_size(16.0)
+            .build()],
         IntrinsicSize::default(),
     ))
 }
@@ -57,7 +63,10 @@ fn a_split_run_draws_one_clip_scoped_group_per_piece() {
         })
         .collect();
     assert_eq!(runs.len(), 4);
-    assert!(runs.windows(2).all(|w| w[0] == w[1]), "no re-shape: one shared run");
+    assert!(
+        runs.windows(2).all(|w| w[0] == w[1]),
+        "no re-shape: one shared run"
+    );
 }
 
 #[test]

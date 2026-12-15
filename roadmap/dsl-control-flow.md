@@ -129,3 +129,19 @@ erroring. `child_control_flow_probe::the_match_tag_form_builds_the_same_arms` an
   - Gate: a probe flips a branch and asserts the leaver's siblings reflow on the removal frame under
     `Pop`, and do not reflow until the run lands under `Wait`; a second asserts the default is still
     `Wait`, so nothing changes for an author who says nothing.
+- [ ] 🧹 **The children lowering owes the lint gate** — the working tree that carries the
+      placement/children work is red on the gate, and the findings are recorded here because the
+      lowering is this file's code, not the docs agent's:
+  - `component_expr.rs` is 341 raw lines against the 250-code-line budget; the split that was drafted
+    moved the two name-shaped helpers (`component_axis_write`, `value_by_name`) to an
+    `engine/component_value.rs` and was reverted only because the working tree is shared.
+  - clippy regressions against the baseline: `needless_borrow` ×7 (four pass-through `&` in
+    `lower_attributes`'s `component_when_entries` call, three `&key` calls in `generic.rs` where the
+    callee takes `&str`), and `too_many_arguments` ×5 new (`lower_attributes`, the two
+    `lower_conditional_attribute*` walkers, `apply_element_attribute`, `ast.rs::predicate`); the
+    siblings' answer is the allow-with-reason (`component_arms.rs:19` is the precedent) or a bundled
+    `Dispatch` struct.
+  - The bench half (`numeric_event_value` moved into `event_validation`, `is_multiple_of` in
+    `recorder.rs`) is already applied in the working tree and matches the file's own style — keep or
+    redo at whoever lands this.
+  - Gate: `cargo lint` exits 0 with no new violations and no clippy regression.

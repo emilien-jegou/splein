@@ -54,12 +54,12 @@ impl Arranger for Circle {
                 // Starting at twelve o'clock, clockwise: the order a radial menu is read in.
                 let angle = -std::f32::consts::FRAC_PI_2 + index as f32 * step;
                 let outer = child.outer();
-                ResolvedRect::new(
-                    centre_x + self.radius * angle.cos() - outer.width * 0.5,
-                    centre_y + self.radius * angle.sin() - outer.height * 0.5,
-                    outer.width,
-                    outer.height,
-                )
+                ResolvedRect::builder()
+                    .x(centre_x + self.radius * angle.cos() - outer.width * 0.5)
+                    .y(centre_y + self.radius * angle.sin() - outer.height * 0.5)
+                    .width(outer.width)
+                    .height(outer.height)
+                    .build()
             })
             .collect()
     }
@@ -82,7 +82,12 @@ impl Arranger for Stair {
             .iter()
             .map(|child| {
                 let outer = child.outer();
-                let rect = ResolvedRect::new(cursor, 0.0, outer.width, outer.height);
+                let rect = ResolvedRect::builder()
+                    .x(cursor)
+                    .y(0.0)
+                    .width(outer.width)
+                    .height(outer.height)
+                    .build();
                 cursor += outer.width;
                 rect
             })
@@ -101,7 +106,14 @@ impl Arranger for FirstOnly {
     fn arrange(&self, _room: Room, children: &[ChildBox]) -> Vec<ResolvedRect> {
         children
             .first()
-            .map(|child| ResolvedRect::new(0.0, 0.0, child.outer().width, child.outer().height))
+            .map(|child| {
+                ResolvedRect::builder()
+                    .x(0.0)
+                    .y(0.0)
+                    .width(child.outer().width)
+                    .height(child.outer().height)
+                    .build()
+            })
             .into_iter()
             .collect()
     }
@@ -113,7 +125,12 @@ fn laid_out(size: (u32, u32), build: impl FnOnce() -> Element) -> Engine {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root: Element = cx.enter_keyed("root", build);
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, size.0, size.1);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(size.0)
+        .height(size.1)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -154,7 +171,11 @@ fn three_children_land_on_a_circle() {
             at.x,
             at.y
         );
-        assert_eq!((at.width, at.height), (40.0, 40.0), "`{key}` keeps its own size");
+        assert_eq!(
+            (at.width, at.height),
+            (40.0, 40.0),
+            "`{key}` keeps its own size"
+        );
     }
 }
 
@@ -191,7 +212,11 @@ fn the_flow_vocabulary_is_replaced_not_combined() {
         }
         .into_element()
     });
-    assert_eq!(rect(&engine, "one").x, 0.0, "no distribution moves a rule's children");
+    assert_eq!(
+        rect(&engine, "one").x,
+        0.0,
+        "no distribution moves a rule's children"
+    );
     assert_eq!(rect(&engine, "two").x, 40.0, "and no gap separates them");
 }
 

@@ -19,8 +19,8 @@ fn DragLine(index: usize) -> impl IntoElement {
             color=INK
             w="fill"
             selectable
-            selection-fill={selection_ink()}
-            caret-fill={caret_ink()}
+            selection-fill=selection_ink()
+            caret-fill=caret_ink()
         >
             {format!("line {index:02} — hold a drag past the edge and this view keeps crawling")}
         </text>
@@ -43,8 +43,8 @@ pub fn DragScrollRow(label: &'static str) -> GroupElement {
                     axis="y"
                     w="fill"
                     h="fill"
-                    handle={handle.clone()}
-                    thumb-fill={thumb_ink()}
+                    handle=handle.clone()
+                    thumb-fill=thumb_ink()
                 >
                     <col w="fill">
                         for i in 0..LINES {

@@ -41,7 +41,7 @@ impl ScrollWindow {
         let seen_extent = Rc::new(Cell::new((0.0f64, 0.0f64)));
         let armed = Rc::new(Cell::new((None::<Side>, None::<Side>)));
         use_effect_post_layout(move |_dt| {
-            let cells = window.get();
+            let cells = window();
             let (row_span, col_span) = {
                 let spec = spec.borrow();
                 (spec.row_span, spec.col_span)
@@ -50,7 +50,7 @@ impl ScrollWindow {
             // appends a page — could never see `Edge::Bottom`: `side_of` needs a bound. The
             // reachable equivalent is *the claim grew*, which is this axis saying "you have
             // consumed past what was loaded". Bounded axes keep the index comparison, exact.
-            let now = extent.get();
+            let now = extent();
             let previous_extent = seen_extent.replace(now);
             let grew = |axis: usize| {
                 axis_extent_of(now, axis) > axis_extent_of(previous_extent, axis) + 1e-6

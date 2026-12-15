@@ -92,7 +92,12 @@ pub fn scan(dirs: &[PathBuf], locale: &str) -> Vec<AppEntry> {
                 continue; // earlier data dir wins, per the spec
             }
             if let Ok(text) = std::fs::read_to_string(&path) {
-                let entry = parse(&id, &path, &text, locale);
+                let entry = parse()
+                    .id(&id)
+                    .path(&path)
+                    .text(&text)
+                    .locale(locale)
+                    .call();
                 if entry.is_launchable() {
                     entries.push(entry);
                 }
@@ -143,7 +148,12 @@ pub fn xdg_data_dirs() -> Vec<PathBuf> {
         dirs.push(Path::new(&home).join(".local/share"));
     }
     if let Ok(system) = std::env::var("XDG_DATA_DIRS") {
-        dirs.extend(system.split(':').filter(|d| !d.is_empty()).map(PathBuf::from));
+        dirs.extend(
+            system
+                .split(':')
+                .filter(|d| !d.is_empty())
+                .map(PathBuf::from),
+        );
     } else {
         dirs.push(PathBuf::from("/usr/local/share"));
         dirs.push(PathBuf::from("/usr/share"));

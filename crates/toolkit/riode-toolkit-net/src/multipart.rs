@@ -43,6 +43,7 @@ impl Default for Multipart {
     }
 }
 
+#[bon::bon]
 impl Multipart {
     /// An empty body with its own boundary.
     pub fn new() -> Self {
@@ -86,10 +87,16 @@ impl Multipart {
     /// a header, and a quote or a newline in it would end the parameter early and let the caller
     /// write headers.
     pub fn file(self, name: &str, filename: &str, body: impl Into<Vec<u8>>) -> Self {
-        self.file_as(name, filename, "application/octet-stream", body)
+        self.file_as()
+            .name(name)
+            .filename(filename)
+            .content_type("application/octet-stream")
+            .body(body)
+            .call()
     }
 
     /// Adds a file field with an explicit part content type.
+    #[builder]
     pub fn file_as(
         mut self,
         name: &str,

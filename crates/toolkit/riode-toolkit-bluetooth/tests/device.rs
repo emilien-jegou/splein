@@ -11,7 +11,14 @@ fn owned(value: Value) -> OwnedValue {
     value.try_to_owned().expect("owned")
 }
 
-fn tree_with_device(entries: &[(&str, Value)]) -> (Rc<RefCell<ReactiveRuntime>>, impl Drop, ObjectManager, BtDevice) {
+fn tree_with_device(
+    entries: &[(&str, Value)],
+) -> (
+    Rc<RefCell<ReactiveRuntime>>,
+    impl Drop,
+    ObjectManager,
+    BtDevice,
+) {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let ambient = ambient_guard(&runtime);
     let objects = ObjectManager::detached(Rc::clone(&runtime));
@@ -38,19 +45,21 @@ fn tree_with_device(entries: &[(&str, Value)]) -> (Rc<RefCell<ReactiveRuntime>>,
         interfaces,
     );
     objects.handle(&ObjectEvent::Sync(tree));
-    let object = ManagedObject::new(
-        Rc::clone(&runtime),
-        objects.clone(),
-        "/org/bluez/hci0/dev_0".to_string(),
-        "org.bluez.Device1",
-    );
+    let object = ManagedObject::builder()
+        .runtime(Rc::clone(&runtime))
+        .objects(objects.clone())
+        .path("/org/bluez/hci0/dev_0".to_string())
+        .interface("org.bluez.Device1")
+        .build();
     (runtime, ambient, objects, BtDevice::new(object))
 }
 
 #[test]
 fn a_device_reads_its_flags() {
-    let (_rt, _ambient, _objects, device) =
-        tree_with_device(&[("Connected", Value::from(true)), ("Paired", Value::from(true))]);
+    let (_rt, _ambient, _objects, device) = tree_with_device(&[
+        ("Connected", Value::from(true)),
+        ("Paired", Value::from(true)),
+    ]);
     assert_eq!(device.name().get(), "Headphones");
     assert!(device.connected().get());
     assert!(device.paired().get());

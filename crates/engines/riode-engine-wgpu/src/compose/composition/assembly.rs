@@ -1,8 +1,8 @@
 // Responsibility: Assembles one group's passes into WGSL: which declarations a phase gets, and
 // the prologue its passes are called from.
 
-use super::*;
 use super::surface;
+use super::*;
 
 /// What a phase's header is made of: the declaration-shaping facts, grouped so a new one is a field
 /// rather than a seventh argument.
@@ -66,10 +66,8 @@ pub(super) fn push_module_header(
     // group past the four bindings it already spends.
     let accumulated_binding = match phase {
         GroupPhase::Composite => Some(2),
-        GroupPhase::Surface | GroupPhase::Overlay => {
-            (input == GroupInput::Accumulated)
-                .then(|| accumulated_group(total_uniform_size, needs_capture))
-        }
+        GroupPhase::Surface | GroupPhase::Overlay => (input == GroupInput::Accumulated)
+            .then(|| accumulated_group(total_uniform_size, needs_capture)),
     };
     if let Some(group) = accumulated_binding {
         wgsl.push_str(&prelude::accumulated(group));

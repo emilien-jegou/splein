@@ -431,226 +431,24 @@ fn run_show(
         } => (scenario, namespace, false, include_reports),
         ShowTarget::Run(_) | ShowTarget::Report(_) => unreachable!(),
     };
-    let action = || -> Result<(), String> {
-        if reports_only {
-            let reports = reports_for_namespace(manifest, namespace.as_deref());
-            if reports.is_empty() {
-                return Err(format!(
-                    "no reports configured for namespace {:?}",
-                    namespace.as_deref().unwrap_or_default()
-                ));
-            }
-            for report in reports {
-                run_report(session, report, cli::OutputFormat::Text)?;
-            }
-            return Ok(());
-        }
-        let requested_parameters = parse_parameter_selectors(&parameters)?;
-        let Some(scenario) = scenario.as_deref() else {
-            let selected: Vec<_> = manifest
-                .scenarios
-                .iter()
-                .filter(|item| {
-                    namespace
-                        .as_deref()
-                        .is_none_or(|namespace| item.namespace.as_deref() == Some(namespace))
-                })
-                .filter(|item| {
-                    tags.iter()
-                        .all(|tag| item.tags.iter().any(|known| known == tag))
-                })
-                .filter(|item| {
-                    requested_parameters
-                        .keys()
-                        .all(|name| item.parameters.contains_key(name))
-                })
-                .cloned()
-                .collect();
-            if selected.is_empty() {
-                return Err(format!("no scenarios match tags [{}]", tags.join(", ")));
-            }
-            if let Some(selector) = diff.as_deref() {
-                if selector != "@last" {
-                    return Err(
-                            "suite-wide stats currently supports only `--diff @last`; compare a named scenario for a revision diff"
-                                .into(),
-                        );
-                }
-                print_all_stats_diff(
-                    session,
-                    &selected,
-                    &requested_parameters,
-                    CompareThresholds {
-                        exploratory,
-                        noise_floor_percent,
-                        fail_on_regression,
-                        critical_pct: manifest.thresholds.critical_pct,
-                    },
-                    directions,
-                )?;
-            } else {
-                print_all_stats(session, &selected, &requested_parameters)?;
-                if include_reports {
-                    let reports: Vec<_> = reports_for_namespace(manifest, namespace.as_deref())
-                        .into_iter()
-                        .filter(|report| !report.overview_metrics.is_empty())
-                        .collect();
-                    for report in reports {
-                        run_report_overview(session, report)?;
-                    }
-                }
-            }
-            return Ok(());
-        };
-        let metrics_were_selected = !metrics.is_empty();
-        let scenario_definition = manifest
-            .scenarios
-            .iter()
-            .find(|item| item.id == scenario)
-            .ok_or_else(|| {
-                format!("unknown scenario ID {scenario:?}; use `scenarios` to list scenarios")
-            })?;
-        if !tags
-            .iter()
-            .all(|tag| scenario_definition.tags.contains(tag))
-        {
-            return Err(format!(
-                "scenario {scenario:?} does not match all requested tags"
-            ));
-        }
-        let parameter_combinations =
-            selected_parameter_combinations(scenario_definition, &requested_parameters)?;
-        if parameter_combinations.len() != 1 {
-            if !metrics.is_empty() {
-                return Err(
-                    "selecting custom metrics is not supported in a multi-parameter overview"
-                        .into(),
-                );
-            }
-            match diff.as_deref() {
-                None => print_all_stats(
-                    session,
-                    std::slice::from_ref(scenario_definition),
-                    &requested_parameters,
-                )?,
-                Some("@last") => print_all_stats_diff(
-                    session,
-                    std::slice::from_ref(scenario_definition),
-                    &requested_parameters,
-                    CompareThresholds {
-                        exploratory,
-                        noise_floor_percent,
-                        fail_on_regression,
-                        critical_pct: manifest.thresholds.critical_pct,
-                    },
-                    directions,
-                )?,
-                Some(_) => {
-                    return Err(
-                            "multi-parameter scenario comparisons currently support only `--diff @last`"
-                                .into(),
-                        );
-                }
-            }
-            return Ok(());
-        }
-        let scenario_parameters = parameter_combinations[0].clone();
-        let metrics = if metrics.is_empty() {
-            let mut defaults = vec![scenario_definition.primary_metric.metric.id().to_owned()];
-            let startup_metric = config::MetricId::SystemProcessStartToFirstRenderNs.id();
-            if scenario_definition
-                .demanded_metrics
-                .iter()
-                .any(|metric| metric.id() == startup_metric)
-            {
-                defaults.push(startup_metric.to_owned());
-            }
-            defaults
-        } else {
-            metrics
-        };
-        match diff.as_deref() {
-            None => {
-                let groups = complete_scenario_run_groups(session, scenario, &scenario_parameters)?;
-                let latest = groups.last().ok_or_else(|| {
-                    format!("no complete repetition group found for scenario {scenario:?}")
-                })?;
-                print_scenario_stats(ScenarioReport {
-                    session,
-                    scenario,
-                    run_ids: latest,
-                    requested_metrics: &metrics,
-                    primary_metric: &scenario_definition.primary_metric,
-                    scenario_parameters: &scenario_parameters,
-                    metrics_were_selected,
-                })?;
-            }
-            Some("@last") => {
-                let groups = complete_scenario_run_groups(session, scenario, &scenario_parameters)?;
-                if groups.len() < 2 {
-                    return Err(format!(
-                            "stats --diff @last needs two complete repetition groups for {scenario:?}; found {}",
-                            groups.len()
-                        ));
-                }
-                let candidate = groups[groups.len() - 1].clone();
-                let baseline = groups[groups.len() - 2].clone();
-                println!(
-                    "Scenario: {scenario} [{}] | primary metric {} ({})",
-                    display_parameters(&scenario_parameters),
-                    scenario_definition.primary_metric.metric.id(),
-                    scenario_definition.primary_metric.statistic
-                );
-                if candidate.len() >= 3 {
-                    compare_repeated_runs(CompareRequest {
-                        session,
-                        baseline_ids: &baseline,
-                        candidate_ids: &candidate,
-                        exploratory,
-                        noise_floor_percent,
-                        fail_on_regression,
-                        critical_pct: manifest.thresholds.critical_pct,
-                        requested_metrics: &metrics,
-                        statistic: scenario_definition.primary_metric.statistic.as_str(),
-                        directions,
-                    })?;
-                } else {
-                    compare_small_run_groups(
-                        session,
-                        &baseline,
-                        &candidate,
-                        ComparePolicy {
-                            thresholds: CompareThresholds {
-                                exploratory,
-                                noise_floor_percent,
-                                fail_on_regression,
-                                critical_pct: manifest.thresholds.critical_pct,
-                            },
-                            statistic: scenario_definition.primary_metric.statistic.as_str(),
-                            directions,
-                        },
-                        &metrics,
-                    )?;
-                }
-            }
-            Some(other) => {
-                compare_reference(ReferenceRequest {
-                    current_manifest: manifest,
-                    directions,
-                    current_manifest_file: manifest_file,
-                    session,
-                    git_ref: other,
-                    scenario_id: scenario,
-                    exploratory,
-                    noise_floor_percent,
-                    fail_on_regression,
-                    critical_pct: manifest.thresholds.critical_pct,
-                    requested_metrics: &metrics,
-                    selected_parameters: Some(vec![scenario_parameters.clone()]),
-                })?;
-            }
-        }
-        Ok(())
+    let action = || {
+        run_show_action(ShowAction {
+            session,
+            manifest,
+            manifest_file,
+            directions,
+            scenario: scenario.as_deref(),
+            namespace: namespace.as_deref(),
+            reports_only,
+            include_reports,
+            parameters: &parameters,
+            tags: &tags,
+            diff: diff.as_deref(),
+            exploratory,
+            noise_floor_percent,
+            fail_on_regression,
+            metrics,
+        })
     };
     if json {
         let (_, output) = capture_stdout(action)?;
@@ -672,6 +470,372 @@ fn run_show(
         action()?;
     }
 
+    Ok(())
+}
+
+struct ShowAction<'a> {
+    session: &'a StoreSession,
+    manifest: &'a Manifest,
+    manifest_file: &'a std::path::Path,
+    directions: &'a MetricDirections,
+    scenario: Option<&'a str>,
+    namespace: Option<&'a str>,
+    reports_only: bool,
+    include_reports: bool,
+    parameters: &'a [String],
+    tags: &'a [String],
+    diff: Option<&'a str>,
+    exploratory: bool,
+    noise_floor_percent: f64,
+    fail_on_regression: bool,
+    metrics: Vec<String>,
+}
+
+fn run_show_action(action: ShowAction<'_>) -> Result<(), String> {
+    let ShowAction {
+        session,
+        manifest,
+        manifest_file,
+        directions,
+        scenario,
+        namespace,
+        reports_only,
+        include_reports,
+        parameters,
+        tags,
+        diff,
+        exploratory,
+        noise_floor_percent,
+        fail_on_regression,
+        metrics,
+    } = action;
+
+    if reports_only {
+        let reports = reports_for_namespace(manifest, namespace);
+        if reports.is_empty() {
+            return Err(format!(
+                "no reports configured for namespace {:?}",
+                namespace.unwrap_or_default()
+            ));
+        }
+        for report in reports {
+            run_report(session, report, cli::OutputFormat::Text)?;
+        }
+        return Ok(());
+    }
+    let requested_parameters = parse_parameter_selectors(parameters)?;
+    let Some(scenario) = scenario else {
+        return show_suite_overview(SuiteOverview {
+            session,
+            manifest,
+            namespace,
+            tags,
+            requested_parameters: &requested_parameters,
+            diff,
+            include_reports,
+            exploratory,
+            noise_floor_percent,
+            fail_on_regression,
+            directions,
+        });
+    };
+    show_named_scenario(NamedScenario {
+        session,
+        manifest,
+        manifest_file,
+        directions,
+        scenario,
+        requested_parameters: &requested_parameters,
+        tags,
+        diff,
+        exploratory,
+        noise_floor_percent,
+        fail_on_regression,
+        metrics,
+    })
+}
+
+struct NamedScenario<'a> {
+    session: &'a StoreSession,
+    manifest: &'a Manifest,
+    manifest_file: &'a std::path::Path,
+    directions: &'a MetricDirections,
+    scenario: &'a str,
+    requested_parameters: &'a BTreeMap<String, config::ParameterValue>,
+    tags: &'a [String],
+    diff: Option<&'a str>,
+    exploratory: bool,
+    noise_floor_percent: f64,
+    fail_on_regression: bool,
+    metrics: Vec<String>,
+}
+
+fn show_named_scenario(action: NamedScenario<'_>) -> Result<(), String> {
+    let metrics_were_selected = !action.metrics.is_empty();
+    let scenario_definition = action
+        .manifest
+        .scenarios
+        .iter()
+        .find(|item| item.id == action.scenario)
+        .ok_or_else(|| {
+            format!(
+                "unknown scenario ID {:?}; use `scenarios` to list scenarios",
+                action.scenario
+            )
+        })?;
+    if !action
+        .tags
+        .iter()
+        .all(|tag| scenario_definition.tags.contains(tag))
+    {
+        return Err(format!(
+            "scenario {:?} does not match all requested tags",
+            action.scenario
+        ));
+    }
+    let parameter_combinations =
+        selected_parameter_combinations(scenario_definition, action.requested_parameters)?;
+    if parameter_combinations.len() != 1 {
+        return show_multi_parameter_scenario(&action, scenario_definition);
+    }
+    let scenario_parameters = parameter_combinations[0].clone();
+    let metrics = if action.metrics.is_empty() {
+        let mut defaults = vec![scenario_definition.primary_metric.metric.id().to_owned()];
+        let startup_metric = config::MetricId::SystemProcessStartToFirstRenderNs.id();
+        if scenario_definition
+            .demanded_metrics
+            .iter()
+            .any(|metric| metric.id() == startup_metric)
+        {
+            defaults.push(startup_metric.to_owned());
+        }
+        defaults
+    } else {
+        action.metrics.clone()
+    };
+    let mut action = action;
+    action.metrics = metrics;
+    show_single_parameter_scenario(
+        action,
+        scenario_definition,
+        &scenario_parameters,
+        metrics_were_selected,
+    )
+}
+
+fn show_multi_parameter_scenario(
+    action: &NamedScenario<'_>,
+    scenario: &Scenario,
+) -> Result<(), String> {
+    if !action.metrics.is_empty() {
+        return Err(
+            "selecting custom metrics is not supported in a multi-parameter overview".into(),
+        );
+    }
+    match action.diff {
+        None => print_all_stats(
+            action.session,
+            std::slice::from_ref(scenario),
+            action.requested_parameters,
+        ),
+        Some("@last") => print_all_stats_diff(
+            action.session,
+            std::slice::from_ref(scenario),
+            action.requested_parameters,
+            CompareThresholds {
+                exploratory: action.exploratory,
+                noise_floor_percent: action.noise_floor_percent,
+                fail_on_regression: action.fail_on_regression,
+                critical_pct: action.manifest.thresholds.critical_pct,
+            },
+            action.directions,
+        ),
+        Some(_) => {
+            Err("multi-parameter scenario comparisons currently support only `--diff @last`".into())
+        }
+    }
+}
+
+fn show_single_parameter_scenario(
+    action: NamedScenario<'_>,
+    scenario_definition: &Scenario,
+    scenario_parameters: &BTreeMap<String, config::ParameterValue>,
+    metrics_were_selected: bool,
+) -> Result<(), String> {
+    let NamedScenario {
+        session,
+        manifest,
+        manifest_file,
+        directions,
+        scenario,
+        diff,
+        exploratory,
+        noise_floor_percent,
+        fail_on_regression,
+        metrics,
+        ..
+    } = action;
+    match diff {
+        None => {
+            let groups = complete_scenario_run_groups(session, scenario, scenario_parameters)?;
+            let latest = groups.last().ok_or_else(|| {
+                format!("no complete repetition group found for scenario {scenario:?}")
+            })?;
+            print_scenario_stats(ScenarioReport {
+                session,
+                scenario,
+                run_ids: latest,
+                requested_metrics: &metrics,
+                primary_metric: &scenario_definition.primary_metric,
+                scenario_parameters,
+                metrics_were_selected,
+            })?;
+        }
+        Some("@last") => {
+            let groups = complete_scenario_run_groups(session, scenario, scenario_parameters)?;
+            if groups.len() < 2 {
+                return Err(format!(
+                            "stats --diff @last needs two complete repetition groups for {scenario:?}; found {}",
+                            groups.len()
+                        ));
+            }
+            let candidate = groups[groups.len() - 1].clone();
+            let baseline = groups[groups.len() - 2].clone();
+            println!(
+                "Scenario: {scenario} [{}] | primary metric {} ({})",
+                display_parameters(scenario_parameters),
+                scenario_definition.primary_metric.metric.id(),
+                scenario_definition.primary_metric.statistic
+            );
+            if candidate.len() >= 3 {
+                compare_repeated_runs(CompareRequest {
+                    session,
+                    baseline_ids: &baseline,
+                    candidate_ids: &candidate,
+                    exploratory,
+                    noise_floor_percent,
+                    fail_on_regression,
+                    critical_pct: manifest.thresholds.critical_pct,
+                    requested_metrics: &metrics,
+                    statistic: scenario_definition.primary_metric.statistic.as_str(),
+                    directions,
+                })?;
+            } else {
+                compare_small_run_groups(
+                    session,
+                    &baseline,
+                    &candidate,
+                    ComparePolicy {
+                        thresholds: CompareThresholds {
+                            exploratory,
+                            noise_floor_percent,
+                            fail_on_regression,
+                            critical_pct: manifest.thresholds.critical_pct,
+                        },
+                        statistic: scenario_definition.primary_metric.statistic.as_str(),
+                        directions,
+                    },
+                    &metrics,
+                )?;
+            }
+        }
+        Some(other) => {
+            compare_reference(ReferenceRequest {
+                current_manifest: manifest,
+                directions,
+                current_manifest_file: manifest_file,
+                session,
+                git_ref: other,
+                scenario_id: scenario,
+                exploratory,
+                noise_floor_percent,
+                fail_on_regression,
+                critical_pct: manifest.thresholds.critical_pct,
+                requested_metrics: &metrics,
+                selected_parameters: Some(vec![scenario_parameters.clone()]),
+            })?;
+        }
+    }
+    Ok(())
+}
+
+struct SuiteOverview<'a> {
+    session: &'a StoreSession,
+    manifest: &'a Manifest,
+    namespace: Option<&'a str>,
+    tags: &'a [String],
+    requested_parameters: &'a BTreeMap<String, config::ParameterValue>,
+    diff: Option<&'a str>,
+    include_reports: bool,
+    exploratory: bool,
+    noise_floor_percent: f64,
+    fail_on_regression: bool,
+    directions: &'a MetricDirections,
+}
+
+fn show_suite_overview(overview: SuiteOverview<'_>) -> Result<(), String> {
+    let SuiteOverview {
+        session,
+        manifest,
+        namespace,
+        tags,
+        requested_parameters,
+        diff,
+        include_reports,
+        exploratory,
+        noise_floor_percent,
+        fail_on_regression,
+        directions,
+    } = overview;
+    let selected: Vec<_> = manifest
+        .scenarios
+        .iter()
+        .filter(|item| {
+            namespace.is_none_or(|namespace| item.namespace.as_deref() == Some(namespace))
+        })
+        .filter(|item| {
+            tags.iter()
+                .all(|tag| item.tags.iter().any(|known| known == tag))
+        })
+        .filter(|item| {
+            requested_parameters
+                .keys()
+                .all(|name| item.parameters.contains_key(name))
+        })
+        .cloned()
+        .collect();
+    if selected.is_empty() {
+        return Err(format!("no scenarios match tags [{}]", tags.join(", ")));
+    }
+    if let Some(selector) = diff {
+        if selector != "@last" {
+            return Err(
+                "suite-wide stats currently supports only `--diff @last`; compare a named scenario for a revision diff"
+                    .into(),
+            );
+        }
+        return print_all_stats_diff(
+            session,
+            &selected,
+            requested_parameters,
+            CompareThresholds {
+                exploratory,
+                noise_floor_percent,
+                fail_on_regression,
+                critical_pct: manifest.thresholds.critical_pct,
+            },
+            directions,
+        );
+    }
+    print_all_stats(session, &selected, requested_parameters)?;
+    if include_reports {
+        for report in reports_for_namespace(manifest, namespace)
+            .into_iter()
+            .filter(|report| !report.overview_metrics.is_empty())
+        {
+            run_report_overview(session, report)?;
+        }
+    }
     Ok(())
 }
 
@@ -1214,128 +1378,35 @@ fn print_all_stats(
     scenarios: &[Scenario],
     requested_parameters: &BTreeMap<String, config::ParameterValue>,
 ) -> Result<(), String> {
-    let mut rows = Vec::new();
-    let mut total_frames = 0u64;
-    let mut revisions = BTreeMap::<String, bool>::new();
-    let mut suite_metrics = SuiteMetrics::default();
-    let mut host_header = None;
-    let mut workload_tiers = 0usize;
-    let mut evaluated_scenarios = std::collections::BTreeSet::new();
-
-    for scenario in scenarios
-        .iter()
-        .filter(|scenario| scenario.resize_ramp.is_none())
-    {
-        for parameters in selected_parameter_combinations(scenario, requested_parameters)? {
-            let groups = complete_scenario_run_groups(session, &scenario.id, &parameters)?;
-            let Some(run_ids) = groups.last() else {
-                continue;
-            };
-            let store = session.store()?;
-            let run_count = run_ids.len();
-            let first = load_run(session, &run_ids[0])?;
-            let sample_frames = first.metadata["sample_frames"].as_u64().unwrap_or_default();
-            let pacing_hz = first.metadata["pacing_hz"].as_u64().unwrap_or_default();
-            total_frames = total_frames.saturating_add(run_count as u64 * sample_frames);
-            workload_tiers += 1;
-            evaluated_scenarios.insert(scenario.id.clone());
-            revisions.insert(
-                first.metadata["git_sha"]
-                    .as_str()
-                    .unwrap_or("unknown")
-                    .to_owned(),
-                first.metadata["dirty_tree"].as_bool().unwrap_or(false),
-            );
-
-            let backend = session_event_metadata_values(session, &run_ids[0])?;
-            if host_header.is_none() {
-                let os = first.metadata["os"].as_str().unwrap_or("unknown OS");
-                let cpu = first.metadata["cpu_model"]
-                    .as_str()
-                    .unwrap_or("unknown CPU");
-                let backend_name = backend
-                    .get("backend_renderer")
-                    .map(bench_value_string)
-                    .unwrap_or_else(|| "unknown backend".into());
-                let device = backend
-                    .get("backend_device")
-                    .map(bench_value_string)
-                    .unwrap_or_default();
-                let surface = match (
-                    backend.get("backend_surface_width_px"),
-                    backend.get("backend_surface_height_px"),
-                ) {
-                    (Some(width), Some(height)) => format!(
-                        "{}x{}",
-                        bench_value_string(width),
-                        bench_value_string(height)
-                    ),
-                    _ => "unknown display".into(),
-                };
-                host_header = Some(format!(
-                    "Host: {os} / {cpu} | Display: {surface} @ {pacing_hz} Hz | Backend: {backend_name} {device}"
-                ));
-            }
-
-            let mut startup_budget_values = Vec::new();
-            let mut startup_values = Vec::new();
-            for run_id in run_ids {
-                let (startup_budget, startup) =
-                    suite_metrics.collect_run(session, &store, run_id)?;
-                if let Some(value) = startup_budget {
-                    startup_budget_values.push(value);
-                }
-                startup_values.extend(startup);
-            }
-            let startup_budget = if startup_budget_values.is_empty() {
-                "unavailable".to_owned()
-            } else {
-                format!("{:.2}%", distribution(&startup_budget_values).p50)
-            };
-            let startup = if startup_values.is_empty() {
-                "—".to_owned()
-            } else {
-                let summary = distribution(&startup_values);
-                let unit = duration_unit(&[summary.max]);
-                format_metric_value("system.process_start_to_first_render_ns", summary.p95, unit)
-                    .to_string()
-            };
-            rows.push(vec![
-                scenario.id.clone(),
-                display_parameters(&parameters),
-                "Startup frame budget (mean)".into(),
-                startup_budget,
-                startup,
-            ]);
-        }
-    }
-
-    if rows.is_empty() {
+    let report = collect_suite_overview(session, scenarios, requested_parameters)?;
+    if report.rows.is_empty() {
         println!("No complete benchmark repetition groups found.");
         return Ok(());
     }
-    let revision = if revisions.len() == 1 {
-        let (revision, dirty) = revisions.first_key_value().unwrap();
+    let revision = if report.revisions.len() == 1 {
+        let (revision, dirty) = report.revisions.first_key_value().unwrap();
         format!(
             "{}{}",
             &revision[..revision.len().min(8)],
             if *dirty { " - dirty" } else { "" }
         )
     } else {
-        format!("{} revisions", revisions.len())
+        format!("{} revisions", report.revisions.len())
     };
-    let displayed_scenarios = evaluated_scenarios.len();
+    let displayed_scenarios = report.evaluated_scenarios.len();
     println!("Revision: @current ({revision})");
     println!(
         "{}",
-        host_header.unwrap_or_else(|| "Host/display/backend: unavailable".into())
+        report
+            .host_header
+            .unwrap_or_else(|| "Host/display/backend: unavailable".into())
     );
     println!(
         "Database: {} ({} scenarios / {} workload tiers evaluated; {} sampled frames; resize ramp excluded)",
         display_database_path(&session.root().display().to_string()),
         displayed_scenarios,
-        workload_tiers,
-        total_frames
+        report.workload_tiers,
+        report.total_frames
     );
     println!(
         "Startup budget: mean host frame time ÷ refresh budget, across the first display-rate frames."
@@ -1350,18 +1421,18 @@ fn print_all_stats(
             "Budget Used".into(),
             "First Render p95".into(),
         ],
-        &rows,
+        &report.rows,
     );
 
     for (heading, aggregates, active_only) in [
         (
             "2. Aggregate Frame Metrics",
-            &suite_metrics.frame_metrics,
+            &report.metrics.frame_metrics,
             false,
         ),
         (
             "3. Aggregate Semantic Markers",
-            &suite_metrics.markers,
+            &report.metrics.markers,
             true,
         ),
     ] {
@@ -1389,10 +1460,10 @@ fn print_all_stats(
     let resource_rows = vec![
         vec![
             "Peak RSS Memory".into(),
-            if suite_metrics.rss_peak_bytes > 0 {
+            if report.metrics.rss_peak_bytes > 0 {
                 format!(
                     "{:.1} MiB",
-                    suite_metrics.rss_peak_bytes as f64 / 1_048_576.0
+                    report.metrics.rss_peak_bytes as f64 / 1_048_576.0
                 )
             } else {
                 "unavailable".into()
@@ -1401,11 +1472,11 @@ fn print_all_stats(
         ],
         vec![
             "Average RSS Memory".into(),
-            if suite_metrics.rss_sample_count > 0 {
+            if report.metrics.rss_sample_count > 0 {
                 format!(
                     "{:.1} MiB",
-                    suite_metrics.rss_sum_bytes
-                        / suite_metrics.rss_sample_count as f64
+                    report.metrics.rss_sum_bytes
+                        / report.metrics.rss_sample_count as f64
                         / 1_048_576.0
                 )
             } else {
@@ -1417,20 +1488,20 @@ fn print_all_stats(
             "Host CPU (User / Sys)".into(),
             format!(
                 "{:.2}s / {:.2}s",
-                suite_metrics.cpu_user_ns / 1_000_000_000.0,
-                suite_metrics.cpu_system_ns / 1_000_000_000.0
+                report.metrics.cpu_user_ns / 1_000_000_000.0,
+                report.metrics.cpu_system_ns / 1_000_000_000.0
             ),
             "—".into(),
         ],
         vec![
             "GPU Utilization (device-wide)".into(),
-            if suite_metrics.gpu_utilization.is_empty() {
+            if report.metrics.gpu_utilization.is_empty() {
                 "unavailable".into()
             } else {
                 format!(
                     "{:.2}%",
-                    suite_metrics.gpu_utilization.iter().sum::<f64>()
-                        / suite_metrics.gpu_utilization.len() as f64
+                    report.metrics.gpu_utilization.iter().sum::<f64>()
+                        / report.metrics.gpu_utilization.len() as f64
                 )
             },
             "Informational".into(),
@@ -1453,6 +1524,153 @@ fn print_all_stats(
         "SUITE RESULT: VALID DATA ({displayed_scenarios}/{displayed_scenarios} scenarios; no absolute performance targets configured)"
     );
     Ok(())
+}
+
+struct SuiteOverviewReport {
+    rows: Vec<Vec<String>>,
+    total_frames: u64,
+    revisions: BTreeMap<String, bool>,
+    metrics: SuiteMetrics,
+    host_header: Option<String>,
+    workload_tiers: usize,
+    evaluated_scenarios: std::collections::BTreeSet<String>,
+}
+
+fn collect_suite_overview(
+    session: &StoreSession,
+    scenarios: &[Scenario],
+    requested_parameters: &BTreeMap<String, config::ParameterValue>,
+) -> Result<SuiteOverviewReport, String> {
+    let mut report = SuiteOverviewReport {
+        rows: Vec::new(),
+        total_frames: 0,
+        revisions: BTreeMap::new(),
+        metrics: SuiteMetrics::default(),
+        host_header: None,
+        workload_tiers: 0,
+        evaluated_scenarios: std::collections::BTreeSet::new(),
+    };
+    for scenario in scenarios
+        .iter()
+        .filter(|scenario| scenario.resize_ramp.is_none())
+    {
+        for parameters in selected_parameter_combinations(scenario, requested_parameters)? {
+            let groups = complete_scenario_run_groups(session, &scenario.id, &parameters)?;
+            let Some(run_ids) = groups.last() else {
+                continue;
+            };
+            let store = session.store()?;
+            let first = load_run(session, &run_ids[0])?;
+            let sample_frames = first.metadata["sample_frames"].as_u64().unwrap_or_default();
+            let pacing_hz = first.metadata["pacing_hz"].as_u64().unwrap_or_default();
+            report.total_frames = report
+                .total_frames
+                .saturating_add(run_ids.len() as u64 * sample_frames);
+            report.workload_tiers += 1;
+            report.evaluated_scenarios.insert(scenario.id.clone());
+            report.revisions.insert(
+                first.metadata["git_sha"]
+                    .as_str()
+                    .unwrap_or("unknown")
+                    .to_owned(),
+                first.metadata["dirty_tree"].as_bool().unwrap_or(false),
+            );
+            let backend = session_event_metadata_values(session, &run_ids[0])?;
+            if report.host_header.is_none() {
+                report.host_header = Some(suite_host_header(&first.metadata, &backend, pacing_hz));
+            }
+            report.rows.push(collect_suite_startup_row(
+                SuiteStartupRow {
+                    session,
+                    store: &store,
+                    run_ids,
+                    scenario,
+                    parameters: &parameters,
+                },
+                &mut report.metrics,
+            )?);
+        }
+    }
+    Ok(report)
+}
+
+fn suite_host_header(
+    metadata: &serde_json::Value,
+    backend: &BTreeMap<String, BenchValue>,
+    pacing_hz: u64,
+) -> String {
+    let os = metadata["os"].as_str().unwrap_or("unknown OS");
+    let cpu = metadata["cpu_model"].as_str().unwrap_or("unknown CPU");
+    let backend_name = backend
+        .get("backend_renderer")
+        .map(bench_value_string)
+        .unwrap_or_else(|| "unknown backend".into());
+    let device = backend
+        .get("backend_device")
+        .map(bench_value_string)
+        .unwrap_or_default();
+    let surface = match (
+        backend.get("backend_surface_width_px"),
+        backend.get("backend_surface_height_px"),
+    ) {
+        (Some(width), Some(height)) => format!(
+            "{}x{}",
+            bench_value_string(width),
+            bench_value_string(height)
+        ),
+        _ => "unknown display".into(),
+    };
+    format!("Host: {os} / {cpu} | Display: {surface} @ {pacing_hz} Hz | Backend: {backend_name} {device}")
+}
+
+struct SuiteStartupRow<'a> {
+    session: &'a StoreSession,
+    store: &'a BenchStore,
+    run_ids: &'a [String],
+    scenario: &'a Scenario,
+    parameters: &'a BTreeMap<String, config::ParameterValue>,
+}
+
+fn collect_suite_startup_row(
+    row: SuiteStartupRow<'_>,
+    metrics: &mut SuiteMetrics,
+) -> Result<Vec<String>, String> {
+    let SuiteStartupRow {
+        session,
+        store,
+        run_ids,
+        scenario,
+        parameters,
+    } = row;
+    let mut startup_budget_values = Vec::new();
+    let mut startup_values = Vec::new();
+    for run_id in run_ids {
+        let (startup_budget, startup) = metrics.collect_run(session, store, run_id)?;
+        if let Some(value) = startup_budget {
+            startup_budget_values.push(value);
+        }
+        startup_values.extend(startup);
+    }
+    let startup_budget = if startup_budget_values.is_empty() {
+        "unavailable".to_owned()
+    } else {
+        format!("{:.2}%", distribution(&startup_budget_values).p50)
+    };
+    let startup = if startup_values.is_empty() {
+        "—".to_owned()
+    } else {
+        let summary = distribution(&startup_values);
+        let unit = duration_unit(&[summary.max]);
+        format_metric_value("system.process_start_to_first_render_ns", summary.p95, unit)
+            .to_string()
+    };
+    Ok(vec![
+        scenario.id.clone(),
+        display_parameters(parameters),
+        "Startup frame budget (mean)".into(),
+        startup_budget,
+        startup,
+    ])
 }
 
 struct ScenarioReport<'a> {

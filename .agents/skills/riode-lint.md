@@ -71,7 +71,11 @@ cargo lint --update   # rewrite both baselines; requires explicit user approval
   the wrapper is an element that says nothing); and one **call-shape** rule,
   `manual-layout-motion` (`use_layout(…)` where the engine already glides the
   moved box — the escape hatches `use_flip`, `use_layout_id` and `use_follow`
-  stay silent). There is **no attribute rule and no attribute matcher any more**:
+  stay silent). The `double-signal-call` practice warns when a known signal
+  accessor or field is immediately called again (`handle.offset()()`,
+  `(y.offset)()`), preferring the clearer `.get()` spelling; both `count()` and
+  `count.get()` remain valid signal reads. Callable fields without matching
+  signal declarations are left alone. There is **no attribute rule and no attribute matcher any more**:
   every attribute grammar (`fill`, `shadow`, `stroke`, `outline`, `transition`,
   `enter`, `exit`) is parsed during expansion now, so a typo is a build error
   there and a rule would only ask for a longer spelling. These are

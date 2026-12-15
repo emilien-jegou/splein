@@ -13,12 +13,27 @@ const HEIGHT: u32 = 96;
 fn scene_solid(color: u32) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
-        extent: ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        rect: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(color).into()),
             ..LayerPaint::default()
@@ -44,7 +59,14 @@ fn one_chunk_repaints_each_damage_scissor_without_union_bleed() {
 
         let full = {
             let mut damage = DamageRegion::new();
-            damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+            damage.push(
+                ResolvedRect::builder()
+                    .x(0.0)
+                    .y(0.0)
+                    .width(WIDTH as f32)
+                    .height(HEIGHT as f32)
+                    .build(),
+            );
             damage
         };
         renderer
@@ -55,8 +77,22 @@ fn one_chunk_repaints_each_damage_scissor_without_union_bleed() {
         // once and replaying under both scissors must touch exactly those two
         // rects; the gap between them keeps the previous frame's red.
         let mut scissors = DamageRegion::new();
-        scissors.push(ResolvedRect::new(0.0, 0.0, 32.0, 32.0));
-        scissors.push(ResolvedRect::new(64.0, 0.0, 32.0, 32.0));
+        scissors.push(
+            ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(32.0)
+                .height(32.0)
+                .build(),
+        );
+        scissors.push(
+            ResolvedRect::builder()
+                .x(64.0)
+                .y(0.0)
+                .width(32.0)
+                .height(32.0)
+                .build(),
+        );
         renderer
             .render_scene_offscreen(&scene_solid(0x0000FF), Color::hex(0x000000), &scissors)
             .expect("scissored render");

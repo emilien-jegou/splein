@@ -53,7 +53,11 @@ fn none_clips_without_being_a_viewport() {
     let def = view! { <scroll axis="none" w={200.0} h={100.0}>"x"</scroll> }.into_def();
     assert!(def.clip.x && def.clip.y, "it still clips");
     assert!(!def.scrollable, "but nothing may scroll it");
-    assert_eq!(def.layout.direction, Direction::Horizontal, "`<g>`'s own flow");
+    assert_eq!(
+        def.layout.direction,
+        Direction::Horizontal,
+        "`<g>`'s own flow"
+    );
 }
 
 /// The band has a static path like the margin: `ContainerDef` carries the settled value, so a viewport that
@@ -69,7 +73,12 @@ fn a_stated_band_reaches_the_style() {
             view! { <scroll key={"band"} axis="vertical" w=200.0 h=100.0 overscroll=40.0>"x"</scroll> },
         )
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 100);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(100)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

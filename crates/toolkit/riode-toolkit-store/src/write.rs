@@ -31,9 +31,11 @@ pub struct WriteBehind<B> {
     order: RefCell<Vec<String>>,
 }
 
+#[bon::bon]
 impl<B: Backend> WriteBehind<B> {
     /// A coalescer over `backend`: `window` is the quiet period after the last
     /// enqueue, `max_delay` the hard cap a churning key can be held for.
+    #[builder]
     pub fn new(backend: B, window: Duration, max_delay: Duration, clock: Rc<dyn Clock>) -> Self {
         Self {
             backend,
@@ -154,15 +156,15 @@ mod tests {
         puts: &Rc<Cell<usize>>,
         clock: &Rc<ManualClock>,
     ) -> WriteBehind<Erroring> {
-        WriteBehind::new(
-            Erroring {
+        WriteBehind::builder()
+            .backend(Erroring {
                 fail_from,
                 puts: Rc::clone(puts),
-            },
-            Duration::from_millis(10),
-            Duration::from_millis(100),
-            Rc::clone(clock) as Rc<dyn Clock>,
-        )
+            })
+            .window(Duration::from_millis(10))
+            .max_delay(Duration::from_millis(100))
+            .clock(Rc::clone(clock) as Rc<dyn Clock>)
+            .build()
     }
 
     fn manual_clock() -> Rc<ManualClock> {

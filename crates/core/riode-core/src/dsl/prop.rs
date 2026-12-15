@@ -118,13 +118,13 @@ impl IntoProp<Display> for Display {
 
 impl IntoProp<Size> for Signal<f32> {
     fn into_prop(self) -> Prop<Size> {
-        Prop::Dynamic(std::rc::Rc::new(move || Size::Fixed(self.get())))
+        Prop::Dynamic(std::rc::Rc::new(move || Size::Fixed(self())))
     }
 }
 
 impl IntoProp<Size> for Computed<f32> {
     fn into_prop(self) -> Prop<Size> {
-        Prop::Dynamic(std::rc::Rc::new(move || Size::Fixed(self.get())))
+        Prop::Dynamic(std::rc::Rc::new(move || Size::Fixed(self())))
     }
 }
 
@@ -147,13 +147,13 @@ impl IntoProp<Size> for Prop<f32> {
 
 impl IntoProp<Sizing> for Signal<f32> {
     fn into_prop(self) -> Prop<Sizing> {
-        Prop::Dynamic(std::rc::Rc::new(move || Sizing::of(Size::Fixed(self.get()))))
+        Prop::Dynamic(std::rc::Rc::new(move || Sizing::of(Size::Fixed(self()))))
     }
 }
 
 impl IntoProp<Sizing> for Computed<f32> {
     fn into_prop(self) -> Prop<Sizing> {
-        Prop::Dynamic(std::rc::Rc::new(move || Sizing::of(Size::Fixed(self.get()))))
+        Prop::Dynamic(std::rc::Rc::new(move || Sizing::of(Size::Fixed(self()))))
     }
 }
 
@@ -252,11 +252,7 @@ impl_px!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
 pub fn apply_sizing(style: &mut crate::tree::style::NodeStyle, is_width: bool, sizing: Sizing) {
     let (size, min, max) = sizing.fold();
     let (size_slot, min_slot, max_slot) = if is_width {
-        (
-            &mut style.width,
-            &mut style.min_width,
-            &mut style.max_width,
-        )
+        (&mut style.width, &mut style.min_width, &mut style.max_width)
     } else {
         (
             &mut style.height,
@@ -399,12 +395,12 @@ impl IntoProp<TrackList> for u32 {
 // can give. A caller with a string parses it once, where it can still refuse.
 impl IntoProp<TrackList> for Signal<u32> {
     fn into_prop(self) -> Prop<TrackList> {
-        Prop::Dynamic(std::rc::Rc::new(move || TrackList::from(self.get())))
+        Prop::Dynamic(std::rc::Rc::new(move || TrackList::from(self())))
     }
 }
 
 impl IntoProp<TrackList> for Computed<u32> {
     fn into_prop(self) -> Prop<TrackList> {
-        Prop::Dynamic(std::rc::Rc::new(move || TrackList::from(self.get())))
+        Prop::Dynamic(std::rc::Rc::new(move || TrackList::from(self())))
     }
 }

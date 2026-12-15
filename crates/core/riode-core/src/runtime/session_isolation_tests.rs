@@ -11,11 +11,11 @@
 //! These tests are deliberately adversarial rather than representative: they build the collision,
 //! because a collision is the only case that can distinguish "owned" from "thread-local by luck".
 
-use super::Engine;
-use super::super::dsl::{Element, ContainerDef};
+use super::super::dsl::{ContainerDef, Element};
 use super::super::foundation::{Key, Size, Sizing};
 use super::super::input::selection::ContentSpan;
 use super::super::tree::{LayoutNode, NodeId, NodeKind, TreeArena};
+use super::Engine;
 
 /// Two trees whose nodes carry the *same* ids, which is what makes the collision real.
 ///
@@ -201,14 +201,15 @@ fn a_first_session_still_works_after_a_second_one_runs() {
     // The last-active-runtime shortcut is the hazard: creating, driving and dropping a second engine
     // must leave the first one's handles working. It must *not* let the second engine write the
     // first's signals — that is the boundary, and `ambient.rs` rejects it by epoch.
-    let first_runtime =
-        std::rc::Rc::new(std::cell::RefCell::new(super::super::reactive::ReactiveRuntime::new()));
-    let mut first = Engine::with_runtime(
-        std::rc::Rc::clone(&first_runtime),
-        window(10.0),
-        200,
-        100,
-    );
+    let first_runtime = std::rc::Rc::new(std::cell::RefCell::new(
+        super::super::reactive::ReactiveRuntime::new(),
+    ));
+    let mut first = Engine::with_runtime()
+        .runtime(std::rc::Rc::clone(&first_runtime))
+        .root(window(10.0))
+        .width(200)
+        .height(100)
+        .call();
     first.advance(1.0 / 60.0);
     first.frame();
     let counter = first.signal(0u32);

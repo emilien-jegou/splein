@@ -91,7 +91,13 @@ pub fn median_cut(pixels: &[Rgb], depth: u8) -> Vec<Rgb> {
 /// `KeepAspectRatio` rescale), returning the sampled pixels. A `rescale` of 0
 /// means no rescale. Alpha is the caller's concern (fully transparent pixels
 /// are dropped before this point).
-pub fn rescale<T: Copy>(pixels: &[T], width: u32, height: u32, rescale: u32) -> (Vec<T>, u32, u32) {
+#[bon::builder]
+pub fn rescale<T: Copy>(
+    pixels: &[T],
+    width: u32,
+    height: u32,
+    rescale: u32,
+) -> (Vec<T>, u32, u32) {
     if width == 0 || height == 0 {
         return (Vec::new(), 0, 0);
     }
@@ -206,11 +212,21 @@ mod quantize_tests {
         let pixels: Vec<Rgb> = (0..200 * 100)
             .map(|i| pixel(u8::try_from(i).unwrap_or(u8::MAX), 0, 0))
             .collect();
-        let (sampled, w, h) = rescale(&pixels, 200, 100, 64);
+        let (sampled, w, h) = rescale()
+            .pixels(&pixels)
+            .width(200)
+            .height(100)
+            .rescale(64)
+            .call();
         assert_eq!((w, h), (64, 32));
         assert_eq!(sampled.len(), (64 * 32) as usize);
         // no rescale when already small, or when disabled
-        let (s0, w0, h0) = rescale(&pixels[..10], 10, 10, 64);
+        let (s0, w0, h0) = rescale()
+            .pixels(&pixels[..10])
+            .width(10)
+            .height(10)
+            .rescale(64)
+            .call();
         assert_eq!((w0, h0, s0.len()), (10, 10, 10));
     }
 }

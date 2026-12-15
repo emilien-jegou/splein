@@ -74,16 +74,32 @@ fn the_tag_lowers_into_one_popup_ask() {
     runtime.borrow_mut().begin_build_window();
     let root = cx.enter_keyed("root", || menu::Rename().into_element());
     runtime.borrow_mut().end_build_window(true);
-    let _engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 300);
+    let _engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(400)
+        .height(300)
+        .call();
 
     let asked = windows.take_popup_requests();
     assert_eq!(asked.len(), 1, "one `<popup>`, one surface");
     let ask = &asked[0];
     assert_eq!(ask.request.parent, WindowId::MAIN);
-    assert_eq!(ask.request.side, PopupSide::Above, "`side=\"above\"` reached the request");
+    assert_eq!(
+        ask.request.side,
+        PopupSide::Above,
+        "`side=\"above\"` reached the request"
+    );
     assert_eq!(ask.request.offset, (0.0, -8.0));
-    assert_eq!(ask.request.size, (240, 180), "`w=` and `h=` reached the request");
-    assert!(matches!(ask.request.anchor, PopupAnchor::Rect { w: 120.0, .. }));
+    assert_eq!(
+        ask.request.size,
+        (240, 180),
+        "`w=` and `h=` reached the request"
+    );
+    assert!(matches!(
+        ask.request.anchor,
+        PopupAnchor::Rect { w: 120.0, .. }
+    ));
     assert!(ask.request.grab);
     assert_ne!(ask.marker, 0, "the ask names the node that declared it");
 

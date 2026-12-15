@@ -37,7 +37,12 @@ fn arena_with_one_box() -> (TreeArena, NodeId) {
     let mut arena = TreeArena::new();
     let id = arena.insert(LayoutNode::new(NodeKind::Group));
     let node = arena.get_mut(id);
-    node.resolved_rect = ResolvedRect::new(10.0, 0.0, 20.0, 20.0);
+    node.resolved_rect = ResolvedRect::builder()
+        .x(10.0)
+        .y(0.0)
+        .width(20.0)
+        .height(20.0)
+        .build();
     node.style.layout_motion = true;
     (arena, id)
 }
@@ -118,12 +123,18 @@ fn a_panic_still_closes_the_window() {
         transaction(|| panic!("the body unwinds"));
     }));
 
-    assert!(outcome.is_err(), "the panic propagates, the guard is not a catch");
+    assert!(
+        outcome.is_err(),
+        "the panic propagates, the guard is not a catch"
+    );
     assert!(
         !runtime.borrow().landing_window_open(),
         "the window closed with the unwind"
     );
-    assert!(runtime.borrow_mut().take_landing(), "armed for the next pass");
+    assert!(
+        runtime.borrow_mut().take_landing(),
+        "armed for the next pass"
+    );
 }
 
 /// The window is armed once and consumed once: two frames do not keep landing because one
@@ -131,7 +142,10 @@ fn a_panic_still_closes_the_window() {
 #[test]
 fn one_window_covers_one_pass() {
     let (runtime, _ambient) = session();
-    assert!(!runtime.borrow_mut().take_landing(), "nothing is armed by default");
+    assert!(
+        !runtime.borrow_mut().take_landing(),
+        "nothing is armed by default"
+    );
 
     transaction(|| {});
     assert!(runtime.borrow_mut().take_landing());

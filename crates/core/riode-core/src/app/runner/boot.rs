@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use super::backend::BackendFactory;
 use super::imports::*;
 use super::slot::{OpenedWindow, SlotOwner};
-use crate::app::window::{Windows, WindowId};
+use crate::app::window::{WindowId, Windows};
 use crate::foundation::narrow::{self, Rounding};
 use crate::foundation::Color;
 use crate::reactive::{Cx, ReactiveRuntime};
@@ -62,9 +62,9 @@ impl WindowBoot {
 
     /// Opens a declared window and attaches its runtime, engine and backend.
     ///
-    /// Answers `None` when the platform refuses a surface, or when the id names no declaration — a
-    /// request for a window the app never declared cannot get here (the hook resolves the key first),
-    /// so a `None` here is the platform's answer and the caller reports it.
+    /// Answers `None` when the platform refuses a surface or its backend cannot start. A request for
+    /// a window the app never declared cannot get here (the hook resolves the key first), so `None`
+    /// is an operational failure for the caller to report.
     pub(crate) fn open(
         &self,
         host: &mut dyn Host,
@@ -95,9 +95,16 @@ impl WindowBoot {
         };
 
         let phase = Instant::now();
-        let backend = (self.backend_factory)(Arc::clone(&surface), pw, ph).unwrap_or_else(|error| {
-            panic!("riode: backend init failed for window {:?}: {error:?}", decl.key)
-        });
+        let backend = match (self.backend_factory)(Arc::clone(&surface), pw, ph) {
+            Ok(backend) => backend,
+            Err(error) => {
+                tracing::error!(
+                    "riode: backend init failed for window {:?}: {error:?}",
+                    decl.key
+                );
+                return None;
+            }
+        };
         let timing = BootTiming {
             backend: phase.elapsed(),
             ..timing
@@ -183,7 +190,12 @@ impl WindowBoot {
             root
         };
 
-        let mut engine = Engine::satellite_with_runtime(runtime, root, w, h);
+        let mut engine = Engine::satellite_with_runtime()
+            .runtime(runtime)
+            .root(root)
+            .width(w)
+            .height(h)
+            .call();
         engine.set_scale_factor(narrow::factor(scale));
         engine.set_background(self.background);
         // The size the backend presents at is the surface's, not the request's: a host that had to
@@ -214,13 +226,7 @@ impl WindowBoot {
     /// The runtime is *not* shared (see `windows.md`): every hook-visible ambient — the viewport, the
     /// focus tree, the clipboard mirror — is per window, so two windows on one runtime would answer
     /// `use_window_size()` with whichever window resized last.
-    fn engine(
-        &self,
-        id: WindowId,
-        logical: (u32, u32),
-        scale: f64,
-        waker: &Waker,
-    ) -> Engine {
+    fn engine(&self, id: WindowId, logical: (u32, u32), scale: f64, waker: &Waker) -> Engine {
         let root_factory = self.windows.decl(id).map(|decl| Rc::clone(&decl.root));
         let runtime = self
             .runtime
@@ -238,7 +244,12 @@ impl WindowBoot {
             None => crate::dsl::Element::empty(),
         });
         let (lw, lh) = logical;
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, lw, lh);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(lw)
+            .height(lh)
+            .call();
         engine.set_scale_factor(narrow::factor(scale));
         engine.set_background(self.background);
         #[cfg(feature = "hot-reload")]

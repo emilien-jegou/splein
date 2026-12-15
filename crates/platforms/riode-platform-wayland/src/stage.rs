@@ -25,11 +25,11 @@
 //! One paint composes to one stage per fusion group: the composer splits a chain where a pass needs
 //! something the open draw cannot give it, and each group is a draw. Their order is the stack.
 
+use riode_core::foundation::{Geo, LayerPaint, ResolvedRect};
 use riode_engine_wgpu::compose::{
     compose_group, group_count, write_group_uniforms, ElementGeoFrame, Fusion, GroupPhase,
     ELEMENT_GEO_LANES,
 };
-use riode_core::foundation::{Geo, LayerPaint, ResolvedRect};
 
 use crate::item_hints::BackdropNeed;
 
@@ -71,11 +71,15 @@ pub(crate) fn stages_for(paint: &LayerPaint, device: (f32, f32), scale: f32) -> 
     if !(width > 0.0 && height > 0.0) {
         return Vec::new();
     }
-    let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
     // The element box the module's geometry resolves against. On a compositor the node *is* the
     // surface: one effect, one box. The silhouette comes from the shape hint, not from the module,
     // because a paint's shape passes live in the surface phase.
-    let geo = paint.resolve_shape_geo(Geo::new(width / scale, height / scale, [0.0; 4], 0.0));
+    let geo = paint.resolve_shape_geo(Geo::new([width / scale, height / scale], [0.0; 4], 0.0));
     let sigma = chain.backdrop_sigma(&geo) * scale;
     let backdrop = match paint.reads_backdrop() {
         false => BackdropNeed::None,
@@ -85,31 +89,41 @@ pub(crate) fn stages_for(paint: &LayerPaint, device: (f32, f32), scale: f32) -> 
     let region = [0.0, 0.0, width, height];
     // One effect, one box: on a compositor the node *is* the surface, so the quad a draw covers
     // and the box its shape resolves against are the same rect.
-    let whole = ResolvedRect::new(0.0, 0.0, width, height);
-    let geo_lanes = ElementGeoFrame::for_paint(
-        whole,
-        whole,
-        [width, height],
-        scale,
-        [0.0, 0.0],
-        region,
-        1.0,
-        paint.boundary.id(),
-    )
-    .lanes();
+    let whole = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(width)
+        .height(height)
+        .build();
+    let geo_lanes = ElementGeoFrame::for_paint()
+        .quad(whole)
+        .node(whole)
+        .surface([width, height])
+        .scale(scale)
+        .origin([0.0, 0.0])
+        .capture(region)
+        .capture_ratio(1.0)
+        .boundary(paint.boundary.id())
+        .call()
+        .lanes();
 
     (0..group_count(paint, GroupPhase::Composite, Fusion::Fused))
         .map(|group| {
-            let composed = compose_group(paint, GroupPhase::Composite, group, Fusion::Fused);
+            let composed = compose_group()
+                .paint(paint)
+                .phase(GroupPhase::Composite)
+                .group(group)
+                .fusion(Fusion::Fused)
+                .call();
             let mut lanes = vec![0.0f32; composed.total_uniform_size.max(16) / 4];
-            write_group_uniforms(
-                paint,
-                GroupPhase::Composite,
-                group,
-                &geo,
-                &mut lanes,
-                Fusion::Fused,
-            );
+            write_group_uniforms()
+                .paint(paint)
+                .phase(GroupPhase::Composite)
+                .group(group)
+                .geo(&geo)
+                .lanes(&mut lanes)
+                .fusion(Fusion::Fused)
+                .call();
             let uniforms: Vec<u8> = lanes.iter().flat_map(|lane| lane.to_ne_bytes()).collect();
             ComposedStage {
                 wgsl: composed.wgsl,
@@ -149,8 +163,14 @@ mod tests {
         let stages = stages_for(&filled(), (320.0, 200.0), 1.0);
         assert_eq!(stages.len(), 1, "one fused group is one stage");
         let stage = &stages[0];
-        assert!(stage.wgsl.contains("@fragment"), "the module declares an entry");
-        assert!(stage.wgsl.contains("fn fs_main"), "and it is the composite entry");
+        assert!(
+            stage.wgsl.contains("@fragment"),
+            "the module declares an entry"
+        );
+        assert!(
+            stage.wgsl.contains("fn fs_main"),
+            "and it is the composite entry"
+        );
         assert!(
             stage.uniforms.len() >= 16 && stage.uniforms.len().is_multiple_of(16),
             "uniforms are whole vec4s, got {}",
@@ -163,10 +183,18 @@ mod tests {
     fn the_lanes_describe_the_surface() {
         let stages = stages_for(&filled(), (320.0, 200.0), 2.0);
         let lanes = stages[0].geo;
-        assert_eq!(&lanes[0..4], &[0.0, 0.0, 320.0, 200.0], "region is the surface");
+        assert_eq!(
+            &lanes[0..4],
+            &[0.0, 0.0, 320.0, 200.0],
+            "region is the surface"
+        );
         assert_eq!(&lanes[4..6], &[320.0, 200.0], "surface extent is device px");
         assert_eq!(lanes[6], 2.0, "dpr is the display scale");
-        assert_eq!(&lanes[14..18], &[0.0, 0.0, 320.0, 200.0], "capture is the surface");
+        assert_eq!(
+            &lanes[14..18],
+            &[0.0, 0.0, 320.0, 200.0],
+            "capture is the surface"
+        );
         assert_eq!(lanes[18], 1.0, "the snapshot is on the device grid");
     }
 

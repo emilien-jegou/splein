@@ -9,14 +9,23 @@ fn points(sides: [Inset; 4], against: Option<f32>) -> [f32; 4] {
     sides.map(|side| side.resolve(against).get())
 }
 
-fn as_points(sides: [Option<riode_grammar::box_spacing::Side>; 4], against: Option<f32>) -> [f32; 4] {
+fn as_points(
+    sides: [Option<riode_grammar::box_spacing::Side>; 4],
+    against: Option<f32>,
+) -> [f32; 4] {
     sides.map(|side| side.map_or(0.0, |side| side.resolve(against, 1.0)))
 }
 
 /// The inputs both paths must read the same way. `"10pt 20pt"` is the pair that used to compile and
 /// then lose its inset: the attribute took four values, the `&str` twin one. Every one states a unit,
 /// because a length written in a string does.
-const INPUTS: [&str; 5] = ["12pt", "10pt 20pt", "10pt 20pt 30pt", "4pt 8pt 4pt 8pt", "0pt"];
+const INPUTS: [&str; 5] = [
+    "12pt",
+    "10pt 20pt",
+    "10pt 20pt 30pt",
+    "4pt 8pt 4pt 8pt",
+    "0pt",
+];
 
 #[test]
 fn the_run_time_twin_reads_what_the_attribute_reads() {

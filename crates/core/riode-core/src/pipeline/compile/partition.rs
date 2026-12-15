@@ -4,7 +4,7 @@
 use smallvec::SmallVec;
 
 use super::imports::*;
-use super::stacking::{clips_imposed_by, StackFrame, StackingContext, StackWalk};
+use super::stacking::{clips_imposed_by, StackFrame, StackWalk, StackingContext};
 
 /// The tree's chunk-root partition, retained across frames.
 ///
@@ -126,12 +126,14 @@ impl Partition {
             }
             let child_tx = tx.multiply(&place_of(node));
             let abs_origin = child_tx.transform_point(Point::ZERO);
-            walk.bounds.push(ResolvedRect::new(
-                abs_origin.x,
-                abs_origin.y,
-                node.resolved_rect.width,
-                node.resolved_rect.height,
-            ));
+            walk.bounds.push(
+                ResolvedRect::builder()
+                    .x(abs_origin.x)
+                    .y(abs_origin.y)
+                    .width(node.resolved_rect.width)
+                    .height(node.resolved_rect.height)
+                    .build(),
+            );
             *walk.count += 1;
             let mut ctx = StackingContext::new(root.node, root.z, abs_origin);
             ctx.inherited_clips = clips.clone();

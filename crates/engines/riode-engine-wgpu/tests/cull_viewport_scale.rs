@@ -38,10 +38,13 @@ const FAR: (f32, f32, f32, f32) = (240.0, 140.0, 60.0, 50.0);
 fn scene() -> Scene {
     let mut scene = Scene::new();
     let (x, y, w, h) = FAR;
-    let mut chunk = scene.new_chunk(ResolvedRect::new(x, y, w, h), Point::ZERO);
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::builder().x(x).y(y).width(w).height(h).build(),
+        Point::ZERO,
+    );
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(x, y, w, h),
-        extent: ResolvedRect::new(x, y, w, h),
+        rect: ResolvedRect::builder().x(x).y(y).width(w).height(h).build(),
+        extent: ResolvedRect::builder().x(x).y(y).width(w).height(h).build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(MARK).into()),
             ..LayerPaint::default()
@@ -55,12 +58,14 @@ fn scene() -> Scene {
 /// frame.
 fn full_damage(scale: f32) -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(
-        0.0,
-        0.0,
-        WIDTH as f32 * scale,
-        HEIGHT as f32 * scale,
-    ));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32 * scale)
+            .height(HEIGHT as f32 * scale)
+            .build(),
+    );
     damage
 }
 
@@ -78,9 +83,7 @@ fn render(scale: f32) -> Vec<u8> {
         renderer
             .render_scene_offscreen(&scene(), Color::hex(BASE), &full_damage(scale))
             .expect("render");
-        readback
-            .readback_rgba8(renderer.gpu())
-            .expect("readback")
+        readback.readback_rgba8(renderer.gpu()).expect("readback")
     })
 }
 
@@ -95,11 +98,7 @@ fn at(pixels: &[u8], x: u32, y: u32) -> (u8, u8, u8) {
 fn a_chunk_in_the_far_quadrant_survives_supersampling() {
     let pixels = render(2.0);
     let (x, y, w, h) = FAR;
-    let (r, g, b) = at(
-        &pixels,
-        (x + w / 2.0) as u32,
-        (y + h / 2.0) as u32,
-    );
+    let (r, g, b) = at(&pixels, (x + w / 2.0) as u32, (y + h / 2.0) as u32);
     assert!(
         r > 200 && g < 60 && b < 60,
         "the mark must be drawn at render_scale 2, got rgb({r}, {g}, {b}) — a culled chunk leaves \
@@ -113,11 +112,7 @@ fn a_chunk_in_the_far_quadrant_survives_supersampling() {
 fn the_same_chunk_draws_at_scale_one() {
     let pixels = render(1.0);
     let (x, y, w, h) = FAR;
-    let (r, g, b) = at(
-        &pixels,
-        (x + w / 2.0) as u32,
-        (y + h / 2.0) as u32,
-    );
+    let (r, g, b) = at(&pixels, (x + w / 2.0) as u32, (y + h / 2.0) as u32);
     assert!(
         r > 200 && g < 60 && b < 60,
         "the mark must be drawn at render_scale 1, got rgb({r}, {g}, {b})"

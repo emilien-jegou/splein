@@ -1,7 +1,7 @@
 // Responsibility: Places a paint's mask in one phase and emits its coverage stages into that group.
 
-use super::GroupPhase;
 use super::lowering::{aligned, call_with, pass_bytes};
+use super::GroupPhase;
 use riode_core::foundation::{Geo, LayerPaint, Mask, MaskOp};
 
 /// Whether `phase` is the one a mask lands in, for this paint.
@@ -12,7 +12,11 @@ use riode_core::foundation::{Geo, LayerPaint, Mask, MaskOp};
 /// what it paints. Applying it in both would square the coverage on an isolated node.
 pub(super) fn phase(paint: &LayerPaint, phase: GroupPhase) -> Option<&Mask> {
     let mask = paint.mask.as_ref().filter(|mask| !mask.is_empty())?;
-    let target = if paint.composite.as_ref().is_some_and(|chain| !chain.is_empty()) {
+    let target = if paint
+        .composite
+        .as_ref()
+        .is_some_and(|chain| !chain.is_empty())
+    {
         GroupPhase::Composite
     } else {
         GroupPhase::Surface

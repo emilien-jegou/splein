@@ -105,7 +105,6 @@ fn boundary_covers(uv_in: vec2<f32>) -> f32 {
 
 "#;
 
-
 /// Surface and overlay phases, when the group samples the parent capture.
 ///
 /// The two bindings carry the names the composite phase uses, in a group of their own: the

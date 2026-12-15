@@ -2,8 +2,8 @@
 
 #![allow(dead_code)]
 
-use riode::prelude::*;
 use riode::paint::props::{fill, rounded, stroke};
+use riode::prelude::*;
 
 /// Tinted application background.
 pub(super) const PAGE: u32 = 0xF4F5F7;
@@ -87,7 +87,7 @@ pub fn Arena(children: Vec<Element>) -> impl IntoElement {
             rounded=12
             clip
             fill=CHIP
-            stroke={(1.0, Color::white_alpha(0.08))}
+            stroke=(1.0, Color::white_alpha(0.08))
         >
             <col w="fill" h="fill" m=16 items="center">
                 {children}
@@ -105,7 +105,7 @@ pub fn StatusChip(children: Vec<Element>) -> impl IntoElement {
             h=26
             rounded=999
             fill=CHIP
-            stroke={(1.0, Color::white_alpha(0.15))}
+            stroke=(1.0, Color::white_alpha(0.15))
             items="center"
         >
             <row h="fill" items="center" mx=12>{children}</row>
@@ -122,10 +122,10 @@ pub fn Panel(head: Element, children: Vec<Element>) -> impl IntoElement {
             h="fill"
             rounded=16
             fill=SURFACE
-            stroke={(1.0, hairline())}
+            stroke=(1.0, hairline())
         >
             {head}
-            <g w="fill" h=1 fill={hairline()} />
+            <g w="fill" h=1 fill=hairline() />
             <g w="fill" h="fill" m=20>
                 <Arena>{children}</Arena>
             </g>
@@ -158,7 +158,7 @@ pub fn Shell(
                 <Heading title=title />
                 <Blurb copy=copy />
             </col>
-            <g w="fill" h=1 fill={hairline()} />
+            <g w="fill" h=1 fill=hairline() />
             <Content>{children}</Content>
         </col>
     }

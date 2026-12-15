@@ -39,7 +39,13 @@ impl Plan {
 /// The number a reader predicts from `w="fill(2)"`: the free space splits by weight, not evenly.
 #[test]
 fn fill_weights_split_the_free_space() {
-    let plan = allocate(300.0, &[0.0, 0.0], &[false, false], &[1.0, 2.0], &[0.0, 0.0]);
+    let plan = allocate(
+        300.0,
+        &[0.0, 0.0],
+        &[false, false],
+        &[1.0, 2.0],
+        &[0.0, 0.0],
+    );
     assert_eq!(plan.sizes(), &[100.0, 200.0]);
 }
 
@@ -48,14 +54,12 @@ fn fill_weights_split_the_free_space() {
 fn two_fills_still_split_evenly() {
     let plan = allocate(300.0, &[0.0, 0.0], &[true, true], &[0.0, 0.0], &[0.0, 0.0]);
     assert_eq!(plan.sizes(), &[150.0, 150.0]);
-    let raised = allocate(
-        300.0,
-        &[0.0, 0.0],
-        &[true, true],
-        &[1.0, 2.0],
-        &[0.0, 0.0],
+    let raised = allocate(300.0, &[0.0, 0.0], &[true, true], &[1.0, 2.0], &[0.0, 0.0]);
+    assert_eq!(
+        raised.sizes(),
+        &[100.0, 200.0],
+        "a fill(2) beside a fill(1) takes two shares"
     );
-    assert_eq!(raised.sizes(), &[100.0, 200.0], "a fill(2) beside a fill(1) takes two shares");
 }
 
 /// A floor holds the size a box asked for while its sibling gives way — the "fixed sidebar in a
@@ -287,7 +291,11 @@ fn a_claimant_takes_the_line_leftover_and_leaves_its_sibling_where_it_was() {
             claims: Some(&[false, true]),
         },
     );
-    assert_eq!(plan.sizes.as_slice(), &[50.0, 250.0], "the claim owns the air");
+    assert_eq!(
+        plan.sizes.as_slice(),
+        &[50.0, 250.0],
+        "the claim owns the air"
+    );
     assert_eq!(
         plan.boxes.as_slice(),
         &[50.0, 50.0],

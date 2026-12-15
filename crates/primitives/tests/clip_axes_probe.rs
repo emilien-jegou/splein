@@ -28,12 +28,15 @@ fn clip_axes(configure: impl FnOnce(GroupElement) -> GroupElement) -> Vec<ClipAx
             .col()
             .w(Size::Fixed(240.0))
             .h(Size::Fixed(120.0))
-            .child(
-                configure(group().w(Size::Fixed(200.0)).h(Size::Fixed(40.0))).into_element(),
-            )
+            .child(configure(group().w(Size::Fixed(200.0)).h(Size::Fixed(40.0))).into_element())
             .into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(240)
+        .height(120)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -70,6 +73,9 @@ fn one_axis_reaches_the_command_as_one_axis() {
 /// `clip_x` and `clip_y` on one box are both axes, and they compose without either one winning.
 #[test]
 fn the_two_axis_props_compose() {
-    assert_eq!(clip_axes(|g| g.clip_x(true).clip_y(true)), vec![ClipAxes::BOTH]);
+    assert_eq!(
+        clip_axes(|g| g.clip_x(true).clip_y(true)),
+        vec![ClipAxes::BOTH]
+    );
     assert_eq!(clip_axes(|g| g.clip(true).clip_y(false)), vec![ClipAxes::X]);
 }

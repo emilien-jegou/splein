@@ -8,9 +8,9 @@ use riode_core::dsl::IntoElement;
 use riode_core::foundation::Key;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_primitives_macros::view;
 use riode_primitives::field::input::InputProps;
 use riode_primitives::Input_attr;
+use riode_primitives_macros::view;
 
 /// Mounts an empty field with a placeholder and presses the middle of its
 /// box; returns the engine's focus owner after the press.
@@ -21,7 +21,12 @@ fn press_an_empty_field() -> Option<Key> {
     let root: Element = cx.enter_keyed("root", || {
         view! { <Input placeholder={"Search".to_string()} w=280 h=36 /> }.into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 100);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(400)
+        .height(100)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

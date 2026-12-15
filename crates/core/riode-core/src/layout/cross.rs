@@ -25,10 +25,18 @@ pub(crate) fn cross_tracks(
     offered: Offered,
     distribution: Option<Distribution>,
 ) -> Resolved {
-    let Offered { extent, gap, window } = offered;
+    let Offered {
+        extent,
+        gap,
+        window,
+    } = offered;
     let available = extent.is_finite().then_some(extent);
     let expanded = list.expanded(available, gap);
-    let readings = readings(bands, asks(list, Intrinsic::Min), asks(list, Intrinsic::Max));
+    let readings = readings(
+        bands,
+        asks(list, Intrinsic::Min),
+        asks(list, Intrinsic::Max),
+    );
     resolve(
         &expanded,
         TrackInput {

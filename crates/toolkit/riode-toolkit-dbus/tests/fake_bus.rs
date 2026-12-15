@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
 use riode_toolkit_common::pump_all;
-use riode_toolkit_dbus::{DBusConnection, ManagedObjects, ObjectManager, PropertyGroup};
+use riode_toolkit_dbus::{DBusConnection, DBusObject, ManagedObjects, ObjectManager, PropertyGroup};
 use zbus::blocking;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
@@ -266,9 +266,7 @@ fn the_collector_syncs_then_follows_a_change() {
     let group = PropertyGroup::subscribe_conn(
         Rc::clone(&runtime),
         &conn,
-        peer.address(),
-        PATH,
-        INTERFACE,
+        DBusObject::new(peer.address(), PATH).interface(INTERFACE),
     );
 
     pump_until(&runtime, || group.availability().ready().get());
@@ -290,8 +288,7 @@ fn the_object_manager_syncs_then_follows_the_tree() {
     let manager = ObjectManager::subscribe_conn(
         Rc::clone(&runtime),
         &conn,
-        peer.address(),
-        "/org/riode",
+        DBusObject::new(peer.address(), "/org/riode"),
     );
 
     pump_until(&runtime, || manager.availability().ready().get());

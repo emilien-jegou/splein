@@ -57,11 +57,11 @@ impl Outsets {
     /// `rect` grown by these extents.
     #[inline]
     pub fn grow(self, rect: &ResolvedRect) -> ResolvedRect {
-        ResolvedRect::new(
-            rect.x - self.left,
-            rect.y - self.top,
-            rect.width + self.left + self.right,
-            rect.height + self.top + self.bottom,
-        )
+        ResolvedRect::builder()
+            .x(rect.x - self.left)
+            .y(rect.y - self.top)
+            .width(rect.width + self.left + self.right)
+            .height(rect.height + self.top + self.bottom)
+            .build()
     }
 }

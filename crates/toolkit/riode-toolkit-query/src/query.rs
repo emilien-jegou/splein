@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use riode_core::reactive::computed::Computed;
 use riode_core::reactive::hooks::{use_effect, use_signal, Teardown};
-use riode_core::reactive::spawn_task;
 use riode_core::reactive::signal::Signal;
+use riode_core::reactive::spawn_task;
 use riode_toolkit_common::{
     clock_of, use_cell, use_runtime, Cancel, ClockSlot, Equality, HookError, HookResult, Key, Same,
 };
@@ -68,8 +68,10 @@ pub struct UseQueryCall<K: Key + Send, T: Clone + Send + 'static> {
     persist: Option<PersistPlan<K, T>>,
 }
 
-impl<K: Key + Send + 'static, T: Clone + Send + serde::Serialize + serde::de::DeserializeOwned + 'static>
-    UseQueryCall<K, T>
+impl<
+        K: Key + Send + 'static,
+        T: Clone + Send + serde::Serialize + serde::de::DeserializeOwned + 'static,
+    > UseQueryCall<K, T>
 {
     /// Keeps this read across restarts, in the client's attached store scope.
     ///
@@ -158,12 +160,8 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
         let clock: ClockSlot = ClockSlot::clone(&clock_of(&runtime));
         let client = use_query_client();
 
-        let entry = client.entry::<K, T>(
-            &runtime,
-            self.key.clone(),
-            self.stale_after,
-            self.gc_after,
-        );
+        let entry =
+            client.entry::<K, T>(&runtime, self.key.clone(), self.stale_after, self.gc_after);
         if entry.gc_after.get() != self.gc_after {
             tracing::warn!(
                 target: "riode::toolkit",
@@ -195,7 +193,7 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
             let updated_at = entry.updated_at;
             let clock = clock.clone();
             let window = entry.stale_after;
-            Computed::new(Rc::clone(&runtime), move || match updated_at.get() {
+            Computed::new(Rc::clone(&runtime), move || match updated_at() {
                 None => true,
                 Some(at) => clock.elapsed_since(at) > window,
             })
@@ -223,7 +221,7 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
                 // Only a value that actually landed is worth carrying. This runs
                 // eagerly on the rebuild that a new key causes, so writing `None`
                 // here would blank the fallback on the very frame it is for.
-                let value = data.get();
+                let value = data();
                 if value.is_some() {
                     *previous.borrow_mut() = value;
                 }
@@ -275,9 +273,9 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
                     // build. Seeded with the current stamp for the same reason: a value restored this
                     // build must not be written straight back, or its age would reset every launch and
                     // `max_age` would never expire anything.
-                    let written = use_cell(move || updated_at.get());
+                    let written = use_cell(move || updated_at());
                     use_effect(move || {
-                        let at = updated_at.get();
+                        let at = updated_at();
                         if at.is_some() && at != *written.borrow() {
                             *written.borrow_mut() = at;
                             (save)(&persister, &saved_entry);
@@ -326,7 +324,7 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
                         spawn_task(
                             || (),
                             move |()| {
-                                if window.get() {
+                                if window() {
                                     (armed)();
                                 }
                             },
@@ -433,7 +431,7 @@ impl<T: Clone + 'static> Query<T> {
         // ends.
         let written: Rc<RefCell<Option<Option<U>>>> = use_cell(|| None);
         use_effect(move || {
-            let next = data.get().map(|value| project(&value));
+            let next = data().map(|value| project(&value));
             let changed = match &*written.borrow() {
                 Some(last) => !equality.same(last, &next),
                 None => true,

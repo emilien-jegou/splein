@@ -19,11 +19,7 @@ pub struct ManagedObject {
     runtime: Rc<RefCell<ReactiveRuntime>>,
 }
 
-fn one(
-    map: &ManagedObjects,
-    path: &str,
-    interface: &str,
-) -> Option<HashMap<String, OwnedValue>> {
+fn one(map: &ManagedObjects, path: &str, interface: &str) -> Option<HashMap<String, OwnedValue>> {
     map.iter()
         .find(|(object, _)| object.as_str() == path)?
         .1
@@ -31,8 +27,10 @@ fn one(
         .cloned()
 }
 
+#[bon::bon]
 impl ManagedObject {
     /// A handle over one object path on this watch: property reads resolve live through the shared object map.
+    #[builder]
     pub fn new(
         runtime: Rc<RefCell<ReactiveRuntime>>,
         objects: ObjectManager,

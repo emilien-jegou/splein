@@ -50,6 +50,7 @@ impl Drop for MenuStop {
     }
 }
 
+#[bon::bon]
 impl DBusMenu {
     /// Takes the lease on this head's pump: the registration ends with the head.
     pub(crate) fn with_lease(mut self, lease: Subscription) -> Self {
@@ -72,6 +73,7 @@ impl DBusMenu {
 
     /// Subscribes to an item's menu over an existing connection: initial
     /// `GetLayout`, then a refetch on every menu signal.
+    #[builder]
     pub fn subscribe(
         runtime: Rc<RefCell<ReactiveRuntime>>,
         conn: &DBusConnection,
@@ -105,7 +107,12 @@ impl DBusMenu {
         path: &str,
     ) -> DBusMenu {
         match DBusConnection::connect(BusKind::Session) {
-            Ok(conn) => Self::subscribe(runtime, &conn, bus, path),
+            Ok(conn) => Self::subscribe()
+                .runtime(runtime)
+                .conn(&conn)
+                .bus(bus)
+                .path(path)
+                .call(),
             Err(_) => {
                 let head = Self::new(runtime);
                 head.handle(&MenuEvent::Gone);

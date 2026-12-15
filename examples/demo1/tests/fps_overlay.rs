@@ -13,8 +13,8 @@
 mod fps;
 
 use riode::foundation::{Color, ResolvedRect};
-use riode::render::DamageRegion;
 use riode::prelude::*;
+use riode::render::DamageRegion;
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{WgpuContext, WgpuRenderer};
 
@@ -43,15 +43,24 @@ fn render_counter() -> Vec<u8> {
     let mut scene = Scene::new();
     let caps = OverlayCaps {
         backend: "probe",
-        viewport: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        viewport: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         background: Color::hex(BACKGROUND),
     };
     let mut diagnostics = FrameDiagnostics::default();
     // One damaged rect: the label is a frame rate, not `IDLE`.
-    diagnostics
-        .spatial
-        .damaged_rects
-        .push(ResolvedRect::new(0.0, 0.0, 10.0, 10.0));
+    diagnostics.spatial.damaged_rects.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(10.0)
+            .height(10.0)
+            .build(),
+    );
 
     let mut counter = fps::Fps::new();
     counter.render_overlay(&mut OverlayPainter::new(&mut scene, 0), &caps, &diagnostics);
@@ -59,7 +68,14 @@ fn render_counter() -> Vec<u8> {
     let gpu = pollster::block_on(WgpuContext::init_headless(W, H)).expect("headless context");
     let mut renderer = WgpuRenderer::new(gpu);
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+    );
     renderer
         .render_scene_offscreen(&scene, Color::hex(BACKGROUND), &damage)
         .expect("render");
@@ -75,14 +91,23 @@ fn the_counter_repaints_only_when_its_text_changes() {
     text::load_font(text::DEFAULT_FONT);
     let caps = OverlayCaps {
         backend: "probe",
-        viewport: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        viewport: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         background: Color::hex(BACKGROUND),
     };
     let mut damaged = FrameDiagnostics::default();
-    damaged
-        .spatial
-        .damaged_rects
-        .push(ResolvedRect::new(0.0, 0.0, 10.0, 10.0));
+    damaged.spatial.damaged_rects.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(10.0)
+            .height(10.0)
+            .build(),
+    );
     let settled = FrameDiagnostics::default();
     let mut counter = fps::Fps::new();
     let mut scene = Scene::new();

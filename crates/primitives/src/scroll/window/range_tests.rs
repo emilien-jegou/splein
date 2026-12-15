@@ -1,9 +1,9 @@
 // Responsibility: Proves the window arithmetic — the index range, the span clamp, the edge rule, and
 // the ratchet. Pure functions, no runtime.
 
+use super::super::units::wire_eaten;
 use super::super::*;
 use super::*;
-use super::super::units::wire_eaten;
 
 #[test]
 fn a_uniform_axis_covers_the_rect_it_spans() {

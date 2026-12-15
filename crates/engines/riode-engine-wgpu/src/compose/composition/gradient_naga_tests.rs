@@ -2,9 +2,9 @@
 
 use super::super::imports::*;
 use super::super::test_support;
+use super::super::Fusion;
 use super::super::{compose_group, GroupPhase};
 use riode_core::foundation::{Chain, LayerPaint};
-use super::super::Fusion;
 
 /// A gradient that renders as a solid is worse than no gradient at all, because the call site looks
 /// right. This project cannot see pixels, so the composed module is what gets checked: the stop
@@ -25,7 +25,13 @@ fn a_gradient_validates_in_every_phase() {
     ] {
         test_support::validate(
             &format!("gradient {phase:?}"),
-            &compose_group(&paint, phase, 0, Fusion::Fused).wgsl,
+            &compose_group()
+                .paint(&paint)
+                .phase(phase)
+                .group(0)
+                .fusion(Fusion::Fused)
+                .call()
+                .wgsl,
         );
     }
 }
@@ -43,7 +49,16 @@ fn two_gradients_in_one_group_do_not_collide() {
         surface: Some(mixed),
         ..LayerPaint::default()
     };
-    test_support::validate("three gradients", &compose_group(&paint, GroupPhase::Surface, 0, Fusion::Fused).wgsl);
+    test_support::validate(
+        "three gradients",
+        &compose_group()
+            .paint(&paint)
+            .phase(GroupPhase::Surface)
+            .group(0)
+            .fusion(Fusion::Fused)
+            .call()
+            .wgsl,
+    );
 }
 
 /// The radial kind walks its own stage; the module must build with it, not
@@ -58,7 +73,20 @@ fn a_radial_gradient_validates_in_every_phase() {
         )])),
         ..LayerPaint::default()
     };
-    for phase in [GroupPhase::Surface, GroupPhase::Overlay, GroupPhase::Composite] {
-        test_support::validate(&format!("radial gradient {phase:?}"), &compose_group(&paint, phase, 0, Fusion::Fused).wgsl);
+    for phase in [
+        GroupPhase::Surface,
+        GroupPhase::Overlay,
+        GroupPhase::Composite,
+    ] {
+        test_support::validate(
+            &format!("radial gradient {phase:?}"),
+            &compose_group()
+                .paint(&paint)
+                .phase(phase)
+                .group(0)
+                .fusion(Fusion::Fused)
+                .call()
+                .wgsl,
+        );
     }
 }

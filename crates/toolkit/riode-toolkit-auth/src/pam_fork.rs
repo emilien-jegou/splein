@@ -36,7 +36,6 @@ impl Drop for ChildHandle {
     }
 }
 
-
 /// The fork plumbing: the child either runs the real libpam conversation
 /// (dlopen at runtime) or the scripted stub its parent names on its argv
 /// (hermetic tests — see `pam_child` for why this is not an environment variable).

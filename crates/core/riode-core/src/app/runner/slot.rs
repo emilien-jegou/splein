@@ -4,9 +4,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::clipboard::OsClipboardSync;
-use super::imports::{DragPayload, InputEvent};
 use super::cursor::sync_cursor_icon;
 use super::frame_flow::{drive_frame, FrameOutcome};
+use super::imports::{DragPayload, InputEvent};
 use super::pacing::{compute_jit_wake, compute_target_interval};
 use super::pointer::PointerBridge;
 use super::text_input::sync_text_input;
@@ -206,18 +206,22 @@ impl WindowSlot {
     pub(crate) fn redraw(&mut self, extensions: &mut Vec<Box<dyn AppExtension>>) -> FrameOutcome {
         // Before the frame, so a drop is handled by the view in the frame it landed.
         self.drag.publish(&self.engine);
-        let frame = drive_frame(
-            self.surface.as_ref(),
-            &mut self.engine,
-            &mut *self.backend,
-            extensions,
-            self.pending_resize.take(),
-        );
+        let frame = drive_frame()
+            .surface(self.surface.as_ref())
+            .engine(&mut self.engine)
+            .backend(&mut *self.backend)
+            .extensions(extensions)
+            .maybe_pending_resize(self.pending_resize.take())
+            .call();
         self.avg_compute = self.avg_compute.mul_f32(0.8) + frame.compute.mul_f32(0.2);
         // Layout may have moved content under the pointer this frame.
         self.cursor = sync_cursor_icon(self.surface.as_ref(), &self.engine, self.cursor);
-        (self.ime_allowed, self.ime_area) =
-            sync_text_input(self.surface.as_ref(), &self.engine, self.ime_allowed, self.ime_area);
+        (self.ime_allowed, self.ime_area) = sync_text_input()
+            .surface(self.surface.as_ref())
+            .engine(&self.engine)
+            .allowed(self.ime_allowed)
+            .maybe_area(self.ime_area)
+            .call();
         self.last_present = Instant::now();
         self.redraw_pending = frame.wants_redraw || self.engine.has_active_motion();
         // Key events dispatched inside this frame may have set the internal clipboard (Ctrl+C):

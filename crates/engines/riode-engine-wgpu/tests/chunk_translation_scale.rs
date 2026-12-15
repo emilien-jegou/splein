@@ -28,7 +28,12 @@ const STEP: f32 = 1.0;
 const SCALE: f32 = 2.0;
 
 fn at(x: f32) -> ResolvedRect {
-    ResolvedRect::new(x, BOX.1, BOX.2, BOX.3)
+    ResolvedRect::builder()
+        .x(x)
+        .y(BOX.1)
+        .width(BOX.2)
+        .height(BOX.3)
+        .build()
 }
 
 /// One chunk, placed at `x`, holding `boxes` solid boxes drawn in the chunk's own space.
@@ -37,8 +42,18 @@ fn scene_with(x: f32, boxes: usize) -> Scene {
     let mut chunk = scene.new_chunk(at(x), Point::new(x, BOX.1));
     for i in 0..boxes {
         chunk.push(SceneCommand::DrawSurface {
-            rect: ResolvedRect::new(i as f32 * 3.0, 0.0, BOX.2, BOX.3),
-            extent: ResolvedRect::new(i as f32 * 3.0, 0.0, BOX.2, BOX.3),
+            rect: ResolvedRect::builder()
+                .x(i as f32 * 3.0)
+                .y(0.0)
+                .width(BOX.2)
+                .height(BOX.3)
+                .build(),
+            extent: ResolvedRect::builder()
+                .x(i as f32 * 3.0)
+                .y(0.0)
+                .width(BOX.2)
+                .height(BOX.3)
+                .build(),
             paint: LayerPaint {
                 surface: Some(Fill::solid(0xFFFFFF).into()),
                 ..LayerPaint::default()
@@ -80,7 +95,12 @@ fn a_moved_chunk_replays_where_a_fresh_bake_draws() {
 
     let (mut reference, mut reference_readback) = fresh();
     reference.set_scale(SCALE);
-    let full = paint(&mut reference, &mut reference_readback, &scene(moved), &full_damage());
+    let full = paint(
+        &mut reference,
+        &mut reference_readback,
+        &scene(moved),
+        &full_damage(),
+    );
 
     let mut differing = Vec::new();
     for y in 0..common::HEIGHT as usize {
@@ -108,7 +128,12 @@ fn scene_with_paths(x: f32, paths: usize) -> Scene {
     for i in 0..paths {
         let ox = i as f32 * 3.0;
         chunk.push(SceneCommand::DrawPath {
-            rect: ResolvedRect::new(ox, 0.0, BOX.2, BOX.3),
+            rect: ResolvedRect::builder()
+                .x(ox)
+                .y(0.0)
+                .width(BOX.2)
+                .height(BOX.3)
+                .build(),
             path: std::sync::Arc::new(PathData {
                 segments: vec![
                     Segment::MoveTo(ox, 0.0),

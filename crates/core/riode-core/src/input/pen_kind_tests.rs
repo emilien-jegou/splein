@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 fn box_at(x: f32, y: f32, w: f32, h: f32) -> LayoutNode {
     let mut node = LayoutNode::new(NodeKind::Group);
-    node.resolved_rect = ResolvedRect::new(x, y, w, h);
+    node.resolved_rect = ResolvedRect::builder().x(x).y(y).width(w).height(h).build();
     node
 }
 
@@ -38,7 +38,11 @@ fn event(kind: PointerKind, phase: PointerPhase, x: f32, y: f32) -> PointerEvent
 }
 
 /// Logs `(kind, force)` for every enter and leave on `id`.
-fn install_hover(arena: &mut TreeArena, id: NodeId, log: Rc<RefCell<Vec<(&'static str, HoverInfo)>>>) {
+fn install_hover(
+    arena: &mut TreeArena,
+    id: NodeId,
+    log: Rc<RefCell<Vec<(&'static str, HoverInfo)>>>,
+) {
     let entered = Rc::clone(&log);
     let left = Rc::clone(&log);
     arena.get_mut(id).state.input.handlers = NodeHandlers::from_store(HandlerSet {
@@ -62,8 +66,16 @@ fn a_pen_in_proximity_enters_and_leaves_without_touching() {
     install_hover(&mut arena, root, Rc::clone(&log));
 
     let mut router = PointerRouter::new();
-    router.dispatch(&mut arena, root, &event(PointerKind::Pen, PointerPhase::Move, 50.0, 50.0));
-    router.dispatch(&mut arena, root, &event(PointerKind::Pen, PointerPhase::Move, 400.0, 400.0));
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerKind::Pen, PointerPhase::Move, 50.0, 50.0),
+    );
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerKind::Pen, PointerPhase::Move, 400.0, 400.0),
+    );
 
     let seen = log.borrow().clone();
     assert_eq!(seen.len(), 2, "an approach and a departure: {seen:?}");
@@ -82,7 +94,11 @@ fn a_mouse_reports_itself_and_no_pressure() {
     install_hover(&mut arena, root, Rc::clone(&log));
 
     let mut router = PointerRouter::new();
-    router.dispatch(&mut arena, root, &event(PointerKind::Mouse, PointerPhase::Move, 50.0, 50.0));
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerKind::Mouse, PointerPhase::Move, 50.0, 50.0),
+    );
 
     let seen = log.borrow().clone();
     assert_eq!(seen.len(), 1);
@@ -103,7 +119,11 @@ fn hover_pressure_rides_along_when_the_tablet_reports_it() {
     router.dispatch(&mut arena, root, &approaching);
 
     let seen = log.borrow().clone();
-    assert_eq!(seen[0].1.force, Some(0.15), "hover pressure is carried, not dropped");
+    assert_eq!(
+        seen[0].1.force,
+        Some(0.15),
+        "hover pressure is carried, not dropped"
+    );
 }
 
 #[test]
@@ -128,8 +148,16 @@ fn a_pen_press_is_a_press_and_the_click_is_not_a_hover() {
     arena.get_mut(root).state.input.handlers = NodeHandlers::from_store(set);
 
     let mut router = PointerRouter::new();
-    router.dispatch(&mut arena, root, &event(PointerKind::Pen, PointerPhase::Move, 50.0, 50.0));
-    router.dispatch(&mut arena, root, &event(PointerKind::Pen, PointerPhase::Down, 50.0, 50.0));
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerKind::Pen, PointerPhase::Move, 50.0, 50.0),
+    );
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerKind::Pen, PointerPhase::Down, 50.0, 50.0),
+    );
 
     assert_eq!(*pressed.borrow(), 1, "the pen touching is a press");
     assert_eq!(log.borrow().len(), 1, "and it did not re-enter");
@@ -173,14 +201,30 @@ fn a_leave_carries_the_last_position_inside() {
     install_hover(&mut arena, root, Rc::clone(&log));
 
     let mut router = PointerRouter::new();
-    router.dispatch(&mut arena, root, &event(PointerKind::Mouse, PointerPhase::Move, 20.0, 30.0));
-    router.dispatch(&mut arena, root, &event(PointerKind::Mouse, PointerPhase::Move, 190.0, 40.0));
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerKind::Mouse, PointerPhase::Move, 20.0, 30.0),
+    );
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerKind::Mouse, PointerPhase::Move, 190.0, 40.0),
+    );
     // A diagonal exit: the destination is far outside on both axes.
-    router.dispatch(&mut arena, root, &event(PointerKind::Mouse, PointerPhase::Move, 400.0, 400.0));
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(PointerKind::Mouse, PointerPhase::Move, 400.0, 400.0),
+    );
 
     let seen = log.borrow().clone();
     assert_eq!(seen.len(), 2, "one enter and one leave: {seen:?}");
-    assert_eq!(seen[0].1.position, Point::new(20.0, 30.0), "the enter is where it came in");
+    assert_eq!(
+        seen[0].1.position,
+        Point::new(20.0, 30.0),
+        "the enter is where it came in"
+    );
     assert_eq!(
         seen[1].1.position,
         Point::new(190.0, 40.0),

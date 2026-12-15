@@ -61,7 +61,12 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
 }
 
 fn rect(r: (f32, f32, f32, f32)) -> ResolvedRect {
-    ResolvedRect::new(r.0, r.1, r.2, r.3)
+    ResolvedRect::builder()
+        .x(r.0)
+        .y(r.1)
+        .width(r.2)
+        .height(r.3)
+        .build()
 }
 
 fn damage(r: (f32, f32, f32, f32)) -> DamageRegion {
@@ -122,7 +127,11 @@ struct Census {
     copies: u32,
 }
 
-fn frames(mut renderer: WgpuRenderer, mut readback: ReadbackBuffer, split: bool) -> (Vec<u8>, Census, Vec<u8>, Census) {
+fn frames(
+    mut renderer: WgpuRenderer,
+    mut readback: ReadbackBuffer,
+    split: bool,
+) -> (Vec<u8>, Census, Vec<u8>, Census) {
     let scene = scene(split);
     let mut frame = |damage: &DamageRegion| {
         renderer
@@ -170,8 +179,7 @@ fn a_split_chain_costs_more_to_build_and_nothing_extra_to_reuse() {
     assert_eq!(
         fused.1.pyramid, split.1.pyramid,
         "fusion changed the capture pyramid ({} vs {})",
-        fused.1.pyramid,
-        split.1.pyramid
+        fused.1.pyramid, split.1.pyramid
     );
 
     // Reusing: one copy, whatever the chain would have drawn. This is the claim that makes the

@@ -13,11 +13,11 @@
 //! Both are asserted here rather than from the outside, because "the purge calls the disposer" is a
 //! claim about code and "the count came back" / "the weak reference expired" are claims about state.
 
-use super::imports::*;
 use super::super::anim::Spring;
-use super::unmount_disposal_tests::{boxed, container, mounted};
-use super::{component_scope_named, ElementRef, Element};
 use super::super::reactive::hooks::{use_signal, Cx};
+use super::imports::*;
+use super::unmount_disposal_tests::{boxed, container, mounted};
+use super::{component_scope_named, Element, ElementRef};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -34,13 +34,19 @@ fn a_departing_component_keeps_its_state_until_its_run_lands() {
     fn leaving(runtime: &Rc<RefCell<ReactiveRuntime>>, parent: &'static str) -> Element {
         let cx = Cx::new(Rc::clone(runtime));
         cx.enter_keyed(parent, || {
-            component_scope_named("Leaving", "unmount_disposal_tests.rs", &[], || -> Element {
-                let exit = super::presence::use_exit(super::super::anim::Transition::ease(0.25));
-                // A reader of the clock, so the run has something to advance for.
-                let _painted = exit.progress();
-                let _ordinal = use_signal(0u32);
-                Element::new(boxed("card"))
-            })
+            component_scope_named()
+                .path("Leaving")
+                .source_file("unmount_disposal_tests.rs")
+                .manifest(&[])
+                .body(|| -> Element {
+                    let exit =
+                        super::presence::use_exit(super::super::anim::Transition::ease(0.25));
+                    // A reader of the clock, so the run has something to advance for.
+                    let _painted = exit.progress();
+                    let _ordinal = use_signal(0u32);
+                    Element::new(boxed("card"))
+                })
+                .call()
         })
     }
 
@@ -100,12 +106,17 @@ fn a_flip_cells_registrations_leave_with_its_component() {
         let handle = ElementRef::new(Rc::clone(runtime));
         let cx = Cx::new(Rc::clone(runtime));
         cx.enter_keyed(parent, || {
-            component_scope_named("Flipping", "unmount_disposal_tests.rs", &[], || -> Element {
-                let (_transform, _flip) = use_layout(handle.clone(), Spring::snappy());
-                let mut def = boxed("card");
-                def.element_ref = Some(handle.clone());
-                Element::new(def)
-            })
+            component_scope_named()
+                .path("Flipping")
+                .source_file("unmount_disposal_tests.rs")
+                .manifest(&[])
+                .body(|| -> Element {
+                    let (_transform, _flip) = use_layout(handle.clone(), Spring::snappy());
+                    let mut def = boxed("card");
+                    def.element_ref = Some(handle.clone());
+                    Element::new(def)
+                })
+                .call()
         })
     }
 
@@ -158,14 +169,24 @@ fn a_session_that_used_motion_is_reclaimed_when_its_engine_goes() {
         let handle = ElementRef::new(Rc::clone(&runtime));
         let cx = Cx::new(Rc::clone(&runtime));
         let root = cx.enter_keyed("page", || {
-            component_scope_named("Flipping", "unmount_disposal_tests.rs", &[], || -> Element {
-                let (_transform, _flip) = use_layout(handle.clone(), Spring::snappy());
-                let mut def = boxed("card");
-                def.element_ref = Some(handle.clone());
-                Element::new(def)
-            })
+            component_scope_named()
+                .path("Flipping")
+                .source_file("unmount_disposal_tests.rs")
+                .manifest(&[])
+                .body(|| -> Element {
+                    let (_transform, _flip) = use_layout(handle.clone(), Spring::snappy());
+                    let mut def = boxed("card");
+                    def.element_ref = Some(handle.clone());
+                    Element::new(def)
+                })
+                .call()
         });
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 100);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(200)
+            .height(100)
+            .call();
         for _ in 0..5 {
             engine.advance(1.0 / 60.0);
             engine.frame();

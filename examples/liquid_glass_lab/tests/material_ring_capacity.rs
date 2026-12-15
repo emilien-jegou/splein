@@ -2,12 +2,12 @@
 // every draw, so a busy page's effect layer is not silently dropped.
 
 use riode::foundation::{Chain, Color, LayerPaint, Pass, Point, ResolvedRect};
+use riode::paint::{Fill, Glass};
 use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode::scene::SceneChunk;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
-use riode::paint::{Fill, Glass};
 
 const W: u32 = 1024;
 const H: u32 = 260;
@@ -17,7 +17,14 @@ const CARD: (f32, f32, f32, f32) = (40.0, 40.0, 484.0, 84.0);
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+    );
     damage
 }
 
@@ -28,8 +35,18 @@ fn px(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {
 
 fn quad(chunk: &mut SceneChunk, rect: (f32, f32, f32, f32), color: u32) {
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(rect.0, rect.1, rect.2, rect.3),
-        extent: ResolvedRect::new(rect.0, rect.1, rect.2, rect.3),
+        rect: ResolvedRect::builder()
+            .x(rect.0)
+            .y(rect.1)
+            .width(rect.2)
+            .height(rect.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(rect.0)
+            .y(rect.1)
+            .width(rect.2)
+            .height(rect.3)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(color).into()),
             ..LayerPaint::default()
@@ -41,7 +58,12 @@ fn quad(chunk: &mut SceneChunk, rect: (f32, f32, f32, f32), color: u32) {
 fn scene() -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         Point::ZERO,
     );
     let mut row = 0;
@@ -61,18 +83,38 @@ fn scene() -> Scene {
     }
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
-        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
-        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        rect: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
         paint: LayerPaint {
-            composite: Some(Chain::from_boxes(vec![Box::new(
-                Glass::builder().frost(20.0).build(),
-            ) as Box<dyn Pass>])),
+            composite: Some(Chain::from_boxes(vec![
+                Box::new(Glass::builder().frost(20.0).build()) as Box<dyn Pass>,
+            ])),
             ..LayerPaint::default()
         },
     });
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
-        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        rect: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(Color::hex_alpha(0xFFFFFF, 0.0)).into()),
             ..LayerPaint::default()
@@ -97,7 +139,9 @@ fn scene() -> Scene {
 #[test]
 fn a_busy_page_keeps_its_effect_layer() {
     let pixels = pollster::block_on(async {
-        let gpu = WgpuContext::init_headless(W, H).await.expect("headless gpu");
+        let gpu = WgpuContext::init_headless(W, H)
+            .await
+            .expect("headless gpu");
         let mut renderer = WgpuRenderer::new(gpu);
         let mut readback = ReadbackBuffer::new();
         renderer

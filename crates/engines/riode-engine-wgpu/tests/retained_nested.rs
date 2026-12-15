@@ -14,9 +14,7 @@
 
 mod common;
 
-use common::{
-    assert_stable, frost, full_damage, pixel, renderer, HEIGHT, WIDTH,
-};
+use common::{assert_stable, frost, full_damage, pixel, renderer, HEIGHT, WIDTH};
 use riode_core::foundation::{Chain, LayerPaint, Point, ResolvedRect};
 use riode_core::render::DamageRegion;
 use riode_core::scene::command::{LayerId, SceneCommand};
@@ -36,7 +34,12 @@ const STRIP: (f32, f32, f32, f32) = (200.0, 140.0, 40.0, 30.0);
 const CORNER: (f32, f32, f32, f32) = (8.0, 8.0, 24.0, 24.0);
 
 fn rect(r: (f32, f32, f32, f32)) -> ResolvedRect {
-    ResolvedRect::new(r.0, r.1, r.2, r.3)
+    ResolvedRect::builder()
+        .x(r.0)
+        .y(r.1)
+        .width(r.2)
+        .height(r.3)
+        .build()
 }
 
 fn damage(r: (f32, f32, f32, f32)) -> DamageRegion {
@@ -58,15 +61,15 @@ fn body(at: (f32, f32, f32, f32), color: u32) -> SceneCommand {
 
 fn card(id: u64, at: (f32, f32, f32, f32), paint: fn() -> Chain) -> Vec<SceneCommand> {
     vec![
-            SceneCommand::BeginLayer {
-                id: LayerId(id),
-                rect: rect(at),
-                extent: rect(at),
-                paint: LayerPaint {
-                    composite: Some(paint()),
-                    ..LayerPaint::default()
-                },
+        SceneCommand::BeginLayer {
+            id: LayerId(id),
+            rect: rect(at),
+            extent: rect(at),
+            paint: LayerPaint {
+                composite: Some(paint()),
+                ..LayerPaint::default()
             },
+        },
         body(
             (at.0 + 8.0, at.1 + 8.0, 20.0, 10.0),
             if id == 7 { 0x203040 } else { 0x405060 },

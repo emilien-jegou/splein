@@ -20,9 +20,9 @@
 //!   something says so by naming fewer children, and a rule with a bug misplaces its own layout instead
 //!   of panicking a frame.
 
-use super::imports::*;
 use super::desired::{compute_child_desired, compute_child_desired_for_height};
 use super::engine::{layout_node_full, place_child};
+use super::imports::*;
 use super::report::LayoutResult;
 
 /// Which of the two measure passes is asking.
@@ -34,7 +34,6 @@ pub(crate) enum Probe {
     Width,
     Height,
 }
-
 
 /// The normal-flow children of a container, as an arranger sees them.
 ///
@@ -49,7 +48,9 @@ pub(crate) fn child_boxes(
     let mut boxes = Vec::with_capacity(children.len());
     for &child in children {
         let desired = match probe {
-            Probe::Height => compute_child_desired_for_height(arena, child, constraints, None, None),
+            Probe::Height => {
+                compute_child_desired_for_height(arena, child, constraints, None, None)
+            }
             Probe::Width => compute_child_desired(arena, child, constraints, None, None),
         };
         // The offer the child was given is its containing block, so a share in its margin resolves
@@ -144,12 +145,12 @@ pub(crate) fn arrange(
     let mut extent = 0.0_f32;
     for (index, &child) in normal.iter().enumerate() {
         let slot = rects.get(index).copied().unwrap_or(ResolvedRect::ZERO);
-        let placed = ResolvedRect::new(
-            pad.left.points().get() + slot.x,
-            pad.top.points().get() + slot.y,
-            slot.width.max(0.0),
-            slot.height.max(0.0),
-        );
+        let placed = ResolvedRect::builder()
+            .x(pad.left.points().get() + slot.x)
+            .y(pad.top.points().get() + slot.y)
+            .width(slot.width.max(0.0))
+            .height(slot.height.max(0.0))
+            .build();
         extent = extent.max(match dir {
             Direction::Horizontal => placed.x + placed.width,
             Direction::Vertical => placed.y + placed.height,

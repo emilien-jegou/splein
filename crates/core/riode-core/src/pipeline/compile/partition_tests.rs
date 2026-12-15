@@ -10,7 +10,10 @@ struct Dice(u64);
 
 impl Dice {
     fn next(&mut self) -> u32 {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
         (self.0 >> 33) as u32
     }
 
@@ -31,12 +34,12 @@ fn random_tree(dice: &mut Dice, count: usize) -> (TreeArena, NodeId) {
     let mut live = vec![root];
     for index in 0..count {
         let mut node = LayoutNode::default();
-        node.resolved_rect = ResolvedRect::new(
-            dice.below(400) as f32,
-            dice.below(400) as f32,
-            10.0 + dice.below(90) as f32,
-            10.0 + dice.below(90) as f32,
-        );
+        node.resolved_rect = ResolvedRect::builder()
+            .x(dice.below(400) as f32)
+            .y(dice.below(400) as f32)
+            .width(10.0 + dice.below(90) as f32)
+            .height(10.0 + dice.below(90) as f32)
+            .build();
         if dice.chance(6) {
             node.style.z_index = ZIndex::new(dice.below(7) as i32 - 3);
         }
@@ -201,7 +204,12 @@ fn the_retained_partition_matches_the_walk() {
 
         // Structure: a new isolated child joins the tree, and one leaves it.
         let mut extra = LayoutNode::default();
-        extra.resolved_rect = ResolvedRect::new(5.0, 5.0, 40.0, 40.0);
+        extra.resolved_rect = ResolvedRect::builder()
+            .x(5.0)
+            .y(5.0)
+            .width(40.0)
+            .height(40.0)
+            .build();
         extra.style.isolate_children = true;
         let extra_id = arena.insert(extra);
         let mut children: Vec<NodeId> = arena.each_child(root).collect();

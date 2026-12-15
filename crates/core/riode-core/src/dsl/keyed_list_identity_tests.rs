@@ -12,11 +12,11 @@
 //! reuse its index also changes its generation, so "same list" and "same row" are both answered by
 //! the tree instead of by a naming convention the caller has to invent.
 
-use super::imports::*;
 use super::super::reactive::hooks::{use_signal, Cx};
 use super::super::reactive::Signal;
+use super::imports::*;
 use super::unmount_disposal_tests::boxed;
-use super::{ChildSegment, Element, ContainerDef};
+use super::{ChildSegment, ContainerDef, Element};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -63,7 +63,12 @@ fn build(runtime: &Rc<RefCell<ReactiveRuntime>>) -> Vec<(&'static str, u32, usiz
     });
     // Reconciling is what flattens a list's segment, so it is also what enters the row scopes: the
     // build alone would record nothing.
-    let mut engine = Engine::with_runtime(Rc::clone(runtime), element, 240, 200);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(runtime))
+        .root(element)
+        .width(240)
+        .height(200)
+        .call();
     engine.advance(1.0 / 60.0);
     engine.frame();
     ROWS.with(|rows| {

@@ -109,12 +109,12 @@ pub(crate) fn emit_node_content(
     if !node.kind.is_leaf() {
         return;
     }
-    let bounds = ResolvedRect::new(
-        0.0,
-        0.0,
-        node.resolved_rect.width,
-        node.resolved_rect.height,
-    );
+    let bounds = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(node.resolved_rect.width)
+        .height(node.resolved_rect.height)
+        .build();
     let mut ctx = PaintContext::for_frame(chunk, resize_window, abs_origin_y);
     let kind = &node.kind;
     let style = node.style.clone();

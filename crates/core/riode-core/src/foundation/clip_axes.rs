@@ -37,10 +37,7 @@ impl ClipSpan {
     /// The extent `origin .. origin + extent`, ordered.
     fn over(origin: f32, extent: f32) -> Self {
         let end = origin + extent.max(0.0);
-        Self::Span {
-            start: origin,
-            end,
-        }
+        Self::Span { start: origin, end }
     }
 
     /// Whether nothing cuts this axis.
@@ -167,14 +164,24 @@ impl Clip {
     pub fn to_unbounded_rect(self) -> ResolvedRect {
         let (x, width) = self.x.as_rect_half((f32::NEG_INFINITY, f32::INFINITY));
         let (y, height) = self.y.as_rect_half((f32::NEG_INFINITY, f32::INFINITY));
-        ResolvedRect::new(x, y, width, height)
+        ResolvedRect::builder()
+            .x(x)
+            .y(y)
+            .width(width)
+            .height(height)
+            .build()
     }
 
     /// `rect` cut back to this region, on the axes it narrows. An uncut axis keeps `rect`'s extent.
     pub fn restrict(self, rect: &ResolvedRect) -> ResolvedRect {
         let (x, width) = self.x.restrict(rect.x, rect.width);
         let (y, height) = self.y.restrict(rect.y, rect.height);
-        ResolvedRect::new(x, y, width, height)
+        ResolvedRect::builder()
+            .x(x)
+            .y(y)
+            .width(width)
+            .height(height)
+            .build()
     }
 }
 
@@ -265,15 +272,24 @@ mod tests {
     use super::*;
 
     fn rect(x: f32, y: f32, w: f32, h: f32) -> ResolvedRect {
-        ResolvedRect::new(x, y, w, h)
+        ResolvedRect::builder().x(x).y(y).width(w).height(h).build()
     }
 
     #[test]
     fn one_axis_cuts_and_the_other_stays_unbounded() {
         let strip = rect(0.0, 0.0, 200.0, 40.0);
         let bounded = ClipAxes::X.bound(&strip);
-        assert_eq!(bounded.x, ClipSpan::Span { start: 0.0, end: 200.0 });
-        assert!(bounded.y.is_unbounded(), "a horizontal clip never bounds the vertical");
+        assert_eq!(
+            bounded.x,
+            ClipSpan::Span {
+                start: 0.0,
+                end: 200.0
+            }
+        );
+        assert!(
+            bounded.y.is_unbounded(),
+            "a horizontal clip never bounds the vertical"
+        );
         assert!(!Clip::UNBOUNDED.is_empty());
     }
 
@@ -283,7 +299,13 @@ mod tests {
         let outer = ClipAxes::X.bound(&rect(0.0, -1000.0, 1000.0, 2000.0));
         let strip = rect(0.0, 0.0, 200.0, 40.0);
         let narrowed = ClipAxes::X.narrow(outer, &strip);
-        assert_eq!(narrowed.x, ClipSpan::Span { start: 0.0, end: 200.0 });
+        assert_eq!(
+            narrowed.x,
+            ClipSpan::Span {
+                start: 0.0,
+                end: 200.0
+            }
+        );
         assert!(narrowed.y.is_unbounded());
         // Restricting a rect by it leaves the vertical extent alone.
         let shadow = rect(10.0, -20.0, 20.0, 30.0);

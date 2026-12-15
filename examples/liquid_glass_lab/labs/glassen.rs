@@ -56,11 +56,16 @@ const HIGHLIGHTS: core::ops::RangeInclusive<f32> = 0.0..=3.0;
 const DEMO_REFRACTION: f32 = 100.0;
 const DEMO_DISPERSION: f32 = 12.0;
 
-/// glassen's four lens controls, edited from the view: `glassen=(refraction, dispersion, shadow,
-/// highlights)`, in the order the reference's option table lists them, in its units and its ranges.
+/// glassen's four lens controls, edited from the view as one named settings value, in the order the
+/// reference's option table lists them, in its units and its ranges.
 ///
 /// ```
-/// glassen=(100.0, 12.0, 1.0, 1.0)
+/// glassen={GlassenSettings {
+///     refraction: 100.0,
+///     dispersion: 12.0,
+///     shadow: 1.0,
+///     highlights: 1.0,
+/// }}
 /// ```
 ///
 /// The five uniform lanes the shader reads are derived from these, so the only numbers a call site
@@ -70,7 +75,7 @@ const DEMO_DISPERSION: f32 = 12.0;
 /// The example is the demo's own setting — refraction `100`, dispersion `12` — which is what the
 /// cards draw when they name no slots at all.
 #[derive(Clone, Copy, Debug, ViewProps)]
-#[prop(name = glassen, order = 700, ctor = new, args = (f32, f32, f32, f32))]
+#[prop(name = glassen, order = 700, ctor = new, args = GlassenSettings)]
 pub struct GlassenSlots {
     refraction: f32,
     dispersion: f32,
@@ -78,20 +83,38 @@ pub struct GlassenSlots {
     highlights: f32,
 }
 
+/// Named inputs for one glassen effect instance.
+#[derive(Clone, Copy, Debug)]
+pub struct GlassenSettings {
+    /// Refraction amount in the reference shader's units.
+    pub refraction: f32,
+    /// Dispersion amount in the reference shader's units.
+    pub dispersion: f32,
+    /// Shadow contribution, clamped to the reference range.
+    pub shadow: f32,
+    /// Highlight contribution, clamped to the reference range.
+    pub highlights: f32,
+}
+
 impl GlassenSlots {
-    /// `refraction`, `dispersion`, `shadow`, `highlights`, each clamped to the reference's range.
-    pub fn new(refraction: f32, dispersion: f32, shadow: f32, highlights: f32) -> Self {
+    /// Each named control is clamped to the reference's range.
+    pub fn new(settings: GlassenSettings) -> Self {
         Self {
-            refraction: clamp(refraction, REFRACTION),
-            dispersion: clamp(dispersion, DISPERSION),
-            shadow: clamp(shadow, SHADOW),
-            highlights: clamp(highlights, HIGHLIGHTS),
+            refraction: clamp(settings.refraction, REFRACTION),
+            dispersion: clamp(settings.dispersion, DISPERSION),
+            shadow: clamp(settings.shadow, SHADOW),
+            highlights: clamp(settings.highlights, HIGHLIGHTS),
         }
     }
 
     /// What the demo cards draw: the reference's own page, set to `100 / 12`.
     fn demo() -> Self {
-        Self::new(DEMO_REFRACTION, DEMO_DISPERSION, 1.0, 1.0)
+        Self::new(GlassenSettings {
+            refraction: DEMO_REFRACTION,
+            dispersion: DEMO_DISPERSION,
+            shadow: 1.0,
+            highlights: 1.0,
+        })
     }
 
     /// The five lanes, in the order `GlassenUniforms` declares them.

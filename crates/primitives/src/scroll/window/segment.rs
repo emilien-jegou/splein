@@ -39,7 +39,7 @@ pub(super) fn cells(
     // direct read is what makes the segment re-run: a drain's reads are what subscribe it, and a memo
     // created *inside* the drain is disposed with it, taking the subscription with it.
     let range = match &window {
-        Some(window) => window.get(),
+        Some(window) => window(),
         None => {
             let spec = spec.borrow();
             super::derived::cell_range(&spec, spec.overscan)
@@ -101,12 +101,12 @@ fn place(slot: Slot, build: &impl Fn(usize, usize) -> Element) -> Element {
     let element = match (slot.x, slot.w) {
         // Two axes: the slot is the column's width, positioned in content space.
         (Some(x), Some(w)) => view! {
-            <g key={key.clone()} absolute=true ml={position(x)} mt=ty w=w h={slot.h} clip>{child}</g>
+            <g key=key.clone() absolute=true ml=position(x) mt=ty w=w h=slot.h clip>{child}</g>
         }
         .into_element(),
         // One axis: the row fills the viewport's width.
         _ => view! {
-            <g key={key.clone()} absolute=true mt=ty w={Size::Percent(1.0)} h={slot.h}>{child}</g>
+            <g key=key.clone() absolute=true mt=ty w=Size::Percent(1.0) h=slot.h>{child}</g>
         }
         .into_element(),
     };

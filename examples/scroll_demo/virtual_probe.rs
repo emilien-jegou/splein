@@ -67,15 +67,17 @@ fn main() {
 
     // The probe's canvas is a device size: both sides are scaled and rounded to whole
     // texels, never below one.
-    let (w, h) = (
-        texel(960.0 * scale),
-        texel(1200.0 * scale),
-    );
+    let (w, h) = (texel(960.0 * scale), texel(1200.0 * scale));
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed("root", || Page().into_element());
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, w, h);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(w)
+        .height(h)
+        .call();
     runtime.borrow_mut().end_build_window(true);
 
     // Warm-up: five frames settle initial layout, shaping, atlas.
@@ -101,11 +103,7 @@ fn main() {
     let mut readback = riode_engine_wgpu::ReadbackBuffer::new();
 
     let base = engine.background();
-    let base_rgb = [
-        byte(base.r),
-        byte(base.g),
-        byte(base.b),
-    ];
+    let base_rgb = [byte(base.r), byte(base.g), byte(base.b)];
 
     for step in 0..48 {
         engine.advance(1.0 / 60.0);

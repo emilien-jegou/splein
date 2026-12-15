@@ -14,7 +14,12 @@ fn vert_bounds(positions: impl Iterator<Item = [f32; 2]>) -> ResolvedRect {
     if !min[0].is_finite() {
         return ResolvedRect::ZERO;
     }
-    ResolvedRect::new(min[0], min[1], max[0] - min[0], max[1] - min[1])
+    ResolvedRect::builder()
+        .x(min[0])
+        .y(min[1])
+        .width(max[0] - min[0])
+        .height(max[1] - min[1])
+        .build()
 }
 
 /// Conservative one-device-pixel outset. Two quads that only touch at an
@@ -24,12 +29,12 @@ fn padded(rect: ResolvedRect) -> ResolvedRect {
     if rect.is_empty() {
         return rect;
     }
-    ResolvedRect::new(
-        rect.x - 1.0,
-        rect.y - 1.0,
-        rect.width + 2.0,
-        rect.height + 2.0,
-    )
+    ResolvedRect::builder()
+        .x(rect.x - 1.0)
+        .y(rect.y - 1.0)
+        .width(rect.width + 2.0)
+        .height(rect.height + 2.0)
+        .build()
 }
 
 /// The four vertex buffers a draw's bounds are measured over: one borrow of
@@ -54,7 +59,12 @@ fn union(a: ResolvedRect, b: ResolvedRect) -> ResolvedRect {
     let y1 = (a.y + a.height).max(b.y + b.height);
     let x0 = a.x.min(b.x);
     let y0 = a.y.min(b.y);
-    ResolvedRect::new(x0, y0, x1 - x0, y1 - y0)
+    ResolvedRect::builder()
+        .x(x0)
+        .y(y0)
+        .width(x1 - x0)
+        .height(y1 - y0)
+        .build()
 }
 
 pub(super) fn op_bounds(op: &Op, verts: &VertexSlices) -> ResolvedRect {
@@ -82,9 +92,10 @@ fn raw_bounds(op: &Op, verts: &VertexSlices) -> ResolvedRect {
         // op either misses a rect or does not, whatever it stamps inside.
         Op::SurfaceDirect {
             region, instances, ..
-        } => instances.iter().flat_map(|list| list.iter()).fold(*region, |acc, placement| {
-            union(acc, placement.region)
-        }),
+        } => instances
+            .iter()
+            .flat_map(|list| list.iter())
+            .fold(*region, |acc, placement| union(acc, placement.region)),
         Op::Chain { region, .. } => *region,
         Op::EndLayer { start, count, .. } => {
             vert_bounds(verts.rect[range(*start, *count)].iter().map(|v| v.pos))

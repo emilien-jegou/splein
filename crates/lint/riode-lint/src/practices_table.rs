@@ -27,6 +27,9 @@ pub(crate) enum Matcher {
     /// A function body whose code lines reach [`crate::bodies::BODY_BUDGET`] —
     /// the size signal, measured per body rather than per file.
     LongBody,
+    /// A reactive handle called after an accessor or field — `handle.offset()()`,
+    /// `(self.offset)()` — where `.get()` is clearer.
+    DoubleSignalCall,
 }
 
 /// One preferred spelling: what the code says today, what it should say, and
@@ -112,14 +115,20 @@ pub(crate) const PRACTICES: &[Practice] = &[
     Practice {
         id: "text-child-shorthand",
         matcher: Matcher::TextChild,
-        preferred: "<col>\"123\"</col> — the string on the parent, typography in `text:` props",
-        why: "a `<text>` wrapping one bare string adds an element and a box that say nothing",
+        preferred: "put the raw string on its parent (`<col>\"123\"</col>`); use the parent's `text:` props for that run",
+        why: "parent `text:` props style only its own raw/computed text runs; nested `<text>` keeps its own props and events",
     },
     Practice {
         id: "redundant-braces",
         matcher: Matcher::RedundantBraces,
         preferred: "the bare value (`gap=8`, `fill=Solid::new(..)`, not `gap={8}`)",
         why: "the two spellings are the same tokens, so the braces only make a value look like a block",
+    },
+    Practice {
+        id: "double-signal-call",
+        matcher: Matcher::DoubleSignalCall,
+        preferred: "read the returned handle explicitly — `handle.offset().get()`, `y.offset.get()`",
+        why: "a second call is easy to mistake for another accessor; `.get()` makes the reactive read clear",
     },
     Practice {
         id: "prop-separator",

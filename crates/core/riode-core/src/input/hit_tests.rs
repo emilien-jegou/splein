@@ -1,8 +1,8 @@
 // Responsibility: Regression tests for hit-test bounds and clipping edge cases.
 
-use super::{contains_clipped, node_bounds};
 use super::super::imports::{ClipAxes, Point, ResolvedRect, Transform};
 use super::super::imports::{LayoutNode, NodeKind, TreeArena};
+use super::{contains_clipped, node_bounds};
 
 #[test]
 fn empty_visual_bounds_never_hit_the_window_origin() {
@@ -17,7 +17,12 @@ fn empty_visual_bounds_never_hit_the_window_origin() {
 fn clip_bounds_project_the_node_scale() {
     let mut arena = TreeArena::new();
     let mut node = LayoutNode::default();
-    node.resolved_rect = ResolvedRect::new(10.0, 20.0, 20.0, 30.0);
+    node.resolved_rect = ResolvedRect::builder()
+        .x(10.0)
+        .y(20.0)
+        .width(20.0)
+        .height(30.0)
+        .build();
     node.transform = Transform::from_scale(2.0, 3.0);
     node.style.clip = ClipAxes::BOTH;
     let id = arena.insert(node);
@@ -27,8 +32,20 @@ fn clip_bounds_project_the_node_scale() {
 
     // Both axes are cut, so the region restricts to the projected box.
     assert_eq!(
-        clip.restrict(&ResolvedRect::new(-100.0, -100.0, 400.0, 400.0)),
-        ResolvedRect::new(0.0, -10.0, 40.0, 90.0)
+        clip.restrict(
+            &ResolvedRect::builder()
+                .x(-100.0)
+                .y(-100.0)
+                .width(400.0)
+                .height(400.0)
+                .build()
+        ),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(-10.0)
+            .width(40.0)
+            .height(90.0)
+            .build()
     );
 }
 
@@ -37,10 +54,25 @@ fn clip_bounds_project_the_node_scale() {
 /// answer yes and leave a fully-scrolled-away child clickable on one pixel.
 #[test]
 fn an_empty_clip_at_the_point_is_a_miss() {
-    let bounds = ResolvedRect::new(-50.0, -50.0, 100.0, 100.0);
-    let collapsed = ClipAxes::BOTH.bound(&ResolvedRect::new(0.0, 0.0, 0.0, 0.0));
+    let bounds = ResolvedRect::builder()
+        .x(-50.0)
+        .y(-50.0)
+        .width(100.0)
+        .height(100.0)
+        .build();
+    let collapsed = ClipAxes::BOTH.bound(
+        &ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(0.0)
+            .height(0.0)
+            .build(),
+    );
 
-    assert!(bounds.contains(Point::ZERO), "the bounds do cover the origin");
+    assert!(
+        bounds.contains(Point::ZERO),
+        "the bounds do cover the origin"
+    );
     assert!(
         !contains_clipped(&bounds, Some(collapsed), Point::ZERO),
         "an empty clip cannot contain the point it collapsed onto"
@@ -51,11 +83,27 @@ fn an_empty_clip_at_the_point_is_a_miss() {
 /// guard is about emptiness, not about refusing clips.
 #[test]
 fn a_non_empty_clip_still_admits_its_inside() {
-    let bounds = ResolvedRect::new(-50.0, -50.0, 100.0, 100.0);
-    let clip = ClipAxes::BOTH.bound(&ResolvedRect::new(-10.0, -10.0, 20.0, 20.0));
+    let bounds = ResolvedRect::builder()
+        .x(-50.0)
+        .y(-50.0)
+        .width(100.0)
+        .height(100.0)
+        .build();
+    let clip = ClipAxes::BOTH.bound(
+        &ResolvedRect::builder()
+            .x(-10.0)
+            .y(-10.0)
+            .width(20.0)
+            .height(20.0)
+            .build(),
+    );
 
     assert!(contains_clipped(&bounds, Some(clip), Point::ZERO));
-    assert!(!contains_clipped(&bounds, Some(clip), Point::new(40.0, 0.0)));
+    assert!(!contains_clipped(
+        &bounds,
+        Some(clip),
+        Point::new(40.0, 0.0)
+    ));
 }
 
 /// The smallest pass that states corners: it is the shape a `rounded=`/`shape=` prop lowers to, cut
@@ -82,12 +130,22 @@ fn a_rounded_box_hands_its_cut_corner_to_what_is_underneath() {
     let mut arena = TreeArena::new();
     let backdrop = arena.insert({
         let mut node = LayoutNode::new(NodeKind::Group);
-        node.resolved_rect = ResolvedRect::new(0.0, 0.0, 200.0, 200.0);
+        node.resolved_rect = ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(200.0)
+            .height(200.0)
+            .build();
         node
     });
     let card = arena.insert({
         let mut node = LayoutNode::new(NodeKind::Group);
-        node.resolved_rect = ResolvedRect::new(0.0, 0.0, 100.0, 100.0);
+        node.resolved_rect = ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(100.0)
+            .height(100.0)
+            .build();
         node.style.paint.shape = Some(crate::foundation::ShapeContainer::new(Corners(32.0)));
         node
     });

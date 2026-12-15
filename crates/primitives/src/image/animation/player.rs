@@ -137,7 +137,7 @@ impl AnimatedImage {
     /// the frame it happened to be holding.
     #[must_use]
     pub fn image(&self) -> SceneImage {
-        let _ = self.inner.ticks.get();
+        let _ = (self.inner.ticks)();
         self.inner.image.clone()
     }
 

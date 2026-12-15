@@ -27,6 +27,7 @@ struct Slot {
     bundle: FluentBundle<FluentResource>,
 }
 
+#[bon::bon]
 impl Catalog {
     /// A catalog with no locale yet — every lookup returns `None` until one is
     /// added. Useful as the empty case of a builder.
@@ -59,7 +60,9 @@ impl Catalog {
 
     /// Whether a locale has its own messages.
     pub fn has_locale(&self, locale: &Locale) -> bool {
-        locale.negotiate(self.slots.iter().map(|slot| &slot.locale)).is_some()
+        locale
+            .negotiate(self.slots.iter().map(|slot| &slot.locale))
+            .is_some()
     }
 
     /// Renders `key` for `locale`, walking the chain, or `None` when no locale
@@ -68,12 +71,13 @@ impl Catalog {
     /// `None` is not an error: a missing message is the caller's cue to display
     /// the key, which is visible in a layout and diagnosable, unlike a blank
     /// label.
+    #[builder]
     pub fn format(
         &self,
         locale: &Locale,
         key: &str,
         attribute: Option<&str>,
-        args: Option<&FluentArgs>,
+        args: Option<&FluentArgs<'_>>,
     ) -> Option<String> {
         if let Some(text) = self.format_id(locale, key, attribute, args) {
             return Some(text);
@@ -139,9 +143,7 @@ impl Catalog {
     fn find(&self, locale: &Locale) -> Option<&Slot> {
         let available = self.slots.iter().map(|slot| &slot.locale);
         let negotiated = locale.negotiate(available)?;
-        self.slots
-            .iter()
-            .find(|slot| slot.locale == negotiated)
+        self.slots.iter().find(|slot| slot.locale == negotiated)
     }
 }
 
@@ -193,7 +195,11 @@ impl CatalogBuilder {
         // file and then overrode a few keys got its overrides silently ignored,
         // and nothing in the type said which of the two answers.
         let slot = Slot { locale, bundle };
-        match self.slots.iter_mut().find(|held| held.locale == slot.locale) {
+        match self
+            .slots
+            .iter_mut()
+            .find(|held| held.locale == slot.locale)
+        {
             Some(held) => *held = slot,
             None => self.slots.push(slot),
         }
@@ -245,7 +251,13 @@ mod tests {
             .add(Locale::en(), "greeting = Hi there")
             .build();
         assert_eq!(
-            catalog.format(&Locale::en(), "greeting", None, None),
+            catalog
+                .format()
+                .locale(&Locale::en())
+                .key("greeting")
+                .maybe_attribute(None)
+                .maybe_args(None)
+                .call(),
             Some("Hi there".to_string()),
             "the later bundle for a locale wins, instead of being dead weight behind it"
         );
@@ -259,22 +271,49 @@ mod tests {
         let mut args = FluentArgs::new();
         args.set("count", 3);
         assert_eq!(
-            catalog.format(&Locale::en(), "mail.unread", None, Some(&args)),
+            catalog
+                .format()
+                .locale(&Locale::en())
+                .key("mail.unread")
+                .maybe_attribute(None)
+                .maybe_args(Some(&args))
+                .call(),
             Some("3 unread".to_string())
         );
         // The id itself still resolves, and a genuinely absent key is None.
         assert_eq!(
-            catalog.format(&Locale::en(), "mail-unread", None, Some(&args)),
+            catalog
+                .format()
+                .locale(&Locale::en())
+                .key("mail-unread")
+                .maybe_attribute(None)
+                .maybe_args(Some(&args))
+                .call(),
             Some("3 unread".to_string())
         );
-        assert_eq!(catalog.format(&Locale::en(), "mail.bogus", None, None), None);
+        assert_eq!(
+            catalog
+                .format()
+                .locale(&Locale::en())
+                .key("mail.bogus")
+                .maybe_attribute(None)
+                .maybe_args(None)
+                .call(),
+            None
+        );
     }
 
     #[test]
     fn a_missing_locale_walks_to_the_fallback() {
         let catalog = Catalog::builder(Locale::en()).add(Locale::en(), EN).build();
         assert_eq!(
-            catalog.format(&Locale::fr(), "mail-unread", None, None),
+            catalog
+                .format()
+                .locale(&Locale::fr())
+                .key("mail-unread")
+                .maybe_attribute(None)
+                .maybe_args(None)
+                .call(),
             Some("{$count} unread".to_string()),
             "an unbound placeholder stays visible rather than blanking"
         );

@@ -35,7 +35,10 @@ impl Fixture {
     }
 
     pub(crate) fn checks(&self) -> Vec<String> {
-        self.findings().into_iter().map(|(check, _)| check).collect()
+        self.findings()
+            .into_iter()
+            .map(|(check, _)| check)
+            .collect()
     }
 }
 

@@ -50,7 +50,7 @@ pub fn Page() -> impl IntoElement {
             } else if cur <= 0.0 {
                 dir.set(1.0);
             }
-            sc.scroll_by(dir.get() * AUTO_SCROLL_STEP_PX);
+            sc.scroll_by(dir() * AUTO_SCROLL_STEP_PX);
         });
     }
 
@@ -80,7 +80,7 @@ pub fn Page() -> impl IntoElement {
     let copy = "Rows 1-3 drift at ~20px/s. Row 4 auto-scrolls a 24-row viewport; row 6 is a manually-driven virtual list over a published ScrollArea (wheel, drag, thumb, keys). The BOTH AXES pane is a 14x24 grid wider and taller than its viewport: a two-finger pan, a diagonal drag and both wheel deltas move both offsets at once, with a bar on each edge. VIRTUAL TABLE is the same thing on two axes: 100 000 rows of eight columns, both windowed — the grid asks for a position and gets a cell, so no row enumerates its columns. Row 5 is six tab stops spread through a viewport: Tab glides each into view, Cmd/Ctrl+Home jumps back to the top, and Cmd/Ctrl+K then C jumps to the end (a two-chord sequence). TILE CANVAS is a two-axis canvas whose coordinates go negative: coordinate 0 sits two tiles in from the box corner, so panning across the seam crosses zero with no re-layout and no resize of the content box. The SELECTION card is selectable text: drag for the band, double-click for a word, triple for a paragraph, quadruple for the whole document (as does Cmd/Ctrl+A). Ctrl+C copies, Ctrl+X cuts (Ctrl+Insert and Shift+Insert are the Windows spellings), and a drag that starts inside a band moves the text. Anything selected is also on PRIMARY, so middle-click pastes it. The caret blinks 530 ms on, 530 ms off, and restarts on every keystroke.";
 
     view! {
-        <g w="fill" h="fill" on:key={input.key_handler()}>
+        <g w="fill" h="fill" on:key=input.key_handler()>
             <Shell
                 eyebrow-label="SCROLL · THUMB · SELECTION"
                 title="Scroll channel drift, scrollbar thumb paint, live text selection."
@@ -88,15 +88,15 @@ pub fn Page() -> impl IntoElement {
             >
                 <col w="fill" h="fill" gap=16>
                     <DriftRows x=x y=y xy=xy />
-                    <FocusRow input={input.clone()} />
-                    <DialogRow input={input.clone()} />
+                    <FocusRow input=input.clone() />
+                    <DialogRow input=input.clone() />
                     <ViewportRow label="VIEWPORT" handle=sc />
-                    <RevealRow label="TAB REVEAL" handle=rsc input={input.clone()} />
+                    <RevealRow label="TAB REVEAL" handle=rsc input=input.clone() />
                     <VirtualScrollRow label="VIRTUAL LIST" handle=vsc logical-rows=virtual_rows />
                     <TwoAxisRow label="BOTH AXES" handle=bsc />
                     <VirtualTableRow label="VIRTUAL TABLE" handle=tsc logical-rows=virtual_rows />
                     <TileCanvasRow label="TILE CANVAS" handle=casc />
-                    <SelectionRow label="SELECTION" input={input.clone()} />
+                    <SelectionRow label="SELECTION" input=input.clone() />
                     <DragScrollRow label="DRAG SCROLL" />
                 </col>
             </Shell>

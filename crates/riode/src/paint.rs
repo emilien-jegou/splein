@@ -20,37 +20,25 @@
 //! view! {
 //!     <g fill={Paint::solid(0x1C1C22)}
 //!        stroke={(1.0, Color::hex(0x33333A))}
-//!        shadow={Shadow::web_like(0.0, 8.0, 16.0, 0.0, Color::BLACK)}>
+//!        shadow={Shadow::web_like().offset_x(0.0).offset_y(8.0).blur(16.0).spread(0.0).color(Color::BLACK).call()}>
 //!         "panel"
 //!     </g>
 //! }
 //! ```
 
-/// What a surface slot paints: a solid colour, a gradient, or an ordered list of both.
-pub use riode_primitives::primitives::fill::Paint;
-/// The `fill` stage itself — the value the grammar's one material lowers to.
-pub use riode_primitives::primitives::fill::{Fill, Gradient, GradientKind};
-/// The `stroke` stage and its outset twin (`outline=`).
-pub use riode_primitives::primitives::stroke::{OutsetStroke, Stroke};
-/// The rule on one edge — `stroke-t/r/b/l/x/y` — and the set naming which edges it covers.
-///
-/// A rule is cut inside the box, so it is not a narrower `Stroke`: that one straddles the outline and
-/// grows it. `SideStroke::new(Sides::BOTTOM, 1.0, colour)` is the separator a list row draws under
-/// itself, at the same path as the attributes.
-pub use riode_primitives::primitives::stroke::{SideStroke, Sides};
-/// The `shadow` stage, as layers.
-pub use riode_primitives::primitives::shadow::{Shadow, ShadowLayer};
-/// The `filter` stage: one composed colour matrix.
-pub use riode_primitives::primitives::effects::ColorMatrix;
+/// The `mask` tree itself — the value beside its three terms, for a mask assembled in code.
+pub use riode_core::foundation::mask::Mask;
 /// A vector path and its stroke — `<vec stroke={...}>`'s value, and `d=`'s parsed form.
 ///
 /// A stroke is one value, so it belongs with the other paint values rather than beside the vector
 /// element: `PathStroke::new(2.0, Color::BLACK)`, `(2.0, color)` and `"2 #ff0000"` are one thing.
 pub use riode_core::foundation::path::{PathData, PathStroke};
-/// The `mask` terms — what `mask="box(8)"` and `mask={MaskBox::new(8.0)}` both build.
-pub use riode_primitives::primitives::{MaskBand, MaskBox, MaskEllipse};
-/// The `shape` slot's signed-distance builders.
-pub use riode_primitives::primitives::shapes::{RoundedRect, Shape, Squircle};
+/// The `transform` stage, so a live transform is a value an app can name.
+///
+/// Without this path `transform=` accepted only its grammar string: the prop takes a `Transform`,
+/// the type lived in a crate the macro names, and an app had no way to spell one — which made a
+/// transform the one paint prop that could not follow a signal.
+pub use riode_core::foundation::transform::Transform;
 /// The lighting direction an elevation shadow resolves against, and the channel that declares it.
 ///
 /// A direction is a property of the scene, not of one box, so it is declared once — `LIGHT` is the
@@ -59,8 +47,26 @@ pub use riode_primitives::primitives::shapes::{RoundedRect, Shape, Squircle};
 pub use riode_primitives::foundation::{LightEnvironment, LIGHT};
 /// The `blur` stage: a backdrop blur, reachable as `blur=8` or `blur={Blur::new(8.0)}`.
 pub use riode_primitives::primitives::blur::Blur;
-/// The `mask` tree itself — the value beside its three terms, for a mask assembled in code.
-pub use riode_core::foundation::mask::Mask;
+/// The `filter` stage: one composed colour matrix.
+pub use riode_primitives::primitives::effects::ColorMatrix;
+/// What a surface slot paints: a solid colour, a gradient, or an ordered list of both.
+pub use riode_primitives::primitives::fill::Paint;
+/// The `fill` stage itself — the value the grammar's one material lowers to.
+pub use riode_primitives::primitives::fill::{Fill, Gradient, GradientKind};
+/// The `glass` material and the backend it is rendered with.
+pub use riode_primitives::primitives::glass::{Glass, GlassBackend};
+/// The `shadow` stage, as layers.
+pub use riode_primitives::primitives::shadow::{Shadow, ShadowLayer};
+/// The `shape` slot's signed-distance builders.
+pub use riode_primitives::primitives::shapes::{RoundedRect, Shape, Squircle};
+/// The `stroke` stage and its outset twin (`outline=`).
+pub use riode_primitives::primitives::stroke::{OutsetStroke, Stroke};
+/// The rule on one edge — `stroke-t/r/b/l/x/y` — and the set naming which edges it covers.
+///
+/// A rule is cut inside the box, so it is not a narrower `Stroke`: that one straddles the outline and
+/// grows it. `SideStroke::new(Sides::BOTTOM, 1.0, colour)` is the separator a list row draws under
+/// itself, at the same path as the attributes.
+pub use riode_primitives::primitives::stroke::{SideStroke, Sides};
 /// The `mask=` grammar read as a value — the twin of `mask="…"` and of the `mask!` macro.
 ///
 /// `parse_mask` asserts in debug and cuts nothing in release, because a literal is checked while
@@ -71,14 +77,8 @@ pub use riode_core::foundation::mask::Mask;
 /// mask terms — `MaskBox`, `MaskEllipse`, `MaskBand` — are the primitives'; only that crate can
 /// name both.
 pub use riode_primitives::primitives::{parse_mask, try_parse_mask};
-/// The `transform` stage, so a live transform is a value an app can name.
-///
-/// Without this path `transform=` accepted only its grammar string: the prop takes a `Transform`,
-/// the type lived in a crate the macro names, and an app had no way to spell one — which made a
-/// transform the one paint prop that could not follow a signal.
-pub use riode_core::foundation::transform::Transform;
-/// The `glass` material and the backend it is rendered with.
-pub use riode_primitives::primitives::glass::{Glass, GlassBackend};
+/// The `mask` terms — what `mask="box(8)"` and `mask={MaskBox::new(8.0)}` both build.
+pub use riode_primitives::primitives::{MaskBand, MaskBox, MaskEllipse};
 
 /// The prop markers `view!` names when it lowers a primitive-owned attribute.
 ///

@@ -34,7 +34,10 @@ pub(crate) fn capture_window(
     let q = parent.resolution();
     let at = |device: f32, origin: f32| texel::offset((device - origin) * q, Rounding::Nearest);
     let source = (at(region.x, parent.origin.x), at(region.y, parent.origin.y));
-    let destination = (at(region.x, capture.origin.x), at(region.y, capture.origin.y));
+    let destination = (
+        at(region.x, capture.origin.x),
+        at(region.y, capture.origin.y),
+    );
     // The far edge is rounded on its own, so a fractional rect keeps its coverage rather than
     // losing a column to two truncations of one number.
     let right = at(region.right(), parent.origin.x).min(parent.width);
@@ -83,23 +86,49 @@ mod tests {
     #[test]
     fn the_window_is_the_region_in_the_parents_grid() {
         let p = parent(0.0, 0.0, (320.0, 200.0), 1.0);
-        let window = capture_window(&ResolvedRect::new(0.0, 0.0, 320.0, 200.0), p, capture_of(p))
-            .expect("a full-surface region fills the capture");
+        let window = capture_window(
+            &ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(320.0)
+                .height(200.0)
+                .build(),
+            p,
+            capture_of(p),
+        )
+        .expect("a full-surface region fills the capture");
         assert_eq!(window.source, (0, 0));
         assert_eq!(window.destination, (0, 0));
         assert_eq!(window.extent, (320, 200));
 
         // Offset by the parent's origin, and clamped to it.
         let p = parent(80.0, 50.0, (160.0, 100.0), 1.0);
-        let window = capture_window(&ResolvedRect::new(80.0, 50.0, 160.0, 100.0), p, capture_of(p))
-            .expect("a region equal to the parent fills it");
-        assert_eq!(window.extent, (160, 100));
-        assert!(capture_window(
-            &ResolvedRect::new(0.0, 0.0, 40.0, 40.0),
+        let window = capture_window(
+            &ResolvedRect::builder()
+                .x(80.0)
+                .y(50.0)
+                .width(160.0)
+                .height(100.0)
+                .build(),
             p,
-            capture_of(p)
+            capture_of(p),
         )
-        .is_none(), "a region entirely above and left of the parent covers nothing");
+        .expect("a region equal to the parent fills it");
+        assert_eq!(window.extent, (160, 100));
+        assert!(
+            capture_window(
+                &ResolvedRect::builder()
+                    .x(0.0)
+                    .y(0.0)
+                    .width(40.0)
+                    .height(40.0)
+                    .build(),
+                p,
+                capture_of(p)
+            )
+            .is_none(),
+            "a region entirely above and left of the parent covers nothing"
+        );
     }
 
     /// The defect this replaced: the window was independent of the ratio.
@@ -110,7 +139,12 @@ mod tests {
     /// quarter of its capture from the wrong pixels.
     #[test]
     fn the_same_device_region_scales_with_the_parents_ratio() {
-        let region = ResolvedRect::new(80.0, 50.0, 160.0, 100.0);
+        let region = ResolvedRect::builder()
+            .x(80.0)
+            .y(50.0)
+            .width(160.0)
+            .height(100.0)
+            .build();
         let window = |q: f32| {
             let p = parent(0.0, 0.0, (320.0, 200.0), q);
             capture_window(&region, p, capture_of(p)).expect("inside the parent")
@@ -142,8 +176,17 @@ mod tests {
             height: 60,
             ..p
         };
-        let window = capture_window(&ResolvedRect::new(0.0, 0.0, 320.0, 200.0), p, capture)
-            .expect("the capture overlaps the region");
+        let window = capture_window(
+            &ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(320.0)
+                .height(200.0)
+                .build(),
+            p,
+            capture,
+        )
+        .expect("the capture overlaps the region");
         assert_eq!(window.extent, (100, 60));
     }
 
@@ -157,8 +200,17 @@ mod tests {
     fn a_rect_sized_capture_copies_from_an_offset_into_its_own_origin() {
         let p = parent(0.0, 0.0, (1024.0, 760.0), 1.0);
         let capture = capture_at(192.0, 128.0, (384.0, 256.0), 1.0);
-        let window = capture_window(&ResolvedRect::new(200.0, 140.0, 300.0, 200.0), p, capture)
-            .expect("inside both");
+        let window = capture_window(
+            &ResolvedRect::builder()
+                .x(200.0)
+                .y(140.0)
+                .width(300.0)
+                .height(200.0)
+                .build(),
+            p,
+            capture,
+        )
+        .expect("inside both");
         assert_eq!(window.source, (200, 140), "the parent's own texel");
         assert_eq!(
             window.destination,

@@ -110,7 +110,13 @@ fn the_snapshot_is_the_tree_it_writes() {
     let (mut arena, root) = column(2, 100.0);
     let before = boxes(&arena, root);
     assert!(
-        before.iter().all(|rect| *rect == ResolvedRect::new(0.0, 0.0, 0.0, 0.0)),
+        before.iter().all(|rect| *rect
+            == ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(0.0)
+                .height(0.0)
+                .build()),
         "a tree starts with no boxes, so the first pass is the only writer: {before:?}"
     );
     let _ = pass(&mut arena, root, 100.0);

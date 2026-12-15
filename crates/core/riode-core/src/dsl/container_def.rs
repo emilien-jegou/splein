@@ -11,10 +11,10 @@ use crate::input::handlers::NodeHandlers;
 use crate::input::{HandlerSet, HitTest};
 use crate::reactive::context::{CtxId, Data, ProviderValue};
 use crate::reactive::{Observer, ReactiveRuntime};
-use crate::tree::binding::{DynamicBindings, ContainerLayoutTarget, NodeBindings};
-use crate::tree::{DirtyFlags, LayoutNode, NodeId, NodeKind, TreeArena};
+use crate::tree::binding::{ContainerLayoutTarget, DynamicBindings, NodeBindings};
 #[cfg(test)]
 use crate::tree::SubscriberRouter;
+use crate::tree::{DirtyFlags, LayoutNode, NodeId, NodeKind, TreeArena};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -462,7 +462,8 @@ impl ContainerDef {
         } else {
             flatten_segments(&self.child_segments)
         };
-        let _descent = (!provided.is_empty()).then(|| crate::reactive::context_scope::enter_descent(&provided));
+        let _descent = (!provided.is_empty())
+            .then(|| crate::reactive::context_scope::enter_descent(&provided));
         // The layout-motion answer travels the same way a grant does, and for the same reason: the
         // subtree is constructed and reconciled from here, so "inside this container" is a fact only
         // this call site knows.
@@ -479,11 +480,7 @@ impl ContainerDef {
     /// The same three moves `ProviderElement` makes, on the node that already exists, so publishing
     /// costs no wrapper node and cannot re-parent an absolutely positioned child. Returns the entries
     /// for the caller to hold as a descent guard while the children reconcile.
-    fn publish_providers(
-        &self,
-        id: NodeId,
-        arena: &mut TreeArena,
-    ) -> Vec<(CtxId, ProviderValue)> {
+    fn publish_providers(&self, id: NodeId, arena: &mut TreeArena) -> Vec<(CtxId, ProviderValue)> {
         let provided: Vec<(CtxId, ProviderValue)> = self
             .providers
             .iter()
@@ -522,8 +519,8 @@ mod tests {
     use super::*;
     use crate::foundation::{LayoutPresence, Position, Transform};
     use crate::reactive::prop::Prop;
-    use crate::runtime::Engine;
     use crate::reactive::{ReactiveRuntime, Signal};
+    use crate::runtime::Engine;
     use std::cell::RefCell;
 
     /// Re-reconciling the same group must not duplicate router entries: every
@@ -556,10 +553,10 @@ mod tests {
                 props: Vec::new(),
                 key: None,
                 exit: None,
-            enter: None,
-            scroll_timeline: None,
-            layout_id: None,
-            layout_motion: None,
+                enter: None,
+                scroll_timeline: None,
+                layout_id: None,
+                layout_motion: None,
                 core: Default::default(),
                 providers: Vec::new(),
                 width: None,
@@ -591,7 +588,12 @@ mod tests {
                 },
                 child_segments: Vec::new(),
                 axes: None,
-                placement: crate::dsl::placement::Placement { position: Position::Absolute, reserve: false, anchor: None, ..Default::default() },
+                placement: crate::dsl::placement::Placement {
+                    position: Position::Absolute,
+                    reserve: false,
+                    anchor: None,
+                    ..Default::default()
+                },
             }
         };
 
@@ -651,10 +653,10 @@ mod tests {
                 props: Vec::new(),
                 key: Some(Key::from("mover")),
                 exit: None,
-            enter: None,
-            scroll_timeline: None,
-            layout_id: None,
-            layout_motion: None,
+                enter: None,
+                scroll_timeline: None,
+                layout_id: None,
+                layout_motion: None,
                 core: Default::default(),
                 providers: Vec::new(),
                 width: None,
@@ -686,7 +688,12 @@ mod tests {
                 },
                 child_segments: Vec::new(),
                 axes: None,
-                placement: crate::dsl::placement::Placement { position: Position::Absolute, reserve: false, anchor: None, ..Default::default() },
+                placement: crate::dsl::placement::Placement {
+                    position: Position::Absolute,
+                    reserve: false,
+                    anchor: None,
+                    ..Default::default()
+                },
             })
         }
 
@@ -731,10 +738,10 @@ mod tests {
                 props: Vec::new(),
                 key: Some(Key::from("mover")),
                 exit: None,
-            enter: None,
-            scroll_timeline: None,
-            layout_id: None,
-            layout_motion: None,
+                enter: None,
+                scroll_timeline: None,
+                layout_id: None,
+                layout_motion: None,
                 core: Default::default(),
                 providers: Vec::new(),
                 width: None,
@@ -766,7 +773,12 @@ mod tests {
                 },
                 child_segments: Vec::new(),
                 axes: None,
-                placement: crate::dsl::placement::Placement { position: Position::Absolute, reserve: false, anchor: None, ..Default::default() },
+                placement: crate::dsl::placement::Placement {
+                    position: Position::Absolute,
+                    reserve: false,
+                    anchor: None,
+                    ..Default::default()
+                },
             })
         }
 
@@ -776,7 +788,12 @@ mod tests {
             runtime.borrow_mut().begin_build_window();
             let cx = Cx::new(Rc::clone(&runtime));
             let root = cx.enter_keyed("root", || ProbeTransformPage().into_element());
-            let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 300, 400);
+            let mut engine = Engine::with_runtime()
+                .runtime(Rc::clone(&runtime))
+                .root(root)
+                .width(300)
+                .height(400)
+                .call();
             runtime.borrow_mut().end_build_window(true);
 
             engine.advance(1.0 / 60.0);
@@ -800,7 +817,12 @@ mod tests {
             runtime.borrow_mut().begin_build_window();
             let cx = Cx::new(Rc::clone(&runtime));
             let root = cx.enter_keyed("root", || ProbePage().into_element());
-            let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 300, 400);
+            let mut engine = Engine::with_runtime()
+                .runtime(Rc::clone(&runtime))
+                .root(root)
+                .width(300)
+                .height(400)
+                .call();
             runtime.borrow_mut().end_build_window(true);
 
             // Link 1: the frame clock's ticker actually registered.

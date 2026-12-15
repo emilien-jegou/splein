@@ -687,7 +687,7 @@ let lock = use_session_lock();
 lock.locked.set(true);               // atomic across screens
 lock.secure.get();                   // true once the compositor confirms
 // the surface content is ordinary views — one per screen:
-<for each={use_screens().all.get()}>
+<for each={use_screens().all()}>
     <lock_screen screen={s} />       // the lock toolkits owns the window kind
 </for>
 ```
@@ -895,7 +895,7 @@ let ws = use_workspaces();
             // left: workspaces — the model is live, commands are plain calls
             <for each={ws.sets.get()} key={|w| w.id.clone()}>
                 <text
-                    fill={ws.active_set(s).name.get().map(|a| if a == it.name.get() { 0xCBA6F7 } else { 0xA6ADC8 })}
+                    fill={ws.active_set(s).name().map(|a| if a == it.name.get() { 0xCBA6F7 } else { 0xA6ADC8 })}
                     on:click={|_| it.activate()}>
                     {it.name.get()}
                 </text>
@@ -903,7 +903,7 @@ let ws = use_workspaces();
             <spacer />
             // right: clock — io toolkit's clock hook, use_format! composes it
             <text>{use_format!("{h}:{mm}", use_clock(Precision::Minute))}</text>
-            <tray_icon item={use_tray().items.get().first()} />
+            <tray_icon item={use_tray().items().first()} />
         </g>
     </surface>
 </for>
@@ -924,7 +924,7 @@ let visible = use_signal(false);
 let shown = visible.map(|v| if *v { 1.0 } else { 0.0 })
     .animated(Transition::spring(Spring::snappy()));
 
-<if {*visible.get()}>
+<if {*visible()}>
     <surface layer="overlay" namespace="rio-osd">
         <g col surface={osd_fill} rounded=12 padding={Padding::all(16.0)}>
             <g h={6.0} fill rounded=3>
@@ -976,8 +976,8 @@ let results = use_computed([apps.all, query], |apps, q| apps.filter_matches(q));
 
 <surface layer="overlay" keyboard_focus="exclusive" namespace="rio-launcher">
     <input text={query} placeholder="run…" />
-    <for each={results.get()} index={i}>
-        <row selected={i == cursor.get()}
+    <for each={results()} index={i}>
+        <row selected={i == cursor()}
              on:click={|_| it.launch()}>
             <img src={use_icon_theme().path(it.icon.get())} />
             <text>{it.name.get()}</text>
@@ -1002,7 +1002,7 @@ idle.is_idle.watch(|i| if *i { lock.locked.set(true) });
 
 <if {*lock.locked.get()}>
     // the toolkit creates one surface per screen; content is ordinary views
-    <for each={use_screens().all.get()}>
+    <for each={use_screens().all()}>
         <g fill surface={wallpaper} w="fill" h="fill">
             <if {*pam.message.get().response_required}>
                 <input secret on:submit={|s| pam.respond(s)} />

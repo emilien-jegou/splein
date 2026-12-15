@@ -3,11 +3,11 @@
 
 use super::axes::ScrollAxes;
 use super::channel::{use_scroll_channel, ScrollAxisChannel};
-use riode_core::dsl::element_ref::ElementRef;
-use riode_core::foundation::{Direction, ResolvedRect};
 /// The bar's style is the widget's own vocabulary: the prop, the inherited default and an app's
 /// choice are the same enum, so a viewport never translates between two of them.
 pub use super::style::ScrollerStyle;
+use riode_core::dsl::element_ref::ElementRef;
+use riode_core::foundation::{Direction, ResolvedRect};
 use riode_core::reactive::Signal;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -161,7 +161,13 @@ impl ScrollHandle {
         };
         let mut moved = false;
         for (_, channel) in self.channels() {
-            moved |= channel.reveal_in(rect, view, margin, smooth);
+            moved |= channel
+                .reveal_in()
+                .rect(rect)
+                .viewport(view)
+                .margin(margin)
+                .smooth(smooth)
+                .call();
         }
         moved
     }

@@ -33,7 +33,15 @@ fn a_one_pixel_rule_is_one_device_pixel_at_every_scale() {
         let points = one.points(scale);
         // A rule under a row whose top edge is at a fractional point: 8.3pt is what a stack of
         // `fill` children produces, so the interesting case is the fractional one.
-        let region = transform_region(device(scale), &ResolvedRect::new(0.0, 8.3, 40.0, points));
+        let region = transform_region(
+            device(scale),
+            &ResolvedRect::builder()
+                .x(0.0)
+                .y(8.3)
+                .width(40.0)
+                .height(points)
+                .build(),
+        );
 
         assert_eq!(
             region.height, 1.0,
@@ -58,8 +66,24 @@ fn a_one_pixel_rule_is_one_device_pixel_at_every_scale() {
 fn two_boxes_that_share_a_logical_edge_share_a_device_edge() {
     for scale in [1.0_f32, 1.25, 1.5, 2.0] {
         let seam = 10.26_f32;
-        let left = transform_region(device(scale), &ResolvedRect::new(0.0, 0.0, seam, 20.0));
-        let right = transform_region(device(scale), &ResolvedRect::new(seam, 0.0, 20.0, 20.0));
+        let left = transform_region(
+            device(scale),
+            &ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(seam)
+                .height(20.0)
+                .build(),
+        );
+        let right = transform_region(
+            device(scale),
+            &ResolvedRect::builder()
+                .x(seam)
+                .y(0.0)
+                .width(20.0)
+                .height(20.0)
+                .build(),
+        );
 
         assert_eq!(left.right(), right.x, "at dsf {scale} the seam split");
         assert_eq!(
@@ -77,10 +101,21 @@ fn two_boxes_that_share_a_logical_edge_share_a_device_edge() {
 /// pixel column the author never asked for.
 #[test]
 fn a_box_thinner_than_a_pixel_is_not_widened() {
-    let region = transform_region(device(1.5), &ResolvedRect::new(0.0, 0.0, 40.0, 0.2));
+    let region = transform_region(
+        device(1.5),
+        &ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(40.0)
+            .height(0.2)
+            .build(),
+    );
 
     assert_eq!(region.height, 0.0, "a sub-pixel box grew: {region:?}");
-    assert_eq!(region.width, 60.0, "the other axis is untouched: {region:?}");
+    assert_eq!(
+        region.width, 60.0,
+        "the other axis is untouched: {region:?}"
+    );
 }
 
 /// A box under a scaling transform still lands on the device grid — the box is snapped, the space it
@@ -91,7 +126,15 @@ fn a_box_thinner_than_a_pixel_is_not_widened() {
 #[test]
 fn a_scaled_box_lands_on_the_grid_too() {
     let scale = 1.5_f32;
-    let region = transform_region(device(scale), &ResolvedRect::new(3.3, 4.7, 10.0, 6.0));
+    let region = transform_region(
+        device(scale),
+        &ResolvedRect::builder()
+            .x(3.3)
+            .y(4.7)
+            .width(10.0)
+            .height(6.0)
+            .build(),
+    );
 
     assert_eq!(region.x.fract(), 0.0, "{region:?}");
     assert_eq!(region.y.fract(), 0.0, "{region:?}");

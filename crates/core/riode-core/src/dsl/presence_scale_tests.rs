@@ -23,12 +23,12 @@ fn a_scaled_entrance_grows_from_the_centre() {
     let decl = ExitDeclaration::parse("opacity 0 scale 0.9", Transition::ease(0.2))
         .expect("a scaled entrance parses");
     assert_eq!(decl.targets.scale, Some(0.9));
-    let mut run = ExitRun::start_entered(
-        decl.transition,
-        decl.targets,
-        Base::default(),
-        0.0,
-    );
+    let mut run = ExitRun::start_entered()
+        .transition(decl.transition)
+        .targets(decl.targets)
+        .base(Base::default())
+        .stagger_secs(0.0)
+        .call();
     assert_eq!(run.scale(), Some(0.9), "frame 0 is the declared size");
     let rect = box_of();
     let transform = run.paint(rect).1.expect("the scale is painted");
@@ -43,4 +43,3 @@ fn a_scaled_entrance_grows_from_the_centre() {
         "a landed scale is the identity: the box is drawn at its own size"
     );
 }
-

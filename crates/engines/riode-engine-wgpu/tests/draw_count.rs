@@ -16,7 +16,7 @@ use riode_core::render::DamageRegion;
 use riode_core::scene::command::SceneCommand;
 use riode_core::scene::image::ImageSource;
 use riode_core::scene::scene::Scene;
-use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer, set_encode_census_enabled};
+use riode_engine_wgpu::{set_encode_census_enabled, ReadbackBuffer, WgpuContext, WgpuRenderer};
 use riode_primitives::Fill;
 
 const WIDTH: u32 = 160;
@@ -24,7 +24,14 @@ const HEIGHT: u32 = 96;
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 
@@ -32,13 +39,23 @@ fn full_damage() -> DamageRegion {
 fn rects(count: usize) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     for index in 0..count {
         // All inside the surface: a rect that falls off it is culled, and a cull is not a merge.
         let x = 4.0 + (index as f32) * 12.0;
-        let rect = ResolvedRect::new(x, 8.0, 10.0, 10.0);
+        let rect = ResolvedRect::builder()
+            .x(x)
+            .y(8.0)
+            .width(10.0)
+            .height(10.0)
+            .build();
         chunk.push(SceneCommand::DrawSurface {
             rect,
             extent: rect,
@@ -58,11 +75,21 @@ fn images(count: usize) -> Scene {
     let image = ImageSource::from_rgba8(4, 4, pixels);
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     for index in 0..count {
-        let rect = ResolvedRect::new(4.0 + (index as f32) * 12.0, 8.0, 10.0, 10.0);
+        let rect = ResolvedRect::builder()
+            .x(4.0 + (index as f32) * 12.0)
+            .y(8.0)
+            .width(10.0)
+            .height(10.0)
+            .build();
         chunk.push(SceneCommand::DrawImage {
             rect,
             image: image.clone(),
@@ -101,14 +128,24 @@ fn measure_merge(scene: &Scene) -> (u64, u64, u64) {
 fn distinct_images(count: usize) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     for index in 0..count {
         let shade = (40 + index * 20) as u8;
         let image = ImageSource::from_rgba8(4, 4, [shade, 60, 120, 255].repeat(4 * 4));
         chunk.push(SceneCommand::DrawImage {
-            rect: ResolvedRect::new(4.0 + (index as f32) * 12.0, 8.0, 10.0, 10.0),
+            rect: ResolvedRect::builder()
+                .x(4.0 + (index as f32) * 12.0)
+                .y(8.0)
+                .width(10.0)
+                .height(10.0)
+                .build(),
             image,
             tint: Color::WHITE,
             cut: None,
@@ -130,7 +167,14 @@ fn a_repaint_issues_only_the_draws_its_clip_can_reach() {
     let scene = distinct_images(COUNT);
     let mut damage = DamageRegion::new();
     // Exactly the first image's box: one op reaches the clip, the rest fall outside it.
-    damage.push(ResolvedRect::new(4.0, 8.0, 10.0, 10.0));
+    damage.push(
+        ResolvedRect::builder()
+            .x(4.0)
+            .y(8.0)
+            .width(10.0)
+            .height(10.0)
+            .build(),
+    );
 
     pollster::block_on(async {
         let gpu = WgpuContext::init_headless(WIDTH, HEIGHT)
@@ -143,18 +187,14 @@ fn a_repaint_issues_only_the_draws_its_clip_can_reach() {
         let whole = renderer
             .render_scene_offscreen_counted(&scene, Color::hex(0x000000), &full_damage())
             .expect("full frame");
-        let reference = readback
-            .readback_rgba8(renderer.gpu())
-            .expect("readback");
+        let reference = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
         // Same scene, second frame, one image damaged: the chunk is cached, so it replays under
         // the damage clip instead of being re-emitted.
         let partial = renderer
             .render_scene_offscreen_counted(&scene, Color::hex(0x000000), &damage)
             .expect("partial frame");
-        let repainted = readback
-            .readback_rgba8(renderer.gpu())
-            .expect("readback");
+        let repainted = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
         let whole_draws = whole.draw_calls.unwrap_or_default();
         let partial_draws = partial.draw_calls.unwrap_or_default();
@@ -192,7 +232,9 @@ fn a_repaint_issues_only_the_draws_its_clip_can_reach() {
 /// How many pixels two RGBA8 frames disagree on.
 fn count_differing(first: &[u8], second: &[u8]) -> usize {
     first
-        .as_chunks::<4>().0.iter()
+        .as_chunks::<4>()
+        .0
+        .iter()
         .zip(second.chunks_exact(4))
         .filter(|(a, b)| a != b)
         .count()
@@ -222,8 +264,7 @@ fn the_draws_a_frame_issues_are_measured_against_the_ops_it_asked_for() {
         // batching cannot merge it and the ratio stays 1:1. That is the number II.8 has to beat,
         // and this assertion is where the day instancing lands will show up.
         assert_eq!(
-            draws,
-            asked,
+            draws, asked,
             "{count} rects cost {draws} draws for {asked} ops: the one-draw-per-material-op \
              baseline moved, so II.8's number in the roadmap needs re-measuring"
         );
@@ -237,65 +278,5 @@ fn the_draws_a_frame_issues_are_measured_against_the_ops_it_asked_for() {
 /// uniforms, so two draws cannot become one without instancing. A single draw count cannot
 /// distinguish "no batching" from "batching that cannot reach this kind", and a frame of cards is
 /// entirely the second case — which is the whole reason II.8 exists.
-#[test]
-fn the_planner_merges_what_it_can_and_the_measurement_says_which() {
-    // Images: disjoint, same image, same pipeline — one draw, and the plan says so.
-    let (ops, draws, merged) = measure_merge(&images(4));
-    println!("4 images: {} asked -> {ops} ops, {draws} draws, {merged} merged", ops + merged);
-    assert_eq!(
-        ops + merged,
-        4,
-        "four image draws should be four ops before planning"
-    );
-    assert_eq!(
-        draws, 1,
-        "four disjoint draws of one image are one draw after planning, not {draws}"
-    );
-
-    // Material draws: same paint, disjoint, and still one draw each.
-    let (ops, draws, merged) = measure_merge(&rects(4));
-    println!("4 material surfaces: {ops} ops -> {draws} draws, {merged} merged");
-    assert_eq!(merged, 0, "no material draw may be merged without instancing");
-    assert_eq!(ops, 4, "four surfaces should be four ops");
-    assert_eq!(
-        draws, 4,
-        "four material draws must stay four: each streams its own uniforms, and a merge there is \
-         instancing, which is not built"
-    );
-}
-
-/// What a bindless lane would buy, in draws, on the one scene where it can pay.
-///
-/// Eight images with eight distinct textures and nothing else in common. The plan merges none of
-/// them — `op_key` hashes the image bind, because a draw carries one texture — and
-/// `texture_blocked` is the counterfactual beside that: seven of the eight draws exist only
-/// because the texture is a bind. This is the number II.20.1's bindless proposal is judged on, and
-/// it is measured before the feature and limits it needs are built.
-#[test]
-fn distinct_textures_are_the_only_thing_keeping_these_draws_apart() {
-    const COUNT: usize = 8;
-    let scene = distinct_images(COUNT);
-    pollster::block_on(async {
-        let gpu = WgpuContext::init_headless(WIDTH, HEIGHT)
-            .await
-            .expect("headless WGPU context");
-        set_encode_census_enabled(true);
-        let mut renderer = WgpuRenderer::new(gpu);
-        let counters = renderer
-            .render_scene_offscreen_counted(&scene, Color::hex(0x000000), &full_damage())
-            .expect("render");
-        let census = renderer.last_encode_census().expect("census");
-        let draws = counters.draw_calls.unwrap_or_default();
-        println!(
-            "{COUNT} distinct images: {draws} draws, {} merged, {} a lane would merge",
-            census.merged, census.texture_blocked
-        );
-        assert_eq!(census.merged, 0, "distinct textures merged without a lane");
-        assert_eq!(
-            census.texture_blocked,
-            (COUNT - 1) as u32,
-            "a lane would have collapsed {COUNT} image draws into one, and the plan counted {}",
-            census.texture_blocked
-        );
-    });
-}
+#[path = "draw_count_tests/planner.rs"]
+mod draw_count_cases;

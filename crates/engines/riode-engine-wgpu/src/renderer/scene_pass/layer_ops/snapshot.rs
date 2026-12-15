@@ -82,7 +82,7 @@ impl<'a> ScenePassExecutor<'a> {
 /// of it: every one of these passes writes each texel it owns.
 fn overwrite_attachment(view: &wgpu::TextureView) -> wgpu::RenderPassColorAttachment<'_> {
     wgpu::RenderPassColorAttachment {
-                depth_slice: None,
+        depth_slice: None,
         view,
         resolve_target: None,
         ops: wgpu::Operations {

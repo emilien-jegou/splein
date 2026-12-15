@@ -3,8 +3,8 @@
 #[path = "../common/motion_ui.rs"]
 mod motion_ui;
 
-use riode::prelude::*;
 use riode::paint::props::{fill, rounded, stroke};
+use riode::prelude::*;
 
 use motion_ui::*;
 
@@ -17,8 +17,6 @@ pub const HOT_BG: u32 = PAGE;
 
 /// Height of an item's header row.
 pub const HEADER: f32 = 56.0;
-/// Line height of the revealed copy, matching the size set on it below.
-const COPY_LINE: f32 = 20.0;
 /// Padding below the copy, matching the body's bottom margin.
 const BODY_PAD: f32 = 20.0;
 /// Height of an item's revealed body.
@@ -70,25 +68,25 @@ fn List(open: Signal<Option<usize>>) -> impl IntoElement {
     view! {
         <col w="fill" h="fill" gap=12>
             <Item
-                index={0usize}
+                index=0usize
                 title="What is Aurora?"
                 copy="A retained layout and compositor engine for Wayland overlays, with a reactive DSL on top."
                 open=open
             />
             <Item
-                index={1usize}
+                index=1usize
                 title="Why does motion not reflow?"
                 copy="Transforms and opacity are compositor overrides, so they invalidate paint only and never reach the layout pass."
                 open=open
             />
             <Item
-                index={2usize}
+                index=2usize
                 title="Where does the motion live?"
                 copy="In the component. A spring drives a signal, layout reads that signal, and the engine only lays out and paints what it is given."
                 open=open
             />
             <Item
-                index={3usize}
+                index=3usize
                 title="How do springs settle?"
                 copy="A damped spring integrates toward its target and reports settled once position and velocity are both inside tolerance."
                 open=open
@@ -120,16 +118,16 @@ fn Item(
 
     view! {
         <col
-            key={format!("panel-{index}")}
+            key=format!("panel-{index}")
             w="fill"
             h=height
             rounded=12
             clip
             fill=SURFACE
-            stroke={(1.0, hairline())}
+            stroke=(1.0, hairline())
         >
-            <Header index=index title=title is-open={is_open.clone()} open=open />
-            <PanelBody index=index copy=copy is-open=is_open />
+            <Header index=index title=title is-open=is_open.clone() open=open />
+            <PanelBody copy=copy is-open=is_open />
         </col>
     }
 }
@@ -148,7 +146,7 @@ fn Header(
 
     view! {
         <row
-            key={format!("item-{index}")}
+            key=format!("item-{index}")
             w="fill"
             h=HEADER
             items="center"
@@ -156,7 +154,7 @@ fn Header(
             gap=12
             on:click={{
                 move |_| {
-                    let next = if toggle_state.get() {
+                    let next = if toggle_state() {
                         None
                     } else {
                         Some(index)
@@ -182,9 +180,10 @@ fn Header(
 /// above deliberately stays plain — it owns the open/close click, and a selectable title
 /// would turn every drifted press into a drag and swallow the toggle.
 #[component]
-fn PanelBody(index: usize, copy: &'static str, is_open: Computed<bool>) -> impl IntoElement {
+fn PanelBody(copy: &'static str, is_open: Computed<bool>) -> impl IntoElement {
     // The copy fades on the same clock as the box, so it never appears before the reveal.
-    let reveal = Transition::ease(180.0).out_cubic()
+    let reveal = Transition::ease(180.0)
+        .out_cubic()
         .bind(is_open.map(move |open| if open { 1.0 } else { 0.0 }));
     view! {
         <col
@@ -197,15 +196,8 @@ fn PanelBody(index: usize, copy: &'static str, is_open: Computed<bool>) -> impl 
             mx=20
             mb=BODY_PAD
             opacity=reveal
-        >
-            <text
-                key={format!("copy-{index}")}
-                selectable
-                fs=13
-                lh=COPY_LINE
-                color=BODY
-                w="fill"
-            >{copy}</text>
+         >
+            {copy}
         </col>
     }
 }
@@ -219,8 +211,8 @@ fn Chevron(degrees: Computed<f32>) -> impl IntoElement {
             .multiply(&Transform::from_translation(-9.0, -9.0))
     });
     view! {
-        <row w=18 h=18 items="center" justify="center" transform=rotation>
-            <text fs=13 fw=700 color=MUTED>"^"</text>
+        <row w=18 h=18 items="center" justify="center" transform=rotation >
+            "^"
         </row>
     }
 }

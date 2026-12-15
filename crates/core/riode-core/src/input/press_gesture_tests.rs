@@ -1,7 +1,9 @@
 // Responsibility: Proof that the press-shaped gestures are named events — a held
 // press, and the secondary press a menu opens on.
 
-use super::event::{ContextInfo, LongPressInfo, PointerButton, PointerEvent, PointerId, PointerPhase};
+use super::event::{
+    ContextInfo, LongPressInfo, PointerButton, PointerEvent, PointerId, PointerPhase,
+};
 use super::handler::Handler;
 use super::handlers::{HandlerSet, NodeHandlers};
 use super::imports::*;
@@ -11,7 +13,7 @@ use std::rc::Rc;
 
 fn box_at(x: f32, y: f32, w: f32, h: f32) -> LayoutNode {
     let mut node = LayoutNode::new(NodeKind::Group);
-    node.resolved_rect = ResolvedRect::new(x, y, w, h);
+    node.resolved_rect = ResolvedRect::builder().x(x).y(y).width(w).height(h).build();
     node
 }
 
@@ -62,13 +64,29 @@ fn a_secondary_press_opens_one_menu_and_a_primary_press_none() {
     assert_eq!(menus.borrow()[0].position, Point::new(40.0, 60.0));
 
     // A press while the secondary button is still held is not a new press.
-    router.dispatch(&mut arena, root, &press_event(1, PointerPhase::Down, 40.0, 60.0));
-    assert_eq!(menus.borrow().len(), 1, "no double-fire inside a held button");
+    router.dispatch(
+        &mut arena,
+        root,
+        &press_event(1, PointerPhase::Down, 40.0, 60.0),
+    );
+    assert_eq!(
+        menus.borrow().len(),
+        1,
+        "no double-fire inside a held button"
+    );
 
     // A primary press never opens a menu.
     let mut router = PointerRouter::new();
-    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Down, 40.0, 60.0));
-    assert_eq!(menus.borrow().len(), 1, "the primary button is not the menu button");
+    router.dispatch(
+        &mut arena,
+        root,
+        &press_event(0, PointerPhase::Down, 40.0, 60.0),
+    );
+    assert_eq!(
+        menus.borrow().len(),
+        1,
+        "the primary button is not the menu button"
+    );
 }
 
 #[test]
@@ -86,7 +104,11 @@ fn a_press_held_still_fires_one_long_press_and_a_dragged_one_none() {
 
     // Nothing before the threshold.
     let mut router = PointerRouter::new();
-    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Down, 30.0, 90.0));
+    router.dispatch(
+        &mut arena,
+        root,
+        &press_event(0, PointerPhase::Down, 30.0, 90.0),
+    );
     router.advance_clock(0.2);
     assert!(!router.poll_long_press(&mut arena), "0.2 s is not a hold");
     assert!(holds.borrow().is_empty());
@@ -99,24 +121,50 @@ fn a_press_held_still_fires_one_long_press_and_a_dragged_one_none() {
     let seen = holds.borrow().clone();
     assert_eq!(seen.len(), 1, "one press, one hold");
     assert_eq!(seen[0].position, Point::new(30.0, 90.0));
-    assert!((seen[0].duration - 0.6).abs() < 1e-4, "duration {}", seen[0].duration);
+    assert!(
+        (seen[0].duration - 0.6).abs() < 1e-4,
+        "duration {}",
+        seen[0].duration
+    );
 
     // A press that moves past the drag threshold is a drag, not a hold.
     holds.borrow_mut().clear();
     let mut router = PointerRouter::new();
-    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Down, 30.0, 90.0));
+    router.dispatch(
+        &mut arena,
+        root,
+        &press_event(0, PointerPhase::Down, 30.0, 90.0),
+    );
     router.advance_clock(0.05);
-    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Drag, 90.0, 90.0));
+    router.dispatch(
+        &mut arena,
+        root,
+        &press_event(0, PointerPhase::Drag, 90.0, 90.0),
+    );
     router.advance_clock(1.0);
-    assert!(!router.poll_long_press(&mut arena), "a drag disarms the hold");
+    assert!(
+        !router.poll_long_press(&mut arena),
+        "a drag disarms the hold"
+    );
     assert!(holds.borrow().is_empty());
 
     // And a release before the threshold disarms it too.
     let mut router = PointerRouter::new();
-    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Down, 30.0, 90.0));
+    router.dispatch(
+        &mut arena,
+        root,
+        &press_event(0, PointerPhase::Down, 30.0, 90.0),
+    );
     router.advance_clock(0.1);
-    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Up, 30.0, 90.0));
+    router.dispatch(
+        &mut arena,
+        root,
+        &press_event(0, PointerPhase::Up, 30.0, 90.0),
+    );
     router.advance_clock(1.0);
-    assert!(!router.poll_long_press(&mut arena), "a release disarms the hold");
+    assert!(
+        !router.poll_long_press(&mut arena),
+        "a release disarms the hold"
+    );
     assert!(holds.borrow().is_empty());
 }

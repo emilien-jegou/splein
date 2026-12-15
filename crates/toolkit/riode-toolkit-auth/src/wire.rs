@@ -129,7 +129,10 @@ mod tests {
     fn a_message_without_response_required_is_refused() {
         let decoded: Result<PamMessage, _> =
             serde_json::from_str(r#"{"message":"Password:","echo":false,"error":false}"#);
-        assert!(decoded.is_err(), "a missing `response_required` is not a silent false");
+        assert!(
+            decoded.is_err(),
+            "a missing `response_required` is not a silent false"
+        );
         let complete: PamMessage = serde_json::from_str(
             r#"{"message":"Password:","echo":false,"error":false,"response_required":true}"#,
         )
@@ -153,7 +156,8 @@ mod tests {
                 response_required: true,
             }))
             .expect("write");
-        Frames::new(&mut write_end).write(&PamEvent::Response(PamResponse::default()))
+        Frames::new(&mut write_end)
+            .write(&PamEvent::Response(PamResponse::default()))
             .expect("write");
         let mut reader = BufReader::new(read_end);
         assert_eq!(
@@ -177,10 +181,14 @@ mod tests {
         // must reach the peer without a drop or explicit flush by the caller.
         let (write_end, read_end) = unix_socket_pair();
         let mut buffered = std::io::BufWriter::new(write_end);
-        Frames::new(&mut buffered).write(&PamEvent::Message(PamMessage::default()))
+        Frames::new(&mut buffered)
+            .write(&PamEvent::Message(PamMessage::default()))
             .expect("write");
         let mut reader = BufReader::new(read_end);
-        assert_eq!(Frames::new(&mut reader).read().expect("read"), PamEvent::Message(PamMessage::default()));
+        assert_eq!(
+            Frames::new(&mut reader).read().expect("read"),
+            PamEvent::Message(PamMessage::default())
+        );
     }
 
     #[test]
@@ -200,10 +208,16 @@ mod tests {
         let (write_end, read_end) = unix_socket_pair();
         drop(write_end);
         let mut reader = BufReader::new(read_end);
-        assert_eq!(Frames::new(&mut reader).read().expect("read"), PamEvent::Exit(PamResult::Aborted));
+        assert_eq!(
+            Frames::new(&mut reader).read().expect("read"),
+            PamEvent::Exit(PamResult::Aborted)
+        );
     }
 
-    fn unix_socket_pair() -> (std::os::unix::net::UnixStream, std::os::unix::net::UnixStream) {
+    fn unix_socket_pair() -> (
+        std::os::unix::net::UnixStream,
+        std::os::unix::net::UnixStream,
+    ) {
         std::os::unix::net::UnixStream::pair().expect("socketpair")
     }
 }

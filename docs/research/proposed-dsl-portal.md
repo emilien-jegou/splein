@@ -88,7 +88,7 @@ fn SaveButton(label: &'static str, tip_anchor: PortalRef) -> impl IntoElement {
             on_pointer_leave={move |_: &HoverInfo| hovered.set(false)}
         >
             <text s=14 lh=18 color={INK}>{label}</text>
-            <if hovered.get()>
+            <if hovered()>
                 <portal on={tip_anchor}>
                     <text s=12 lh=16 color={MUTED} y=26.0>"Click to save"</text>
                 </portal>
@@ -120,15 +120,15 @@ fn Select(value: Signal<String>, options: Signal<Vec<String>>) -> impl IntoEleme
             <g
                 row w="fill" h=36 p=8
                 hit_test="opaque"
-                on_click={move |_| open.set(!open.get())}
+                on_click={move |_| open.set(!open())}
             >
                 <text s=13 color={INK}>"{value}"</text>
                 <text s=13 color={MUTED}>"▾"</text>
             </g>
-            <if open.get()>
+            <if open()>
                 <portal on={menu}>
                     <g col w="fill" y=40.0>
-                        <for option in options.get() key={option.clone()}>
+                        <for option in options() key={option.clone()}>
                             <text
                                 s=13
                                 lh=28.0
@@ -249,7 +249,7 @@ fn DangerZone() -> impl IntoElement {
             <text s=14 color={DANGER} on_click={move |_| confirming.set(true)}>
                 {"Delete account…"}
             </text>
-            <if confirming.get() presence="pop">
+            <if confirming() presence="pop">
                 <portal on={modal}>
                     <g w="fill" h="fill" hit_test="opaque" on_click={move |_| confirming.set(false)}>
                         <g col w=320 h=140 place="center" gap=12 fill={SURFACE} hit_test="opaque">
@@ -299,7 +299,7 @@ fn DraggableRow(row: RowSpec, ghost: PortalRef) -> impl IntoElement {
                 dragging.set(true);
             }}
             on_pointer_move={move |e: &PointerEvent| {
-                if dragging.get() { pos.set(e.position); }
+                if dragging() { pos.set(e.position); }
             }}
             on_pointer_up={move |_: &PointerEvent| {
                 dragging.set(false);
@@ -308,11 +308,11 @@ fn DraggableRow(row: RowSpec, ghost: PortalRef) -> impl IntoElement {
         >
             // …the row's real content…
         </g>
-        <if dragging.get()>
+        <if dragging()>
             <portal on={ghost}>
                 <g
-                    x={move || pos.get().x}
-                    y={move || pos.get().y}
+                    x={move || pos().x}
+                    y={move || pos().y}
                     opacity=0.85
                     hit_test="passthrough"
                 >
@@ -345,7 +345,7 @@ fn MailIcon(badge_anchor: PortalRef) -> impl IntoElement {
 #[component]
 fn UnreadBadge(unread: Signal<u32>, badge_anchor: PortalRef) -> impl IntoElement {
     view! {
-        <if unread.get() > 0>
+        <if unread() > 0>
             <portal on={badge_anchor}>
                 <g w=16 h=16 place="center" fill=0xCC3300>
                     <text s=10 color={Color::WHITE}>"{unread}"</text>

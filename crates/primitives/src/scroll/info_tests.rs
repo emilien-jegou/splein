@@ -7,7 +7,9 @@ use std::cell::RefCell;
 
 #[test]
 fn progress_tracks_offset_over_max_and_dir_records_the_last_move() {
-    let rt = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::default()));
+    let rt = Rc::new(RefCell::new(
+        riode_core::reactive::ReactiveRuntime::default(),
+    ));
     let cx = Cx::new(Rc::clone(&rt));
     let _ambient = ambient_guard(&rt);
     let (offset, max, info) = cx.enter_keyed("view", || {
@@ -28,7 +30,9 @@ fn progress_tracks_offset_over_max_and_dir_records_the_last_move() {
 
 #[test]
 fn the_info_recalls_across_rebuilds_so_dir_survives() {
-    let rt = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::default()));
+    let rt = Rc::new(RefCell::new(
+        riode_core::reactive::ReactiveRuntime::default(),
+    ));
     let cx = Cx::new(Rc::clone(&rt));
     let _ambient = ambient_guard(&rt);
     // A rebuild re-runs the same body: same hooks, same slots, same order.
@@ -41,6 +45,10 @@ fn the_info_recalls_across_rebuilds_so_dir_survives() {
     first.offset.set(40.0);
     assert_eq!(first.dir.get(), 1.0);
     let second = cx.enter_keyed("view", body);
-    assert_eq!(second.dir.get(), 1.0, "the recalled info keeps its direction");
+    assert_eq!(
+        second.dir.get(),
+        1.0,
+        "the recalled info keeps its direction"
+    );
     assert_eq!(second.progress.get(), 0.4);
 }

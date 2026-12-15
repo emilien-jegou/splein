@@ -1,15 +1,17 @@
 // Responsibility: How the cache answers a draw — a resident pipeline, a compile in flight, or an
 // inline compile — and the one flag that says a frame gave up waiting.
 
+use super::super::compose::{Fusion, GroupPhase};
 use super::compiled::{Compiled, PipelineKey};
-use super::create::{create_effect_pipeline, create_material_pipeline, effect_entry, material_entry};
+use super::create::{
+    create_effect_pipeline, create_material_pipeline, effect_entry, material_entry,
+};
 use super::prewarm::Request;
 use super::{
     composition_signature, EffectPipelineEntry, EffectPipelineSpec, GroupComposition,
     MaterialPipelineCache, MaterialPipelineEntry, MaterialPipelineSpec,
 };
 use riode_core::foundation::LayerPaint;
-use super::super::compose::{Fusion, GroupPhase};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -33,9 +35,15 @@ impl MaterialPipelineCache {
             return (signature, cached);
         }
         let started = crate::renderer::encode_census::enabled().then(std::time::Instant::now);
-        let composed = Arc::new(super::super::compose::compose_lane(
-            paint, phase, group, fusion, lane,
-        ));
+        let composed = Arc::new(
+            super::super::compose::compose_lane()
+                .paint(paint)
+                .phase(phase)
+                .group(group)
+                .fusion(fusion)
+                .lane(lane)
+                .call(),
+        );
         if let Some(started) = started {
             crate::renderer::encode_census::composition(started.elapsed());
         }
@@ -52,7 +60,8 @@ impl MaterialPipelineCache {
                 ),
             );
         }
-        self.compositions.insert((phase, signature), composed.clone());
+        self.compositions
+            .insert((phase, signature), composed.clone());
         (signature, composed)
     }
 

@@ -8,12 +8,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
-use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
+use riode_core::dsl::IntoElement;
+use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_primitives_macros::view;
 use riode_macros::{axes, component, expose};
+use riode_primitives_macros::view;
 
 mod probe {
     use super::*;
@@ -62,14 +62,23 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("host", || HostProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 300, 300);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(300)
+            .height(300)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
 
         // `cols=1`: one track, so each child opens a new band — the second one sits under the first.
         let b = engine.rect("b").expect("the second child is laid out");
-        assert_eq!((b.x, b.y), (0.0, 20.0), "one 300px track stacks the children");
+        assert_eq!(
+            (b.x, b.y),
+            (0.0, 20.0),
+            "one 300px track stacks the children"
+        );
 
         // The arm restates the count, and the drain re-resolves the tracks in place.
         let grid = engine.rect("grid").expect("the grid is laid out");

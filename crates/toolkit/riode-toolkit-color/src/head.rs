@@ -121,7 +121,12 @@ pub fn quantize_file(path: &PathBuf, depth: u8, rescale_size: u32) -> Vec<Rgb> {
             )
         })
         .collect();
-    let (sampled, _, _) = rescale(&grid, width, height, rescale_size);
+    let (sampled, _, _) = rescale()
+        .pixels(&grid)
+        .width(width)
+        .height(height)
+        .rescale(rescale_size)
+        .call();
     let pixels: Vec<Rgb> =
         sampled.into_iter().filter(|(_, alpha)| *alpha != 0).map(|(rgb, _)| rgb).collect();
     median_cut(&pixels, depth)

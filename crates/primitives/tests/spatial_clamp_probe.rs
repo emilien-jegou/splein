@@ -112,7 +112,12 @@ fn laid_out(root: fn() -> Element) -> Engine {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed("clamp", root);
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, HOST.0, HOST.1);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(HOST.0)
+        .height(HOST.1)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -132,7 +137,11 @@ fn a_clamped_fixed_box_slides_inward_off_the_window_edge() {
     // Centred on the trigger at 200, so its leading edge wants 150 — and 100 wide means 250, which is
     // 10 px past a 240-wide window. Kept inside, it lands at 140.
     let engine = laid_out(|| probe::UnclampedProps::props().build());
-    assert_eq!(rect(&engine, "tooltip").x, 150.0, "without a region it hangs off");
+    assert_eq!(
+        rect(&engine, "tooltip").x,
+        150.0,
+        "without a region it hangs off"
+    );
 
     let engine = laid_out(|| probe::TooltipProps::props().build());
     assert_eq!(rect(&engine, "tooltip").x, 140.0, "kept inside the window");

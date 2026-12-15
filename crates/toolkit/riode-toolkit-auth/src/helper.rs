@@ -23,6 +23,7 @@ use std::os::unix::net::UnixStream;
 /// export can turn authentication into a script (`roadmap/audit.md` H6). The parent's own ability to
 /// ask is `#[cfg(test)]`, which is what keeps it out of a shipped binary's reach.
 #[doc(hidden)]
+#[bon::builder]
 pub fn run_helper(
     fd: RawFd,
     config_dir: &str,

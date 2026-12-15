@@ -3,8 +3,8 @@
 use crate::foundation::BlendMode;
 use crate::foundation::Color;
 use crate::foundation::Mask;
-use crate::scene::glyph_shadow::GlyphShadow;
 use crate::reactive::context::Ctx;
+use crate::scene::glyph_shadow::GlyphShadow;
 use std::rc::Rc;
 
 /// A reactive-capable component prop: a static value or a live binding.
@@ -140,8 +140,6 @@ impl<T: Clone + 'static> Prop<T> {
     }
 }
 
-
-
 /// Default used when a `#[prop(default)]` prop is omitted from RSX.
 ///
 /// Deliberately *not* `std::default::Default`: inferred defaults lie
@@ -199,7 +197,6 @@ impl IntoProp<String> for String {
     }
 }
 
-
 macro_rules! impl_integer_f32_prop_value {
     ($($number:ty),* $(,)?) => {
         $(
@@ -213,7 +210,6 @@ macro_rules! impl_integer_f32_prop_value {
 }
 
 impl_integer_f32_prop_value!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
-
 
 impl IntoProp<()> for () {
     fn into_prop(self) -> Prop<()> {
@@ -260,7 +256,7 @@ impl_inset_prop_value!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, 
 /// `Prop<Length>` — a second blanket over the same `F` would overlap the first.
 ///
 /// This trait asks the other question — *what distance is this?* — so one blanket answers for every
-/// callable whose output converts, `f32` and `Length` alike. It is why `fs={move || size.get() *
+/// callable whose output converts, `f32` and `Length` alike. It is why `fs={move || size() *
 /// 0.6}`, `x={move || cursor.x}`, `gap_y={move || row_height()}` and `fs={size}` all reach the same
 /// slot, which is the ergonomics the number-typed props had before they learned their unit.
 ///
@@ -339,7 +335,7 @@ impl IntoProp<crate::foundation::Length> for crate::foundation::Length {
 /// A live distance stays live: `gap_x={gutter}` with a `Signal<f32>` keeps following it.
 impl IntoProp<crate::foundation::Length> for crate::reactive::signal::Signal<f32> {
     fn into_prop(self) -> Prop<crate::foundation::Length> {
-        Prop::dynamic(move || crate::foundation::Length::from(self.get()))
+        Prop::dynamic(move || crate::foundation::Length::from(self()))
     }
 }
 
@@ -360,7 +356,7 @@ impl IntoProp<crate::foundation::Length> for Prop<f32> {
 /// the spelling that says what the derivation is, so that is the one the docs teach.
 impl IntoProp<crate::foundation::Length> for crate::reactive::computed::Computed<f32> {
     fn into_prop(self) -> Prop<crate::foundation::Length> {
-        Prop::dynamic(move || crate::foundation::Length::from(self.get()))
+        Prop::dynamic(move || crate::foundation::Length::from(self()))
     }
 }
 
@@ -384,7 +380,7 @@ impl_into_length_integer!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u12
 /// A live side stays live: `pl={gutter}` with a `Signal<f32>` keeps following the signal.
 impl IntoProp<crate::foundation::Inset> for crate::reactive::signal::Signal<f32> {
     fn into_prop(self) -> Prop<crate::foundation::Inset> {
-        Prop::dynamic(move || crate::foundation::Inset::from(self.get()))
+        Prop::dynamic(move || crate::foundation::Inset::from(self()))
     }
 }
 
@@ -478,7 +474,13 @@ where
                 Prop::Static(e),
             ) => Prop::Static((a, b, c, d, e)),
             (a, b, c, d, e) => Prop::Dynamic(Rc::new(move || {
-                (a.evaluate(), b.evaluate(), c.evaluate(), d.evaluate(), e.evaluate())
+                (
+                    a.evaluate(),
+                    b.evaluate(),
+                    c.evaluate(),
+                    d.evaluate(),
+                    e.evaluate(),
+                )
             })),
         }
     }
@@ -514,9 +516,7 @@ impl<T: Clone + 'static> IntoProp<Option<T>> for Option<T> {
 /// A stroke where the slot is optional, so `<vec stroke=…>` takes the stroke itself rather than
 /// making every caller write the `Some` a slot with an absence would need. The live form is
 /// `stroke={signal}` over a `Signal<Option<PathStroke>>`, which the identity impl above covers.
-impl IntoProp<Option<crate::foundation::path::PathStroke>>
-    for crate::foundation::path::PathStroke
-{
+impl IntoProp<Option<crate::foundation::path::PathStroke>> for crate::foundation::path::PathStroke {
     fn into_prop(self) -> Prop<Option<crate::foundation::path::PathStroke>> {
         Prop::Static(Some(self))
     }
@@ -539,7 +539,6 @@ impl IntoProp<Option<crate::foundation::path::PathStroke>> for &'static str {
         Prop::Static(Some(crate::foundation::path::PathStroke::from(self)))
     }
 }
-
 
 impl<A, B, IA, IB> IntoProp<(A, B)> for (IA, IB)
 where
@@ -614,7 +613,6 @@ pub trait IntoProp<T> {
     fn into_prop(self) -> Prop<T>;
 }
 
-
 /// The identity conversions: the literal already has the prop's type.
 macro_rules! impl_identity_prop {
     ($($ty:ty),* $(,)?) => {
@@ -650,8 +648,6 @@ impl IntoProp<crate::foundation::Measure> for f32 {
         Prop::Static(crate::foundation::Measure::from(self))
     }
 }
-
-
 
 /// Integer literals into integer props (`count=7` on a `Prop<usize>`): an
 /// unsuffixed literal defaults to `i32`, and `IntoProp` is a *local* trait
@@ -738,7 +734,6 @@ macro_rules! impl_identity_int_prop_value {
 
 impl_identity_int_prop_value!(u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize);
 
-
 /// A value into the prop it already is: `Prop::from(100.0)`, `Prop::from("hi")`.
 ///
 /// Concrete impls, not a blanket `impl<T> From<T> for Prop<T>` — a blanket would swallow
@@ -758,11 +753,6 @@ macro_rules! impl_from_scalar_prop {
 }
 
 impl_from_scalar_prop!(f32, i32, u32, usize, isize, bool, String, &'static str);
-
-
-
-
-
 
 impl<T: 'static, F: Fn() -> T + 'static> IntoProp<T> for F {
     fn into_prop(self) -> Prop<T> {

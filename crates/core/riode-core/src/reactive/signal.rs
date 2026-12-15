@@ -116,7 +116,9 @@ impl<T: Clone + 'static> Signal<T> {
     /// [`Self::try_set`] for the write a gone owner can still attempt).
     pub fn detached(runtime: Rc<RefCell<ReactiveRuntime>>, initial: T) -> Self {
         ambient::record_creation(&runtime);
-        let id = runtime.borrow_mut().create_detached_signal(Box::new(initial));
+        let id = runtime
+            .borrow_mut()
+            .create_detached_signal(Box::new(initial));
         let epoch = runtime.borrow().epoch;
         Self {
             id,
@@ -162,7 +164,7 @@ impl<T: Clone + 'static> Signal<T> {
     /// Derives a signal recomputing `f` whenever this signal changes.
     pub fn map<U: Clone + 'static>(&self, f: impl Fn(T) -> U + 'static) -> Computed<U> {
         let source = *self;
-        Computed::new(self.runtime_ref(), move || f(source.get()))
+        Computed::new(self.runtime_ref(), move || f(source()))
     }
 
     /// Derives a value from this signal and another at once.
@@ -176,7 +178,7 @@ impl<T: Clone + 'static> Signal<T> {
         // Built as a fresh derivation rather than a `map` over `self`, so both reads register as
         // dependencies and the result recomputes when *either* source changes.
         let a = *self;
-        Computed::new(self.runtime_ref(), move || f(a.get(), other.read()))
+        Computed::new(self.runtime_ref(), move || f(a(), other.read()))
     }
 
     /// Updates the signal value and dispatches two-phase invalidation notifications.

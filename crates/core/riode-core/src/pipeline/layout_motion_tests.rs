@@ -3,9 +3,9 @@
 
 #[cfg(test)]
 mod layout_motion_tests {
-    use super::super::layout_motion::{rest_threshold, run_layout_motion, LayoutOffset};
     use super::super::super::foundation::ResolvedRect;
     use super::super::super::tree::{LayoutNode, NodeKind, SlotPhase, TreeArena};
+    use super::super::layout_motion::{rest_threshold, run_layout_motion, LayoutOffset};
 
     fn a_box(rect: ResolvedRect) -> LayoutNode {
         let mut node = LayoutNode::new(NodeKind::Group);
@@ -84,7 +84,12 @@ mod layout_motion_tests {
     /// bit-identically to a build without the builtin.
     #[test]
     fn a_still_box_is_placed_by_its_layout_rect() {
-        let rect = ResolvedRect::new(12.5, 4.25, 100.0, 40.0);
+        let rect = ResolvedRect::builder()
+            .x(12.5)
+            .y(4.25)
+            .width(100.0)
+            .height(40.0)
+            .build();
         let node = a_box(rect);
 
         assert_eq!(node.painted_rect(), rect);
@@ -93,7 +98,14 @@ mod layout_motion_tests {
     /// A gliding box is drawn where it came from, not where layout put it.
     #[test]
     fn a_gliding_box_is_placed_by_its_offset() {
-        let mut node = a_box(ResolvedRect::new(100.0, 50.0, 20.0, 20.0));
+        let mut node = a_box(
+            ResolvedRect::builder()
+                .x(100.0)
+                .y(50.0)
+                .width(20.0)
+                .height(20.0)
+                .build(),
+        );
         node.layout_offset = Some(LayoutOffset::new(-40.0, 8.0));
 
         let painted = node.painted_rect();
@@ -137,7 +149,12 @@ mod layout_motion_tests {
         arena.set_layout_offset(id, Some(LayoutOffset::new(16.0, 0.0)));
         // Two seeds in one pass telescope into one displacement on the offset, so the phase walk
         // hands the box out once — there is no entry to duplicate.
-        arena.get_mut(id).layout_offset.as_mut().expect("moving").seed(4.0, 0.0);
+        arena
+            .get_mut(id)
+            .layout_offset
+            .as_mut()
+            .expect("moving")
+            .seed(4.0, 0.0);
 
         assert_eq!(run_layout_motion(&mut arena, 1.0 / 60.0, 1.0), 1);
         assert_eq!(arena.nodes_in_phase(SlotPhase::Moving).len(), 1);
@@ -162,7 +179,14 @@ mod layout_motion_tests {
     #[test]
     fn seeding_is_off_by_default() {
         let mut arena = TreeArena::new();
-        let id = arena.insert(a_box(ResolvedRect::new(10.0, 0.0, 20.0, 20.0)));
+        let id = arena.insert(a_box(
+            ResolvedRect::builder()
+                .x(10.0)
+                .y(0.0)
+                .width(20.0)
+                .height(20.0)
+                .build(),
+        ));
 
         arena.seed_layout_offset(id, -10.0, 0.0);
 

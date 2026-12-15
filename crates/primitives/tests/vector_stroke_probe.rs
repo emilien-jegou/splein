@@ -24,7 +24,12 @@ fn mounted(build: impl FnOnce() -> Element) -> Engine {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed("root", build);
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 100);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(100)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -99,8 +104,16 @@ fn a_dash_written_in_a_view_reaches_the_scene() {
         .into_element()
     });
     let stroke = drawn_stroke(&engine).expect("the view's stroke reached the scene");
-    assert_eq!(stroke.pattern(), &[4.0, 2.0], "the dashes are the geometry's");
+    assert_eq!(
+        stroke.pattern(),
+        &[4.0, 2.0],
+        "the dashes are the geometry's"
+    );
     assert_eq!(stroke.offset, 1.0, "and the phase starts a unit in");
-    assert_eq!(stroke.cap, riode_core::foundation::Cap::Round, "with round ends");
+    assert_eq!(
+        stroke.cap,
+        riode_core::foundation::Cap::Round,
+        "with round ends"
+    );
     assert_eq!(stroke.color, Color::WHITE);
 }

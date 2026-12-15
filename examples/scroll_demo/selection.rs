@@ -72,7 +72,7 @@ pub fn EditableLine() -> impl IntoElement {
             color=INK
             w="fill"
             editable
-            caret-fill={caret_ink()}
+            caret-fill=caret_ink()
             on:input=on_input
         >{value}</text>
     }
@@ -97,7 +97,7 @@ pub fn CappedField() -> impl IntoElement {
                     editable
                     single-line
                     max-chars=24
-                    caret-fill={caret_ink()}
+                    caret-fill=caret_ink()
                     on:input=on_input
                 >{value}</text>
             </row>
@@ -115,8 +115,8 @@ pub fn SelectionLine(text: &'static str, band: bool) -> impl IntoElement {
             color=INK
             w="fill"
             selectable
-            selection-fill={selection_ink_active(band)}
-            caret-fill={caret_ink()}
+            selection-fill=selection_ink_active(band)
+            caret-fill=caret_ink()
         >{text}</text>
     }
 }

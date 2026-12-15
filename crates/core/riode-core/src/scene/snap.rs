@@ -58,12 +58,12 @@ pub fn quantize_y(pos: f32) -> (i32, u8) {
 pub fn integerize_damage(rect: &ResolvedRect) -> ResolvedRect {
     let x0 = rect.x.floor();
     let y0 = rect.y.floor();
-    ResolvedRect::new(
-        x0,
-        y0,
-        (rect.right().ceil() - x0).max(0.0),
-        (rect.bottom().ceil() - y0).max(0.0),
-    )
+    ResolvedRect::builder()
+        .x(x0)
+        .y(y0)
+        .width((rect.right().ceil() - x0).max(0.0))
+        .height((rect.bottom().ceil() - y0).max(0.0))
+        .build()
 }
 
 /// A rect whose edges sit on the device grid, expressed in the space it arrived in.
@@ -93,18 +93,20 @@ pub fn align_to_device(rect: &ResolvedRect, scale: f32) -> ResolvedRect {
     if !(scale.is_finite() && scale > 0.0) {
         return *rect;
     }
-    let device = align_device_rect(&ResolvedRect::new(
-        rect.x * scale,
-        rect.y * scale,
-        rect.width * scale,
-        rect.height * scale,
-    ));
-    ResolvedRect::new(
-        device.x / scale,
-        device.y / scale,
-        device.width / scale,
-        device.height / scale,
-    )
+    let device = align_device_rect(
+        &ResolvedRect::builder()
+            .x(rect.x * scale)
+            .y(rect.y * scale)
+            .width(rect.width * scale)
+            .height(rect.height * scale)
+            .build(),
+    );
+    ResolvedRect::builder()
+        .x(device.x / scale)
+        .y(device.y / scale)
+        .width(device.width / scale)
+        .height(device.height / scale)
+        .build()
 }
 
 /// The same rule in the space the pixels are actually in: each edge to the nearest whole device
@@ -122,7 +124,12 @@ pub fn align_device_rect(rect: &ResolvedRect) -> ResolvedRect {
     // box collapses to nothing, and rounding its two edges independently is what keeps it nothing.
     let x1 = rect.right().round().max(x0);
     let y1 = rect.bottom().round().max(y0);
-    ResolvedRect::new(x0, y0, x1 - x0, y1 - y0)
+    ResolvedRect::builder()
+        .x(x0)
+        .y(y0)
+        .width(x1 - x0)
+        .height(y1 - y0)
+        .build()
 }
 
 #[cfg(test)]
@@ -148,17 +155,38 @@ mod tests {
         for scale in [1.0_f32, 1.25, 1.5, 2.0, 3.0] {
             let points = one.points(scale);
             // The rule as the engine has it when it paints: the box's device rect.
-            let device = ResolvedRect::new(0.0, 8.3 * scale, 40.0 * scale, points * scale);
+            let device = ResolvedRect::builder()
+                .x(0.0)
+                .y(8.3 * scale)
+                .width(40.0 * scale)
+                .height(points * scale)
+                .build();
             let aligned = align_device_rect(&device);
             assert_eq!(
                 aligned.height, 1.0,
                 "at dsf {scale} a 1px rule is {} device pixels tall",
                 aligned.height
             );
-            assert_eq!(aligned.y.fract(), 0.0, "at dsf {scale} it starts on a pixel");
-            assert_eq!(aligned.bottom().fract(), 0.0, "at dsf {scale} it ends on a pixel");
+            assert_eq!(
+                aligned.y.fract(),
+                0.0,
+                "at dsf {scale} it starts on a pixel"
+            );
+            assert_eq!(
+                aligned.bottom().fract(),
+                0.0,
+                "at dsf {scale} it ends on a pixel"
+            );
             // And the logical door agrees: the box it hands back is the same one device pixel.
-            let via_logical = align_to_device(&ResolvedRect::new(0.0, 8.3, 40.0, points), scale);
+            let via_logical = align_to_device(
+                &ResolvedRect::builder()
+                    .x(0.0)
+                    .y(8.3)
+                    .width(40.0)
+                    .height(points)
+                    .build(),
+                scale,
+            );
             assert!(
                 (via_logical.height * scale - 1.0).abs() < 1e-4,
                 "at dsf {scale} the logical door is {} device pixels tall",
@@ -176,8 +204,24 @@ mod tests {
     fn two_boxes_that_share_a_logical_edge_share_one_device_edge() {
         for scale in [1.0_f32, 1.25, 1.5, 2.0] {
             let seam = 10.26_f32;
-            let left = align_to_device(&ResolvedRect::new(0.0, 0.0, seam, 20.0), scale);
-            let right = align_to_device(&ResolvedRect::new(seam, 0.0, 20.0, 20.0), scale);
+            let left = align_to_device(
+                &ResolvedRect::builder()
+                    .x(0.0)
+                    .y(0.0)
+                    .width(seam)
+                    .height(20.0)
+                    .build(),
+                scale,
+            );
+            let right = align_to_device(
+                &ResolvedRect::builder()
+                    .x(seam)
+                    .y(0.0)
+                    .width(20.0)
+                    .height(20.0)
+                    .build(),
+                scale,
+            );
             assert_eq!(
                 left.right(),
                 right.x,
@@ -196,9 +240,24 @@ mod tests {
     #[test]
     fn an_aligned_rect_is_already_the_damage_band_it_asks_for() {
         for raw in [
-            ResolvedRect::new(3.4, 8.3, 11.7, 0.6667),
-            ResolvedRect::new(0.0, 0.0, 1440.5, 900.5),
-            ResolvedRect::new(-2.6, 7.5, 0.4, 0.4),
+            ResolvedRect::builder()
+                .x(3.4)
+                .y(8.3)
+                .width(11.7)
+                .height(0.6667)
+                .build(),
+            ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(1440.5)
+                .height(900.5)
+                .build(),
+            ResolvedRect::builder()
+                .x(-2.6)
+                .y(7.5)
+                .width(0.4)
+                .height(0.4)
+                .build(),
         ] {
             let aligned = align_device_rect(&raw);
             assert_eq!(
@@ -209,16 +268,29 @@ mod tests {
         }
         // And the logical door lands on the same device edges as the device door.
         for scale in [1.0_f32, 1.25, 1.5, 2.0] {
-            let raw = ResolvedRect::new(3.4, 8.3, 11.7, 0.6667);
+            let raw = ResolvedRect::builder()
+                .x(3.4)
+                .y(8.3)
+                .width(11.7)
+                .height(0.6667)
+                .build();
             let via_logical = align_to_device(&raw, scale);
-            let expected = align_device_rect(&ResolvedRect::new(
-                raw.x * scale,
-                raw.y * scale,
-                raw.width * scale,
-                raw.height * scale,
-            ));
-            assert!((via_logical.x * scale - expected.x).abs() < 1e-4, "x at {scale}");
-            assert!((via_logical.y * scale - expected.y).abs() < 1e-4, "y at {scale}");
+            let expected = align_device_rect(
+                &ResolvedRect::builder()
+                    .x(raw.x * scale)
+                    .y(raw.y * scale)
+                    .width(raw.width * scale)
+                    .height(raw.height * scale)
+                    .build(),
+            );
+            assert!(
+                (via_logical.x * scale - expected.x).abs() < 1e-4,
+                "x at {scale}"
+            );
+            assert!(
+                (via_logical.y * scale - expected.y).abs() < 1e-4,
+                "y at {scale}"
+            );
             assert!(
                 ((via_logical.right() - via_logical.x) * scale - expected.width).abs() < 1e-4,
                 "width at {scale}"
@@ -230,7 +302,12 @@ mod tests {
     /// zero — the same fallback the engine applies to a surface with no scale factor at all.
     #[test]
     fn a_nonsense_scale_is_not_applied() {
-        let rect = ResolvedRect::new(1.3, 2.7, 10.0, 20.0);
+        let rect = ResolvedRect::builder()
+            .x(1.3)
+            .y(2.7)
+            .width(10.0)
+            .height(20.0)
+            .build();
         for scale in [0.0, -2.0, f32::NAN, f32::INFINITY] {
             assert_eq!(align_to_device(&rect, scale), rect, "scale {scale}");
         }

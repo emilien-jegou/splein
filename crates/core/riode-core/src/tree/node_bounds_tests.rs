@@ -16,9 +16,8 @@ impl Primitive for Inked {
         _state: &mut NodeState,
         _ctx: &MeasureCtx,
     ) -> crate::foundation::IntrinsicSize {
-        let px = |value: f32| {
-            crate::foundation::Px::new(value).unwrap_or(crate::foundation::Px::ZERO)
-        };
+        let px =
+            |value: f32| crate::foundation::Px::new(value).unwrap_or(crate::foundation::Px::ZERO);
         crate::foundation::IntrinsicSize::of(px(100.0), px(40.0))
     }
 
@@ -43,7 +42,12 @@ impl Primitive for Inked {
 /// A leaf node 100×40 at the origin, its content reaching `reach` past every edge.
 fn leaf(reach: f32) -> LayoutNode {
     let mut node = LayoutNode::default();
-    node.resolved_rect = ResolvedRect::new(0.0, 0.0, 100.0, 40.0);
+    node.resolved_rect = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(100.0)
+        .height(40.0)
+        .build();
     node.kind = NodeKind::Leaf(std::rc::Rc::new(Inked(reach)));
     node
 }

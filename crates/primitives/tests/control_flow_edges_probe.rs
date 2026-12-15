@@ -16,8 +16,8 @@ use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
-use riode_primitives_macros::view;
 use riode_macros::component;
+use riode_primitives_macros::view;
 
 /// What a `match` scrutinee can be, so the arms are Rust's patterns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +44,11 @@ mod component_child {
 
     /// The compile claim: a chain, a match and a loop are all acceptable as a component's children.
     #[allow(dead_code)]
-    fn carded(open: Signal<bool>, status: Signal<Status>, rows: Signal<Vec<u32>>) -> impl IntoElement {
+    fn carded(
+        open: Signal<bool>,
+        status: Signal<Status>,
+        rows: Signal<Vec<u32>>,
+    ) -> impl IntoElement {
         view! {
             <Card>
                 if open.get() {
@@ -79,7 +83,12 @@ mod component_child {
                 .into_element()
             })
         };
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(240)
+            .height(120)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -144,12 +153,20 @@ mod scanning_and_hygiene {
                 .into_element()
             })
         };
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(240)
+            .height(120)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
         let children = engine.with_arena(|arena, root| arena.children(root).len());
-        assert_eq!(children, 3, "the two runs and the branch's child, in that order");
+        assert_eq!(
+            children, 3,
+            "the two runs and the branch's child, in that order"
+        );
     }
 }
 
@@ -189,7 +206,12 @@ mod conditional_children {
             }
             .into_element()
         });
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(240)
+            .height(120)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();

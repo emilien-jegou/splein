@@ -18,8 +18,8 @@ use riode::prelude::*;
 use riode::reactive::{Cx, ReactiveRuntime};
 use riode::runtime::Engine;
 use riode::scene::{
-    chunk_base, lower_chunk, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, PlacedSceneImage,
-    SceneSink,
+    chunk_base, lower_chunk, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial,
+    PlacedSceneImage, SceneSink,
 };
 
 thread_local! {
@@ -107,7 +107,8 @@ impl SceneSink for Drawn {
         self.0.push(u8::MAX);
     }
     fn scene_image(&mut self, drawn: &PlacedSceneImage<'_>) {
-        self.0.push(drawn.image.frame().data.first().copied().unwrap_or(0));
+        self.0
+            .push(drawn.image.frame().data.first().copied().unwrap_or(0));
     }
 }
 
@@ -126,7 +127,12 @@ impl Harness {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root = cx.enter_keyed("root", || clip::Clip().into_element());
-        let engine = Engine::with_runtime(Rc::clone(&runtime), root, 16, 16);
+        let engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(16)
+            .height(16)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         let mut harness = Self {
             engine,
@@ -168,7 +174,11 @@ fn the_first_frame_is_on_screen_before_anything_ticks() {
 
     let drawn = harness.engine.scene().iter().count();
     assert!(drawn > 0, "the clip draws at all");
-    assert_eq!(player().size(), (4, 4), "the decoder reported its frame size");
+    assert_eq!(
+        player().size(),
+        (4, 4),
+        "the decoder reported its frame size"
+    );
 }
 
 #[test]

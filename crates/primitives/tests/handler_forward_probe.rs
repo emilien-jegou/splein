@@ -16,8 +16,8 @@ use riode_core::dsl::{Element, IntoElement};
 use riode_core::input::event::PointerEvent;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_primitives_macros::{view, Props};
 use riode_macros::component;
+use riode_primitives_macros::{view, Props};
 
 mod probe {
     use super::*;
@@ -50,7 +50,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root = cx.enter_keyed("probe", build);
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 100);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(200)
+            .height(100)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -71,7 +76,11 @@ mod probe {
             .into_element()
         });
 
-        assert_eq!(presses.get(), 1, "the stored handler arrived as the slot's closure");
+        assert_eq!(
+            presses.get(),
+            1,
+            "the stored handler arrived as the slot's closure"
+        );
     }
 
     /// A member the caller left empty forwards a closure that bubbles: the press keeps walking.
@@ -110,6 +119,10 @@ mod probe {
             .into_element()
         });
 
-        assert_eq!(outer_presses.get(), 0, "`Propagation::Stop` survived the forward");
+        assert_eq!(
+            outer_presses.get(),
+            0,
+            "`Propagation::Stop` survived the forward"
+        );
     }
 }

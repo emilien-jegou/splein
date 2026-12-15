@@ -50,7 +50,12 @@ fn run_selftest(version_fn: usize, root_fn: usize) -> i32 {
         };
 
         let tree = cx.enter_keyed("root", || factory());
-        let mut engine = riode::runtime::Engine::with_runtime(Rc::clone(&runtime), tree, 500, 560);
+        let mut engine = riode::runtime::Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(tree)
+            .width(500)
+            .height(560)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.set_root_factory(Rc::clone(&factory));
         engine.advance(1.0 / 60.0);

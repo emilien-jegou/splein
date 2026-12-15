@@ -16,13 +16,13 @@ fn item_with(entries: &[(&str, Value)]) -> (Rc<RefCell<ReactiveRuntime>>, impl D
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let ambient = ambient_guard(&runtime);
     let group = PropertyGroup::detached(Rc::clone(&runtime));
-    let item = TrayItem::new(
-        Rc::clone(&runtime),
-        group,
-        "org.kde.StatusNotifierItem-1-1/StatusNotifierItem".into(),
-        "org.kde.StatusNotifierItem-1-1".into(),
-        "/StatusNotifierItem".into(),
-    );
+    let item = TrayItem::builder()
+        .runtime(Rc::clone(&runtime))
+        .group(group)
+        .address("org.kde.StatusNotifierItem-1-1/StatusNotifierItem".into())
+        .bus("org.kde.StatusNotifierItem-1-1".into())
+        .path("/StatusNotifierItem".into())
+        .build();
     let mut map = HashMap::new();
     for (key, value) in entries {
         map.insert(key.to_string(), owned(value.clone()));
@@ -33,8 +33,10 @@ fn item_with(entries: &[(&str, Value)]) -> (Rc<RefCell<ReactiveRuntime>>, impl D
 
 #[test]
 fn an_item_reads_its_identity() {
-    let (_rt, _ambient, item) =
-        item_with(&[("Id", Value::from("nm-applet")), ("Title", Value::from("Network"))]);
+    let (_rt, _ambient, item) = item_with(&[
+        ("Id", Value::from("nm-applet")),
+        ("Title", Value::from("Network")),
+    ]);
     assert_eq!(item.id().get(), "nm-applet");
     assert_eq!(item.title().get(), "Network");
     assert_eq!(

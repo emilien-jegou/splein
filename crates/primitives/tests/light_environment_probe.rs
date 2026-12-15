@@ -21,8 +21,8 @@ use riode_core::reactive::context::Data;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::{chunk_base, lower_chunk, PlacedMaterial, SceneSink};
-use riode_primitives::group::group;
 use riode_primitives::foundation::{LightEnvironment, LIGHT};
+use riode_primitives::group::group;
 use riode_primitives::props::shadow;
 use riode_primitives::Shadow;
 
@@ -44,7 +44,7 @@ impl SceneSink for Surfaces {
 /// is what "the declaration arrived" means: a pass that never saw the light writes the default
 /// direction instead.
 fn lanes_of(paint: &LayerPaint) -> Vec<f32> {
-    let geo = Geo::new(64.0, 64.0, [6.0; 4], 0.0);
+    let geo = Geo::new([64.0, 64.0], [6.0; 4], 0.0);
     let mut lanes = Vec::new();
     // A shadow lands in the `underlay` slot, not `surface`: it is painted behind the box's own
     // content. Every chain a box carries is read, so the probe follows the slot rather than assuming one.
@@ -77,16 +77,17 @@ fn surfaces_of(declared: Option<LightEnvironment>) -> Vec<f32> {
         match declared {
             Some(env) => group()
                 .col()
-                .child(
-                    group()
-                        .provider(Data::live(cx.signal(env)))
-                        .child(card()),
-                )
+                .child(group().provider(Data::live(cx.signal(env))).child(card()))
                 .into_element(),
             None => group().col().child(card()).into_element(),
         }
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 64, 64);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(64)
+        .height(64)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

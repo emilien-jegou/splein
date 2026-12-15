@@ -1,20 +1,16 @@
 // Single responsibility: Tests for the presence DSL hooks.
 
-
-use super::*;
 use super::super::imports::ChildSegment;
 use super::super::imports::Mode;
-use super::super::presence_exit::{Base, ExitRun};
 use super::super::imports::{Engine, FrameReport, Key, Position, Transform};
+use super::super::presence_exit::{Base, ExitRun};
+use super::*;
 use std::rc::Rc;
 
 #[test]
 fn the_exit_grammar_parses_pairs_and_refuses_garbage() {
-    let decl = ExitDeclaration::parse(
-        "opacity 0 y -20",
-        Transition::ease(0.2).out_cubic(),
-    )
-    .expect("valid pairs parse");
+    let decl = ExitDeclaration::parse("opacity 0 y -20", Transition::ease(0.2).out_cubic())
+        .expect("valid pairs parse");
     assert_eq!(decl.targets.opacity, Some(0.0));
     assert_eq!(decl.targets.y, Some(-20.0));
     assert_eq!(decl.targets.x, None);
@@ -54,17 +50,13 @@ fn the_grammar_takes_timing_words() {
 
 #[test]
 fn the_enter_run_glide_starts_at_the_target_and_lands_at_the_base() {
-    let decl = ExitDeclaration::parse(
-        "opacity 0 y 20",
-        Transition::ease(0.2),
-    )
-    .unwrap();
-    let mut run = ExitRun::start_entered(
-        decl.transition,
-        decl.targets,
-        Base::default(),
-        0.0,
-    );
+    let decl = ExitDeclaration::parse("opacity 0 y 20", Transition::ease(0.2)).unwrap();
+    let mut run = ExitRun::start_entered()
+        .transition(decl.transition)
+        .targets(decl.targets)
+        .base(Base::default())
+        .stagger_secs(0.0)
+        .call();
     assert_eq!(run.alpha(), Some(0.0), "frame 0 is the declared from-state");
     assert_eq!(run.offset().1, Some(20.0));
     run.advance(0.1);
@@ -78,12 +70,12 @@ fn the_enter_run_glide_starts_at_the_target_and_lands_at_the_base() {
 #[test]
 fn stagger_delays_the_run() {
     let decl = ExitDeclaration::parse("opacity 0", Transition::ease(0.2)).unwrap();
-    let mut run = ExitRun::start_entered(
-        decl.transition,
-        decl.targets,
-        Base::default(),
-        0.1,
-    );
+    let mut run = ExitRun::start_entered()
+        .transition(decl.transition)
+        .targets(decl.targets)
+        .base(Base::default())
+        .stagger_secs(0.1)
+        .call();
     run.advance(0.05);
     assert_eq!(run.alpha(), Some(0.0), "still held at the from-value");
     run.advance(0.05);
@@ -107,7 +99,10 @@ fn the_run_glides_from_the_sit_value_and_lands_on_the_target() {
     );
     assert_eq!(run.alpha(), Some(1.0));
     run.advance(0.1);
-    assert!((run.alpha().unwrap() - 0.5).abs() < 1e-4, "halfway at half time");
+    assert!(
+        (run.alpha().unwrap() - 0.5).abs() < 1e-4,
+        "halfway at half time"
+    );
     assert!((run.offset().1.unwrap() + 20.0).abs() < 1e-2);
     assert!(!run.advance(0.05), "not done at 0.15s of 0.2s");
     assert!(run.advance(0.1), "done at 0.25s");
@@ -137,8 +132,12 @@ fn group_def(
         key: key.map(Key::from),
         providers: Vec::new(),
         core: Default::default(),
-        width: Some(crate::foundation::Sizing::of(crate::foundation::Size::Fixed(100.0))),
-        height: Some(crate::foundation::Sizing::of(crate::foundation::Size::Fixed(100.0))),
+        width: Some(crate::foundation::Sizing::of(
+            crate::foundation::Size::Fixed(100.0),
+        )),
+        height: Some(crate::foundation::Sizing::of(
+            crate::foundation::Size::Fixed(100.0),
+        )),
         transform: Transform::IDENTITY,
         paint: Default::default(),
         layout: Default::default(),
@@ -178,7 +177,9 @@ fn exit_of(spec: &str, secs: f32) -> Option<ExitDeclaration> {
 fn leaver_element() -> Element {
     Element::new(group_def(
         Some("leaver"),
-        EXIT_TEST.with(|e| e.get()).then(|| exit_of("opacity 0 y -20", 0.2).unwrap()),
+        EXIT_TEST
+            .with(|e| e.get())
+            .then(|| exit_of("opacity 0 y -20", 0.2).unwrap()),
         Vec::new(),
     ))
 }
@@ -209,8 +210,12 @@ fn leaver_engine() -> (Engine, Signal<bool>) {
         key: None,
         providers: Vec::new(),
         core: Default::default(),
-        width: Some(crate::foundation::Sizing::of(crate::foundation::Size::Fixed(400.0))),
-        height: Some(crate::foundation::Sizing::of(crate::foundation::Size::Fixed(300.0))),
+        width: Some(crate::foundation::Sizing::of(
+            crate::foundation::Size::Fixed(400.0),
+        )),
+        height: Some(crate::foundation::Sizing::of(
+            crate::foundation::Size::Fixed(300.0),
+        )),
         transform: Transform::IDENTITY,
         paint: Default::default(),
         layout: Default::default(),
@@ -255,7 +260,10 @@ fn a_removed_child_without_exit_purges_immediately() {
     engine.frame();
     engine.advance(1.0 / 60.0);
     engine.frame();
-    assert!(engine.rect(Key::from("leaver")).is_none(), "gone without exit");
+    assert!(
+        engine.rect(Key::from("leaver")).is_none(),
+        "gone without exit"
+    );
     EXIT_TEST.with(|e| e.set(true));
 }
 
@@ -319,13 +327,15 @@ fn a_departure_is_inherited_and_the_purge_waits_for_the_subtree() {
     let watched = on;
     let segments = vec![ChildSegment::Dynamic(Rc::new(move || {
         if watched.get() {
-            vec![Element::new(group_def(Some("outer"), exit_of("opacity 0", 0.12), vec![
-                ChildSegment::Static(vec![Element::new(group_def(
+            vec![Element::new(group_def(
+                Some("outer"),
+                exit_of("opacity 0", 0.12),
+                vec![ChildSegment::Static(vec![Element::new(group_def(
                     Some("inner"),
                     exit_of("opacity 0", 0.2),
                     Vec::new(),
-                ))]),
-            ]))]
+                ))])],
+            ))]
         } else {
             vec![]
         }

@@ -2,13 +2,13 @@
 // differently sized glass cards, each rendered by one upstream implementation's shader, and a
 // bar with Apple's variable blur on it.
 
-use riode::prelude::*;
 use riode::paint::props::*;
 use riode::paint::Fill;
+use riode::prelude::*;
 
 use crate::content::*;
 use crate::labs::android::lab_android;
-use crate::labs::glassen::{glassen, lab_glassen};
+use crate::labs::glassen::{glassen, lab_glassen, GlassenSettings};
 use crate::labs::kit::lab_kit;
 use crate::labs::mac26::lab_mac26;
 use crate::labs::mac27::lab_mac27;
@@ -53,7 +53,7 @@ pub fn Page() -> impl IntoElement {
                 cursor_move.set(e.position);
             }}
         >
-            <scroll axis="y" w="fill" h="fill" handle=sc thumb-fill={thumb_ink()}>
+            <scroll axis="y" w="fill" h="fill" handle=sc thumb-fill=thumb_ink()>
                 <g w="fill" h=CONTENT_HEIGHT>
                     // Painted first, so it sits behind every card and in front of the page:
                     // exactly what a card's backdrop snapshot holds, and a word gives a lens
@@ -62,8 +62,8 @@ pub fn Page() -> impl IntoElement {
                     // takes `absolute x/y` and the one the disc used — and the `<col>` centres
                     // its child. A `<g>` refuses `place`, and a flow tag does not place itself.
                     <g absolute x=ox y=oy w=CURSOR_BOX h=CURSOR_BOX>
-                        <col w="fill" h="fill" place="center">
-                            <text fs=28.0 fw=700 color=INK>{"glass"}</text>
+                        <col w="fill" h="fill" place="center" >
+                            {"glass"}
                         </col>
                     </g>
 
@@ -88,7 +88,12 @@ pub fn Page() -> impl IntoElement {
                                 w=280.0
                                 h=200.0
                                 rounded=26.0
-                                glassen=(50.0, 1.8, 1.0, 1.0)>
+                                glassen={|| GlassenSettings {
+                                    refraction: 50.0,
+                                    dispersion: 1.8,
+                                    shadow: 1.0,
+                                    highlights: 1.0,
+                                }}>
                                 <CardText title="GLASSEN" note="elastic orb, 7-tap spectrum, ring shadow" />
                             </col>
                         </row>

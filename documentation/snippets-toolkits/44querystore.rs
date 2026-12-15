@@ -18,14 +18,14 @@ pub fn Pg44_Profile(id: u32) -> impl IntoElement {
         <col gap=4>
             // four states, one branch each: the status is a signal, so only the
             // run that reads it re-runs
-            match (profile.status)() {
+            match profile.status.get() {
                 QueryStatus::Idle | QueryStatus::Pending => { <text fs=13>"loading…"</text> }
                 QueryStatus::Success => {
-                    <text fs=13>{(profile.data)().unwrap_or_default()}</text>
+                    <text fs=13>{profile.data.get().unwrap_or_default()}</text>
                 }
                 QueryStatus::Error => {
                     <text fs=13 color="#EF4444">
-                        {(profile.error)().map(|e| e.to_string()).unwrap_or_default()}
+                        {profile.error.get().map(|e| e.to_string()).unwrap_or_default()}
                     </text>
                 }
             }

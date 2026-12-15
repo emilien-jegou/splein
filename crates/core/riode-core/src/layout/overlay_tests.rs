@@ -2,9 +2,9 @@
 // not only in the parent-relative field — and that the box an inside-the-window popup draws itself in
 // is placed, sized, measured and reachable where it is drawn.
 
+use super::super::dsl::popup_overlay::probe;
 use super::engine::layout_node_full;
 use super::imports::*;
-use super::super::dsl::popup_overlay::probe;
 use super::LayoutResult;
 
 const WINDOW: (f32, f32) = (400.0, 300.0);
@@ -38,12 +38,22 @@ fn a_fixed_box_is_where_its_insets_say_in_absolute_coordinates() {
     );
     assert_eq!(
         arena.get(toast).absolute_rect,
-        ResolvedRect::new(10.0, 20.0, 100.0, 40.0),
+        ResolvedRect::builder()
+            .x(10.0)
+            .y(20.0)
+            .width(100.0)
+            .height(40.0)
+            .build(),
         "the box the insets state, in the space the window is in"
     );
     assert_eq!(
         arena.get(toast).resolved_rect,
-        ResolvedRect::new(10.0, 20.0, 100.0, 40.0),
+        ResolvedRect::builder()
+            .x(10.0)
+            .y(20.0)
+            .width(100.0)
+            .height(40.0)
+            .build(),
         "and its parent-relative field, which the page's own origin does not move"
     );
 }
@@ -72,7 +82,12 @@ fn the_popup_box_lands_at_its_anchor_at_its_stated_size() {
     let window = placed();
     assert_eq!(
         window.arena.get(window.marker).absolute_rect,
-        ResolvedRect::new(40.0, 44.0, 240.0, 180.0),
+        ResolvedRect::builder()
+            .x(40.0)
+            .y(44.0)
+            .width(240.0)
+            .height(180.0)
+            .build(),
         "below a trigger at (40, 16) with height 28, and 240×180 as stated"
     );
 }
@@ -84,7 +99,12 @@ fn the_content_is_measured_inside_the_popup_box() {
     let window = placed();
     assert_eq!(
         window.arena.get(window.content).resolved_rect,
-        ResolvedRect::new(0.0, 0.0, 240.0, 180.0),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(240.0)
+            .height(180.0)
+            .build(),
         "a `fill` child of the popup's box is the box"
     );
     assert_eq!(
@@ -100,15 +120,27 @@ fn the_content_is_measured_inside_the_popup_box() {
 #[test]
 fn the_backdrop_fills_the_window_rather_than_the_popup() {
     let window = placed();
-    let backdrop = window.backdrop.expect("a dismissible menu carries its backdrop");
+    let backdrop = window
+        .backdrop
+        .expect("a dismissible menu carries its backdrop");
     assert_eq!(
         window.arena.get(backdrop).absolute_rect,
-        ResolvedRect::new(0.0, 0.0, WINDOW.0, WINDOW.1),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WINDOW.0)
+            .height(WINDOW.1)
+            .build(),
         "the whole window, at its origin"
     );
     assert_eq!(
         window.arena.get(backdrop).resolved_rect,
-        ResolvedRect::new(-40.0, -44.0, WINDOW.0, WINDOW.1),
+        ResolvedRect::builder()
+            .x(-40.0)
+            .y(-44.0)
+            .width(WINDOW.0)
+            .height(WINDOW.1)
+            .build(),
         "parent-relative, which is why the absolute rect is the number every reader uses"
     );
 }
@@ -118,7 +150,9 @@ fn the_backdrop_fills_the_window_rather_than_the_popup() {
 #[test]
 fn a_press_outside_the_menu_lands_on_the_backdrop() {
     let window = placed();
-    let backdrop = window.backdrop.expect("a dismissible menu carries its backdrop");
+    let backdrop = window
+        .backdrop
+        .expect("a dismissible menu carries its backdrop");
     let chain: Vec<NodeId> = hit_chain(&window.arena, window.root, Point::new(350.0, 250.0))
         .into_iter()
         .map(|hit| hit.id)
@@ -128,7 +162,10 @@ fn a_press_outside_the_menu_lands_on_the_backdrop() {
         Some(&backdrop),
         "the topmost thing under a press that misses the menu is the box that dismisses it"
     );
-    assert!(!chain.contains(&window.marker), "and not the popup's own box");
+    assert!(
+        !chain.contains(&window.marker),
+        "and not the popup's own box"
+    );
 }
 
 /// A press *on* the menu reaches the menu. The chain stops at the topmost hit, so the backdrop being
@@ -136,7 +173,9 @@ fn a_press_outside_the_menu_lands_on_the_backdrop() {
 #[test]
 fn a_press_on_the_menu_reaches_the_menu_first() {
     let window = placed();
-    let backdrop = window.backdrop.expect("a dismissible menu carries its backdrop");
+    let backdrop = window
+        .backdrop
+        .expect("a dismissible menu carries its backdrop");
     let chain: Vec<NodeId> = hit_chain(&window.arena, window.root, Point::new(60.0, 60.0))
         .into_iter()
         .map(|hit| hit.id)

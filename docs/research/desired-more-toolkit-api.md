@@ -211,7 +211,7 @@ const [map, actions] = useMap<string, number>();
 
 // Riode — the signal *is* the container; methods are sugar over set/update
 let on = use_toggle(false);
-on.get(); on.toggle(); on.set_true();
+on(); on.toggle(); on.set_true();
 
 let count = use_counter(0);        // Signal<i32> + increment()/decrement()/reset()
 let tabs = use_map::<TabId, TabState>();
@@ -264,7 +264,7 @@ let click = use_throttled(&press, Duration::from_millis(50));
 let dead = use_countdown(deadline);      // Signal<Duration> + expired: Signal<bool>
 let sw = use_stopwatch();                // elapsed()/start()/stop()/reset()
 
-let tick = use_interval_when(move || visible.get(), Duration::from_secs(1));
+let tick = use_interval_when(move || visible(), Duration::from_secs(1));
 let away = use_idle(Duration::from_secs(300));   // Signal<bool>: screensaver, lock
 ```
 
@@ -347,7 +347,7 @@ const open = localStorage.getItem('sidebar.open') === 'true';   // stringly, syn
 
 // Riode — typed, reactive, one write-behind
 let open = use_stored("sidebar.open", false);     // Signal<bool>
-open.get();
+open();
 open.set(true);                                   // debounced flush, atomic
 
 let accent = use_stored_eq("accent", Color::WHITE, Equality::Always);
@@ -378,7 +378,7 @@ let prefs = use_record::<Prefs>("prefs")
     .default(Prefs::default())
     .call();
 
-prefs.get();                         // Prefs
+prefs();                         // Prefs
 prefs.update(|p| p.density = Density::Compact);
 ```
 
@@ -404,7 +404,7 @@ cache.match(req, { maxAge });
 
 // Riode
 let icons = use_cached::<IconSet>("icon-set", Duration::from_secs(86_400));
-icons.get();          // Option<IconSet> — None when absent, never a "loading"
+icons();          // Option<IconSet> — None when absent, never a "loading"
 icons.store(set);
 icons.invalidate();   // delete + notify
 ```
@@ -509,9 +509,9 @@ ambiguity that shows up as a mysterious timeout.
 
 ```rust
 let res = api.get("/users/{id}")
-    .path("id", &id.get())                    // path parameters, percent-encoded
+    .path("id", &id())                    // path parameters, percent-encoded
     .query("expand", "profile")               // query string, percent-encoded
-    .bearer(&token.get())
+    .bearer(&token())
     .header("accept", "application/json")
     .send(&cancel)?;                          // Result<Response, HookError>
 ```
@@ -606,7 +606,7 @@ navigator.onLine
 
 // Riode
 let online = use_online();       // Signal<bool>
-online.get();
+online();
 ```
 
 Source: the routing table plus a cheap TCP connect, behind one `Connectivity`
@@ -957,16 +957,16 @@ never a panic (a missing translation must not take down a bar).
 t('mail.unread', { count: 3 })
 
 // Riode
-i18n.t("mail.unread").count(3).get();            // String
-i18n.t("window.closed").arg("app", &name.get()); // -> a Computed<String> input
+i18n.t("mail.unread").count(3)();            // String
+i18n.t("window.closed").arg("app", &name()); // -> a Computed<String> input
 ```
 
-`.t()` returns a handle, `.get()` a `String`, and every argument may be a plain
-value or a readable — so the common case in a `view!` is one expression:
+`.t()` returns a handle, and calling the computed yields a `String`. Every
+argument may be a plain value or a readable — so the common case in a `view!` is one expression:
 
 ```rust
-<text>{i18n.t("mail.unread").count(unread.get()).get()}</text>
-<text>{i18n.t("window.closed").arg("app", &app_name).get()}</text>
+<text>{i18n.t("mail.unread").count(unread())()}</text>
+<text>{i18n.t("window.closed").arg("app", &app_name)()}</text>
 ```
 
 `.count(n)` selects the plural category through the catalog's own rule
@@ -1003,7 +1003,7 @@ formatDistanceToNow(date)
 
 // Riode — live: it ticks, and it reads the injected Clock (§0.2)
 let age = i18n.relative(updated_at);     // Signal<String>
-age.get();                               // "3 minutes ago" → "4 minutes ago" by itself
+age();                               // "3 minutes ago" → "4 minutes ago" by itself
 ```
 
 `relative` is a `Computed` over the injected clock with a coarse tick (the update
@@ -1017,7 +1017,7 @@ hour), so fifty timestamps on screen do not mean fifty tickers.
 
 // Riode — the missing half of use_wall_clock
 let zone = use_time_zone();          // Signal<TimeZone> — from TZ, then /etc/localtime
-zone.get();                          // TimeZone { name, offset, dst }
+zone();                          // TimeZone { name, offset, dst }
 zone.offset_at(instant);             // seconds, DST-correct for that date
 zone.is_dst_at(instant);
 ```
@@ -1234,7 +1234,7 @@ pub fn Status() -> impl IntoElement {
     let i18n = use_i18n().detect().call();
     let zone = use_time_zone();
     let now = use_wall_clock(Precision::Minute);            // io, still UTC
-    let weather = use_query(WeatherKey { city: city.get() })
+    let weather = use_query(WeatherKey { city: city() })
         .fetch(|k, cancel| api.get("/weather").query("city", &k.city).send_json(cancel))
         .stale_after(Duration::from_secs(600))
         .refetch_on_reconnect()
@@ -1242,9 +1242,9 @@ pub fn Status() -> impl IntoElement {
 
     view! {
         <g row gap=8 align_v="center">
-            <text>{i18n.time_with_zone(now.get(), zone.get()).get()}</text>
+            <text>{i18n.time_with_zone(now(), zone())()}</text>
             {match weather.data.get() {
-                Some(w) => view! { <text>{i18n.number(w.temp, NumberStyle::Decimal).get()}</text> },
+                Some(w) => view! { <text>{i18n.number(w.temp, NumberStyle::Decimal)()}</text> },
                 None => view! { <spinner /> },
             }}
         </g>
@@ -1283,7 +1283,7 @@ no `Vec<Modal>`.
 let raw = use_signal(String::new());
 let query = use_debounced(&raw, Duration::from_millis(180));      // util
 
-let hits = use_query(SearchKey { q: query.get() })
+let hits = use_query(SearchKey { q: query() })
     .when(query.map(|q| !q.is_empty()))
     .fetch(|k, cancel| api.get("/search").query("q", &k.q).send_json(cancel))
     .keep_previous()                     // the previous list stays while typing
@@ -1297,7 +1297,7 @@ view! {
         {|_, hit| view! {
             <g row gap=8>
                 <text>{hit.title.clone()}</text>
-                <text s=11>{i18n.t("search.score").count(hit.score).get()}</text>
+                <text s=11>{i18n.t("search.score").counthit.score.get()}</text>
             </g>
         }}
     </for>

@@ -4,7 +4,12 @@ use super::plan::GroupRecord;
 use super::*;
 
 fn region() -> ResolvedRect {
-    ResolvedRect::new(10.0, 20.0, 100.0, 50.0)
+    ResolvedRect::builder()
+        .x(10.0)
+        .y(20.0)
+        .width(100.0)
+        .height(50.0)
+        .build()
 }
 
 fn target(width: u32, height: u32) -> ResourceSpec {
@@ -58,7 +63,11 @@ fn a_backdrop_reading_group_names_the_level_it_samples() {
         .iter()
         .find(|read| read.resource == snapshot)
         .expect("a backdrop-reading chain names the capture it samples");
-    assert_eq!(read.lod, Some(2.4), "the level is the one the pass lands on");
+    assert_eq!(
+        read.lod,
+        Some(2.4),
+        "the level is the one the pass lands on"
+    );
     assert_eq!(
         plan.levels_live(),
         vec![LevelLive {
@@ -105,7 +114,10 @@ fn the_levels_a_chain_never_reaches_are_what_liveness_reports() {
     // A 3.512-texel sigma reads level 1, so six levels of chain are five passes too many.
     plan.record_group(reading(GroupPhase::Surface, 0, 1.0));
     let census = plan.census();
-    assert_eq!(census.levels_built, 7, "level 0 plus six downsampled levels");
+    assert_eq!(
+        census.levels_built, 7,
+        "level 0 plus six downsampled levels"
+    );
     assert_eq!(
         census.levels_read, 2,
         "levels 0 and 1 are the only ones a read reaches"
@@ -135,12 +147,7 @@ fn the_composite_of_a_closed_layer_samples_that_layers_capture() {
 #[test]
 fn the_plan_decides_the_chain_schedule() {
     let mut plan = FramePlan::new(320, 200);
-    let chain = plan.plan_chain(
-        GroupPhase::Surface,
-        &LayerPaint::default(),
-        region(),
-        None,
-    );
+    let chain = plan.plan_chain(GroupPhase::Surface, &LayerPaint::default(), region(), None);
     assert_eq!(chain.groups(), 1, "an empty paint is one fused group");
     assert_eq!(
         chain.targets().collect::<Vec<_>>(),
@@ -156,10 +163,7 @@ fn a_split_chain_ping_pongs_and_lands() {
     assert_eq!(chain_target(2, 3), Target::Surface);
     assert_eq!(
         ChainPlan::new(2).targets().collect::<Vec<_>>(),
-        vec![
-            (0, Target::Scratch { parity: 0 }),
-            (1, Target::Surface)
-        ]
+        vec![(0, Target::Scratch { parity: 0 }), (1, Target::Surface)]
     );
 }
 
@@ -199,7 +203,8 @@ fn a_version_a_later_node_reads_stays_resident() {
     plan.record_group(reading(GroupPhase::Composite, 0, 1.0));
     let census = plan.census();
     assert_eq!(
-        census.peak_bytes, capture(320, 200, 1).bytes(),
+        census.peak_bytes,
+        capture(320, 200, 1).bytes(),
         "level 0 is whole and level 1 is whole, so a chain that is read twice peaks at itself"
     );
 }

@@ -48,13 +48,18 @@ enum Shape {
     Grid { cols: usize },
 }
 
+#[bon::bon]
 impl Stagger {
     /// A run of `count` entries, each starting `delay` seconds after the one
     /// before it, beginning with the first.
     pub fn new(count: usize, delay: f32) -> Self {
         Self {
             count,
-            delay: if delay.is_finite() { delay.max(0.0) } else { 0.0 },
+            delay: if delay.is_finite() {
+                delay.max(0.0)
+            } else {
+                0.0
+            },
             from: StaggerFrom::First,
             shape: Shape::Run,
         }
@@ -71,12 +76,17 @@ impl Stagger {
     ///
     /// A zero `rows` or `cols` counts as one, so `grid(0, 4, …)` is a single
     /// row of four and `grid(3, 0, …)` a single column of three.
+    #[builder]
     pub fn grid(rows: usize, cols: usize, delay: f32, from: StaggerFrom) -> Self {
         let rows = rows.max(1);
         let cols = cols.max(1);
         Self {
             count: rows.saturating_mul(cols),
-            delay: if delay.is_finite() { delay.max(0.0) } else { 0.0 },
+            delay: if delay.is_finite() {
+                delay.max(0.0)
+            } else {
+                0.0
+            },
             from,
             shape: Shape::Grid { cols },
         }

@@ -47,9 +47,7 @@ pub(crate) fn stage_of(layer: &GlyphShadowLayer) -> ShadowStage {
 /// allocation pointer folded with the pen origin. A moved run is a new
 /// identity; a stationary one keeps its key (and its cached blur).
 pub(crate) fn run_identity(run: &Arc<riode_core::scene::GlyphRun>, origin: &Point) -> u64 {
-    (Arc::as_ptr(run) as u64)
-        ^ ((origin.x.to_bits() as u64) << 32)
-        ^ (origin.y.to_bits() as u64)
+    (Arc::as_ptr(run) as u64) ^ ((origin.x.to_bits() as u64) << 32) ^ (origin.y.to_bits() as u64)
 }
 
 /// The blur cache key: run identity + the layer's own parameters + the shadow
@@ -115,13 +113,13 @@ pub(crate) fn target_rect(
     let pad = sigma_device(layer.sigma, scale) * 3.0
         + layer.spread * scale
         + layer.dx.abs().max(layer.dy.abs()) * scale;
-    let snapped = ResolvedRect::new(
-        ink.x - pad,
-        ink.y - pad,
-        ink.width + 2.0 * pad,
-        ink.height + 2.0 * pad,
-    )
-    .snapped_to_texels();
+    let snapped = ResolvedRect::builder()
+        .x(ink.x - pad)
+        .y(ink.y - pad)
+        .width(ink.width + 2.0 * pad)
+        .height(ink.height + 2.0 * pad)
+        .build()
+        .snapped_to_texels();
     let (x0, y0) = (snapped.x.max(viewport.x), snapped.y.max(viewport.y));
     let (x1, y1) = (
         snapped.right().min(viewport.right()),
@@ -130,7 +128,14 @@ pub(crate) fn target_rect(
     if x1 <= x0 || y1 <= y0 {
         return None;
     }
-    Some(ResolvedRect::new(x0, y0, x1 - x0, y1 - y0))
+    Some(
+        ResolvedRect::builder()
+            .x(x0)
+            .y(y0)
+            .width(x1 - x0)
+            .height(y1 - y0)
+            .build(),
+    )
 }
 
 /// Device-space ink bounds of a vertex range: the union of the quads' corners.
@@ -145,7 +150,12 @@ pub(crate) fn verts_ink_bounds(verts: &[GlyphVertex]) -> ResolvedRect {
         x1 = x1.max(v.pos[0]);
         y1 = y1.max(v.pos[1]);
     }
-    ResolvedRect::new(x0, y0, x1 - x0, y1 - y0)
+    ResolvedRect::builder()
+        .x(x0)
+        .y(y0)
+        .width(x1 - x0)
+        .height(y1 - y0)
+        .build()
 }
 
 /// The kernel's vec4 row count (`PARAMS_LEN` weights, 16-byte stride).
@@ -170,110 +180,5 @@ pub(crate) struct FilterParams {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use riode_core::scene::glyph_shadow::GlyphShadowLayer;
-
-    fn layer(dx: f32, dy: f32, sigma: f32, spread: f32) -> GlyphShadowLayer {
-        GlyphShadowLayer { dx, dy, sigma, spread, opacity: 1.0 }
-    }
-
-    #[test]
-    fn a_soft_layer_reaches_the_blur_stage_instead_of_the_old_skip() {
-        // The stage the previous iteration warned about and dropped.
-        assert_eq!(stage_of(&layer(0.0, 2.0, 6.0, 0.0)), ShadowStage::Blur);
-        // Spread-only layers blur too (the dilate path), they do not skip.
-        assert_eq!(stage_of(&layer(0.0, 0.0, 0.0, 2.0)), ShadowStage::Blur);
-        assert_eq!(stage_of(&layer(0.0, 0.0, 0.0, 0.0)), ShadowStage::Skip);
-        assert_eq!(stage_of(&layer(2.0, 2.0, 0.0, 0.0)), ShadowStage::OffsetCopy);
-    }
-
-    #[test]
-    fn sigma_scales_with_the_device_ratio() {
-        assert_eq!(sigma_device(6.0, 1.0), 6.0);
-        assert_eq!(sigma_device(6.0, 2.0), 12.0, "logical px scaled by dpr");
-        assert_eq!(sigma_device(3.0, 0.5), 1.5);
-    }
-
-    #[test]
-    fn gaussian_kernel_is_normalised_symmetric_and_capped() {
-        let (w, half) = gaussian_weights(6.0);
-        assert_eq!(half, 18, "ceil(3 sigma)");
-        assert_eq!(w.len(), 2 * half + 1);
-        assert!((w.iter().sum::<f32>() - 1.0).abs() < 1e-4, "normalised");
-        assert!((w[0] - *w.last().unwrap()).abs() < 1e-6, "symmetric");
-        assert!(w[half] > w[half + 1], "peaked at the centre");
-        let (_, capped) = gaussian_weights(100.0);
-        assert_eq!(capped, MAX_HALF_WIDTH, "taps capped");
-        let (zero, zhalf) = gaussian_weights(0.0);
-        assert_eq!(zhalf, 0, "identity kernel");
-        assert_eq!(zero, vec![1.0]);
-    }
-
-    #[test]
-    fn cache_key_tracks_every_parameter_the_blur_depends_on() {
-        let id = 42u64;
-        let base = cache_key(id, &Color::BLACK, &layer(0.0, 2.0, 6.0, 0.0), 1.0);
-        assert_eq!(
-            base,
-            cache_key(id, &Color::BLACK, &layer(0.0, 2.0, 6.0, 0.0), 1.0),
-            "same everything, same key"
-        );
-        for (what, other) in [
-            ("offset", cache_key(id, &Color::BLACK, &layer(0.0, 3.0, 6.0, 0.0), 1.0)),
-            ("sigma", cache_key(id, &Color::BLACK, &layer(0.0, 2.0, 7.0, 0.0), 1.0)),
-            ("spread", cache_key(id, &Color::BLACK, &layer(0.0, 2.0, 6.0, 1.0), 1.0)),
-            ("opacity", cache_key(
-                id,
-                &Color::BLACK,
-                &GlyphShadowLayer { dx: 0.0, dy: 2.0, sigma: 6.0, spread: 0.0, opacity: 0.5 },
-                1.0,
-            )),
-            ("colour", cache_key(id, &Color::rgb(1.0, 0.0, 0.0), &layer(0.0, 2.0, 6.0, 0.0), 1.0)),
-            ("dpr", cache_key(id, &Color::BLACK, &layer(0.0, 2.0, 6.0, 0.0), 2.0)),
-            ("run", cache_key(43, &Color::BLACK, &layer(0.0, 2.0, 6.0, 0.0), 1.0)),
-        ] {
-            assert_ne!(base, other, "{what} must invalidate the cache key");
-        }
-    }
-
-    #[test]
-    fn a_moved_run_is_a_new_identity_a_stationary_one_keeps_its_key() {
-        let origin = Point::new(10.0, 20.0);
-        let run = Arc::new(riode_core::scene::GlyphRun { fonts: Vec::new(), lines: Vec::new() });
-        let a = run_identity(&run, &origin);
-        assert_eq!(a, run_identity(&run, &origin), "stationary run: same identity");
-        assert_ne!(
-            a,
-            run_identity(&run, &Point::new(10.5, 20.0)),
-            "a moved run re-renders (its identity changed)"
-        );
-    }
-
-    #[test]
-    fn target_rect_pads_by_reach_and_clamps_to_the_viewport() {
-        let viewport = ResolvedRect::new(0.0, 0.0, 100.0, 100.0);
-        let ink = ResolvedRect::new(10.0, 10.0, 20.0, 10.0);
-        // sigma 6 -> 3*6*1 = 18 pad; dy 2 -> +2; scale 1.
-        let t = target_rect(ink, &layer(0.0, 2.0, 6.0, 0.0), 1.0, &viewport).unwrap();
-        // Raw pad box -10..50.5, clamped to the viewport on the left.
-        assert_eq!((t.x, t.y), (0.0, 0.0));
-        assert!(t.right() >= ink.right() + 18.0, "right reach = 3 sigma");
-        assert!(t.bottom() >= ink.bottom() + 20.0, "bottom reach = 3 sigma + |dy|");
-        // Ink outside the viewport: nothing to paint.
-        assert!(target_rect(
-            ResolvedRect::new(200.0, 10.0, 20.0, 10.0),
-            &layer(0.0, 2.0, 6.0, 0.0),
-            1.0,
-            &viewport
-        )
-        .is_none());
-    }
-
-    #[test]
-    fn ink_bounds_are_the_vertex_union() {
-        let v = |x: f32, y: f32| GlyphVertex { pos: [x, y], uv: [0.0; 2], color: [0.0; 4] };
-        let b = verts_ink_bounds(&[v(5.0, 7.0), v(1.0, 9.0), v(3.0, 2.0)]);
-        assert_eq!((b.x, b.y, b.width, b.height), (1.0, 2.0, 4.0, 7.0));
-    }
-}
+#[path = "geometry_tests.rs"]
+mod tests;

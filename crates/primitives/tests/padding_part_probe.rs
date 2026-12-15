@@ -9,14 +9,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::axis::AxesGroup;
 use riode_core::dsl::element::Element;
+use riode_core::dsl::IntoElement;
 use riode_core::foundation::Padding;
-use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
+use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_primitives_macros::view;
 use riode_macros::{axes, component, expose};
+use riode_primitives_macros::view;
 
 mod probe {
     use super::*;
@@ -45,16 +45,16 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("live", || LiveProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 100, 100);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(100)
+            .height(100)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
-        let offset = |engine: &Engine| {
-            engine
-                .rect("inner")
-                .expect("the inner box is laid out")
-                .x
-        };
+        let offset = |engine: &Engine| engine.rect("inner").expect("the inner box is laid out").x;
         assert_eq!(offset(&engine), 4.0, "the padding the signal states");
 
         engine.queue_pointer_down(50.0, 50.0);
@@ -118,16 +118,16 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("margin-armed", || MarginArmedProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 100);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(200)
+            .height(100)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
-        let x = |engine: &Engine| {
-            engine
-                .rect("outer")
-                .expect("the armed box is laid out")
-                .x
-        };
+        let x = |engine: &Engine| engine.rect("outer").expect("the armed box is laid out").x;
         assert_eq!(x(&engine), 4.0, "the box's own `m` while the arm is off");
 
         engine.queue_pointer_down(50.0, 20.0);
@@ -149,17 +149,21 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("armed", || ArmedProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 100, 100);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(100)
+            .height(100)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
-        let offset = |engine: &Engine| {
-            engine
-                .rect("inner")
-                .expect("the inner box is laid out")
-                .x
-        };
-        assert_eq!(offset(&engine), 4.0, "the box's own `p` while the arm is off");
+        let offset = |engine: &Engine| engine.rect("inner").expect("the inner box is laid out").x;
+        assert_eq!(
+            offset(&engine),
+            4.0,
+            "the box's own `p` while the arm is off"
+        );
 
         engine.queue_pointer_down(50.0, 50.0);
         engine.queue_pointer_up(50.0, 50.0);

@@ -45,10 +45,7 @@ pub(crate) fn context_args(sig: &syn::Signature) -> syn::Result<Vec<ContextArg>>
             Some(inner) => (inner, true),
             None => ((*pat_type.ty).clone(), false),
         };
-        let local = syn::Ident::new(
-            &format!("__riode_ctx_{}", args.len()),
-            pattern.ident.span(),
-        );
+        let local = syn::Ident::new(&format!("__riode_ctx_{}", args.len()), pattern.ident.span());
         args.push(ContextArg {
             ident: pattern.ident.clone(),
             payload,
@@ -76,7 +73,6 @@ pub(crate) fn option_payload(ty: &Type) -> Option<Type> {
         _ => None,
     }
 }
-
 
 /// What a `#[context]` declaration expands to: the reads the wrapper performs, the ones the deferred
 /// thunk performs, and the argument list the body is called with — in declaration order, so the
@@ -129,16 +125,18 @@ pub(crate) fn resolve_context_args(
         let syn::Pat::Ident(pattern) = &*pat_type.pat else {
             continue;
         };
-        call_args.push(match contexts.iter().find(|arg| arg.ident == pattern.ident) {
-            Some(arg) => {
-                let local = &arg.local;
-                quote! { #local }
-            }
-            None => {
-                let name = &pattern.ident;
-                quote! { #name }
-            }
-        });
+        call_args.push(
+            match contexts.iter().find(|arg| arg.ident == pattern.ident) {
+                Some(arg) => {
+                    let local = &arg.local;
+                    quote! { #local }
+                }
+                None => {
+                    let name = &pattern.ident;
+                    quote! { #name }
+                }
+            },
+        );
     }
     ContextResolution {
         resolved: resolved.collect(),
@@ -193,13 +191,13 @@ pub(crate) fn deferred_build(build: &DeferredBuild<'_>) -> proc_macro2::TokenStr
                         move || {
                             #(#lets)*
                             ::std::result::Result::Ok(
-                                #runtime::__contract::component_scope_named_in(
-                                    __riode_scope_cx,
-                                    #identity,
-                                    ::std::file!(),
-                                    #manifest,
-                                    || #body_name(#(#call_args),*),
-                                ),
+                                #runtime::__contract::component_scope_named_in()
+                                    .cx(__riode_scope_cx)
+                                    .path(#identity)
+                                    .source_file(::std::file!())
+                                    .manifest(#manifest)
+                                    .body(|| #body_name(#(#call_args),*))
+                                    .call(),
                             )
                         },
                     ),
@@ -208,4 +206,3 @@ pub(crate) fn deferred_build(build: &DeferredBuild<'_>) -> proc_macro2::TokenStr
         }
     }
 }
-

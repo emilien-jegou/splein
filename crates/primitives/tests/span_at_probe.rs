@@ -107,7 +107,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root = cx.enter_keyed(key, props);
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, w, h);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(w)
+            .height(h)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -118,7 +123,9 @@ mod probe {
     fn inside(engine: &Engine, container: &str, child: &str) -> (f32, f32, f32, f32) {
         // Absolute, because `Engine::rect` is parent-local: the child and its container have
         // different parents, so their local coordinates are not comparable.
-        let parent = engine.absolute_rect(container).expect("the container is laid out");
+        let parent = engine
+            .absolute_rect(container)
+            .expect("the container is laid out");
         let box_ = engine.absolute_rect(child).expect("the child is laid out");
         (
             box_.x - parent.x,
@@ -134,8 +141,14 @@ mod probe {
         // The header covers all three columns.
         assert_eq!(inside(&engine, "spanning", "head"), (0.0, 0.0, 600.0, 50.0));
         // The two boxes of the second band share it: 200 + 400.
-        assert_eq!(inside(&engine, "spanning", "side"), (0.0, 50.0, 200.0, 60.0));
-        assert_eq!(inside(&engine, "spanning", "body"), (200.0, 50.0, 400.0, 70.0));
+        assert_eq!(
+            inside(&engine, "spanning", "side"),
+            (0.0, 50.0, 200.0, 60.0)
+        );
+        assert_eq!(
+            inside(&engine, "spanning", "body"),
+            (200.0, 50.0, 400.0, 70.0)
+        );
     }
 
     #[test]
@@ -164,16 +177,30 @@ mod probe {
         // The cursor moved past the line the pinned box opened, so the third box follows it there
         // rather than taking the free cell beside the first — CSS's sparse packing, which never
         // goes back for a hole.
-        assert_eq!(inside(&engine, "partial", "third"), (200.0, 10.0, 200.0, 10.0));
+        assert_eq!(
+            inside(&engine, "partial", "third"),
+            (200.0, 10.0, 200.0, 10.0)
+        );
     }
 
     /// Two boxes at one cell is refused rather than overlapped: the loser is placed by the cursor,
     /// which is the free cell the winner left.
     #[test]
     fn a_taken_cell_does_not_become_an_overlap() {
-        let engine = engine("collision-host", || CollisionProps::props().build(), 200, 200);
-        assert_eq!(inside(&engine, "collision", "winner"), (100.0, 0.0, 100.0, 10.0));
-        assert_eq!(inside(&engine, "collision", "loser"), (0.0, 0.0, 100.0, 10.0));
+        let engine = engine(
+            "collision-host",
+            || CollisionProps::props().build(),
+            200,
+            200,
+        );
+        assert_eq!(
+            inside(&engine, "collision", "winner"),
+            (100.0, 0.0, 100.0, 10.0)
+        );
+        assert_eq!(
+            inside(&engine, "collision", "loser"),
+            (0.0, 0.0, 100.0, 10.0)
+        );
     }
 
     #[test]
@@ -182,7 +209,10 @@ mod probe {
         // Two columns stated, three asked for: the box covers the line it can, and the next box
         // starts on the line below rather than beside a box that is not there.
         assert_eq!(inside(&engine, "too-wide", "wide"), (0.0, 0.0, 200.0, 10.0));
-        assert_eq!(inside(&engine, "too-wide", "after"), (0.0, 10.0, 100.0, 10.0));
+        assert_eq!(
+            inside(&engine, "too-wide", "after"),
+            (0.0, 10.0, 100.0, 10.0)
+        );
     }
 
     /// The pair is physical, so in a `<col>` the second half is the main axis.
@@ -191,8 +221,14 @@ mod probe {
         let engine = engine("vertical-host", || VerticalProps::props().build(), 600, 300);
         assert_eq!(inside(&engine, "vertical", "va"), (0.0, 0.0, 100.0, 100.0));
         // Two rows of three: the box covers the second and third.
-        assert_eq!(inside(&engine, "vertical", "vb"), (0.0, 100.0, 100.0, 200.0));
+        assert_eq!(
+            inside(&engine, "vertical", "vb"),
+            (0.0, 100.0, 100.0, 200.0)
+        );
         // No room left in the first column, so the third box opens the second one.
-        assert_eq!(inside(&engine, "vertical", "vc"), (100.0, 0.0, 100.0, 100.0));
+        assert_eq!(
+            inside(&engine, "vertical", "vc"),
+            (100.0, 0.0, 100.0, 100.0)
+        );
     }
 }

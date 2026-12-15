@@ -16,7 +16,9 @@ use std::rc::Rc;
 
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Alignment, Anchor, Distribution, Pack, Wrap, Place, Size, Track, Transform};
+use riode_core::foundation::{
+    Alignment, Anchor, Distribution, Pack, Place, Size, Track, Transform, Wrap,
+};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::command::SceneCommand;
@@ -39,14 +41,18 @@ fn every_conditional_setter() -> GroupElement {
         .gated(always, |g| g.x(4.0))
         .gated(always, |g| g.y(8.0))
         .gated(always, |g| g.z(2))
-        .gated(always, |g| g.transform(Transform::from_translation(1.0, 0.0)))
+        .gated(always, |g| {
+            g.transform(Transform::from_translation(1.0, 0.0))
+        })
         .gated(always, |g| g.visible(true))
         .gated(always, |g| g.clip(true))
         .gated(always, |g| g.clip_x(true))
         .gated(always, |g| g.clip_y(true))
         .gated(always, |g| g.is_overlay(true))
         .gated(always, |g| g.absolute(true))
-        .gated(always, |g| g.position(riode_core::foundation::Position::Absolute))
+        .gated(always, |g| {
+            g.position(riode_core::foundation::Position::Absolute)
+        })
         .gated(always, |g| g.anchor(Anchor::Center))
         .gated(always, |g| g.aspect_ratio(1.5))
         .gated(always, |g| g.isolate_children(true))
@@ -58,7 +64,9 @@ fn every_conditional_setter() -> GroupElement {
         .gated(always, |g| g.pack(Pack::Masonry))
         .gated(always, |g| g.col())
         .gated(always, |g| g.row())
-        .gated(always, |g| g.place(Place::single("center").expect("center parses")))
+        .gated(always, |g| {
+            g.place(Place::single("center").expect("center parses"))
+        })
         .gated(always, |g| g.justify(Distribution::SpaceBetween))
         .gated(always, |g| g.items(Alignment::Stretch))
         .gated(always, |g| g.self_align(Alignment::End))
@@ -107,7 +115,12 @@ fn clip_pushes(condition: impl Fn() -> bool + 'static) -> usize {
             )
             .into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(240)
+        .height(120)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

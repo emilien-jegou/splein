@@ -20,8 +20,8 @@ use riode_core::reactive::context::Data;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::incident::incidents;
 use riode_core::runtime::Engine;
-use riode_primitives_macros::view;
 use riode_macros::component;
+use riode_primitives_macros::view;
 
 type Seen = Rc<RefCell<Vec<u32>>>;
 
@@ -59,8 +59,10 @@ mod probe {
     }
 }
 
-use probe::{Grant, OptionalReader, OptionalReaderProps, ProvidedReader, ProvidedReaderProps,
-    UnwiredReader, UnwiredReaderProps};
+use probe::{
+    Grant, OptionalReader, OptionalReaderProps, ProvidedReader, ProvidedReaderProps, UnwiredReader,
+    UnwiredReaderProps,
+};
 use riode_core::Provider_attr;
 
 /// Whether an incident names this component. The registry is process-wide, so a sibling test's
@@ -77,7 +79,12 @@ fn mounted(build: impl FnOnce(&Cx) -> Element) -> Engine {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed("root", || build(&cx));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 100);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(100)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -89,7 +96,10 @@ fn mounted(build: impl FnOnce(&Cx) -> Element) -> Engine {
 #[test]
 fn a_declared_channel_reaches_the_body() {
     let seen: Seen = Rc::new(RefCell::new(Vec::new()));
-    let grant = Grant { value: 7, seen: Rc::clone(&seen) };
+    let grant = Grant {
+        value: 7,
+        seen: Rc::clone(&seen),
+    };
     let before = incidents().len();
     mounted(|_cx: &Cx| {
         IntoElement::into_element(view! {
@@ -98,7 +108,11 @@ fn a_declared_channel_reaches_the_body() {
             </Provider>
         })
     });
-    assert_eq!(*seen.borrow(), vec![7], "the body ran with the provided value");
+    assert_eq!(
+        *seen.borrow(),
+        vec![7],
+        "the body ran with the provided value"
+    );
     assert!(
         !filed_for("ProvidedReader"),
         "a provided channel is not an incident"
@@ -109,8 +123,14 @@ fn a_declared_channel_reaches_the_body() {
 #[test]
 fn the_nearest_provider_is_the_one_that_answers() {
     let seen: Seen = Rc::new(RefCell::new(Vec::new()));
-    let outer = Grant { value: 1, seen: Rc::clone(&seen) };
-    let inner = Grant { value: 2, seen: Rc::clone(&seen) };
+    let outer = Grant {
+        value: 1,
+        seen: Rc::clone(&seen),
+    };
+    let inner = Grant {
+        value: 2,
+        seen: Rc::clone(&seen),
+    };
     mounted(|_cx: &Cx| {
         IntoElement::into_element(view! {
             <Provider data={Data::held(outer)}>
@@ -131,7 +151,11 @@ fn an_optional_channel_is_none_without_a_word() {
     mounted(|_cx: &Cx| {
         IntoElement::into_element(view! { <OptionalReader seen={Rc::clone(&seen)}/> })
     });
-    assert_eq!(*seen.borrow(), vec![0], "the optional body ran, with `None`");
+    assert_eq!(
+        *seen.borrow(),
+        vec![0],
+        "the optional body ran, with `None`"
+    );
     assert!(
         !filed_for("OptionalReader"),
         "an absent optional channel is not an incident"

@@ -3,18 +3,16 @@
 mod imports {
     pub(super) use super::super::blend::BLEND_LIBRARY_WGSL;
     #[cfg(test)]
-    pub(super) use riode_primitives::{
-        Fill, Glass, GlassBackend, Gradient, MaskBand, MaskBox, MaskEllipse, OutsetStroke, Shape,
-        Shadow, Squircle, Stroke,
-    };
-    #[cfg(test)]
     pub(super) use riode_primitives::props::{BlurProp, OutlineProp};
+    #[cfg(test)]
+    pub(super) use riode_primitives::{
+        Fill, Glass, GlassBackend, Gradient, MaskBand, MaskBox, MaskEllipse, OutsetStroke, Shadow,
+        Shape, Squircle, Stroke,
+    };
 }
 
 use self::imports::*;
-use riode_core::foundation::{
-    Approximation, BlendMode, Chain, Geo, LayerPaint, Mask, Pass, Space,
-};
+use riode_core::foundation::{Approximation, BlendMode, Chain, Geo, LayerPaint, Mask, Pass, Space};
 
 /// `f32` lanes in the composed `ElementGeo`, and therefore the size every layout binding for
 /// it must declare. The struct lives in WGSL; this mirrors it for the host, and the test at
@@ -28,14 +26,16 @@ pub const ELEMENT_GEO_LANES: usize = 20;
 /// this number is how a frost drew the capture level's grid for three commits.
 pub use self::capture::CAPTURE_SIGMA;
 pub use self::capture::TAP_SPACING as CAPTURE_TAP_SPACING;
-pub use self::capture::{accumulated_group, assert_band_limited, capture_group, level_sigma_in_texels};
+pub use self::capture::{
+    accumulated_group, assert_band_limited, capture_group, level_sigma_in_texels,
+};
 
-/// The generated quad's vertex count, shared by the shader that indexes its corners and the draw
-/// that issues them. See the declaration for why the two cannot be two numbers.
-pub use self::surface::SURFACE_VERTICES;
 /// Bytes one element's geometry occupies in the ring: the stride an instance array's elements are
 /// apart, and the size the engine stages one element into.
 pub use self::surface::GEO_SLOT_BYTES;
+/// The generated quad's vertex count, shared by the shader that indexes its corners and the draw
+/// that issues them. See the declaration for why the two cannot be two numbers.
+pub use self::surface::SURFACE_VERTICES;
 
 mod assembly;
 
@@ -171,19 +171,27 @@ pub struct ComposedGroup {
 /// Panics if `group` is out of range: the runner iterates `0..group_count`, so an out-of-range
 /// index is a scheduler bug rather than user input.
 #[must_use]
+#[bon::builder]
 pub fn compose_group(
     paint: &LayerPaint,
     phase: GroupPhase,
     group: usize,
     fusion: Fusion,
 ) -> ComposedGroup {
-    compose_lane(paint, phase, group, fusion, Lane::One)
+    compose_lane()
+        .paint(paint)
+        .phase(phase)
+        .group(group)
+        .fusion(fusion)
+        .lane(Lane::One)
+        .call()
 }
 
 /// [`compose_group`] for a draw that stamps a batch: `lane` decides whether the group's geometry
 /// and payload are dynamic-offset uniforms or arrays of ring slots.
 #[must_use]
 #[allow(clippy::too_many_arguments)] // the group's identity, spelled once: one call site
+#[bon::builder]
 pub fn compose_lane(
     paint: &LayerPaint,
     phase: GroupPhase,
@@ -205,9 +213,10 @@ pub fn compose_lane(
     // accumulation the next one reads, so it must not blend with what it replaces.
     let landing = if last {
         match phase {
-            GroupPhase::Composite => {
-                paint.composite.as_ref().map_or(BlendMode::Normal, Chain::landing)
-            }
+            GroupPhase::Composite => paint
+                .composite
+                .as_ref()
+                .map_or(BlendMode::Normal, Chain::landing),
             GroupPhase::Surface | GroupPhase::Overlay => BlendMode::Normal,
         }
     } else {
@@ -222,9 +231,7 @@ pub fn compose_lane(
     let gamma = space == Space::Gamma;
     let approximations = declaration::approximations(passes);
     let mask = masks::phase(paint, phase).filter(|_| last);
-    let mask_passes = mask
-        .map(Mask::passes)
-        .unwrap_or_default();
+    let mask_passes = mask.map(Mask::passes).unwrap_or_default();
     let reads_backdrop = passes
         .iter()
         .any(|pass| pass.needs().backdrop.is_some() || !pass.blend_mode().is_normal())
@@ -296,6 +303,7 @@ pub fn compose_lane(
 /// Lanes and not bytes: a pass reports numbers and this hands it the room for them. The slice must
 /// be `total_uniform_size / 4` long, which is the same number the shader's uniform block declares.
 #[allow(clippy::too_many_arguments)] // paint, phase, group, geo, the lanes, fusion: all of it
+#[bon::builder]
 pub fn write_group_uniforms(
     paint: &LayerPaint,
     phase: GroupPhase,
@@ -332,10 +340,10 @@ pub use self::geo_frame::ElementGeoFrame;
 
 #[path = "composition/declaration.rs"]
 mod declaration;
-#[path = "composition/sampling.rs"]
-mod sampling;
 #[path = "composition/edge_coverage.rs"]
 mod edge_coverage;
+#[path = "composition/sampling.rs"]
+mod sampling;
 #[path = "composition/test_support.rs"]
 mod test_support;
 

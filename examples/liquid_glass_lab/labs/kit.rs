@@ -76,18 +76,17 @@ impl Pass for LabKit {
 
     fn params(&self, geo: &Geo, target: &mut [f32]) {
         let half_size = half_extents(geo);
-        let roundness = if geo.exponent > 0.0 { geo.exponent } else { 2.0 };
+        let roundness = if geo.exponent > 0.0 {
+            geo.exponent
+        } else {
+            2.0
+        };
         let lanes = [
             [half_size[0], half_size[1], tightest_corner(geo), roundness],
             [THICKNESS, REFRACTIVE_INDEX, DISPERSION, MERGE_SMOOTHNESS],
             [FRESNEL_RANGE, FRESNEL_INTENSITY, FRESNEL_SHARPNESS, TINT[0]],
             [TINT[1], TINT[2], TINT[3], BLUR_RADIUS],
-            [
-                GLARE_RANGE,
-                GLARE_CONVERGENCE,
-                GLARE_BIAS,
-                GLARE_INTENSITY,
-            ],
+            [GLARE_RANGE, GLARE_CONVERGENCE, GLARE_BIAS, GLARE_INTENSITY],
             [GLARE_SHARPNESS, GLARE_DIRECTION, 0.0, 0.0],
             // One rectangle: the smooth-union path stays wired but unused.
             [0.0, 0.0, 0.0, 0.0],

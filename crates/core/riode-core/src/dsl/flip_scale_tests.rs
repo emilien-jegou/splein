@@ -5,9 +5,9 @@
 mod flip_scale_tests {
     use super::super::flip::{use_layout, use_ref};
     use super::super::imports::{
-        Cx, Engine, FrameReport, Key, Position, Sizing, Size, Spring, Transform,
+        Cx, Engine, FrameReport, Key, Position, Size, Sizing, Spring, Transform,
     };
-    use super::super::{ChildSegment, Element, ElementRef, ContainerDef};
+    use super::super::{ChildSegment, ContainerDef, Element, ElementRef};
     use std::rc::Rc;
 
     fn row(key: &'static str, w: f32, h: f32, target: Option<ElementRef>) -> Element {
@@ -57,10 +57,10 @@ mod flip_scale_tests {
     }
 
     fn column_root(segments: Vec<ChildSegment>) -> Element {
-    let bindings = crate::tree::binding::DynamicBindings {
-        children: Some(segments.clone()),
-        ..Default::default()
-    };
+        let bindings = crate::tree::binding::DynamicBindings {
+            children: Some(segments.clone()),
+            ..Default::default()
+        };
         Element::new(ContainerDef {
             placement: Default::default(),
             self_align: None,
@@ -125,7 +125,11 @@ mod flip_scale_tests {
                 let target = use_ref();
                 let (t, _handle) = use_layout(target.clone(), Spring::snappy());
                 t.watch(move |v| transform.set(*v));
-                let (w, h) = if grow.get() { (200.0, 150.0) } else { (100.0, 100.0) };
+                let (w, h) = if grow.get() {
+                    (200.0, 150.0)
+                } else {
+                    (100.0, 100.0)
+                };
                 vec![row("row", w, h, Some(target))]
             })
         }))];

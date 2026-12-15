@@ -1,7 +1,7 @@
 use riode::dsl::{GroupElement, IntoElement};
-use riode::prelude::*;
 use riode::paint::props::{blend, fill, opacity, rounded, squircle};
 use riode::paint::{Fill, Paint};
+use riode::prelude::*;
 
 pub const HOT_TITLE: &str = "Aurora — Demo 1";
 pub const HOT_WIDTH: u32 = 500;
@@ -16,7 +16,7 @@ pub fn Page() -> impl IntoElement {
 fn hello_text(active: Signal<bool>) -> impl IntoElement {
     // A run has no axes, so its colour is one live prop: `when` composes the two values into the
     // single binding the run re-reads.
-    let color = Prop::Static(Color::WHITE).when(move || active.get(), Color::BLACK);
+    let color = Prop::Static(Color::WHITE).when(move || active(), Color::BLACK);
     view! {
                     <col
                         w=127.0
@@ -27,13 +27,9 @@ fn hello_text(active: Signal<bool>) -> impl IntoElement {
                         justify="center"
                         role="button"
                         label="Say hello"
-                    >
-                        <text
-                            selectable=true
-                            fs=16.0
-                            lh=20.0
-                            text:color={color}
-                        >"Hello you"</text>
+                        text:color=color
+                     >
+                        "Hello you"
                     </col>
     }
 }
@@ -75,7 +71,7 @@ fn compile_only_probes() {
                 decoration="underline | overline"
                 lh="120%"
                 color="#336699"
-                selection-fill={[Fill::solid(Color::WHITE)]}
+                selection-fill=[Fill::solid(Color::WHITE)]
                 fw="700"
                 max-lines="2"
             >"compile probe"</text>
@@ -91,7 +87,7 @@ fn compile_only_probes() {
         let _ = view! {
             // A conditional axis is still the tag's own declaration: `@hovered` is one of the five
             // `<g>` declares, and the arm below reads the very bit the override wrote.
-            <g @hovered={true} if @hovered { col fill="#112233" } />
+            <g @hovered=true if @hovered { col fill="#112233" } />
         };
     }
 }
@@ -99,7 +95,7 @@ fn compile_only_probes() {
 pub fn build_ui() -> GroupElement {
     let active = use_signal(false);
     let click_active = active;
-    let toggled = move || active.get();
+    let toggled = move || active();
 
     compile_only_probes();
 
@@ -128,14 +124,8 @@ pub fn build_ui() -> GroupElement {
                     justify="center"
                 >
                     {hello_text(active)}
-                    <g w=116.0 h=45.0 fill=0xFFFFFF>
-                        <text
-                            selectable=true
-                            fs=12.0
-                            lh=16.0
-                            color=Color::BLACK
-                            anchor=Anchor::BottomRight
-                        >"bottom-right"</text>
+                    <g w=116.0 h=45.0 fill=0xFFFFFF >
+                        "bottom-right"
                     </g>
                     <col
                         w=140.0
@@ -143,31 +133,21 @@ pub fn build_ui() -> GroupElement {
                         fill=0xFF00FF
                         items="center"
                         justify="center"
-                    >
-                        <text
-                            fs=12.0
-                            selectable=true
-                            lh=16.0
-                            color=Color::WHITE
-                        >"with radius"</text>
+                     >
+                        "with radius"
                     </col>
                 </col>
                 <g
                     w=460.0
                     h=58.0
-                    on:click={move |_| click_active.set(!click_active.get())}
+                    on:click={move |_| click_active.set(!click_active())}
                     rounded=12.0
                     // A prop carries its own reactivity: the signal is read where the value is
                     // resolved, so a click repaints without a rebuild.
-                    fill={Prop::Static(Paint::solid(0x182A38)).when(toggled, 0x666666)}
-                    opacity={Prop::Static(1.0f32).when(toggled, 0.5)}
-                >
-                    <text
-                        fs=14.0
-                        lh=18.0
-                        color=Color::WHITE
-                        anchor=Anchor::Center
-                    >"Click to toggle nested conditional props"</text>
+                    fill=Prop::Static(Paint::solid(0x182A38)).when(toggled, 0x666666)
+                    opacity=Prop::Static(1.0f32).when(toggled, 0.5)
+                 >
+                    "Click to toggle nested conditional props"
                 </g>
             </col>
         </col>
@@ -196,7 +176,7 @@ fn component_conditional_forwarding_compile_probe() {
         <ForwardingProbe
             tone=Color::WHITE
             alternate=Color::BLACK
-            @hovered={true}
+            @hovered=true
             if @hovered {
                 fill=Color::WHITE
             }
@@ -255,7 +235,7 @@ fn ConditionalVocabulary(#[axe(group)] axes: VocabularyAxes) -> impl IntoElement
                 aspect-ratio=1.5
                 isolate-children=true
                 is-overlay=true
-                transform={Transform::from_translation(1.0, 2.0)}
+                transform=Transform::from_translation(1.0, 2.0)
                 scroll-offset-x=2.0
                 scroll-offset-y=4.0
                 x=12.0

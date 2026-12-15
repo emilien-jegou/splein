@@ -8,7 +8,7 @@
 
 mod common;
 
-use common::{full_damage, renderer, WIDTH, HEIGHT};
+use common::{full_damage, renderer, HEIGHT, WIDTH};
 use riode_core::foundation::{Color, LayerPaint, Point, ResolvedRect};
 use riode_core::runtime::GpuPassTimes;
 use riode_core::scene::command::{LayerId, SceneCommand};
@@ -23,10 +23,20 @@ const FRAMES: usize = 16;
 
 /// One chunk: a layer with two draws, so a frame opens the scene pass, a layer pass and a composite.
 fn scene() -> Scene {
-    let boxed = ResolvedRect::new(40.0, 40.0, 80.0, 60.0);
+    let boxed = ResolvedRect::builder()
+        .x(40.0)
+        .y(40.0)
+        .width(80.0)
+        .height(60.0)
+        .build();
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::BeginLayer {
@@ -36,7 +46,12 @@ fn scene() -> Scene {
         paint: LayerPaint::default(),
     });
     for (index, color) in [0x3366CC, 0xCC6633].into_iter().enumerate() {
-        let rect = ResolvedRect::new(44.0 + index as f32 * 20.0, 44.0, 18.0, 18.0);
+        let rect = ResolvedRect::builder()
+            .x(44.0 + index as f32 * 20.0)
+            .y(44.0)
+            .width(18.0)
+            .height(18.0)
+            .build();
         chunk.push(SceneCommand::DrawSurface {
             rect,
             extent: rect,

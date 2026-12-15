@@ -50,6 +50,14 @@ fn attributes_and_longer_names_do_not_confuse_the_match() {
     assert!(text_child_sites(r##"<group><text>"x"</text></group>"##).is_empty());
 }
 
+/// An event belongs to the element it is written on, so moving this child into
+/// the parent's text shorthand would silently change its dispatch target.
+#[test]
+fn a_text_child_with_an_event_is_not_a_shorthand_site() {
+    let tree = r##"<row><text on:input={handler}>"x"</text></row>"##;
+    assert!(text_child_sites(tree).is_empty());
+}
+
 /// The preferred spelling, and a `<text>` that carries typography of its own but
 /// is not the first child: neither is a site.
 #[test]

@@ -75,9 +75,14 @@ impl PamConversation {
         // Drain the conversation's bridge whenever the host pumps this runtime;
         // the lease is held by the head, so the registration ends with it.
         let slot = Rc::clone(&bridge);
-        let lease = Subscription::new(&runtime, Rc::new(move || {
-            slot.borrow().as_ref().map_or(0, |bridge: &Bridge<PamEvent>| bridge.pump())
-        }));
+        let lease = Subscription::new(
+            &runtime,
+            Rc::new(move || {
+                slot.borrow()
+                    .as_ref()
+                    .map_or(0, |bridge: &Bridge<PamEvent>| bridge.pump())
+            }),
+        );
         Self {
             _lease: Some(lease),
             heads: Rc::new(Heads::new(&runtime)),
@@ -192,7 +197,10 @@ impl PamConversation {
     /// Drains the conversation's bridge onto the signals. The host's
     /// `pump_all` calls this through the registered drain; exposed for tests.
     pub fn pump(&self) -> usize {
-        self.bridge.borrow().as_ref().map_or(0, |bridge| bridge.pump())
+        self.bridge
+            .borrow()
+            .as_ref()
+            .map_or(0, |bridge| bridge.pump())
     }
 
     /// Writes a reply for `ticket`, and only if that ticket is still the
@@ -235,7 +243,6 @@ impl PamConversation {
         drop(handle);
         self.finish(PamResult::Aborted);
     }
-
 
     /// Kills the running helper and resets the surface, publishing **no** result.
     ///

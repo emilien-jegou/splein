@@ -39,12 +39,24 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 }
 
 fn marker(x: f32) -> ResolvedRect {
-    ResolvedRect::new(x, MARKER_Y, MARKER, MARKER)
+    ResolvedRect::builder()
+        .x(x)
+        .y(MARKER_Y)
+        .width(MARKER)
+        .height(MARKER)
+        .build()
 }
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 
@@ -52,13 +64,23 @@ fn full_damage() -> DamageRegion {
 /// cross chunk edges, so the frame target is read outside the repaint region by design.
 fn scene(marker_x: f32) -> Scene {
     let mut scene = Scene::new();
-    let viewport = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let viewport = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build();
     let mut base = scene.new_chunk(viewport, Point::ZERO);
     base.push(solid(viewport, 0xFFFFFF));
     base.push(solid(marker(marker_x), 0x000000));
     scene.push_chunk(base);
 
-    let card = ResolvedRect::new(140.0, 90.0, 120.0, 70.0);
+    let card = ResolvedRect::builder()
+        .x(140.0)
+        .y(90.0)
+        .width(120.0)
+        .height(70.0)
+        .build();
     let mut chunk = scene.new_chunk(card.union(&marker(marker_x)), Point::ZERO);
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
@@ -77,9 +99,17 @@ fn scene(marker_x: f32) -> Scene {
 }
 
 /// Establishes the frame the verification compares against: the marker at its starting place.
-fn established() -> (riode_engine_wgpu::WgpuRenderer, riode_engine_wgpu::ReadbackBuffer) {
+fn established() -> (
+    riode_engine_wgpu::WgpuRenderer,
+    riode_engine_wgpu::ReadbackBuffer,
+) {
     let (mut renderer, mut readback) = fresh();
-    paint(&mut renderer, &mut readback, &scene(START_X), &full_damage());
+    paint(
+        &mut renderer,
+        &mut readback,
+        &scene(START_X),
+        &full_damage(),
+    );
     (renderer, readback)
 }
 
@@ -103,7 +133,11 @@ fn complete_damage() -> DamageRegion {
 fn the_oracle_sees_a_frame_that_missed_a_change() {
     let (mut renderer, _readback) = established();
     let verify = renderer
-        .verify_frame(&scene(START_X + STEP), Color::hex(0xFFFFFF), &stale_damage())
+        .verify_frame(
+            &scene(START_X + STEP),
+            Color::hex(0xFFFFFF),
+            &stale_damage(),
+        )
         .expect("verify");
 
     assert!(
@@ -125,7 +159,11 @@ fn the_oracle_sees_a_frame_that_missed_a_change() {
 fn a_complete_damage_region_matches_a_full_redraw() {
     let (mut renderer, _readback) = established();
     let verify = renderer
-        .verify_frame(&scene(START_X + STEP), Color::hex(0xFFFFFF), &complete_damage())
+        .verify_frame(
+            &scene(START_X + STEP),
+            Color::hex(0xFFFFFF),
+            &complete_damage(),
+        )
         .expect("verify");
 
     assert_eq!(

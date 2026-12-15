@@ -77,7 +77,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("host", || GalleryProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 1000, 800);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(1000)
+            .height(800)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -89,7 +94,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("column-host", || ColumnProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 300, 400);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(300)
+            .height(400)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -100,7 +110,9 @@ mod probe {
     fn card(engine: &Engine, container: &str, child: &str) -> (f32, f32, f32, f32) {
         // Absolute, because `Engine::rect` is parent-local: the two boxes have different parents,
         // so their local coordinates are not comparable.
-        let box_ = engine.absolute_rect(container).expect("the container is laid out");
+        let box_ = engine
+            .absolute_rect(container)
+            .expect("the container is laid out");
         let inside = engine.absolute_rect(child).expect("the card is laid out");
         (
             inside.x - box_.x,
@@ -117,7 +129,10 @@ mod probe {
         assert_eq!(card(&engine, "sequential", "s2"), (200.0, 0.0, 200.0, 50.0));
         // The second band starts under the *tallest* item of the first, so the 80 card waits.
         assert_eq!(card(&engine, "sequential", "s3"), (0.0, 100.0, 200.0, 80.0));
-        assert_eq!(card(&engine, "sequential", "s4"), (200.0, 100.0, 200.0, 30.0));
+        assert_eq!(
+            card(&engine, "sequential", "s4"),
+            (200.0, 100.0, 200.0, 30.0)
+        );
     }
 
     #[test]
@@ -152,7 +167,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("gapped-host", || GappedProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 300);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(400)
+            .height(300)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();

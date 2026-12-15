@@ -15,13 +15,13 @@
 
 use smallvec::SmallVec;
 
-use super::baseline;
 use super::allocate_cross::{
     child_alignment, child_justification, justified_offset, own_main_size, resolve_child_cross,
     CrossMargins,
 };
 use super::allocate_main::{allocate_main_axis, MainAxisItems, Stated};
 use super::bands::{band, Band, Cell};
+use super::baseline;
 use super::buckets::plan_lines;
 use super::cross::{cross_layout, implicit_bands, stated_len};
 use super::engine::{layout_node_full, place_child};
@@ -130,18 +130,18 @@ impl Sense {
         (main_len, cross_len): (f32, f32),
     ) -> ResolvedRect {
         match self {
-            Self::Horizontal => ResolvedRect::new(
-                pad.left.points().get() + main,
-                pad.top.points().get() + cross,
-                main_len,
-                cross_len,
-            ),
-            Self::Vertical => ResolvedRect::new(
-                pad.left.points().get() + cross,
-                pad.top.points().get() + main,
-                cross_len,
-                main_len,
-            ),
+            Self::Horizontal => ResolvedRect::builder()
+                .x(pad.left.points().get() + main)
+                .y(pad.top.points().get() + cross)
+                .width(main_len)
+                .height(cross_len)
+                .build(),
+            Self::Vertical => ResolvedRect::builder()
+                .x(pad.left.points().get() + cross)
+                .y(pad.top.points().get() + main)
+                .width(cross_len)
+                .height(main_len)
+                .build(),
         }
     }
 }
@@ -360,8 +360,11 @@ pub(crate) fn layout_wrapped(
     // How many cross tracks the container stated — the band count's floor, expanded exactly as
     // `cross_layout` will expand the same list so the two counts cannot disagree.
     let stated_cross = cross.map_or(0, |list| {
-        list.expanded(content_cross.is_finite().then_some(content_cross), gap_cross)
-            .len()
+        list.expanded(
+            content_cross.is_finite().then_some(content_cross),
+            gap_cross,
+        )
+        .len()
     });
     let rows = layout.rows(arena, sense, stated_cross);
     // The bands' own extents, once: a cross-axis `fit` track reads them, `content=` distributes
@@ -376,8 +379,7 @@ pub(crate) fn layout_wrapped(
         gap: gap_cross,
         window,
     };
-    let (cross_stack, stack_offset, extra_between) =
-        cross_layout(&bands, cross, offered, content);
+    let (cross_stack, stack_offset, extra_between) = cross_layout(&bands, cross, offered, content);
     let beyond = implicit_bands(&bands, cross_stack.as_ref(), auto_cross, offered);
     let (tops, heights) = stack(
         &bands,
@@ -430,10 +432,10 @@ pub(crate) fn layout_wrapped(
         }
         let borders: SmallVec<[f32; 8]> = banded.iter().map(|&(k, _)| sized[k].0).collect();
         let members: SmallVec<[NodeId; 8]> = banded.iter().map(|&(_, child)| child).collect();
-        if let Some(line) = baseline::group(arena, align, &members, &borders, Some(layout.content_w)) {
-            for (slot, offset) in
-                baseline::offsets(arena, align, &members, &borders, line)
-            {
+        if let Some(line) =
+            baseline::group(arena, align, &members, &borders, Some(layout.content_w))
+        {
+            for (slot, offset) in baseline::offsets(arena, align, &members, &borders, line) {
                 sized[banded[slot].0].1 = offset;
             }
         }

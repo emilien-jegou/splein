@@ -38,7 +38,10 @@ mod probe {
 
     /// Records every `Ping` that reaches it, and hands its handle out so the test can emit.
     #[component]
-    pub(super) fn Listener(engine_tag: &'static str, handles: Rc<RefCell<Vec<ElementRef>>>) -> impl IntoElement {
+    pub(super) fn Listener(
+        engine_tag: &'static str,
+        handles: Rc<RefCell<Vec<ElementRef>>>,
+    ) -> impl IntoElement {
         let me = use_ref();
         me.on::<Ping>(move |event: &Ping| {
             LOG.with(|log| log.borrow_mut().push((engine_tag, event.0)));
@@ -49,7 +52,7 @@ mod probe {
     }
 }
 
-use probe::{ListenerProps, LOG, Ping};
+use probe::{ListenerProps, Ping, LOG};
 
 /// One engine over the same tree shape, its frame already stepped once so the listener is bound.
 fn engine(tag: &'static str) -> (Engine, ElementRef, Rc<RefCell<ReactiveRuntime>>) {
@@ -65,12 +68,21 @@ fn engine(tag: &'static str) -> (Engine, ElementRef, Rc<RefCell<ReactiveRuntime>
         }
         .into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 100, 60);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(100)
+        .height(60)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     // One frame so the ref binds: an unbound handle has nowhere to emit from.
     engine.advance(1.0 / 60.0);
     engine.frame();
-    let handle = handles.borrow().first().cloned().expect("the listener bound its handle");
+    let handle = handles
+        .borrow()
+        .first()
+        .cloned()
+        .expect("the listener bound its handle");
     (engine, handle, runtime)
 }
 
@@ -83,10 +95,16 @@ fn an_event_queued_by_one_engine_is_never_delivered_by_another() {
     LOG.with(|log| log.borrow_mut().clear());
     let (mut first, first_handle, first_runtime) = engine("first");
     let (mut second, _second_handle, second_runtime) = engine("second");
-    assert!(heard().is_empty(), "a frame delivered an event nobody queued");
+    assert!(
+        heard().is_empty(),
+        "a frame delivered an event nobody queued"
+    );
 
     // Queue an event from the first engine's element, and give the *other* engine the first frame.
-    assert!(first_handle.emit(Ping("hello")), "a bound handle must queue");
+    assert!(
+        first_handle.emit(Ping("hello")),
+        "a bound handle must queue"
+    );
     second.advance(1.0 / 60.0);
     second.frame();
     assert!(

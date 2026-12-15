@@ -1,8 +1,8 @@
 // Responsibility: The chain runner: one phase's fusion groups, carried across the passes they need.
 
+use super::chain_pass::{ChainPass, PassTarget};
 use super::imports::*;
 use super::pass_state::{apply_scissor_cached, ScissorState};
-use super::chain_pass::{ChainPass, PassTarget};
 use super::{capture_of, DrawState, ScenePassExecutor};
 
 /// One fusion group's place in its chain.
@@ -61,8 +61,7 @@ impl<'a> ScenePassExecutor<'a> {
         });
         let dpr = self.scale.max(f32::EPSILON);
         let stage_geo = paint.resolve_shape_geo(Geo::new(
-            content.width / dpr,
-            content.height / dpr,
+            [content.width / dpr, content.height / dpr],
             [0.0; 4],
             0.0,
         ));
@@ -246,5 +245,4 @@ impl<'a> ScenePassExecutor<'a> {
         );
         state.reset_caches();
     }
-
 }

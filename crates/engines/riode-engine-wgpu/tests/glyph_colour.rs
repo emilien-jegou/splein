@@ -56,7 +56,12 @@ fn run() -> GlyphRun {
 
 fn scene_of(run: &GlyphRun) -> Scene {
     let mut scene = Scene::new();
-    let bounds = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let bounds = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build();
     let mut chunk = scene.new_chunk(bounds, Point::ZERO);
     chunk.push(SceneCommand::DrawGlyphs {
         origin: Point::new(20.0, 100.0),
@@ -71,7 +76,14 @@ fn scene_of(run: &GlyphRun) -> Scene {
 
 fn full() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 

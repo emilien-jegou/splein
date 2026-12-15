@@ -1,6 +1,6 @@
 // Responsibility: Guards region-sized layer targets against origin offset regressions.
 
-use riode_core::foundation::{Color, Chain, LayerPaint, Point, ResolvedRect};
+use riode_core::foundation::{Chain, Color, LayerPaint, Point, ResolvedRect};
 use riode_core::render::DamageRegion;
 use riode_core::scene::command::{LayerId, SceneCommand};
 use riode_core::scene::image::ImageSource;
@@ -11,7 +11,12 @@ use riode_primitives::{effects::Opacity, Fill};
 const WIDTH: u32 = 320;
 const HEIGHT: u32 = 200;
 fn layer() -> ResolvedRect {
-    ResolvedRect::new(80.0, 50.0, 120.0, 80.0)
+    ResolvedRect::builder()
+        .x(80.0)
+        .y(50.0)
+        .width(120.0)
+        .height(80.0)
+        .build()
 }
 
 fn solid_image() -> ImageSource {
@@ -22,7 +27,12 @@ fn solid_image() -> ImageSource {
 fn scene_with_image_layer() -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::BeginLayer {
@@ -47,7 +57,12 @@ fn scene_with_image_layer() -> Scene {
 fn scene_with_material_layer() -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::BeginLayer {
@@ -72,7 +87,12 @@ fn scene_with_material_layer() -> Scene {
 fn scene_with_effect_layer() -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::BeginLayer {
@@ -93,10 +113,20 @@ fn scene_with_effect_layer() -> Scene {
 fn scene_with_nested_effect_layer() -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
-    let inner = ResolvedRect::new(96.0, 60.0, 48.0, 32.0);
+    let inner = ResolvedRect::builder()
+        .x(96.0)
+        .y(60.0)
+        .width(48.0)
+        .height(32.0)
+        .build();
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
         rect: layer(),
@@ -128,7 +158,14 @@ fn scene_with_nested_effect_layer() -> Scene {
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 
@@ -211,71 +248,5 @@ fn region_layer_rebases_material_geometry() {
     });
 }
 
-#[test]
-fn region_effect_layer_rebases_composite_sampling() {
-    pollster::block_on(async {
-        let gpu = WgpuContext::init_headless(WIDTH, HEIGHT)
-            .await
-            .expect("headless WGPU context");
-        let mut renderer = WgpuRenderer::new(gpu);
-        let mut readback = ReadbackBuffer::new();
-
-        renderer
-            .render_scene_offscreen(
-                &scene_with_effect_layer(),
-                Color::hex(0x000000),
-                &full_damage(),
-            )
-            .expect("render");
-        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
-
-        let inside = pixel(&pixels, 100, 70);
-        assert!(
-            inside[0] > 200 && inside[1] < 20 && inside[2] < 20,
-            "effect layer content should cover (100,70); got {inside:?}"
-        );
-        let corner = pixel(&pixels, 190, 120);
-        assert!(
-            corner[0] > 200 && corner[1] < 20 && corner[2] < 20,
-            "effect layer content should cover (190,120); got {corner:?}"
-        );
-        let outside = pixel(&pixels, 10, 10);
-        assert!(
-            outside[0] < 20 && outside[1] < 20 && outside[2] < 20,
-            "outside the layer should stay background; got {outside:?}"
-        );
-    });
-}
-
-#[test]
-fn nested_effect_layer_inside_region_parent_keeps_its_origin() {
-    pollster::block_on(async {
-        let gpu = WgpuContext::init_headless(WIDTH, HEIGHT)
-            .await
-            .expect("headless WGPU context");
-        let mut renderer = WgpuRenderer::new(gpu);
-        let mut readback = ReadbackBuffer::new();
-
-        renderer
-            .render_scene_offscreen(
-                &scene_with_nested_effect_layer(),
-                Color::hex(0x000000),
-                &full_damage(),
-            )
-            .expect("render");
-        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
-
-        let inside = pixel(&pixels, 120, 76);
-        assert!(
-            inside[1] > 200 && inside[0] < 20 && inside[2] < 20,
-            "nested effect content should cover (120,76); got {inside:?}"
-        );
-        for (x, y) in [(10, 10), (205, 150)] {
-            let outside = pixel(&pixels, x, y);
-            assert!(
-                outside[0] < 20 && outside[1] < 20 && outside[2] < 20,
-                "({x},{y}) should stay background; got {outside:?}"
-            );
-        }
-    });
-}
+#[path = "region_layer_origin_tests/effects.rs"]
+mod region_layer_origin_cases;

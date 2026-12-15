@@ -2,7 +2,7 @@
 
 use crate::pam_appdata::AppData;
 use crate::pam_replies::Replies;
-use crate::wire::{Frames, PamEvent, PamMessage, PamResult, PamResponse};
+use crate::wire::{Frames, PamEvent, PamMessage, PamResponse, PamResult};
 use std::ffi::{CStr, CString};
 use std::io::{BufReader, BufWriter};
 use std::os::unix::net::UnixStream;
@@ -91,7 +91,10 @@ fn run_stub(script: &str, reader: &mut BufReader<UnixStream>, writer: &mut BufWr
         };
         match event {
             PamEvent::Message(message) => {
-                if Frames::new(&mut *writer).write(&PamEvent::Message(message)).is_err() {
+                if Frames::new(&mut *writer)
+                    .write(&PamEvent::Message(message))
+                    .is_err()
+                {
                     return;
                 }
                 Frames::new(&mut *reader).read().ok(); // one response per prompt
@@ -103,7 +106,8 @@ fn run_stub(script: &str, reader: &mut BufReader<UnixStream>, writer: &mut BufWr
             PamEvent::Response(_) => {}
         }
     }
-    let _unused = Frames::new(&mut *writer).write(&PamEvent::Exit(PamResult::PamError)); // best-effort: the parent may be gone
+    let _unused = Frames::new(&mut *writer).write(&PamEvent::Exit(PamResult::PamError));
+    // best-effort: the parent may be gone
 }
 
 type PamHandle = *mut libc::c_void;
@@ -161,8 +165,9 @@ unsafe fn load_pam() -> Option<PamLib> {
         let start_confdir: PamStartFn = **library
             .get::<Symbol<PamStartFn>>(b"pam_start_confdir")
             .ok()?;
-        let authenticate: PamSimpleFn =
-            **library.get::<Symbol<PamSimpleFn>>(b"pam_authenticate").ok()?;
+        let authenticate: PamSimpleFn = **library
+            .get::<Symbol<PamSimpleFn>>(b"pam_authenticate")
+            .ok()?;
         let end: PamSimpleFn = **library.get::<Symbol<PamSimpleFn>>(b"pam_end").ok()?;
         Some(PamLib {
             start_confdir,
@@ -279,13 +284,19 @@ extern "C" fn conversation(
             error: style == 3,
             response_required: style == 1 || style == 2,
         };
-        if Frames::new(&mut state.writer).write(&PamEvent::Message(message)).is_err() {
+        if Frames::new(&mut state.writer)
+            .write(&PamEvent::Message(message))
+            .is_err()
+        {
             return 4; // PAM_CONV_ERR (libpam frees the array)
         }
         if style != 3 && style != 4 {
             match Frames::new(&mut state.reader).read() {
                 Ok(PamEvent::Response(PamResponse { response, .. })) => {
-                    replies.answer(libc::c_int::try_from(index).unwrap_or(libc::c_int::MAX), &response);
+                    replies.answer(
+                        libc::c_int::try_from(index).unwrap_or(libc::c_int::MAX),
+                        &response,
+                    );
                 }
                 _ => return 4, // PAM_CONV_ERR (libpam frees the array)
             }

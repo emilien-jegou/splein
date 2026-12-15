@@ -73,7 +73,12 @@ impl Hints {
                 qh,
                 compositor.wl_compositor(),
                 blur,
-                &[ResolvedRect::new(0.0, 0.0, scalar(w), scalar(h))],
+                &[ResolvedRect::builder()
+                    .x(0.0)
+                    .y(0.0)
+                    .width(scalar(w))
+                    .height(scalar(h))
+                    .build()],
             );
         }
         let Some(item) = self.item.as_ref() else {
@@ -105,5 +110,3 @@ impl Hints {
         }
     }
 }
-
-

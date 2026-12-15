@@ -1,13 +1,13 @@
 // Responsibility: Proof that `ref=` on a leaf binds its node id *and* installs its typed listeners,
 // the two halves that made a leaf ref subscribe into a void.
 
-use super::*;
-use super::reconcile_ctx::ReconcileCtx;
-use super::imports::*;
 use super::super::event::dispatch_up;
 use super::super::foundation::IntrinsicSize;
 use super::super::scene::PaintContext;
 use super::super::tree::{MeasureCtx, NodeState, NodeStyle, Primitive};
+use super::imports::*;
+use super::reconcile_ctx::ReconcileCtx;
+use super::*;
 use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -48,7 +48,9 @@ fn mount(handle: &ElementRef) -> (Rc<RefCell<ReactiveRuntime>>, TreeArena, NodeI
     runtime.borrow_mut().begin_build_window();
     let mut arena = TreeArena::default();
     let mut router = SubscriberRouter::new();
-    let leaf = PrimitiveDef::new(Stub).bind_ref(handle.clone()).into_element();
+    let leaf = PrimitiveDef::new(Stub)
+        .bind_ref(handle.clone())
+        .into_element();
     let id = {
         let mut ctx = ReconcileCtx::new(&runtime, &mut arena, &mut router);
         leaf.reconcile(&mut ctx, None)
@@ -77,7 +79,11 @@ fn a_bound_leaf_installs_the_typed_channel() {
 
     dispatch_up(&arena, id, &TaskEvent { name: "build" });
 
-    assert_eq!(stream.count(), 1, "the leaf's node carries its ref's listeners");
+    assert_eq!(
+        stream.count(),
+        1,
+        "the leaf's node carries its ref's listeners"
+    );
     assert_eq!(stream.latest().expect("delivered").name, "build");
 }
 

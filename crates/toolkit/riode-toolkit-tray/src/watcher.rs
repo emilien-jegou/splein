@@ -66,7 +66,10 @@ impl WatcherState {
 }
 
 fn item_startswith(item: &str, owner: &str) -> bool {
-    item == owner || item.strip_prefix(owner).is_some_and(|rest| rest.starts_with('/'))
+    item == owner
+        || item
+            .strip_prefix(owner)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// Serves `org.kde.StatusNotifierWatcher` on the connection: takes the name
@@ -154,7 +157,14 @@ fn emit_watcher_signal<B>(conn: &riode_toolkit_dbus::DBusConnection, member: &st
 where
     B: serde::Serialize + zbus::zvariant::DynamicType,
 {
-    if let Err(error) = conn.emit_signal(crate::WATCHER_PATH, crate::WATCHER_INTERFACE, member, body) {
+    if let Err(error) = conn
+        .emit_signal()
+        .path(crate::WATCHER_PATH)
+        .interface(crate::WATCHER_INTERFACE)
+        .member(member)
+        .body(body)
+        .call()
+    {
         tracing::warn!(target: "riode::toolkit", "watcher signal {member}: {error}");
     }
 }
@@ -186,11 +196,7 @@ impl WatcherIface {
         #[zbus(signal_context)] ctx: zbus::object_server::SignalEmitter<'_>,
         host: String,
     ) -> zbus::fdo::Result<()> {
-        if self
-            .state
-            .lock()
-            .register_host(host)
-        {
+        if self.state.lock().register_host(host) {
             Self::status_notifier_host_registered(ctx).await?;
         }
         Ok(())
@@ -202,23 +208,18 @@ impl WatcherIface {
         #[zbus(header)] header: zbus::message::Header<'_>,
         item: String,
     ) -> zbus::fdo::Result<()> {
-        let sender = header
-            .sender()
-            .map(|s| s.to_string())
-            .unwrap_or_default();
+        let sender = header.sender().map(|s| s.to_string()).unwrap_or_default();
         let address = WatcherState::qualify(&sender, &item);
-        if self
-            .state
-            .lock()
-            .register_item(address.clone())
-        {
+        if self.state.lock().register_item(address.clone()) {
             Self::status_notifier_item_registered(ctx, address).await?;
         }
         Ok(())
     }
 
     #[zbus(signal)]
-    async fn status_notifier_host_registered(ctx: zbus::object_server::SignalEmitter<'_>) -> zbus::Result<()>;
+    async fn status_notifier_host_registered(
+        ctx: zbus::object_server::SignalEmitter<'_>,
+    ) -> zbus::Result<()>;
 
     #[zbus(signal)]
     async fn status_notifier_item_registered(

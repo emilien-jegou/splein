@@ -20,7 +20,9 @@ use std::rc::Rc;
 use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
+use riode_core::scene::{
+    chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink,
+};
 use riode_primitives_macros::view;
 // The grammar markers a group prop resolves in the caller's scope, exactly as an app's file
 // would: `view!` emits `shadow::__prop!(…)` and `fill::__prop!(…)` for the paint shorthands.
@@ -54,7 +56,12 @@ fn mounted(build: impl FnOnce(&Cx) -> riode_core::dsl::Element) -> Engine {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed("root", || build(&cx).into_element());
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

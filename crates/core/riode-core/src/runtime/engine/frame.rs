@@ -52,12 +52,14 @@ impl Engine {
         }) {
             let msg = incident.message;
             self.last_frame_error = Some(msg);
-            self.presentation.pending_damage.push(ResolvedRect::new(
-                0.0,
-                0.0,
-                context.w as f32,
-                context.h as f32,
-            ));
+            self.presentation.pending_damage.push(
+                ResolvedRect::builder()
+                    .x(0.0)
+                    .y(0.0)
+                    .width(context.w as f32)
+                    .height(context.h as f32)
+                    .build(),
+            );
             return self.finish_frame(context, Default::default(), Default::default());
         }
         let (stats, diagnostics) = self.run_passes(&context);
@@ -135,12 +137,14 @@ impl Engine {
                 self.last_frame_error = Some(msg);
                 // The tree may hold partial pass state; repaint everything
                 // next frame so recovery starts from a consistent tree.
-                self.presentation.pending_damage.push(ResolvedRect::new(
-                    0.0,
-                    0.0,
-                    context.w as f32,
-                    context.h as f32,
-                ));
+                self.presentation.pending_damage.push(
+                    ResolvedRect::builder()
+                        .x(0.0)
+                        .y(0.0)
+                        .width(context.w as f32)
+                        .height(context.h as f32)
+                        .build(),
+                );
                 Default::default()
             }
         }

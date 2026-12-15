@@ -144,7 +144,11 @@ fn refuse(arena: &mut TreeArena, child: NodeId, reason: impl Into<String>) {
 /// Band *i* of the group is the largest band *i* of its members, and the list is as long as the
 /// longest member — a short member's tail is the others' to fill.
 fn agree(members: &[(NodeId, Bands)]) -> Bands {
-    let longest = members.iter().map(|(_, bands)| bands.len()).max().unwrap_or(0);
+    let longest = members
+        .iter()
+        .map(|(_, bands)| bands.len())
+        .max()
+        .unwrap_or(0);
     let mut agreed: Bands = SmallVec::from_elem(0.0, longest);
     for (_, bands) in members {
         for (index, extent) in bands.iter().enumerate() {
@@ -167,15 +171,11 @@ fn member_bands(arena: &mut TreeArena, child: NodeId, banded: Direction, width: 
     for member in members {
         let measured = match banded {
             // A column stacks heights: measure each child at the width the card was given.
-            Direction::Vertical => compute_child_desired(
-                arena,
-                member,
-                Constraints::tight_width(width),
-                None,
-                None,
-            )
-            .height
-            .get(),
+            Direction::Vertical => {
+                compute_child_desired(arena, member, Constraints::tight_width(width), None, None)
+                    .height
+                    .get()
+            }
             // A row stacks widths, and a width may be relative to the row's own — so the probe is
             // bounded by the width the card has, and the height is nobody's business.
             Direction::Horizontal => compute_child_desired(
@@ -204,13 +204,22 @@ fn member_bands(arena: &mut TreeArena, child: NodeId, banded: Direction, width: 
 /// row gave it, and a member of a `<col>` is as wide as the column made it — its cross size, which
 /// the parent's cross pass already resolved. Nothing else is needed, which is why this pass can run
 /// between the tracks and the placement and never before.
-fn member_extent(dir: Direction, index: usize, cross: &[f32], tracks: Option<&Resolved>, grid: Option<&Grid>) -> Option<f32> {
+fn member_extent(
+    dir: Direction,
+    index: usize,
+    cross: &[f32],
+    tracks: Option<&Resolved>,
+    grid: Option<&Grid>,
+) -> Option<f32> {
     match (dir, tracks, grid) {
         (Direction::Horizontal, Some(tracks), Some(grid)) => {
             let place = grid.place(index);
             Some(tracks.span(place.main, place.main_span))
         }
-        (Direction::Vertical, _, _) => cross.get(index).copied().filter(|extent| extent.is_finite()),
+        (Direction::Vertical, _, _) => cross
+            .get(index)
+            .copied()
+            .filter(|extent| extent.is_finite()),
         _ => None,
     }
 }

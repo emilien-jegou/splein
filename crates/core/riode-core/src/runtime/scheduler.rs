@@ -11,11 +11,18 @@ use crate::reactive::{Observer, ReactiveRuntime, SubscriberId};
 use crate::runtime::boundary::{collect_layout_boundaries, prune_nested_boundaries};
 use crate::tree::binding::ContainerLayoutTarget;
 use crate::tree::TreeArena;
-use crate::tree::{DirtyFlags, PrimitiveDirt, NodeId, SubscriberRouter};
+use crate::tree::{DirtyFlags, NodeId, PrimitiveDirt, SubscriberRouter};
 
 /// Execution summary of reactive updates and layout recalculations.
 /// Reactive segments produced by a rebuild plus the note mark to close.
 type RebuiltChildren = Option<(Vec<crate::dsl::element::Element>, Vec<Option<Key>>)>;
+
+struct NodeBindingOutcome {
+    effective: DirtyFlags,
+    pending_children: RebuiltChildren,
+    rebuild_open: bool,
+    note_mark: usize,
+}
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct FrameStats {
@@ -88,7 +95,9 @@ pub struct FrameScheduler {
 /// the signature recovers on its own without a restart.
 const DAMP_FRAMES: u32 = 300;
 
+#[bon::bon]
 impl FrameScheduler {
+    #[builder]
     pub fn new(
         arena: TreeArena,
         router: SubscriberRouter,
@@ -357,145 +366,145 @@ impl FrameScheduler {
         // Evaluation node for context reads below: retained resolving closures
         // (scheduler-side bindings) resolve against this node's ancestors.
         let _eval_node = crate::reactive::context::enter_node(node, &self.arena);
-        let mut effective = DirtyFlags::NONE;
-        let mut pending_children: Option<(Vec<crate::dsl::element::Element>, Vec<Option<Key>>)> =
-            None;
-        // Generation-scoped rebuild tracking: opened when builders below run, closed
-        // after reconciliation. Declared here (not in the branch) so the close below
-        // always sees them.
-        let mut rebuild_open = false;
-        let mut note_mark = 0;
+        let mut outcome = NodeBindingOutcome {
+            effective: DirtyFlags::NONE,
+            pending_children: None,
+            rebuild_open: false,
+            note_mark: 0,
+        };
         {
             // The guard covers binding evaluation, so signal writes are attributed to the
             // subscriber that caused them rather than to reconciliation.
             let _guard = ObserverGuard::new(&self.runtime, Observer::Subscriber(sub));
 
-            if flags.contains(DirtyFlags::MEASURE) || flags.contains(DirtyFlags::LAYOUT) {
-                let n = self.arena.get_mut(node);
-                let layout_changed = bindings.update_layout(&mut n.style);
-                let group_layout_changed =
-                    bindings.update_group_layout(&mut ContainerLayoutTarget::of(&mut n.style));
-                let content_changed = match n.kind.primitive() {
-                    Some(p) => p.update_bindings(&bindings),
-                    None => false,
-                };
-                if content_changed {
-                    if let Some(p) = n.kind.primitive_rc() {
-                        p.set_selected_span(&mut n.state, None);
-                    }
-                }
-                let presence_changed = bindings.update_presence(&mut n.state.core.presence);
+            Self::apply_layout_bindings(
+                &mut self.arena,
+                &self.runtime,
+                node,
+                flags,
+                &bindings,
+                &mut outcome,
+            );
+            Self::apply_paint_bindings(&mut self.arena, node, flags, &bindings, &mut outcome);
+        }
+        self.finish_node_binding(node, outcome)
+    }
 
-                if layout_changed || group_layout_changed || content_changed || presence_changed {
-                    effective.insert(flags & (DirtyFlags::MEASURE | DirtyFlags::LAYOUT));
-                    if group_layout_changed {
-                        effective.insert(DirtyFlags::PAINT);
-                    }
-                    if content_changed {
-                        // Glyph repaint is not implied by geometry: a same-box
-                        // edit (a Fold run whose min-content is stable across
-                        // digit changes) clears MEASURE|LAYOUT in layout with
-                        // identical bounds, and damage would never repaint the
-                        // new glyphs. A content change always warrants PAINT.
-                        effective.insert(DirtyFlags::PAINT);
-                    }
-                }
-
-                // Segments carrying reactive builders re-merge here, inside the
-                // observer, so any signal any nested builder reads is tracked and will bring us
-                // back. Comparing merged keys rather than element contents is what makes a two-row
-                // swap cost one diff, and is why rows must be keyed by identity rather than
-                // by position. Static segments merge in place around them.
-                //
-                // The rebuild runs in a generation-scoped window: component bodies allocate
-                // signals, clocks, and timers as they run, and without ownership a rebuild
-                // would stack twins beside the live ones on every reorder. The window closes
-                // after reconciliation below, sweeping only rebuilt scopes (see below).
-                if flags.contains(DirtyFlags::MEASURE) || flags.contains(DirtyFlags::LAYOUT) {
-                    if let Some(segments) = bindings.children_builder().cloned() {
-                        let (pending, mark) = Self::rebuild_segments(&self.runtime, segments);
-                        note_mark = mark;
-                        if pending.is_some() {
-                            pending_children = pending;
-                            rebuild_open = true;
-                        }
-                    }
-                }
-            }
-
-            // Bound values commit directly. There is no interception step that restores the
-            // previous value and hands the delta to an engine-side controller, so a signal write
-            // takes effect on the frame it happens and whatever reads that signal -- including a
-            // child's own content -- moves with it.
-            //
-            // SCROLL rides alongside PAINT: a scroll offset only shifts the node's
-            // transform (like x/y), never a box, so it is equally layout-safe.
-            if flags.contains(DirtyFlags::PAINT) || flags.contains(DirtyFlags::SCROLL) {
-                let n = self.arena.get_mut(node);
-                let tx_changed =
-                    bindings.update_transform(n.state.core.declared_transform, &mut n.transform);
-                let paint_changed = bindings.update_paint(&mut n.style.paint);
-                // A leaf that re-applies a shape-time value widens its own dirt: the box is
-                // computed from that value, so the paint it just took has to be measured again.
-                let leaf_dirt = if flags.contains(DirtyFlags::PAINT) {
-                    n.kind
-                        .primitive()
-                        .map(|primitive| primitive.update_paint_bindings(&bindings))
-                        .unwrap_or_default()
-                } else {
-                    PrimitiveDirt::None
-                };
-                // Stacking rides the paint path: it reorders paint without touching layout.
-                let z_changed = bindings.update_z(&mut n.style.z_index);
-                // Visibility does too: it draws nothing of the node, and moves no box.
-                let visible_changed = bindings.update_visible(&mut n.style.visible);
-                if tx_changed || paint_changed || z_changed || visible_changed {
-                    effective.insert(flags & (DirtyFlags::PAINT | DirtyFlags::SCROLL));
-                }
-                if leaf_dirt.changed() {
-                    effective.insert(leaf_dirt.flags());
-                }
+    #[allow(clippy::too_many_arguments)] // The scheduler hands one binding phase its full node-update context.
+    fn apply_layout_bindings(
+        arena: &mut TreeArena,
+        runtime: &Rc<RefCell<ReactiveRuntime>>,
+        node: NodeId,
+        flags: DirtyFlags,
+        bindings: &crate::tree::binding::NodeBindings,
+        outcome: &mut NodeBindingOutcome,
+    ) {
+        if !(flags.contains(DirtyFlags::MEASURE) || flags.contains(DirtyFlags::LAYOUT)) {
+            return;
+        }
+        let n = arena.get_mut(node);
+        let layout_changed = bindings.update_layout(&mut n.style);
+        let group_layout_changed =
+            bindings.update_group_layout(&mut ContainerLayoutTarget::of(&mut n.style));
+        let content_changed = n
+            .kind
+            .primitive()
+            .is_some_and(|primitive| primitive.update_bindings(bindings));
+        if content_changed {
+            if let Some(primitive) = n.kind.primitive_rc() {
+                primitive.set_selected_span(&mut n.state, None);
             }
         }
+        let presence_changed = bindings.update_presence(&mut n.state.core.presence);
+        if layout_changed || group_layout_changed || content_changed || presence_changed {
+            outcome
+                .effective
+                .insert(flags & (DirtyFlags::MEASURE | DirtyFlags::LAYOUT));
+            if group_layout_changed || content_changed {
+                outcome.effective.insert(DirtyFlags::PAINT);
+            }
+        }
+        // Rebuild reactive child segments inside the subscriber observer, so nested reads remain
+        // dependencies of this binding.
+        if let Some(segments) = bindings.children_builder().cloned() {
+            let (pending, mark) = Self::rebuild_segments(runtime, segments);
+            outcome.note_mark = mark;
+            if pending.is_some() {
+                outcome.pending_children = pending;
+                outcome.rebuild_open = true;
+            }
+        }
+    }
+
+    fn apply_paint_bindings(
+        arena: &mut TreeArena,
+        node: NodeId,
+        flags: DirtyFlags,
+        bindings: &crate::tree::binding::NodeBindings,
+        outcome: &mut NodeBindingOutcome,
+    ) {
+        if !(flags.contains(DirtyFlags::PAINT) || flags.contains(DirtyFlags::SCROLL)) {
+            return;
+        }
+        // Bound values commit directly; scroll is paint-class because it shifts transforms but
+        // never changes a box.
+        let n = arena.get_mut(node);
+        let tx_changed =
+            bindings.update_transform(n.state.core.declared_transform, &mut n.transform);
+        let paint_changed = bindings.update_paint(&mut n.style.paint);
+        let leaf_dirt = if flags.contains(DirtyFlags::PAINT) {
+            n.kind
+                .primitive()
+                .map(|primitive| primitive.update_paint_bindings(bindings))
+                .unwrap_or_default()
+        } else {
+            PrimitiveDirt::None
+        };
+        let z_changed = bindings.update_z(&mut n.style.z_index);
+        let visible_changed = bindings.update_visible(&mut n.style.visible);
+        if tx_changed || paint_changed || z_changed || visible_changed {
+            outcome
+                .effective
+                .insert(flags & (DirtyFlags::PAINT | DirtyFlags::SCROLL));
+        }
+        if leaf_dirt.changed() {
+            outcome.effective.insert(leaf_dirt.flags());
+        }
+    }
+
+    fn finish_node_binding(
+        &mut self,
+        node: NodeId,
+        mut outcome: NodeBindingOutcome,
+    ) -> Option<DirtyFlags> {
         // Reconciliation writes styles and marks nodes, so it runs with no observer
         // installed rather than being attributed to the subscriber that triggered it.
-        if let Some((spec, keys)) = pending_children {
-            // Reconcile on EVERY rebuild of the segments, not only when the key
-            // sequence changed: a rebuild that produces the same keys can still
-            // carry changed static props (a row's text, colour, height), and the
-            // rebuilt defs are the only place those changes exist. Skipping on
-            // equal keys silently swallowed them — the def diff is cheap
-            // (keyed reuse, no remount); the drain only runs when a signal the
-            // segments read actually moved.
+        if let Some((spec, keys)) = outcome.pending_children {
+            // Reconcile every rebuild: equal keys can still carry changed static props.
             let runtime = Rc::clone(&self.runtime);
-            let arena = &mut self.arena;
-            let router = &mut self.router;
             crate::dsl::reconcile_children::reconcile_children(
-                &runtime, arena, router, node, spec,
+                &runtime,
+                &mut self.arena,
+                &mut self.router,
+                node,
+                spec,
             );
-            arena.get_mut(node).state.core.child_keys = keys;
-            // Reordering moves every sibling, so this subtree re-lays out and repaints
-            // even though nothing about the node's own style changed.
-            arena.mark_dirty(node, DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
-            effective.insert(DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
+            self.arena.get_mut(node).state.core.child_keys = keys;
+            self.arena
+                .mark_dirty(node, DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
+            outcome
+                .effective
+                .insert(DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
         }
-        // Close the rebuild window opened above, whether or not the keys changed:
-        // builders ran either way and their registrations tagged this generation. Only
-        // scopes that actually rebuilt (plus unstable ones) are swept; live registrations
-        // elsewhere in the tree — including reload-installed ones — survive untouched.
-        if rebuild_open {
+        // Close the generation window after reconciliation so rebuilt scopes are swept together.
+        if outcome.rebuild_open {
             let rebuilt: rustc_hash::FxHashSet<Box<str>> =
-                crate::runtime::instances::peek_note_instances_since(note_mark)
+                crate::runtime::instances::peek_note_instances_since(outcome.note_mark)
                     .into_iter()
                     .collect();
             self.runtime.borrow_mut().close_rebuilt_window(&rebuilt);
         }
-
-        if effective.is_empty() {
-            None
-        } else {
-            Some(effective)
-        }
+        (!outcome.effective.is_empty()).then_some(outcome.effective)
     }
 
     /// Applies paint-class bindings that were written after layout.
@@ -628,7 +637,9 @@ impl FrameScheduler {
         // Dropping them would make a breakpoint a value nobody re-reads.
         for node in std::mem::take(&mut self.arena.offer_changed) {
             if self.arena.is_valid(node) {
-                self.arena.dirty_outbox.push((node, DirtyFlags::INTERACTION));
+                self.arena
+                    .dirty_outbox
+                    .push((node, DirtyFlags::INTERACTION));
             }
         }
     }

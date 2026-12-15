@@ -22,7 +22,10 @@ fn the_chain_reaches_the_declared_radius() {
     let mut last = 0;
     for sigma in [2.0f32, 4.0, 7.0, 16.0, 32.0, 64.0, 128.0] {
         let mips = ScenePassExecutor::backdrop_mips(1024, 760, sigma);
-        assert!(mips >= last, "sigma {sigma} asked for {mips} levels after {last}");
+        assert!(
+            mips >= last,
+            "sigma {sigma} asked for {mips} levels after {last}"
+        );
         last = mips;
     }
     // A small card on a big surface is no longer the constraint.
@@ -67,7 +70,12 @@ fn a_coarse_capture_reaches_the_same_radius_in_fewer_levels() {
 fn a_resolution_is_honored_only_where_the_composite_can_reconstruct_it() {
     use riode_core::foundation::Chain;
     use riode_primitives::effects::Opacity;
-    let region = ResolvedRect::new(10.0, 20.0, 100.0, 50.0);
+    let region = ResolvedRect::builder()
+        .x(10.0)
+        .y(20.0)
+        .width(100.0)
+        .height(50.0)
+        .build();
     let plain = LayerPaint {
         resolution: 0.5,
         ..LayerPaint::default()
@@ -173,7 +181,12 @@ fn a_retained_slot_is_sized_like_the_target_it_copies() {
         (10.4, 20.4, 0.4, 0.4),
         (827.8, 199.944, 182.8, 168.0),
     ] {
-        let region = ResolvedRect::new(geometry.0, geometry.1, geometry.2, geometry.3);
+        let region = ResolvedRect::builder()
+            .x(geometry.0)
+            .y(geometry.1)
+            .width(geometry.2)
+            .height(geometry.3)
+            .build();
         let target = ScenePassExecutor::layer_target(&region, true, 1024, 760, 1.0);
         assert_eq!(
             retained_extent(&region),
@@ -210,7 +223,12 @@ impl riode_core::foundation::Pass for OutwardPainter {
 #[test]
 fn a_capture_has_room_for_every_phase_that_samples_it() {
     use riode_core::foundation::Chain;
-    let region = ResolvedRect::new(40.0, 30.0, 100.0, 60.0);
+    let region = ResolvedRect::builder()
+        .x(40.0)
+        .y(30.0)
+        .width(100.0)
+        .height(60.0)
+        .build();
     let content = region;
     let reach = 18.0;
     let reader = || Chain::from(SamplingReader(reach));

@@ -2,11 +2,11 @@
 // it asks for, smooth on a curved edge, with no seam anywhere in the panel body.
 
 use riode::foundation::{Chain, Color, LayerPaint, Pass, Point, ResolvedRect};
+use riode::paint::{Fill, Glass};
 use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
-use riode::paint::{Fill, Glass};
 
 /// The demo's surface, logical px.
 const SURFACE: (f32, f32) = (1024.0, 760.0);
@@ -18,12 +18,19 @@ const FROST: f32 = 20.0;
 
 fn full_damage(w: u32, h: u32) -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, w as f32, h as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(w as f32)
+            .height(h as f32)
+            .build(),
+    );
     damage
 }
 
 fn rect(x: f32, y: f32, w: f32, h: f32) -> ResolvedRect {
-    ResolvedRect::new(x, y, w, h)
+    ResolvedRect::builder().x(x).y(y).width(w).height(h).build()
 }
 
 /// The demo's tile over the orb, its handles taken from `examples/liquid_glass/view.rs`.
@@ -86,12 +93,18 @@ fn scene(frost: f32, orb: bool, splay: f32) -> Scene {
 fn render(frost: f32, orb: bool, d: f32) -> (Vec<u8>, usize) {
     let (w, h) = ((SURFACE.0 * d) as u32, (SURFACE.1 * d) as u32);
     let pixels = pollster::block_on(async {
-        let gpu = WgpuContext::init_headless(w, h).await.expect("headless gpu");
+        let gpu = WgpuContext::init_headless(w, h)
+            .await
+            .expect("headless gpu");
         let mut renderer = WgpuRenderer::new(gpu);
         renderer.set_scale(d);
         let mut readback = ReadbackBuffer::new();
         renderer
-            .render_scene_offscreen(&scene(frost, orb, 0.0), Color::hex(0x11131C), &full_damage(w, h))
+            .render_scene_offscreen(
+                &scene(frost, orb, 0.0),
+                Color::hex(0x11131C),
+                &full_damage(w, h),
+            )
             .expect("render");
         readback.readback_rgba8(&renderer.gpu()).expect("readback")
     });
@@ -159,7 +172,6 @@ fn the_frost_is_smooth_on_a_curved_edge_at_every_scale() {
     }
 }
 
-
 /// The radius the frost delivers must be the one it asks for.
 ///
 /// `frost * 0.35` logical px of Gaussian is the reference's `ImageFilter.blur` radius, and
@@ -195,8 +207,8 @@ fn the_frost_delivers_the_radius_it_asks_for() {
 fn ramp_width(profile: &[f32], low: f32, high: f32) -> Option<f32> {
     let ten = low + (high - low) * 0.1;
     let ninety = low + (high - low) * 0.9;
-    let start = (1..profile.len())
-        .find(|index| profile[index - 1] <= ten && profile[*index] > ten)?;
+    let start =
+        (1..profile.len()).find(|index| profile[index - 1] <= ten && profile[*index] > ten)?;
     let end = (start..profile.len()).find(|index| profile[*index] >= ninety)?;
     Some((end - start) as f32)
 }
@@ -238,7 +250,9 @@ const SPLAY: f32 = 60.0;
 fn render_warped(d: f32) -> (Vec<u8>, usize) {
     let (w, h) = ((SURFACE.0 * d) as u32, (SURFACE.1 * d) as u32);
     let pixels = pollster::block_on(async {
-        let gpu = WgpuContext::init_headless(w, h).await.expect("headless gpu");
+        let gpu = WgpuContext::init_headless(w, h)
+            .await
+            .expect("headless gpu");
         let mut renderer = WgpuRenderer::new(gpu);
         renderer.set_scale(d);
         let mut readback = ReadbackBuffer::new();

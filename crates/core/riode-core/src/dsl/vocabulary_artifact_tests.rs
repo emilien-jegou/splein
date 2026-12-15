@@ -84,10 +84,8 @@ fn a_manifest_text_that_looks_like_json_stays_one_string() {
 
 #[test]
 fn writing_creates_the_directory_and_replaces_what_was_there() {
-    let root = std::env::temp_dir().join(format!(
-        "riode-vocabulary-artifact-{}",
-        std::process::id()
-    ));
+    let root =
+        std::env::temp_dir().join(format!("riode-vocabulary-artifact-{}", std::process::id()));
     let path = root.join("nested").join("vocabulary.json");
     let one = [Entry {
         tag: "Spark",
@@ -95,7 +93,9 @@ fn writing_creates_the_directory_and_replaces_what_was_there() {
         manifest: &[arg("gap", "f32", None)],
     }];
     write_to(&path, &one).expect("a nested directory is created");
-    assert!(fs::read_to_string(&path).expect("written").contains("Spark"));
+    assert!(fs::read_to_string(&path)
+        .expect("written")
+        .contains("Spark"));
 
     let two = [Entry {
         tag: "Ember",

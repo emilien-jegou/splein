@@ -2,8 +2,8 @@
 // asks for — and that a box that has not moved asks for nothing.
 
 use super::super::imports::{
-    crossing, ChildSegment, Element, ExitTargets, ContainerDef, Key, Position, ScrollTimeline, Size,
-    Sizing, TimelineRange, Transform,
+    crossing, ChildSegment, ContainerDef, Element, ExitTargets, Key, Position, ScrollTimeline,
+    Size, Sizing, TimelineRange, Transform,
 };
 use super::super::{Engine, FrameReport};
 
@@ -89,7 +89,11 @@ fn the_declared_pose_is_scaled_by_what_is_left_of_the_crossing() {
     // The slot, which layout gave and the pose does not move: 400×100 at the top of a 300-high
     // viewport, so three quarters of the crossing is behind the box.
     let rect = engine.nodes().flow_rect("card").expect("the card mounted");
-    assert_eq!((rect.y, rect.height), (0.0, 100.0), "the fixture box moved: {rect:?}");
+    assert_eq!(
+        (rect.y, rect.height),
+        (0.0, 100.0),
+        "the fixture box moved: {rect:?}"
+    );
     let transform = engine.nodes().transform("card").expect("the card mounted");
     // The band is the whole crossing, so the fraction left of the pose is `1 - crossing`.
     let expected_x = 20.0 * (1.0 - crossing(rect.y, rect.height, VIEWPORT_H));

@@ -110,8 +110,18 @@ fn glide(from: Color, target: Color, rate: f32, epsilon: f32) -> Color {
 mod props_settle_tests {
     use super::*;
 
-    const RED: Color = Color::rgba(1.0, 0.0, 0.0, 1.0);
-    const BLUE: Color = Color::rgba(0.0, 0.0, 1.0, 1.0);
+    const RED: Color = Color {
+        r: 1.0,
+        g: 0.0,
+        b: 0.0,
+        a: 1.0,
+    };
+    const BLUE: Color = Color {
+        r: 0.0,
+        g: 0.0,
+        b: 1.0,
+        a: 1.0,
+    };
 
     #[test]
     fn first_sight_snaps_and_is_settled() {
@@ -167,7 +177,7 @@ mod props_settle_tests {
     fn a_non_finite_desired_holds_the_last_good_ink() {
         let mut settle = PropSettle::default();
         settle.observe(RED, false);
-        let bad = Color::rgba(f32::NAN, 0.0, 0.0, 1.0);
+        let bad = Color::rgba().r(f32::NAN).g(0.0).b(0.0).a(1.0).call();
         assert_eq!(settle.observe(bad, false), RED, "hold the last good ink");
         assert!(settle.is_settled(RED));
     }

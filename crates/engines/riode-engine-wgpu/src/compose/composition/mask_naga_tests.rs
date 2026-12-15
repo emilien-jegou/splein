@@ -34,16 +34,33 @@ fn a_masked_paint_validates_in_the_phase_it_lands_in() {
     // No composite chain: the mask cuts the surface.
     test_support::validate(
         "masked surface",
-        &compose_group(&masked(false), GroupPhase::Surface, 0, Fusion::Fused).wgsl,
+        &compose_group()
+            .paint(&masked(false))
+            .phase(GroupPhase::Surface)
+            .group(0)
+            .fusion(Fusion::Fused)
+            .call()
+            .wgsl,
     );
     // A composite chain moves it to the composite, where the whole layer content is cut.
     test_support::validate(
         "masked composite",
-        &compose_group(&masked(true), GroupPhase::Composite, 0, Fusion::Fused).wgsl,
+        &compose_group()
+            .paint(&masked(true))
+            .phase(GroupPhase::Composite)
+            .group(0)
+            .fusion(Fusion::Fused)
+            .call()
+            .wgsl,
     );
     // And it must not leak into a phase it does not belong to.
     assert!(
-        !compose_group(&masked(true), GroupPhase::Surface, 0, Fusion::Fused)
+        !compose_group()
+            .paint(&masked(true))
+            .phase(GroupPhase::Surface)
+            .group(0)
+            .fusion(Fusion::Fused)
+            .call()
             .wgsl
             .contains("mask_cov"),
         "the mask was emitted in the surface phase of a paint whose composite owns it"
@@ -61,13 +78,25 @@ fn a_mask_numbers_its_lanes_after_the_passes() {
     use riode_core::foundation::Geo;
 
     let paint = masked(false);
-    let group = compose_group(&paint, GroupPhase::Surface, 0, Fusion::Fused);
+    let group = compose_group()
+        .paint(&paint)
+        .phase(GroupPhase::Surface)
+        .group(0)
+        .fusion(Fusion::Fused)
+        .call();
     let mask = paint.mask.as_ref().expect("the paint carries a mask");
 
     // The lane the shader reads its first stage from is the byte offset the host writes it to.
     let lane = super::super::masks::lane_offset(group.total_uniform_size, mask);
     let mut lanes = vec![0.0f32; group.total_uniform_size / 4];
-    let written = write_group_uniforms(&paint, GroupPhase::Surface, 0, &Geo::default(), &mut lanes, Fusion::Fused);
+    let written = write_group_uniforms()
+        .paint(&paint)
+        .phase(GroupPhase::Surface)
+        .group(0)
+        .geo(&Geo::default())
+        .lanes(&mut lanes)
+        .fusion(Fusion::Fused)
+        .call();
     assert_eq!(
         written,
         group.total_uniform_size / 4,
@@ -79,8 +108,14 @@ fn a_mask_numbers_its_lanes_after_the_passes() {
         "the mask's first lane must follow the passes' lanes"
     );
     // And the stage bodies must be numbered after the passes, not from zero again.
-    let mask_body = group.wgsl.find("var mask_cov").expect("a mask body was emitted");
-    let authored = paint.surface.as_ref().map_or(0, |chain| chain.passes().len());
+    let mask_body = group
+        .wgsl
+        .find("var mask_cov")
+        .expect("a mask body was emitted");
+    let authored = paint
+        .surface
+        .as_ref()
+        .map_or(0, |chain| chain.passes().len());
     let calls = group.wgsl[..mask_body].matches("_apply(").count();
     assert!(
         calls >= authored,

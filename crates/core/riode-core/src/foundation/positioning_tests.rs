@@ -11,15 +11,15 @@
 
 use super::*;
 
-const PARENT: (f32, f32) = (100.0, 100.0);
-const BOX: (f32, f32) = (30.0, 40.0);
+const PARENT: [f32; 2] = [100.0, 100.0];
+const BOX: [f32; 2] = [30.0, 40.0];
 
 /// The leading edge `anchor` alone puts a `BOX` inside a `PARENT`, margins included.
 fn anchored(anchor: Anchor, margins: (f32, f32, f32, f32)) -> (f32, f32) {
     let (left, right, top, bottom) = margins;
     let anchors = Anchors::default();
-    let (x, _) = anchors.across(anchor, PARENT.0, BOX.0, (left, right));
-    let (y, _) = anchors.down(anchor, PARENT.1, BOX.1, (top, bottom));
+    let (x, _) = anchors.across(anchor, AxisMetrics::new(PARENT[0], BOX[0], (left, right)));
+    let (y, _) = anchors.down(anchor, AxisMetrics::new(PARENT[1], BOX[1], (top, bottom)));
     (x, y)
 }
 
@@ -38,7 +38,7 @@ fn every_anchor_word_agrees_with_the_client_side_helper() {
         Anchor::Bottom,
         Anchor::BottomRight,
     ] {
-        let expected = anchor.offset_in(PARENT.0, PARENT.1, BOX.0, BOX.1);
+        let expected = anchor.offset_in(PARENT, BOX);
         assert_eq!(
             anchored(anchor, (0.0, 0.0, 0.0, 0.0)),
             expected,
@@ -55,8 +55,14 @@ fn a_stated_coordinate_wins_its_axis_and_the_anchor_keeps_the_other() {
         top: Some(10.0),
         ..Anchors::default()
     };
-    let (x, width) = anchors.across(Anchor::BottomRight, PARENT.0, BOX.0, (0.0, 0.0));
-    let (y, height) = anchors.down(Anchor::BottomRight, PARENT.1, BOX.1, (0.0, 0.0));
+    let (x, width) = anchors.across(
+        Anchor::BottomRight,
+        AxisMetrics::new(PARENT[0], BOX[0], (0.0, 0.0)),
+    );
+    let (y, height) = anchors.down(
+        Anchor::BottomRight,
+        AxisMetrics::new(PARENT[1], BOX[1], (0.0, 0.0)),
+    );
     assert_eq!((x, width), (70.0, 30.0), "the anchor still answers across");
     assert_eq!((y, height), (10.0, 40.0), "the stated `top` answers down");
 }
@@ -71,7 +77,10 @@ fn two_coordinates_derive_the_extent_between_them() {
         ..Anchors::default()
     };
     assert_eq!(
-        anchors.across(Anchor::Center, PARENT.0, BOX.0, (0.0, 0.0)),
+        anchors.across(
+            Anchor::Center,
+            AxisMetrics::new(PARENT[0], BOX[0], (0.0, 0.0))
+        ),
         (10.0, 80.0)
     );
 }
@@ -80,13 +89,25 @@ fn two_coordinates_derive_the_extent_between_them() {
 fn a_box_too_big_for_its_parent_keeps_its_leading_edge() {
     // The clamp the collapse had to keep: centred or trailing, a box that cannot fit starts at the
     // start margin rather than half off both sides. 120 wide in 100.
-    let oversized = (120.0, 40.0);
-    let centred = Anchors::default().across(Anchor::Center, PARENT.0, oversized.0, (0.0, 0.0));
-    let trailing = Anchors::default().across(Anchor::BottomRight, PARENT.0, oversized.0, (0.0, 0.0));
-    assert_eq!(centred.0, 0.0, "a centred box wider than its parent starts at 0");
+    let oversized = [120.0, 40.0];
+    let centred = Anchors::default().across(
+        Anchor::Center,
+        AxisMetrics::new(PARENT[0], oversized[0], (0.0, 0.0)),
+    );
+    let trailing = Anchors::default().across(
+        Anchor::BottomRight,
+        AxisMetrics::new(PARENT[0], oversized[0], (0.0, 0.0)),
+    );
+    assert_eq!(
+        centred.0, 0.0,
+        "a centred box wider than its parent starts at 0"
+    );
     assert_eq!(trailing.0, 0.0, "a trailing one does the same");
 
     // With a leading margin, that margin is the answer — the box does not cross it.
-    let margined = Anchors::default().across(Anchor::Center, PARENT.0, oversized.0, (10.0, 0.0));
+    let margined = Anchors::default().across(
+        Anchor::Center,
+        AxisMetrics::new(PARENT[0], oversized[0], (10.0, 0.0)),
+    );
     assert_eq!(margined.0, 10.0);
 }

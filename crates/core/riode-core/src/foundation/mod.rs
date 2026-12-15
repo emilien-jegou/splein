@@ -27,6 +27,9 @@ pub mod edges;
 pub mod geo;
 pub mod invalidation;
 pub mod geometry;
+#[cfg(test)]
+#[path = "geometry_tests.rs"]
+mod geometry_tests;
 pub mod key;
 pub mod boundary;
 pub mod layer_paint;

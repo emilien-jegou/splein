@@ -51,6 +51,7 @@ pub fn handler_at(spans: &[TextSpan], byte: usize) -> Option<&SpanClick> {
 ///
 /// `layout` is the leaf's retained shaped layout; `content`/`spans` come from
 /// the live config so a re-rendered paragraph dispatches against its own spans.
+#[bon::builder]
 pub fn dispatch(
     content: &str,
     spans: &[TextSpan],
@@ -73,14 +74,16 @@ pub fn clickable(config: &TextConfig) -> bool {
 
 /// Protocol: fire the span owning the clicked byte, if any. `state` is the
 /// leaf's node state (the retained shaped layout lives in its slot).
-pub fn click_at(
-    config: &TextConfig,
-    state: &NodeState,
-    local: Point,
-    click: &ClickInfo,
-) -> bool {
+#[bon::builder]
+pub fn click_at(config: &TextConfig, state: &NodeState, local: Point, click: &ClickInfo) -> bool {
     let Some(layout) = TextLeaf::cached_layout(state) else {
         return false;
     };
-    dispatch(&config.content, &config.spans, &layout, local, click)
+    dispatch()
+        .content(&config.content)
+        .spans(&config.spans)
+        .layout(&layout)
+        .local(local)
+        .click(click)
+        .call()
 }

@@ -37,7 +37,13 @@ fn one_line(n: usize) -> Arc<TextLayout> {
         })
         .collect();
     Arc::new(TextLayout::new(
-        vec![ShapedLine::new(glyphs, n as f32 * 10.0, 20.0, 12.0, 16.0)],
+        vec![ShapedLine::builder()
+            .glyphs(glyphs)
+            .width(n as f32 * 10.0)
+            .height(20.0)
+            .baseline(12.0)
+            .font_size(16.0)
+            .build()],
         IntrinsicSize::default(),
     ))
 }

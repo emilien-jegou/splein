@@ -3,10 +3,10 @@
 
 #[cfg(test)]
 mod duplicate_key_tests {
+    use super::super::super::runtime::incident::with_run;
     use super::super::element::Element;
     use super::super::imports::{ambient_guard, Cx, Engine, IncidentKind, ReactiveRuntime};
     use super::super::unmount_disposal_tests::container;
-    use super::super::super::runtime::incident::with_run;
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -26,7 +26,12 @@ mod duplicate_key_tests {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root = cx.enter_keyed("root", || container("root", children));
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 120);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(200)
+            .height(120)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();

@@ -1,7 +1,7 @@
 // Single responsibility: Collection of discrete, retained display list chunks.
 
 use crate::scene::chunk::SceneChunk;
-use crate::scene::command::{SceneCommand, hash_commands};
+use crate::scene::command::{hash_commands, SceneCommand};
 use std::ops::Deref;
 
 /// Display list composed of discrete, bounded drawing chunks.
@@ -195,7 +195,12 @@ mod tests {
     }
 
     fn rect(x: f32, y: f32, w: f32, h: f32) -> crate::foundation::ResolvedRect {
-        crate::foundation::ResolvedRect::new(x, y, w, h)
+        crate::foundation::ResolvedRect::builder()
+            .x(x)
+            .y(y)
+            .width(w)
+            .height(h)
+            .build()
     }
 
     /// A chunk with one command, so its content hash is a real one.

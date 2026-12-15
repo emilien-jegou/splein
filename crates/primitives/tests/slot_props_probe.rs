@@ -59,7 +59,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root = cx.enter_keyed(key, props);
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 200);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(600)
+            .height(200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -71,10 +76,14 @@ mod probe {
     #[test]
     fn an_expanded_record_puts_the_span_on_the_component_root() {
         let engine = engine("rows", || RowsProps::props().build());
-        let spanning = engine.rect("spanning").expect("the spanning header is laid out");
+        let spanning = engine
+            .rect("spanning")
+            .expect("the spanning header is laid out");
         assert_eq!(spanning.width, 600.0, "three 200 px tracks, no gaps");
         assert_eq!(spanning.height, 20.0);
-        let placed = engine.rect("placed").expect("the pinned header is laid out");
+        let placed = engine
+            .rect("placed")
+            .expect("the pinned header is laid out");
         assert_eq!(
             (placed.x, placed.y),
             (0.0, 100.0),
@@ -86,7 +95,9 @@ mod probe {
     #[test]
     fn an_expanded_record_carries_the_self_props() {
         let engine = engine("rows", || RowsProps::props().build());
-        let justified = engine.rect("justified").expect("the justified header is laid out");
+        let justified = engine
+            .rect("justified")
+            .expect("the justified header is laid out");
         assert_eq!(
             justified.x, 580.0,
             "its 200 px cell starts at 400, and `self-justify=end` sends a 20 px box to the end"

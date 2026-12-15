@@ -38,7 +38,11 @@ fn a_claim_protects_an_entry_and_releasing_it_starts_the_window() {
     // entry read for an hour would be collectible the instant its last reader blinked.
     drop(claim);
     assert_eq!(client.observers::<u32, String>(&key), Some(0));
-    assert_eq!(client.sweep(clock.now()), 0, "the window has only just started");
+    assert_eq!(
+        client.sweep(clock.now()),
+        0,
+        "the window has only just started"
+    );
 
     clock.advance(Duration::from_secs(61));
     assert_eq!(client.sweep(clock.now()), 1);
@@ -99,7 +103,10 @@ fn a_new_key_collects_what_nothing_reads() {
     // The cold key's own creation is the sweep.
     client.entry::<u32, String>(&runtime, 2u32, Duration::ZERO, Duration::from_secs(10));
 
-    assert!(client.find::<u32, String>(&1u32).is_none(), "the aged entry went");
+    assert!(
+        client.find::<u32, String>(&1u32).is_none(),
+        "the aged entry went"
+    );
     assert!(client.find::<u32, String>(&2u32).is_some());
 }
 

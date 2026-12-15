@@ -47,6 +47,7 @@ pub struct ElementGeoFrame {
     pub boundary: f32,
 }
 
+#[bon::bon]
 impl ElementGeoFrame {
     /// A capture region that exists but carries nothing: one texel per device pixel, one pixel
     /// square. What a group that samples no capture stages.
@@ -62,6 +63,7 @@ impl ElementGeoFrame {
     /// silhouette by the band. Neither is visible until something paints outside its box, so both
     /// are named here, once, and no call site picks.
     #[must_use]
+    #[builder]
     pub fn for_paint(
         quad: ResolvedRect,
         node: ResolvedRect,
@@ -77,12 +79,7 @@ impl ElementGeoFrame {
             surface,
             scale,
             // The box, stated in the frame the quad defines.
-            content: [
-                node.x - quad.x,
-                node.y - quad.y,
-                node.width,
-                node.height,
-            ],
+            content: [node.x - quad.x, node.y - quad.y, node.width, node.height],
             origin,
             capture,
             capture_ratio,
@@ -184,18 +181,28 @@ mod tests {
     /// shipped paint before that had the two rects equal, so both spellings drew the same frame.
     #[test]
     fn an_outward_reach_grows_the_quad_and_leaves_the_box_inside_it() {
-        let quad = ResolvedRect::new(100.0, 50.0, 496.0, 416.0);
-        let node = ResolvedRect::new(208.0, 158.0, 280.0, 200.0);
-        let frame = ElementGeoFrame::for_paint(
-            quad,
-            node,
-            [900.0, 700.0],
-            2.0,
-            [0.0, 0.0],
-            ElementGeoFrame::NO_CAPTURE,
-            1.0,
-            0.0,
-        );
+        let quad = ResolvedRect::builder()
+            .x(100.0)
+            .y(50.0)
+            .width(496.0)
+            .height(416.0)
+            .build();
+        let node = ResolvedRect::builder()
+            .x(208.0)
+            .y(158.0)
+            .width(280.0)
+            .height(200.0)
+            .build();
+        let frame = ElementGeoFrame::for_paint()
+            .quad(quad)
+            .node(node)
+            .surface([900.0, 700.0])
+            .scale(2.0)
+            .origin([0.0, 0.0])
+            .capture(ElementGeoFrame::NO_CAPTURE)
+            .capture_ratio(1.0)
+            .boundary(0.0)
+            .call();
         let lanes = frame.lanes();
         assert_eq!(&lanes[0..4], &[100.0, 50.0, 496.0, 416.0], "the grown quad");
         assert_eq!(

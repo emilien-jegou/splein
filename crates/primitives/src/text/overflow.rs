@@ -22,8 +22,9 @@ const MAX_BACKOFF_SHAPES: usize = 8;
 ///
 /// Walks the visible last line's glyph clusters backwards, preferring a word boundary, so
 /// truncation never splits a grapheme and normally needs a single extra shaping pass.
+#[bon::builder]
 pub fn truncate_to_lines(
-    params: &TextShapeParams,
+    params: &TextShapeParams<'_>,
     full: TextLayout,
     max_lines: usize,
     mut shape: impl FnMut(&str) -> TextLayout,
@@ -116,19 +117,27 @@ mod tests {
     use std::sync::Arc;
 
     fn line(glyphs: Vec<(usize, f32)>, width: f32) -> ShapedLine {
-        ShapedLine::new(
-            glyphs.into_iter().map(|(cluster, advance)| crate::text::glyph::ShapedGlyph {
-                glyph_id: 0,
-                point: Point::default(),
-                advance,
-                size: 10.0,
-                cluster,
-                cache_key: crate::text::glyph::GlyphKey(0),
-                font_blob: 0,
-                color: Default::default(),
-            }).collect(),
-            width, 10.0, 8.0, 10.0,
-        )
+        ShapedLine::builder()
+            .glyphs(
+                glyphs
+                    .into_iter()
+                    .map(|(cluster, advance)| crate::text::glyph::ShapedGlyph {
+                        glyph_id: 0,
+                        point: Point::default(),
+                        advance,
+                        size: 10.0,
+                        cluster,
+                        cache_key: crate::text::glyph::GlyphKey(0),
+                        font_blob: 0,
+                        color: Default::default(),
+                    })
+                    .collect(),
+            )
+            .width(width)
+            .height(10.0)
+            .baseline(8.0)
+            .font_size(10.0)
+            .build()
     }
 
     #[test]
@@ -160,14 +169,22 @@ mod tests {
             IntrinsicSize::of(Px::from(30.0), Px::from(20.0)),
             Arc::new(GlyphRun::default()),
         );
-        let result = truncate_to_lines(&params, full, 1, |text| {
-            // Force the backoff loop; a valid UTF-8 slice is still required.
-            if text == "…" {
-                TextLayout::new(vec![line(vec![], 10.0)], IntrinsicSize::default())
-            } else {
-                TextLayout::new(vec![line(vec![], 10.0), line(vec![], 10.0)], IntrinsicSize::default())
-            }
-        });
+        let result = truncate_to_lines()
+            .params(&params)
+            .full(full)
+            .max_lines(1)
+            .shape(|text| {
+                // Force the backoff loop; a valid UTF-8 slice is still required.
+                if text == "…" {
+                    TextLayout::new(vec![line(vec![], 10.0)], IntrinsicSize::default())
+                } else {
+                    TextLayout::new(
+                        vec![line(vec![], 10.0), line(vec![], 10.0)],
+                        IntrinsicSize::default(),
+                    )
+                }
+            })
+            .call();
         assert_eq!(result.lines.len(), 2);
     }
 }

@@ -38,17 +38,36 @@ fn every_arity_the_setter_takes_has_a_word() {
     );
     assert_eq!(
         view! { <g p="10pt 20pt 30pt" /> }.into_def().padding,
-        setter(|g| g.p(Padding::sides(10.0, 20.0, 30.0, 20.0))).padding,
+        setter(|g| g.p(Padding::sides()
+            .top(10.0)
+            .right(20.0)
+            .bottom(30.0)
+            .left(20.0)
+            .call()))
+        .padding,
         "`p=\"10 20 30\"` is top, horizontal, bottom"
     );
     assert_eq!(
         view! { <g p="1pt 2pt 3pt 4pt" /> }.into_def().padding,
-        setter(|g| g.p(Padding::sides(1.0, 2.0, 3.0, 4.0))).padding,
+        setter(|g| g.p(Padding::sides()
+            .top(1.0)
+            .right(2.0)
+            .bottom(3.0)
+            .left(4.0)
+            .call()))
+        .padding,
         "`p=\"1 2 3 4\"` runs clockwise from the top"
     );
     assert_eq!(
         view! { <g m="10pt 20pt 30pt" /> }.into_def().core.margin,
-        setter(|g| g.m(Margin::sides(10.0, 20.0, 30.0, 20.0))).core.margin,
+        setter(|g| g.m(Margin::sides()
+            .top(10.0)
+            .right(20.0)
+            .bottom(30.0)
+            .left(20.0)
+            .call()))
+        .core
+        .margin,
         "`m` is the same grammar one type over"
     );
 }
@@ -91,11 +110,17 @@ fn the_named_side_wins_and_the_pair_beats_the_whole_box() {
     // whatever the write order. `p="12pt"` then `px="4pt"` keeps the vertical 12 and takes the
     // horizontal 4.
     assert_eq!(
-        view! { <g p="12pt" px="4pt" /> }.into_def().padding.to_array(None),
+        view! { <g p="12pt" px="4pt" /> }
+            .into_def()
+            .padding
+            .to_array(None),
         [12.0, 4.0, 12.0, 4.0]
     );
     assert_eq!(
-        view! { <g px="4pt" p="12pt" /> }.into_def().padding.to_array(None),
+        view! { <g px="4pt" p="12pt" /> }
+            .into_def()
+            .padding
+            .to_array(None),
         [12.0, 4.0, 12.0, 4.0],
         "the more specific statement wins whatever the order"
     );

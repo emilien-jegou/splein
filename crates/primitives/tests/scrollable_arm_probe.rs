@@ -8,8 +8,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
+use riode_core::dsl::IntoElement;
 use riode_core::foundation::{ClipAxes, Key};
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
@@ -17,7 +17,9 @@ use riode_primitives::scroll::ScrollAxis;
 
 fn state(engine: &Engine) -> (bool, ClipAxes) {
     engine.with_arena(|arena, _root| {
-        let id = arena.node_for_key(&Key::from("pane")).expect("the pane node");
+        let id = arena
+            .node_for_key(&Key::from("pane"))
+            .expect("the pane node");
         let node = arena.get(id);
         (node.style.scrollable, node.style.clip)
     })
@@ -46,7 +48,12 @@ fn a_scrollable_arm_withdraws_the_hint_and_lets_it_back() {
             .into_element();
         (element, hinted)
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 200);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(400)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

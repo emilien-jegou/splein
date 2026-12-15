@@ -269,7 +269,9 @@ fn member_claim(ns: &str, name: Option<String>, arg: &syn::Ident) -> syn::Result
     let member = syn::parse_str::<syn::Ident>(&member_lit.replace('-', "_")).map_err(|_| {
         syn::Error::new_spanned(
             arg,
-            format!("`{member_lit}` is not a member name: a member is one kebab word (`pointer-down`)"),
+            format!(
+                "`{member_lit}` is not a member name: a member is one kebab word (`pointer-down`)"
+            ),
         )
     })?;
     Ok(MemberClaim {
@@ -309,17 +311,11 @@ struct PropAttributes {
 /// box that owns the state (`@=axes`), so there is no `axes` handle for the macro to inject and no
 /// way to read a name the component did not declare. `#[axe] name: bool` is gone with it — a
 /// vocabulary with two spellings is a vocabulary an author guesses at.
-pub(crate) fn axes_group(
-    input: &ItemFn,
-) -> syn::Result<Option<(syn::Ident, Type)>> {
+pub(crate) fn axes_group(input: &ItemFn) -> syn::Result<Option<(syn::Ident, Type)>> {
     let mut found: Option<(syn::Ident, Type)> = None;
     for arg in &input.sig.inputs {
         let FnArg::Typed(pt) = arg else { continue };
-        let Some(attr) = pt
-            .attrs
-            .iter()
-            .find(|attr| attr.path().is_ident("axe"))
-        else {
+        let Some(attr) = pt.attrs.iter().find(|attr| attr.path().is_ident("axe")) else {
             continue;
         };
         let mut names_group = false;
@@ -951,6 +947,30 @@ fn attr_dispatch(
     let macro_name = format_ident!("{}_attr", name);
     let name_str = name.to_string();
     let mut arms: Vec<TokenStream2> = arms_the_body_owns(name_str.as_str());
+    append_declared_field_arms(&mut arms, fields, held, &name_str);
+    append_surface_arms(&mut arms, runtime, &name_str);
+    append_bundle_arms(&mut arms, expand_field, expand_ty);
+    arms.push(namespace::arms(name, served));
+    append_painted_and_unknown_arms(&mut arms, &name_str);
+    quote! {
+        #[doc = "The component's attribute dispatch (T6.2): `key = value` routes to the builder's setters; string literals parse through the declared grammars. `syntax` and `core` are resolved by the calling `view!`."]
+        #[doc(hidden)]
+        #[macro_export]
+        macro_rules! #macro_name {
+            #(#arms)*
+        }
+        #[doc(hidden)]
+        #[allow(unused_imports)]
+        pub(crate) use #macro_name;
+    }
+}
+
+fn append_declared_field_arms(
+    arms: &mut Vec<TokenStream2>,
+    fields: &[Field],
+    held: &[syn::Ident],
+    name_str: &str,
+) {
     for field in fields {
         if field.is_children {
             continue;
@@ -1038,6 +1058,9 @@ fn attr_dispatch(
             };
         });
     }
+}
+
+fn append_surface_arms(arms: &mut Vec<TokenStream2>, runtime: &TokenStream2, name_str: &str) {
     // The surface names whose slot carries an arm: the record's own `__when_<name>` states it for as
     // long as the condition holds and states nothing at all when it does not, which is what keeps the
     // component's own declaration intact.
@@ -1086,6 +1109,13 @@ fn attr_dispatch(
             };
         });
     }
+}
+
+fn append_bundle_arms(
+    arms: &mut Vec<TokenStream2>,
+    expand_field: Option<&syn::Ident>,
+    expand_ty: Option<&Type>,
+) {
     arms.push(quote! {
         (key = $v:expr, syntax = $syntax:path, core = $core:ident) => { |__b| __b.key($v) };
     });
@@ -1107,9 +1137,9 @@ fn attr_dispatch(
             };
         });
     }
-    // The namespace arms: `on:click` reaches the record that serves `on`, and a namespace no
-    // argument serves is refused by name.
-    arms.push(namespace::arms(name, served));
+}
+
+fn append_painted_and_unknown_arms(arms: &mut Vec<TokenStream2>, name_str: &str) {
     // Unknown attributes are a compile error, not a runtime panic: a paint
     // marker (or any other name) on a component that carries no bundle for
     // it is an authoring mistake the call site can see (T5.6's rejection).
@@ -1137,17 +1167,6 @@ fn attr_dispatch(
             ))
         };
     });
-    quote! {
-        #[doc = "The component's attribute dispatch (T6.2): `key = value` routes to the builder's setters; string literals parse through the declared grammars. `syntax` and `core` are resolved by the calling `view!`."]
-        #[doc(hidden)]
-        #[macro_export]
-        macro_rules! #macro_name {
-            #(#arms)*
-        }
-        #[doc(hidden)]
-        #[allow(unused_imports)]
-        pub(crate) use #macro_name;
-    }
 }
 
 /// The arms a component tag refuses because the *box* owns the name, not the caller.
@@ -1281,7 +1300,9 @@ fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
         (
             "m",
             px.clone(),
-            Box::new(move |v| quote! { __s.merge_margin(#margin_all::prelude::Margin::all(#v.px())); }),
+            Box::new(
+                move |v| quote! { __s.merge_margin(#margin_all::prelude::Margin::all(#v.px())); },
+            ),
             Gate::Arm,
         ),
         (
@@ -1299,25 +1320,33 @@ fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
         (
             "mt",
             px.clone(),
-            Box::new(move |v| quote! { __s.merge_margin(#margin_top::prelude::Margin::top(#v.px())); }),
+            Box::new(
+                move |v| quote! { __s.merge_margin(#margin_top::prelude::Margin::top(#v.px())); },
+            ),
             Gate::Arm,
         ),
         (
             "mr",
             px.clone(),
-            Box::new(move |v| quote! { __s.merge_margin(#margin_right::prelude::Margin::right(#v.px())); }),
+            Box::new(
+                move |v| quote! { __s.merge_margin(#margin_right::prelude::Margin::right(#v.px())); },
+            ),
             Gate::Arm,
         ),
         (
             "mb",
             px.clone(),
-            Box::new(move |v| quote! { __s.merge_margin(#margin_bottom::prelude::Margin::bottom(#v.px())); }),
+            Box::new(
+                move |v| quote! { __s.merge_margin(#margin_bottom::prelude::Margin::bottom(#v.px())); },
+            ),
             Gate::Arm,
         ),
         (
             "ml",
             px.clone(),
-            Box::new(move |v| quote! { __s.merge_margin(#margin_left::prelude::Margin::left(#v.px())); }),
+            Box::new(
+                move |v| quote! { __s.merge_margin(#margin_left::prelude::Margin::left(#v.px())); },
+            ),
             Gate::Arm,
         ),
         (
@@ -1585,10 +1614,7 @@ fn builder_field_lines(fields: &[Field]) -> Vec<TokenStream2> {
 
 /// The builder's stored field lines: the passthrough bundle is held
 /// directly; every other argument is optional plus its condition list.
-fn builder_stored_lines(
-    fields: &[Field],
-    held: &[syn::Ident],
-) -> Vec<TokenStream2> {
+fn builder_stored_lines(fields: &[Field], held: &[syn::Ident]) -> Vec<TokenStream2> {
     fields
         .iter()
         .map(|f| {
@@ -1615,10 +1641,7 @@ fn builder_stored_lines(
 }
 
 /// The builder constructor's initializer lines, matching the stored fields.
-fn builder_init_lines(
-    fields: &[Field],
-    held: &[syn::Ident],
-) -> Vec<TokenStream2> {
+fn builder_init_lines(fields: &[Field], held: &[syn::Ident]) -> Vec<TokenStream2> {
     fields
         .iter()
         .map(|f| {
@@ -1753,7 +1776,10 @@ fn axes_support(
     group: Option<(&syn::Ident, &Type)>,
 ) -> (TokenStream2, Vec<TokenStream2>) {
     let Some((_, ty)) = group else {
-        return (quote! { #runtime::dsl::axis::AxisBits::default() }, Vec::new());
+        return (
+            quote! { #runtime::dsl::axis::AxisBits::default() },
+            Vec::new(),
+        );
     };
     let init = quote! { #runtime::dsl::axis::AxisBits::from_specs(
         <#ty as #runtime::dsl::HasAxes>::AXES,

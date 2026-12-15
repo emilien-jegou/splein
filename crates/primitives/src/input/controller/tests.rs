@@ -81,7 +81,10 @@ fn focusing_one_copy_does_not_focus_the_other() {
     assert_eq!(input.focused(), Some(first.key()));
 
     assert!(second.focus(&input));
-    assert!(!first.is_focused(&input), "focus is one control's, not a name's");
+    assert!(
+        !first.is_focused(&input),
+        "focus is one control's, not a name's"
+    );
     assert!(second.is_focused(&input));
 }
 
@@ -95,7 +98,10 @@ fn unmounting_one_copy_leaves_the_other_focused() {
 
     assert_eq!(input.len(), 1, "the survivor is still registered");
     assert!(first.is_focused(&input), "its ring stayed up");
-    assert!(!second.focus(&input), "the departed control is no longer reachable");
+    assert!(
+        !second.focus(&input),
+        "the departed control is no longer reachable"
+    );
     assert!(first.is_focused(&input), "and that was not a focus move");
 }
 
@@ -113,7 +119,10 @@ fn a_returning_control_is_a_new_instance() {
     register(&input, remounted);
 
     assert_ne!(remounted.key(), first.key());
-    assert!(!input.order.contains(first.key()), "the slot is a tombstone");
+    assert!(
+        !input.order.contains(first.key()),
+        "the slot is a tombstone"
+    );
     assert!(!first.focus(&input), "and it is not a live stop");
     assert!(remounted.focus(&input), "the new instance is reachable");
 }

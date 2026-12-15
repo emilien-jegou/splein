@@ -1,6 +1,6 @@
 // Responsibility: Pins the values the generated module constants are derived from.
 
-use super::{ELEMENT_GEO_LANES, Lane, SURFACE_VERTICES};
+use super::{Lane, ELEMENT_GEO_LANES, SURFACE_VERTICES};
 
 /// The emitted block carries the host's derived sigma.
 ///
@@ -12,7 +12,10 @@ use super::{ELEMENT_GEO_LANES, Lane, SURFACE_VERTICES};
 fn the_lod_block_carries_the_derived_sigma() {
     let block = super::prelude::lod_block();
     assert!(
-        block.contains(&format!("const CAPTURE_SIGMA: f32 = {};", super::CAPTURE_SIGMA)),
+        block.contains(&format!(
+            "const CAPTURE_SIGMA: f32 = {};",
+            super::CAPTURE_SIGMA
+        )),
         "the lod block must declare CAPTURE_SIGMA as {}",
         super::CAPTURE_SIGMA
     );
@@ -64,7 +67,12 @@ fn assert_quad_declares_its_vertex_count(source: &str) {
     let declared = source
         .split("array<vec2<f32>, ")
         .nth(1)
-        .map(|rest| rest.trim_start().chars().take_while(char::is_ascii_digit).collect())
+        .map(|rest| {
+            rest.trim_start()
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect()
+        })
         .and_then(|count: String| count.parse::<u32>().ok())
         .expect("the corner array declares its length");
     assert_eq!(declared, SURFACE_VERTICES);
@@ -78,9 +86,14 @@ fn assert_quad_declares_its_vertex_count(source: &str) {
 #[test]
 fn element_geo_lane_count_matches_the_declared_struct() {
     let prelude = super::prelude::PAYLOAD;
-    let start = prelude.find("struct ElementGeo").expect("ElementGeo declared");
+    let start = prelude
+        .find("struct ElementGeo")
+        .expect("ElementGeo declared");
     let end = start + prelude[start..].find("};").expect("struct closed");
-    let lanes = prelude[start..end].lines().filter(|line| line.contains(": f32,")).count();
+    let lanes = prelude[start..end]
+        .lines()
+        .filter(|line| line.contains(": f32,"))
+        .count();
     assert_eq!(lanes, ELEMENT_GEO_LANES);
 }
 

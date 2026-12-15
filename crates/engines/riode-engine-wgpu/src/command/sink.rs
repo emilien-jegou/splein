@@ -75,7 +75,14 @@ pub(super) fn transform_region(t: Transform, rect: &ResolvedRect) -> ResolvedRec
         x1 = x1.max(p.x);
         y1 = y1.max(p.y);
     }
-    riode_core::scene::align_device_rect(&ResolvedRect::new(x0, y0, x1 - x0, y1 - y0))
+    riode_core::scene::align_device_rect(
+        &ResolvedRect::builder()
+            .x(x0)
+            .y(y0)
+            .width(x1 - x0)
+            .height(y1 - y0)
+            .build(),
+    )
 }
 
 impl SceneSink for WgpuSink<'_> {
@@ -121,11 +128,9 @@ impl SceneSink for WgpuSink<'_> {
         // so what is retained for one is its finished composite; `end_layer` decides that, and
         // only a Normal landing makes it a copy rather than a re-composite.
         let plain = !layer.paint.reads_backdrop() && layer.paint.composite.is_none();
-        let effect = layer
-            .paint
-            .composite
-            .as_ref()
-            .is_some_and(|chain| !chain.is_empty() && chain.landing() == riode_core::foundation::BlendMode::Normal);
+        let effect = layer.paint.composite.as_ref().is_some_and(|chain| {
+            !chain.is_empty() && chain.landing() == riode_core::foundation::BlendMode::Normal
+        });
         let own = self.batch.chunk_layer_id == Some(layer.id);
         let ordinal = self.batch.layer_ordinal;
         self.batch.layer_ordinal += 1;
@@ -198,7 +203,8 @@ impl SceneSink for WgpuSink<'_> {
     fn image(&mut self, i: &PlacedImage) {
         if let Some(gpu) = self.images.get_or_insert(self.device, self.queue, i.image) {
             let t = self.batch.device_tx(&i.transform);
-            self.batch.emit_image_quad(&i.rect, gpu, t, i.tint, i.cut.as_ref());
+            self.batch
+                .emit_image_quad(&i.rect, gpu, t, i.tint, i.cut.as_ref());
         }
     }
 
@@ -323,4 +329,3 @@ impl SceneSink for WgpuSink<'_> {
         );
     }
 }
-

@@ -63,9 +63,9 @@ mod stagger_tests {
                 .stagger(Stagger::new(3, 0.5))
                 .segment(Segment::new(0.0, 1.0).ease(0.5))
                 .write({
-                        let values = Rc::clone(&values);
-                        move |index, v| values.borrow_mut()[index] = v
-                    })
+                    let values = Rc::clone(&values);
+                    move |index, v| values.borrow_mut()[index] = v
+                })
                 .call()
                 .play()
         });
@@ -91,7 +91,12 @@ mod stagger_tests {
 
     #[test]
     fn a_grid_measures_rings_not_indices() {
-        let grid = Stagger::grid(3, 4, 0.05, StaggerFrom::First);
+        let grid = Stagger::grid()
+            .rows(3)
+            .cols(4)
+            .delay(0.05)
+            .from(StaggerFrom::First)
+            .call();
         assert_eq!(grid.count(), 12);
         assert_close(grid.offset(0), 0.0);
         assert_close(grid.offset(1), 0.05);
@@ -106,14 +111,24 @@ mod stagger_tests {
 
     #[test]
     fn a_grid_counts_from_the_centre_or_the_far_corner() {
-        let centred = Stagger::grid(3, 4, 0.05, StaggerFrom::Center);
+        let centred = Stagger::grid()
+            .rows(3)
+            .cols(4)
+            .delay(0.05)
+            .from(StaggerFrom::Center)
+            .call();
         // Anchor cell (1, 1).
         assert_close(centred.offset(5), 0.0);
         assert_close(centred.offset(0), 0.05);
         assert_close(centred.offset(11), 0.10);
         assert_close(centred.offset(2), 0.05);
 
-        let backwards = Stagger::grid(3, 4, 0.05, StaggerFrom::Last);
+        let backwards = Stagger::grid()
+            .rows(3)
+            .cols(4)
+            .delay(0.05)
+            .from(StaggerFrom::Last)
+            .call();
         assert_close(backwards.offset(11), 0.0);
         assert_close(backwards.offset(10), 0.05);
         assert_close(backwards.offset(0), 0.15);
@@ -121,10 +136,20 @@ mod stagger_tests {
 
     #[test]
     fn a_grid_with_one_side_is_a_run() {
-        let row = Stagger::grid(0, 4, 0.1, StaggerFrom::First);
+        let row = Stagger::grid()
+            .rows(0)
+            .cols(4)
+            .delay(0.1)
+            .from(StaggerFrom::First)
+            .call();
         assert_eq!(row.count(), 4);
         assert_close(row.offset(3), 0.3);
-        let column = Stagger::grid(3, 0, 0.1, StaggerFrom::First);
+        let column = Stagger::grid()
+            .rows(3)
+            .cols(0)
+            .delay(0.1)
+            .from(StaggerFrom::First)
+            .call();
         assert_eq!(column.count(), 3);
         assert_close(column.offset(2), 0.2);
     }
@@ -142,11 +167,13 @@ mod stagger_tests {
             let declared = timeline()
                 .stagger()
                 .stagger(Stagger::new(3, 0.0))
-                .segment(Segment::each(0.0, move |index| {
-                    *counted.borrow_mut() += 1;
-                    (index as f32 + 1.0) * 10.0
-                })
-                .ease(0.5))
+                .segment(
+                    Segment::each(0.0, move |index| {
+                        *counted.borrow_mut() += 1;
+                        (index as f32 + 1.0) * 10.0
+                    })
+                    .ease(0.5),
+                )
                 .write({
                     let values = Rc::clone(&values);
                     move |index, v| values.borrow_mut()[index] = v

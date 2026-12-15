@@ -134,18 +134,18 @@ impl Logind {
                 // The connection was resolved once at attach time; a blocking
                 // connect here would run on the reactive thread.
                 let session = match &self.conn {
-                    Some(conn) => LoginSession::subscribe(
-                        Rc::clone(&self.runtime),
-                        conn,
-                        id.clone(),
-                        path,
-                    ),
-                    None => LoginSession::new(
-                        Rc::clone(&self.runtime),
-                        PropertyGroup::detached(Rc::clone(&self.runtime)),
-                        id.clone(),
-                        path.clone(),
-                    ),
+                    Some(conn) => LoginSession::subscribe()
+                        .runtime(Rc::clone(&self.runtime))
+                        .conn(conn)
+                        .id(id.clone())
+                        .path(path)
+                        .call(),
+                    None => LoginSession::builder()
+                        .runtime(Rc::clone(&self.runtime))
+                        .group(PropertyGroup::detached(Rc::clone(&self.runtime)))
+                        .id(id.clone())
+                        .path(path.clone())
+                        .build(),
                 };
                 self.addresses
                     .update(|list| list.push((id.clone(), path.clone())));
@@ -298,6 +298,9 @@ mod availability_tests {
         for event in &live {
             assert!(answers(event), "{event:?} is logind answering");
         }
-        assert!(!answers(&LogindEvent::Gone), "Gone is the one that says otherwise");
+        assert!(
+            !answers(&LogindEvent::Gone),
+            "Gone is the one that says otherwise"
+        );
     }
 }

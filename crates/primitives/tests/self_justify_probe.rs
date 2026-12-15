@@ -67,7 +67,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("host", || JustifiedProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 640, 1200);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(640)
+            .height(1200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -81,13 +86,19 @@ mod probe {
         let engine = engine();
         let lead = engine.rect("lead").expect("the leading box is laid out");
         let trail = engine.rect("trail").expect("the trailing box is laid out");
-        assert_eq!(lead.x, 0.0, "the sibling that placed nothing keeps its slot");
+        assert_eq!(
+            lead.x, 0.0,
+            "the sibling that placed nothing keeps its slot"
+        );
         assert_eq!(lead.width, 50.0);
         assert_eq!(
             trail.x, 250.0,
             "the claim swallows the line's leftover, so its box starts where 300 - 50 does"
         );
-        assert_eq!(trail.width, 50.0, "and the box itself is the size it asked for");
+        assert_eq!(
+            trail.width, 50.0,
+            "and the box itself is the size it asked for"
+        );
     }
 
     /// `self-place` is one word for two props, and it has to answer exactly what the pair answers —
@@ -95,7 +106,9 @@ mod probe {
     #[test]
     fn self_place_answers_what_the_two_axis_props_answer() {
         let engine = engine();
-        let placed = engine.rect("placed").expect("the shorthand's box is laid out");
+        let placed = engine
+            .rect("placed")
+            .expect("the shorthand's box is laid out");
         let axial = engine.rect("axial").expect("the two-prop box is laid out");
         assert_eq!((placed.x, placed.y), (axial.x, axial.y));
         assert_eq!(
@@ -121,9 +134,17 @@ mod probe {
     fn a_stated_width_in_a_track_cell_is_placed_inside_the_cell() {
         let engine = engine();
         let narrow = engine.rect("narrow").expect("the narrow box is laid out");
-        assert_eq!(narrow.width, 100.0, "the box decides how much of the cell to occupy");
-        assert_eq!(narrow.x, 200.0, "and `self-justify=end` sends it to the cell's end");
-        let centered = engine.rect("centered").expect("the centered box is laid out");
+        assert_eq!(
+            narrow.width, 100.0,
+            "the box decides how much of the cell to occupy"
+        );
+        assert_eq!(
+            narrow.x, 200.0,
+            "and `self-justify=end` sends it to the cell's end"
+        );
+        let centered = engine
+            .rect("centered")
+            .expect("the centered box is laid out");
         assert_eq!(centered.x, 100.0);
     }
 

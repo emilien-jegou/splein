@@ -28,11 +28,21 @@ const DOT: (f32, f32, f32, f32) = (240.0, 80.0, 12.0, 20.0);
 const STEP: f32 = 6.0;
 
 fn card() -> ResolvedRect {
-    ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3)
+    ResolvedRect::builder()
+        .x(CARD.0)
+        .y(CARD.1)
+        .width(CARD.2)
+        .height(CARD.3)
+        .build()
 }
 
 fn dot(at: f32) -> ResolvedRect {
-    ResolvedRect::new(at, DOT.1, DOT.2, DOT.3)
+    ResolvedRect::builder()
+        .x(at)
+        .y(DOT.1)
+        .width(DOT.2)
+        .height(DOT.3)
+        .build()
 }
 
 fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
@@ -49,7 +59,12 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 /// A flat background, a card that mirrors the band to its right, and a dot standing in that band.
 /// Each node gets its own chunk, so a chunk's bounds is the node it holds.
 fn scene(dot_at: f32) -> Scene {
-    let viewport = ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32);
+    let viewport = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(common::WIDTH as f32)
+        .height(common::HEIGHT as f32)
+        .build();
     let mut scene = Scene::new();
 
     let mut base = scene.new_chunk(viewport, Point::ZERO);
@@ -95,7 +110,11 @@ fn a_change_in_the_band_a_layer_samples_repaints_the_layer() {
     paint(&mut renderer, &mut readback, &scene(DOT.0), &full_damage());
 
     // The card mirrors its band, so the dot is what the card's own right-hand columns show.
-    let mirrored = pixel(&readback.readback_rgba8(renderer.gpu()).expect("readback"), 200, 90);
+    let mirrored = pixel(
+        &readback.readback_rgba8(renderer.gpu()).expect("readback"),
+        200,
+        90,
+    );
     assert!(
         mirrored[0] > 200 && mirrored[1] < 60,
         "the card at (200, 90) shows {mirrored:?}, not the dot it mirrors: the fixture is not \

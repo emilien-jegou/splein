@@ -1,7 +1,7 @@
 // Responsibility: Proves the layout report attributes a pass to the boundary subtrees that ran in it.
 
-use super::super::imports::*;
 use super::super::engine::layout_node_full;
+use super::super::imports::*;
 use super::LayoutResult;
 
 /// A fixed-size group holding one fixed-size group: two boundaries, one inside the other.
@@ -23,7 +23,13 @@ fn two_nested_boundaries() -> (TreeArena, NodeId, NodeId) {
 fn every_boundary_reports_its_own_subtree() {
     let (mut arena, root, child) = two_nested_boundaries();
     let mut result = LayoutResult::default();
-    layout_node_full(&mut arena, root, Constraints::tight(200.0, 200.0), &mut result, Point::ZERO);
+    layout_node_full(
+        &mut arena,
+        root,
+        Constraints::tight(200.0, 200.0),
+        &mut result,
+        Point::ZERO,
+    );
     assert_eq!(
         result.subtrees.len(),
         2,
@@ -37,7 +43,12 @@ fn every_boundary_reports_its_own_subtree() {
     assert_eq!(inner.rect.width, 40.0);
     assert_eq!(
         outer.rect,
-        ResolvedRect::new(0.0, 0.0, 200.0, 200.0),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(200.0)
+            .height(200.0)
+            .build(),
         "the report carries the landed box, not the requested one"
     );
     assert!(
@@ -60,7 +71,17 @@ fn a_node_that_is_not_a_boundary_is_not_timed() {
     arena.get_mut(root).style.height = Size::Fixed(100.0);
     // `fit` in both axes: not a boundary, so nothing to attribute.
     let mut result = LayoutResult::default();
-    layout_node_full(&mut arena, root, Constraints::tight(100.0, 100.0), &mut result, Point::ZERO);
-    assert_eq!(result.subtrees.len(), 1, "only the root boundary timed itself");
+    layout_node_full(
+        &mut arena,
+        root,
+        Constraints::tight(100.0, 100.0),
+        &mut result,
+        Point::ZERO,
+    );
+    assert_eq!(
+        result.subtrees.len(),
+        1,
+        "only the root boundary timed itself"
+    );
     assert_eq!(result.subtrees[0].rect.width, 100.0);
 }

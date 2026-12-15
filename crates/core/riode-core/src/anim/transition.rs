@@ -120,9 +120,9 @@ impl Transition {
     /// have to be ignored — so this leaves a spring alone rather than pretending.
     ///
     /// The custom-bezier spelling goes through the existing constructor rather than a
-    /// chain method of its own: `ease(0.25).curve(Ease::curve(0.4, 0.0, 0.2, 1.0))`. Four
-    /// bare coordinates at a call site are exactly what the arity rule refuses, and
-    /// `Ease::curve` clamps `x` to the spec while a raw `Curve` would not.
+    /// chain method of its own: `ease(0.25).curve(Ease::curve(Curve { x1, y1, x2, y2 }))`.
+    /// The named control points keep the curve readable, and `Ease::curve` clamps `x`
+    /// to the spec.
     pub const fn curve(mut self, ease: Ease) -> Self {
         if let Mode::Timed(tween) = self.mode {
             self.mode = Mode::Timed(Tween::new(tween.duration, ease));
@@ -250,7 +250,9 @@ impl Transition {
     /// place the run-time answer is chosen, so [`Self::from_str`] and the
     /// `FromStr` impl below cannot disagree.
     pub fn parse(s: &str) -> Option<Self> {
-        riode_grammar::transition::parse(s).ok().map(Self::from_spec)
+        riode_grammar::transition::parse(s)
+            .ok()
+            .map(Self::from_spec)
     }
 
     /// Renders a parsed transition.
@@ -383,7 +385,11 @@ impl Transition {
         let (from, to) = (self.from.unwrap_or(from), self.to.unwrap_or(to));
         let skip = crate::anim::config::skip_animations();
         let control = Rc::new(RefCell::new(Control {
-            state: if skip { PlayState::Finished } else { PlayState::Playing },
+            state: if skip {
+                PlayState::Finished
+            } else {
+                PlayState::Playing
+            },
             restart: false,
             seek: None,
             ticker_active: !skip,
@@ -408,15 +414,15 @@ impl Transition {
             runtime
                 .borrow_mut()
                 .register_ticker(Box::new(PlaybackTicker {
-                out,
-                control,
-                duration,
-                from,
-                to,
-                ease,
-                repeat: self.repeat,
-                reverse: false,
-                elapsed: 0.0,
+                    out,
+                    control,
+                    duration,
+                    from,
+                    to,
+                    ease,
+                    repeat: self.repeat,
+                    reverse: false,
+                    elapsed: 0.0,
                 }));
         }
         (handle.output(), handle)

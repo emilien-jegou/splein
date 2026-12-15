@@ -24,8 +24,8 @@ use riode_core::dsl::{Element, IntoElement};
 use riode_core::input::{ClickInfo, Handler, PointerEvent};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_primitives_macros::{view, Props};
 use riode_macros::component;
+use riode_primitives_macros::{view, Props};
 
 mod probe {
     use super::*;
@@ -92,7 +92,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root = cx.enter_keyed("probe", build);
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 100);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(200)
+            .height(100)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -121,9 +126,17 @@ mod probe {
             .into_element()
         });
 
-        assert_eq!(fired.get(), 1, "`on:click` reached the record's click member");
+        assert_eq!(
+            fired.get(),
+            1,
+            "`on:click` reached the record's click member"
+        );
         let presses = PRESSES.with(Rc::clone);
-        assert_eq!(presses.get(), 1, "and the component's own box saw the click");
+        assert_eq!(
+            presses.get(),
+            1,
+            "and the component's own box saw the click"
+        );
     }
 
     /// Accepting an event and listening for it are different things: a member the caller never
@@ -142,7 +155,11 @@ mod probe {
 
         assert_eq!(fired.get(), 1, "the click member ran");
         let presses = PRESSES.with(Rc::clone);
-        assert_eq!(presses.get(), 1, "and the empty pointer-down member cost nothing");
+        assert_eq!(
+            presses.get(),
+            1,
+            "and the empty pointer-down member cost nothing"
+        );
     }
 
     /// `#[prop(expand, ns = "onv2")]` serves the record under another name — the same members, resolved
@@ -159,7 +176,11 @@ mod probe {
             .into_element()
         });
 
-        assert_eq!(fired.get(), 1, "`onv2:click` reached the record's click member");
+        assert_eq!(
+            fired.get(),
+            1,
+            "`onv2:click` reached the record's click member"
+        );
     }
 
     /// The record publishes what only it knows: which namespace its members belong to, and their

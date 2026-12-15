@@ -118,6 +118,7 @@ pub fn expand_exec(exec: &str, args: &[String]) -> Vec<String> {
 
 /// Parses one .desktop file's text into an [`AppEntry`]. Lenient by spec:
 /// unknown keys and sections are ignored, malformed lines skipped.
+#[bon::builder]
 pub fn parse(id: &str, path: &std::path::Path, text: &str, locale: &str) -> AppEntry {
     let mut entry = AppEntry {
         id: id.to_string(),
@@ -164,7 +165,11 @@ pub fn parse(id: &str, path: &std::path::Path, text: &str, locale: &str) -> AppE
             ("Desktop Entry", "Hidden") => entry.hidden = value == "true",
             ("Desktop Entry", "Terminal") => entry.run_in_terminal = value == "true",
             ("Desktop Entry", "Categories") => {
-                entry.categories = value.split(';').filter(|c| !c.is_empty()).map(String::from).collect();
+                entry.categories = value
+                    .split(';')
+                    .filter(|c| !c.is_empty())
+                    .map(String::from)
+                    .collect();
             }
             ("Desktop Entry", "Actions") => {
                 for id in value.split(';').filter(|a| !a.is_empty()) {
@@ -214,7 +219,11 @@ fn locale_parts(tag: &str) -> (Option<&str>, Option<&str>, Option<&str>) {
         Some((l, t)) if !t.is_empty() => (l, Some(t)),
         _ => (base, None),
     };
-    let language = if language.is_empty() { None } else { Some(language) };
+    let language = if language.is_empty() {
+        None
+    } else {
+        Some(language)
+    };
     (language, territory, modifier)
 }
 
@@ -250,7 +259,6 @@ fn locale_score(tag: &str, locale: &str) -> u8 {
         (false, false) => 1,
     }
 }
-
 
 #[cfg(test)]
 #[path = "entry_tests.rs"]

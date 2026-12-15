@@ -53,28 +53,34 @@ pub fn decoration_rules(
     let thickness = (size * 0.06).max(1.0);
     let mut rects = Vec::new();
     if decoration.contains(TextDecoration::UNDERLINE) {
-        rects.push(ResolvedRect::new(
-            start,
-            line.baseline + size * 0.10,
-            width,
-            thickness,
-        ));
+        rects.push(
+            ResolvedRect::builder()
+                .x(start)
+                .y(line.baseline + size * 0.10)
+                .width(width)
+                .height(thickness)
+                .build(),
+        );
     }
     if decoration.contains(TextDecoration::LINE_THROUGH) {
-        rects.push(ResolvedRect::new(
-            start,
-            line.baseline - size * 0.28,
-            width,
-            thickness,
-        ));
+        rects.push(
+            ResolvedRect::builder()
+                .x(start)
+                .y(line.baseline - size * 0.28)
+                .width(width)
+                .height(thickness)
+                .build(),
+        );
     }
     if decoration.contains(TextDecoration::OVERLINE) {
-        rects.push(ResolvedRect::new(
-            start,
-            line.baseline - size * 0.80,
-            width,
-            thickness,
-        ));
+        rects.push(
+            ResolvedRect::builder()
+                .x(start)
+                .y(line.baseline - size * 0.80)
+                .width(width)
+                .height(thickness)
+                .build(),
+        );
     }
     rects
 }

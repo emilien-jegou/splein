@@ -45,7 +45,10 @@ fn an_unknown_message_type_is_read_as_secret() {
         panic!("expected auth message");
     };
     assert_eq!(auth_message_type, GreetdMessageType::Unknown);
-    assert!(auth_message_type.is_secret(), "an unknown prompt is never echoed");
+    assert!(
+        auth_message_type.is_secret(),
+        "an unknown prompt is never echoed"
+    );
 
     let missing: Result<GreetdResponse, _> = serde_json::from_str(
         r#"{"type":"auth_message","auth_message":"Password:","auth_message_error":false}"#,
@@ -61,10 +64,10 @@ fn an_unknown_message_type_is_read_as_secret() {
 fn requests_serialise_the_greetd_shape() {
     assert_eq!(
         serde_json::to_string(&GreetdRequest::CreateSession {
-            username: "emilien".into()
+            username: "test-user".into()
         })
         .unwrap(),
-        r#"{"type":"create_session","username":"emilien"}"#
+        r#"{"type":"create_session","username":"test-user"}"#
     );
 }
 
@@ -79,13 +82,13 @@ fn a_secret_message_yields_the_answer_and_start() {
         GreetdResponse::Success, // authenticated: start the session
         GreetdResponse::Success, // session started
     ]);
-    let step = run_auth(
-        &path,
-        "emilien",
-        &["rio-shell".to_string()],
-        |_secret| Some("hunter2".into()),
-        Duration::from_secs(5),
-    );
+    let step = run_auth()
+        .socket(&path)
+        .username("test-user")
+        .cmd(&["rio-shell".to_string()])
+        .answers(|_secret| Some("test-password".into()))
+        .timeout(Duration::from_secs(5))
+        .call();
     server.join().expect("server");
     assert_eq!(step, GreetdStep::Authenticated);
     std::fs::remove_file(&path).ok();
@@ -97,13 +100,13 @@ fn an_error_reply_surfaces_the_description() {
         error_type: "auth_error".into(),
         description: "Authentication failed".into(),
     }]);
-    let step = run_auth(
-        &path,
-        "emilien",
-        &[],
-        |_secret| Some("wrong".into()),
-        Duration::from_secs(5),
-    );
+    let step = run_auth()
+        .socket(&path)
+        .username("test-user")
+        .cmd(&[])
+        .answers(|_secret| Some("wrong".into()))
+        .timeout(Duration::from_secs(5))
+        .call();
     server.join().expect("server");
     assert_eq!(step, GreetdStep::Failed("Authentication failed".into()));
     std::fs::remove_file(&path).ok();
@@ -128,13 +131,13 @@ fn auth_message_error_is_decoded_and_returned_to_the_greeter() {
         auth_message_type: GreetdMessageType::Info,
         auth_message_error: true,
     }]);
-    let step = run_auth(
-        &path,
-        "emilien",
-        &[],
-        |_| panic!("error message is not a prompt"),
-        Duration::from_secs(5),
-    );
+    let step = run_auth()
+        .socket(&path)
+        .username("test-user")
+        .cmd(&[])
+        .answers(|_| panic!("error message is not a prompt"))
+        .timeout(Duration::from_secs(5))
+        .call();
     server.join().expect("server");
     assert_eq!(
         step,
@@ -154,13 +157,13 @@ fn cancelling_the_answer_ends_the_conversation() {
         auth_message_type: GreetdMessageType::Secret,
         auth_message_error: false,
     }]);
-    let step = run_auth(
-        &path,
-        "emilien",
-        &[],
-        |_secret| None,
-        Duration::from_secs(5),
-    );
+    let step = run_auth()
+        .socket(&path)
+        .username("test-user")
+        .cmd(&[])
+        .answers(|_secret| None)
+        .timeout(Duration::from_secs(5))
+        .call();
     server.join().expect("server");
     assert_eq!(step, GreetdStep::Failed("cancelled".into()));
     std::fs::remove_file(&path).ok();

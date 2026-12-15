@@ -60,7 +60,9 @@ fn seconds_of(seconds: f64) -> f32 {
 }
 
 fn jitter(index: usize, salt: u32) -> f32 {
-    let mut x = u32::try_from(index).unwrap_or(u32::MAX).wrapping_mul(0x9E37_79B9)
+    let mut x = u32::try_from(index)
+        .unwrap_or(u32::MAX)
+        .wrapping_mul(0x9E37_79B9)
         ^ salt.wrapping_mul(0x85EB_CA6B);
     x ^= x >> 16;
     x = x.wrapping_mul(0x7FEB_352D);
@@ -128,22 +130,22 @@ pub fn Page() -> impl IntoElement {
             // The backdrop: three large discs crossing the window on different periods. They are
             // what a card's snapshot contains, so the colour under a card changes every frame and
             // every capture is a fresh one.
-            <g absolute x={sweep(300.0, 1.0, 0.0).map(|dx| 140.0 + dx)}
-               y={sweep(210.0, 1.3, 1.1).map(|dy| 260.0 + dy)}
-               w=ORB h=ORB rounded={ORB / 2.0} fill={0xFF8C00} />
-            <g absolute x={sweep(320.0, 0.8, 2.2).map(|dx| 460.0 + dx)}
-               y={sweep(240.0, 1.1, 0.4).map(|dy| 140.0 + dy)}
-               w=ORB h=ORB rounded={ORB / 2.0} fill={0x2FB6C9} />
-            <g absolute x={sweep(280.0, 1.4, 3.4).map(|dx| 240.0 + dx)}
-               y={sweep(200.0, 0.9, 2.8).map(|dy| 440.0 + dy)}
-               w=ORB h=ORB rounded={ORB / 2.0} fill={0xC93FA0} />
+            <g absolute x=sweep(300.0, 1.0, 0.0).map(|dx| 140.0 + dx)
+               y=sweep(210.0, 1.3, 1.1).map(|dy| 260.0 + dy)
+               w=ORB h=ORB rounded={ORB / 2.0} fill=0xFF8C00 />
+            <g absolute x=sweep(320.0, 0.8, 2.2).map(|dx| 460.0 + dx)
+               y=sweep(240.0, 1.1, 0.4).map(|dy| 140.0 + dy)
+               w=ORB h=ORB rounded={ORB / 2.0} fill=0x2FB6C9 />
+            <g absolute x=sweep(280.0, 1.4, 3.4).map(|dx| 240.0 + dx)
+               y=sweep(200.0, 0.9, 2.8).map(|dy| 440.0 + dy)
+               w=ORB h=ORB rounded={ORB / 2.0} fill=0xC93FA0 />
 
             for (_index, slot) in plan key={.title.clone()} {
                 // An absolute child is placed by its *margin* against the parent's box
                 // (`resolve_absolute_child`), not by `x`/`y`: those are a pose translate, meant for
                 // animation. Twelve cards given only `x`/`y` all resolve to the origin.
-                <col absolute ml={slot.x} mt={slot.y} w={slot.w} h={slot.h}
-                   glass={card_glass.clone()}
+                <col absolute ml=slot.x mt=slot.y w=slot.w h=slot.h
+                   glass=card_glass.clone()
                    p=14.0 gap=4.0>
                     <text fs=13.0 fw=700 color=INK>{slot.title}</text>
                     <text fs=10.0 color=INK>{slot.subtitle}</text>

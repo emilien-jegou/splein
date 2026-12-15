@@ -3,11 +3,11 @@
 // into the frost wherever the chain samples across the region's edge.
 
 use riode::foundation::{Chain, Color, LayerPaint, Pass, Point, ResolvedRect};
+use riode::paint::{Fill, Glass};
 use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
-use riode::paint::{Fill, Glass};
 
 const W: u32 = 640;
 const H: u32 = 400;
@@ -19,7 +19,14 @@ const FROST: f32 = 40.0;
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+    );
     damage
 }
 
@@ -32,12 +39,27 @@ fn px(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {
 fn scene(page: u32) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
-        extent: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        rect: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(page).into()),
             ..LayerPaint::default()
@@ -45,18 +67,38 @@ fn scene(page: u32) -> Scene {
     });
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
-        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
-        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        rect: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
         paint: LayerPaint {
-            composite: Some(Chain::from_boxes(vec![Box::new(
-                Glass::builder().frost(FROST).build(),
-            ) as Box<dyn Pass>])),
+            composite: Some(Chain::from_boxes(vec![
+                Box::new(Glass::builder().frost(FROST).build()) as Box<dyn Pass>,
+            ])),
             ..LayerPaint::default()
         },
     });
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
-        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        rect: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(Color::hex_alpha(0xFFFFFF, 0.0)).into()),
             ..LayerPaint::default()
@@ -85,12 +127,16 @@ fn render(renderer: &mut WgpuRenderer, page: u32) -> Vec<u8> {
 #[test]
 fn a_recycled_snapshot_does_not_keep_the_previous_frame() {
     let pixels = pollster::block_on(async {
-        let gpu = WgpuContext::init_headless(W, H).await.expect("headless gpu");
+        let gpu = WgpuContext::init_headless(W, H)
+            .await
+            .expect("headless gpu");
         let mut dirty = WgpuRenderer::new(gpu);
         render(&mut dirty, 0xFFFFFF);
         let after_white = render(&mut dirty, 0x000000);
 
-        let gpu = WgpuContext::init_headless(W, H).await.expect("headless gpu");
+        let gpu = WgpuContext::init_headless(W, H)
+            .await
+            .expect("headless gpu");
         let mut fresh = WgpuRenderer::new(gpu);
         let only_black = render(&mut fresh, 0x000000);
         (after_white, only_black)

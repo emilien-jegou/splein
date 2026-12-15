@@ -116,6 +116,7 @@ pub fn retry_after(response: &WireResponse, now: &dyn Fn() -> SystemTime) -> Opt
 /// - a verdict the budget cannot pay for ends the loop with that response as `Ok`, because the
 ///   last thing the server said is the answer. Only a transport failure, or a cancellation before
 ///   an attempt runs, is an error.
+#[bon::builder]
 pub fn exchange_with_retry<T: Transport + ?Sized>(
     policy: &RetryPolicy,
     transport: &T,

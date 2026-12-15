@@ -22,7 +22,12 @@ const HALF_GREY: u32 = 0x808080;
 const OPACITY: f32 = 0.5;
 
 fn surface() -> ResolvedRect {
-    ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32)
+    ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build()
 }
 
 fn full_damage() -> DamageRegion {
@@ -83,7 +88,11 @@ fn a_flat_patch_between_two_codes_is_written_as_both_of_them() {
         let mut readback = ReadbackBuffer::new();
 
         renderer
-            .render_scene_offscreen(&scene_with_half_grey(), Color::hex(0x000000), &full_damage())
+            .render_scene_offscreen(
+                &scene_with_half_grey(),
+                Color::hex(0x000000),
+                &full_damage(),
+            )
             .expect("render");
         let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
@@ -130,7 +139,11 @@ fn a_flat_patch_between_two_codes_is_written_as_both_of_them() {
         // with the content would show up as flicker on a still scene.
         let first = pixels.clone();
         renderer
-            .render_scene_offscreen(&scene_with_half_grey(), Color::hex(0x000000), &full_damage())
+            .render_scene_offscreen(
+                &scene_with_half_grey(),
+                Color::hex(0x000000),
+                &full_damage(),
+            )
             .expect("render again");
         let again = readback.readback_rgba8(renderer.gpu()).expect("readback");
         assert_eq!(first, again, "an unchanged frame must dither identically");

@@ -22,7 +22,9 @@
 mod common;
 
 use common::{paint, renderer as fresh, HEIGHT, WIDTH};
-use riode_core::foundation::{Chain, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect};
+use riode_core::foundation::{
+    Chain, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect,
+};
 use riode_core::render::DamageRegion;
 use riode_core::scene::command::{LayerId, SceneCommand};
 use riode_core::scene::scene::Scene;
@@ -104,7 +106,12 @@ impl Pass for ContentReader {
 }
 
 fn rect(box_: (f32, f32, f32, f32)) -> ResolvedRect {
-    ResolvedRect::new(box_.0, box_.1, box_.2, box_.3)
+    ResolvedRect::builder()
+        .x(box_.0)
+        .y(box_.1)
+        .width(box_.2)
+        .height(box_.3)
+        .build()
 }
 
 fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
@@ -120,7 +127,14 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 
@@ -139,7 +153,12 @@ fn content_card() -> SceneCommand {
 
 fn scene() -> Scene {
     let mut scene = Scene::new();
-    let viewport = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let viewport = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build();
     let mut base = scene.new_chunk(viewport, Point::ZERO);
     base.push(solid(viewport, 0xFFFFFF));
     scene.push_chunk(base);
@@ -205,7 +224,14 @@ fn a_partial_frame_never_leaves_an_intermediate_uncovered() {
     paint(&mut renderer, &mut readback, &scene(), &full_damage());
 
     let mut partial = DamageRegion::new();
-    partial.push(ResolvedRect::new(OUTER.0, OUTER.1, 40.0, 30.0));
+    partial.push(
+        ResolvedRect::builder()
+            .x(OUTER.0)
+            .y(OUTER.1)
+            .width(40.0)
+            .height(30.0)
+            .build(),
+    );
     paint(&mut renderer, &mut readback, &scene(), &partial);
 
     let coverage = renderer.last_coverage();

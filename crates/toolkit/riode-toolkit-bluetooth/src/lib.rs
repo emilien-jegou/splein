@@ -1,6 +1,7 @@
 // Responsibility: Facade of riode-toolkit-bluetooth — BlueZ device/adapter hooks.
 
 mod bluez;
+mod adapter;
 mod device;
 mod types;
 
@@ -18,5 +19,6 @@ mod types;
 /// }
 /// ```
 pub use bluez::{use_bluetooth, Bluetooth, BluezEvent};
-pub use device::{BtAdapter, BtDevice};
+pub use adapter::BtAdapter;
+pub use device::BtDevice;
 pub use types::{AdapterState, DeviceState};

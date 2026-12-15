@@ -65,12 +65,24 @@ impl Pass for LookDown {
 }
 
 fn card() -> ResolvedRect {
-    ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3)
+    ResolvedRect::builder()
+        .x(CARD.0)
+        .y(CARD.1)
+        .width(CARD.2)
+        .height(CARD.3)
+        .build()
 }
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 
@@ -88,7 +100,12 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 /// One isolated card whose composite reads its own content downward, over a flat page.
 fn content_scene() -> Scene {
     let mut scene = Scene::new();
-    let viewport = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let viewport = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build();
     let mut base = scene.new_chunk(viewport, Point::ZERO);
     base.push(solid(viewport, 0xFFFFFF));
     scene.push_chunk(base);
@@ -115,10 +132,22 @@ fn content_scene() -> Scene {
 #[test]
 fn an_undeclared_content_reader_still_gets_its_whole_box() {
     let (mut renderer, mut readback) = fresh();
-    paint(&mut renderer, &mut readback, &content_scene(), &full_damage());
+    paint(
+        &mut renderer,
+        &mut readback,
+        &content_scene(),
+        &full_damage(),
+    );
 
     let mut top_half = DamageRegion::new();
-    top_half.push(ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3 / 2.0));
+    top_half.push(
+        ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3 / 2.0)
+            .build(),
+    );
     let partial = paint(&mut renderer, &mut readback, &content_scene(), &top_half);
 
     let (mut reference, mut reference_readback) = fresh();

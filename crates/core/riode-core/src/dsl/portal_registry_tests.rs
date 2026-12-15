@@ -4,7 +4,7 @@ use super::imports::*;
 use super::portal::portal;
 use super::portal_ref::PortalRef;
 use super::portal_teardown_tests::{anchored, engine_with, group, with_children};
-use super::{Element, ContainerDef};
+use super::{ContainerDef, Element};
 use std::rc::Rc;
 
 /// Node ids are unique within an arena, not across arenas. A handle that

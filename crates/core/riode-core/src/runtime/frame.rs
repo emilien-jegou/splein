@@ -1,9 +1,9 @@
 // Single responsibility: Orchestrates the per-frame pass sequence: layout, damage, compile, and bounds commit.
 
 use crate::foundation::{Constraints, ResolvedRect};
-use crate::render::DamageRegion;
 use crate::layout::LayoutResult;
 use crate::pipeline::{CompileResult, DamageOptions, DamagePlan};
+use crate::render::DamageRegion;
 use crate::runtime::scheduler::FrameScheduler;
 use crate::runtime::{
     CompileDiagnostics, FrameDiagnostics, FrameTimings, InvalidationDiagnostics, LayoutDiagnostics,
@@ -193,10 +193,11 @@ fn publish_geometry(scheduler: &mut FrameScheduler) {
     }
     let watched = scheduler.runtime.borrow().watched_geometry();
     let snapshot = scheduler.runtime.borrow().snapshot().clone();
-    scheduler.arena.publish_watched(
-        watched.into_iter().map(NodeId::unpack),
-        |node, rect| snapshot.put(node, rect),
-    );
+    scheduler
+        .arena
+        .publish_watched(watched.into_iter().map(NodeId::unpack), |node, rect| {
+            snapshot.put(node, rect)
+        });
 }
 
 fn compute_idle(
@@ -331,10 +332,7 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
             post_dt,
             scale_factor,
         );
-        crate::runtime::frame_trace::event(
-            "layout_motion",
-            format_args!("in_flight={in_flight}"),
-        );
+        crate::runtime::frame_trace::event("layout_motion", format_args!("in_flight={in_flight}"));
     }
 
     let t0 = std::time::Instant::now();
@@ -439,7 +437,12 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
         root,
         scene,
         frame_damage,
-        viewport: ResolvedRect::new(0.0, 0.0, w as f32, h as f32),
+        viewport: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(w as f32)
+            .height(h as f32)
+            .build(),
         resize_window,
         scale_factor,
         idle,

@@ -2,8 +2,8 @@
 // each frame while a leaving node finishes its exit.
 
 use super::imports::{Chain, Ease, Mode, Transition};
-use super::presence::{ExitAxisKind, faded_composite, scaled_about_centre};
 use super::presence::ExitTargets;
+use super::presence::{faded_composite, scaled_about_centre, ExitAxisKind};
 
 /// at to its exit target.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -108,6 +108,7 @@ pub struct ExitRun {
     pub arrival: Option<crate::dsl::presence::Arrival>,
 }
 
+#[bon::bon]
 impl ExitRun {
     /// Starts the exit: alpha glides from `1.0` (a node that was on screen was
     /// painted at alpha 1 — an element's own `opacity=` is a chain value the
@@ -127,6 +128,7 @@ impl ExitRun {
     /// FROM the declared targets TO the bases the node sits at, with
     /// `stagger_secs` delaying the start (the engine passes the child index
     /// times the declaration's stagger).
+    #[builder]
     pub fn start_entered(
         transition: Transition,
         targets: ExitTargets,
@@ -146,7 +148,13 @@ impl ExitRun {
         let mut axes = Vec::new();
         let mut add = |kind, from, to| {
             if from != to {
-                axes.push(ExitAxis { kind, from, to, duration, ease });
+                axes.push(ExitAxis {
+                    kind,
+                    from,
+                    to,
+                    duration,
+                    ease,
+                });
             }
         };
         add(ExitAxisKind::Alpha, from.alpha, to.alpha);
@@ -259,7 +267,9 @@ impl ExitRun {
         &self,
         rect: crate::foundation::ResolvedRect,
     ) -> (Option<Chain>, Option<crate::foundation::Transform>) {
-        let composite = self.alpha().map(|a| faded_composite(&self.base.composite, a));
+        let composite = self
+            .alpha()
+            .map(|a| faded_composite(&self.base.composite, a));
         let (dx, dy) = self.offset();
         let scale = self.scale();
         let transform = if dx.is_some() || dy.is_some() || scale.is_some() {

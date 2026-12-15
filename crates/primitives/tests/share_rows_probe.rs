@@ -94,7 +94,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root = cx.enter_keyed(key, props);
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 400);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(600)
+            .height(400)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -108,8 +113,16 @@ mod probe {
     #[test]
     fn three_cards_put_their_buttons_on_one_row() {
         let engine = engine("cards", || CardsProps::props().build());
-        assert_eq!(top(&engine, "a-title"), 0.0, "the first row starts at the top");
-        assert_eq!(top(&engine, "a-button"), 60.0, "the tallest title decides the row");
+        assert_eq!(
+            top(&engine, "a-title"),
+            0.0,
+            "the first row starts at the top"
+        );
+        assert_eq!(
+            top(&engine, "a-button"),
+            60.0,
+            "the tallest title decides the row"
+        );
         assert_eq!(top(&engine, "b-button"), 60.0);
         assert_eq!(top(&engine, "c-button"), 60.0);
     }
@@ -155,9 +168,9 @@ mod probe {
             "and the group of one left the other card to its own 80 px title"
         );
         assert!(
-            incidents().iter().any(|incident| incident
-                .message
-                .contains("this box does not stack along")),
+            incidents()
+                .iter()
+                .any(|incident| incident.message.contains("this box does not stack along")),
             "the refusal names the axis: {:?}",
             incidents()
         );

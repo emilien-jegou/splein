@@ -52,56 +52,76 @@ fn run(
     commands: Receiver<Command>,
 ) {
     if let Err(error) = pipeline.set_state(gst::State::Playing) {
-        drop(frames.send(Message::Failed(format!("playback could not start: {error}"))));
+        drop(frames.send(Message::Failed(format!(
+            "playback could not start: {error}"
+        ))));
         return;
     }
     let mut announced_end = false;
     loop {
-        match commands.try_recv() {
-            Ok(Command::Seek(to)) => {
-                if pipeline
-                    .seek_simple(
-                        gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
-                        gst::ClockTime::from_nseconds(u64::try_from(to.as_nanos()).unwrap_or(u64::MAX)),
-                    )
-                    .is_ok()
-                {
-                    announced_end = false;
-                }
-            }
-            // The sound and the picture stop together, or a paused clip keeps talking.
-            Ok(Command::Pause(paused)) => {
-                let state = if paused { gst::State::Paused } else { gst::State::Playing };
-                if let Err(error) = pipeline.set_state(state) {
-                    tracing::warn!(target: "riode::media", %error, "the pipeline refused to change state");
-                }
-            }
-            Ok(Command::Sound(sound)) => apply_sound(&pipeline, sound),
-            Err(TryRecvError::Empty) => {}
-            // The player is gone: release the device and end.
-            Err(TryRecvError::Disconnected) => break,
+        if !poll_command(&pipeline, &commands, &mut announced_end) {
+            break;
         }
-        match sink.try_pull_sample(gst::ClockTime::from_mseconds(PULL_MS)) {
-            Some(sample) => {
-                if let Some(frame) = frame_of(&sample) {
-                    if frames.send(Message::Frame(frame)).is_err() {
-                        break;
-                    }
-                }
-            }
-            None => {
-                if sink.is_eos() && !announced_end {
-                    announced_end = true;
-                    if frames.send(Message::Ended).is_err() {
-                        break;
-                    }
-                }
-            }
+        if !pull_frame(&sink, &frames, &mut announced_end) {
+            break;
         }
     }
     if let Err(error) = pipeline.set_state(gst::State::Null) {
         tracing::debug!(target: "riode::media", %error, "the pipeline would not stop");
     }
+}
+
+fn poll_command(
+    pipeline: &gst::Pipeline,
+    commands: &Receiver<Command>,
+    announced_end: &mut bool,
+) -> bool {
+    match commands.try_recv() {
+        Ok(Command::Seek(to)) => {
+            if pipeline
+                .seek_simple(
+                    gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
+                    gst::ClockTime::from_nseconds(u64::try_from(to.as_nanos()).unwrap_or(u64::MAX)),
+                )
+                .is_ok()
+            {
+                *announced_end = false;
+            }
+        }
+        // The sound and the picture stop together, or a paused clip keeps talking.
+        Ok(Command::Pause(paused)) => {
+            let state = if paused {
+                gst::State::Paused
+            } else {
+                gst::State::Playing
+            };
+            if let Err(error) = pipeline.set_state(state) {
+                tracing::warn!(target: "riode::media", %error, "the pipeline refused to change state");
+            }
+        }
+        Ok(Command::Sound(sound)) => apply_sound(pipeline, sound),
+        Err(TryRecvError::Empty) => {}
+        // The player is gone: release the device and end.
+        Err(TryRecvError::Disconnected) => return false,
+    }
+    true
+}
+
+fn pull_frame(sink: &AppSink, frames: &SyncSender<Message>, announced_end: &mut bool) -> bool {
+    match sink.try_pull_sample(gst::ClockTime::from_mseconds(PULL_MS)) {
+        Some(sample) => {
+            if let Some(frame) = frame_of(&sample) {
+                return frames.send(Message::Frame(frame)).is_ok();
+            }
+        }
+        None => {
+            if sink.is_eos() && !*announced_end {
+                *announced_end = true;
+                return frames.send(Message::Ended).is_ok();
+            }
+        }
+    }
+    true
 }
 
 /// Sets the gain and the mute.

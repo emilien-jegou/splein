@@ -13,7 +13,7 @@ pub const HAIRLINE: u32 = 0x08090C;
 
 pub fn hairline() -> GroupElement {
     view! {
-        <g w="fill" h=1 fill={Color::hex_alpha(HAIRLINE, 0.06)} />
+        <g w="fill" h=1 fill=Color::hex_alpha(HAIRLINE, 0.06) />
     }
 }
 
@@ -57,7 +57,7 @@ pub fn Heading(title: &'static str) -> impl IntoElement {
             w=700
             color=INK
             selectable
-            selection-fill={selection_ink()}
+            selection-fill=selection_ink()
         >{title}</text>
     }
 }
@@ -71,7 +71,7 @@ pub fn Blurb(copy: &'static str) -> impl IntoElement {
             color=BODY
             w="fill"
             selectable
-            selection-fill={selection_ink()}
+            selection-fill=selection_ink()
         >{copy}</text>
     }
 }

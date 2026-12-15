@@ -9,13 +9,15 @@ use riode_core::scene::glyph_shadow::GlyphShadow;
 #[test]
 fn a_shadowed_run_reports_the_shadow_reach() {
     let mut config = TextConfig::default();
-    config.text_shadow = Some(GlyphShadow::web_like(
-        2.0,
-        3.0,
-        8.0,
-        1.0,
-        riode_core::foundation::Color::BLACK,
-    ));
+    config.text_shadow = Some(
+        GlyphShadow::web_like()
+            .offset_x(2.0)
+            .offset_y(3.0)
+            .blur(8.0)
+            .spread(1.0)
+            .color(riode_core::foundation::Color::BLACK)
+            .call(),
+    );
     let leaf = TextLeaf::new(config);
     let reach = leaf.ink_reach(&NodeStyle::default(), &NodeState::default());
     assert!((reach - 16.0).abs() < 0.01, "reach was {reach}");

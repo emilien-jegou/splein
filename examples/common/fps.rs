@@ -122,11 +122,7 @@ impl Fps {
 
     /// Shapes `text` for the HUD, reusing the run when the text is unchanged.
     fn run_for(&mut self, text: &str) -> Option<(Arc<GlyphRun>, f32, f32)> {
-        if self
-            .label
-            .as_ref()
-            .is_none_or(|label| label.text != text)
-        {
+        if self.label.as_ref().is_none_or(|label| label.text != text) {
             let config = TextConfig {
                 content: text.to_owned(),
                 size: SIZE,
@@ -192,7 +188,12 @@ impl AppExtension for Fps {
         let viewport = caps.viewport;
         let left = viewport.right() - MARGIN - width;
         let top = viewport.y + MARGIN;
-        let slot = ResolvedRect::new(left, top, width, height);
+        let slot = ResolvedRect::builder()
+            .x(left)
+            .y(top)
+            .width(width)
+            .height(height)
+            .build();
         // A label that got narrower leaves its old digits behind: the box that gets repainted is the
         // union of where the glyphs were and where they are now. Same-width different text is the
         // case a box comparison alone misses, hence the text too.

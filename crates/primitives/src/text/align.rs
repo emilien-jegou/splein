@@ -26,12 +26,18 @@ fn parse_text_align(s: &str) -> Option<TextAlign> {
     }
 }
 
-riode_core::parse_string_enum!(TextAlign, parse_text_align, TextAlign::Start, "bad text align");
+riode_core::parse_string_enum!(
+    TextAlign,
+    parse_text_align,
+    TextAlign::Start,
+    "bad text align"
+);
 
 /// Applies alignment to shaped lines, storing per-line offsets instead of moving glyphs.
 ///
 /// Center and End record a constant `align_offset`; only Justify mutates glyph positions,
 /// since its slack is distributed across inter-word gaps rather than the whole line.
+#[bon::builder]
 pub fn apply_alignment(lines: &mut [ShapedLine], box_width: f32, align: TextAlign, text: &str) {
     let last = lines.len().saturating_sub(1);
     for (index, line) in lines.iter_mut().enumerate() {

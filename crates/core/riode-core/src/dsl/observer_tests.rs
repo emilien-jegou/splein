@@ -2,10 +2,10 @@
 
 #[cfg(test)]
 mod observer_tests {
-    use super::super::observer::use_observer;
     use super::super::imports::ambient_guard;
     use super::super::imports::Cx;
-    
+    use super::super::observer::use_observer;
+
     use super::super::imports::Engine;
     use std::rc::Rc;
 

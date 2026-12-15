@@ -4,12 +4,12 @@
 use std::cell::RefCell;
 
 use crate::text::align::apply_alignment;
+#[cfg(feature = "text")]
+use crate::text::balance::balance_best_width;
 use crate::text::config::TextShapeParams;
 use crate::text::engine::ParleyEngine;
 use crate::text::fonts::FontStyle;
 use crate::text::layout::TextLayout;
-#[cfg(feature = "text")]
-use crate::text::balance::balance_best_width;
 #[cfg(feature = "text")]
 use crate::text::normalize::normalize_line_endings;
 #[cfg(feature = "text")]
@@ -116,7 +116,10 @@ fn push_span_styles(
     for span in spans {
         let range = span.start..span.end;
         if let Some(weight) = span.weight {
-            builder.push(StyleProperty::FontWeight(FontWeight::new(weight as f32)), range.clone());
+            builder.push(
+                StyleProperty::FontWeight(FontWeight::new(weight as f32)),
+                range.clone(),
+            );
         }
         if let Some(size) = span.size {
             // A device pixel is resolved here, where the run is shaped — the same boundary the run's
@@ -193,13 +196,8 @@ pub(crate) fn shape_at_width(
     // wins. Fonts without the axis ignore the setting, and this never varies
     // for identical cache keys (size + family are both keyed), so cached
     // layouts stay consistent.
-    let parley_variations = variations_for(
-        engine,
-        fcx,
-        params,
-        safe_size,
-        family.canonical.as_deref(),
-    );
+    let parley_variations =
+        variations_for(engine, fcx, params, safe_size, family.canonical.as_deref());
 
     // The built layout owns its data: the font context is released before
     // line extraction so remaining locks are never stacked inside it. The
@@ -265,7 +263,12 @@ pub(crate) fn shape_at_width(
     // Alignment is baked in against the final wrap width, so the cached layout stays
     // immutable and can be shared as an `Arc` without per-frame glyph mutation.
     if let Some(box_width) = wrap {
-        apply_alignment(&mut lines, box_width, params.align, text);
+        apply_alignment()
+            .lines(&mut lines)
+            .box_width(box_width)
+            .align(params.align)
+            .text(text)
+            .call();
     }
     let total_h = (lines.len() as f32 * safe_lh).max(safe_lh);
     let run = crate::text::runs::build_glyph_run(engine, &lines);
@@ -298,7 +301,6 @@ pub(crate) fn shape_at_width(
 fn spans_have_color(spans: &[crate::text::config::TextSpan]) -> bool {
     spans.iter().any(|span| span.color.is_some())
 }
-
 
 // ── Stub shaping when `text` is off: empty layout, no fonts. ──
 #[cfg(not(feature = "text"))]

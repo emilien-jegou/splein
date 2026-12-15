@@ -17,13 +17,26 @@ fn a_platform_arrow_goes_to_the_end_it_names() {
     // ⌘↑/⌘↓ are "to the top" and "to the bottom" in every AppKit scroll view. They used to scroll one
     // line, which also swallowed an app's own ⌘↓ under any viewport on the focus path.
     let (b, x, y) = bindings(ScrollAxes::BOTH);
-    assert_eq!(b.key(&with(KeyCode::Down, false, true, false)), Propagation::Stop);
+    assert_eq!(
+        b.key(&with(KeyCode::Down, false, true, false)),
+        Propagation::Stop
+    );
     assert_eq!(y.motion.borrow().target, 400.0, "⌘↓ did not reach the end");
-    assert_eq!(b.key(&with(KeyCode::Up, false, true, false)), Propagation::Stop);
+    assert_eq!(
+        b.key(&with(KeyCode::Up, false, true, false)),
+        Propagation::Stop
+    );
     assert_eq!(y.motion.borrow().target, 0.0, "⌘↑ did not reach the start");
     // The channel the arrow names, so a two-axis viewport sends each to its own end.
-    assert_eq!(b.key(&with(KeyCode::Right, false, true, false)), Propagation::Stop);
-    assert_eq!(x.motion.borrow().target, 400.0, "⌘→ did not reach the end of x");
+    assert_eq!(
+        b.key(&with(KeyCode::Right, false, true, false)),
+        Propagation::Stop
+    );
+    assert_eq!(
+        x.motion.borrow().target,
+        400.0,
+        "⌘→ did not reach the end of x"
+    );
 }
 
 #[test]
@@ -33,7 +46,10 @@ fn an_option_arrow_with_no_measured_viewport_bubbles() {
     // travelling a fabricated 0.9 × 600 px. The measured half needs a live layout, so it is the
     // owner's eye and `08Scroll`'s example, not a probe.
     let (b, _, _) = bindings(ScrollAxes::BOTH);
-    assert_eq!(b.key(&with(KeyCode::Down, true, false, false)), Propagation::Bubble);
+    assert_eq!(
+        b.key(&with(KeyCode::Down, true, false, false)),
+        Propagation::Bubble
+    );
     // The unmodified arrow still moves, so the two are distinguishable without a measurement.
     assert_eq!(b.key(&press(KeyCode::Down)), Propagation::Stop);
 }

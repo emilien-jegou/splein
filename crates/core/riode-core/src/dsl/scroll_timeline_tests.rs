@@ -20,7 +20,14 @@ fn timeline(from: &str, band: &str) -> ScrollTimeline {
 }
 
 fn pose_at(timeline: &mut ScrollTimeline, progress: f32) -> (Option<Transform>, bool) {
-    match timeline.pose(progress, box_of(100.0), 300.0, Transform::IDENTITY) {
+    match timeline
+        .pose()
+        .progress(progress)
+        .rect(box_of(100.0))
+        .viewport_h(300.0)
+        .base_transform(Transform::IDENTITY)
+        .call()
+    {
         Some((_, transform)) => (Some(transform), true),
         None => (None, false),
     }
@@ -49,7 +56,12 @@ fn a_declared_transform_is_multiplied_not_replaced() {
     let mut animated = timeline("y 10", "view");
     let declared = Transform::from_translation(100.0, 0.0);
     let (_, transform) = animated
-        .pose(0.5, box_of(100.0), 300.0, declared)
+        .pose()
+        .progress(0.5)
+        .rect(box_of(100.0))
+        .viewport_h(300.0)
+        .base_transform(declared)
+        .call()
         .expect("progress changed");
     // Half the declared offset on top of where the box already sits.
     assert!((transform.tx - 100.0).abs() < 1e-4, "tx = {}", transform.tx);
@@ -60,8 +72,14 @@ fn a_declared_transform_is_multiplied_not_replaced() {
 fn a_still_box_asks_for_no_paint() {
     let mut animated = timeline("x 20", "view");
     assert!(pose_at(&mut animated, 0.5).1, "the first seek paints");
-    assert!(!pose_at(&mut animated, 0.5).1, "the same fraction is no work");
-    assert!(pose_at(&mut animated, 0.6).1, "a moved fraction paints again");
+    assert!(
+        !pose_at(&mut animated, 0.5).1,
+        "the same fraction is no work"
+    );
+    assert!(
+        pose_at(&mut animated, 0.6).1,
+        "a moved fraction paints again"
+    );
 }
 
 /// A base transform that changed under a stationary scroll position is a
@@ -78,11 +96,23 @@ fn a_changed_base_transform_repaints_at_a_still_fraction() {
     let still = Transform::IDENTITY;
     let moved = Transform::from_translation(100.0, 0.0);
     assert!(
-        animated.pose(0.5, box_of(100.0), 300.0, still).is_some(),
+        animated
+            .pose()
+            .progress(0.5)
+            .rect(box_of(100.0))
+            .viewport_h(300.0)
+            .base_transform(still)
+            .call()
+            .is_some(),
         "the first seek paints"
     );
     let repaint = animated
-        .pose(0.5, box_of(100.0), 300.0, moved)
+        .pose()
+        .progress(0.5)
+        .rect(box_of(100.0))
+        .viewport_h(300.0)
+        .base_transform(moved)
+        .call()
         .expect("a changed base at a still fraction paints");
     assert!(
         (repaint.1.tx - 100.0).abs() < 1e-4,
@@ -90,7 +120,14 @@ fn a_changed_base_transform_repaints_at_a_still_fraction() {
         repaint.1.tx
     );
     assert!(
-        animated.pose(0.5, box_of(100.0), 300.0, moved).is_none(),
+        animated
+            .pose()
+            .progress(0.5)
+            .rect(box_of(100.0))
+            .viewport_h(300.0)
+            .base_transform(moved)
+            .call()
+            .is_none(),
         "the same base at the same fraction is no work"
     );
 }
@@ -109,7 +146,12 @@ fn capturing_the_base_forgets_the_last_fraction() {
 fn alpha_is_the_other_axis_and_only_when_declared() {
     assert!(
         timeline("opacity 0", "view")
-            .pose(0.5, box_of(100.0), 300.0, Transform::IDENTITY)
+            .pose()
+            .progress(0.5)
+            .rect(box_of(100.0))
+            .viewport_h(300.0)
+            .base_transform(Transform::IDENTITY)
+            .call()
             .expect("first seek")
             .0
             .is_some(),
@@ -117,7 +159,12 @@ fn alpha_is_the_other_axis_and_only_when_declared() {
     );
     assert!(
         timeline("x 20", "view")
-            .pose(0.5, box_of(100.0), 300.0, Transform::IDENTITY)
+            .pose()
+            .progress(0.5)
+            .rect(box_of(100.0))
+            .viewport_h(300.0)
+            .base_transform(Transform::IDENTITY)
+            .call()
             .expect("first seek")
             .0
             .is_none(),
@@ -129,7 +176,12 @@ fn alpha_is_the_other_axis_and_only_when_declared() {
 fn a_declared_scale_grows_the_box_about_its_own_centre() {
     let mut animated = timeline("scale 0.5", "view");
     let transform = animated
-        .pose(0.0, box_of(100.0), 300.0, Transform::IDENTITY)
+        .pose()
+        .progress(0.0)
+        .rect(box_of(100.0))
+        .viewport_h(300.0)
+        .base_transform(Transform::IDENTITY)
+        .call()
         .expect("the first seek paints")
         .1;
     // Half size about the centre of a 50-wide box: the left edge moves in by a
@@ -137,10 +189,19 @@ fn a_declared_scale_grows_the_box_about_its_own_centre() {
     assert!((transform.tx - 12.5).abs() < 1e-4, "tx = {}", transform.tx);
     assert!((transform.a - 0.5).abs() < 1e-4, "a = {}", transform.a);
     let landed = animated
-        .pose(1.0, box_of(100.0), 300.0, Transform::IDENTITY)
+        .pose()
+        .progress(1.0)
+        .rect(box_of(100.0))
+        .viewport_h(300.0)
+        .base_transform(Transform::IDENTITY)
+        .call()
         .expect("the crossing moved")
         .1;
-    assert_eq!(landed, Transform::IDENTITY, "the far end is the box's own size");
+    assert_eq!(
+        landed,
+        Transform::IDENTITY,
+        "the far end is the box's own size"
+    );
 }
 
 #[test]
@@ -149,15 +210,24 @@ fn equality_is_the_declaration_not_what_the_engine_wrote() {
     let declared = timeline("x 20", "view");
     assert_eq!(written, declared);
     let _ = pose_at(&mut written, 0.5);
-    assert_eq!(written, declared, "a painted timeline must still compare equal");
+    assert_eq!(
+        written, declared,
+        "a painted timeline must still compare equal"
+    );
     assert_ne!(written, timeline("x 21", "view"));
 }
 
 #[test]
 fn the_parse_is_the_pair_or_nothing() {
     assert!(ScrollTimeline::parse("x 20", "view entry").is_some());
-    assert!(ScrollTimeline::parse("ease 0.2 x 20", "view").is_none(), "no clock to time");
-    assert!(ScrollTimeline::parse("stagger 0.1 x 20", "view").is_none(), "nothing to stagger");
+    assert!(
+        ScrollTimeline::parse("ease 0.2 x 20", "view").is_none(),
+        "no clock to time"
+    );
+    assert!(
+        ScrollTimeline::parse("stagger 0.1 x 20", "view").is_none(),
+        "nothing to stagger"
+    );
     assert!(ScrollTimeline::parse("x 20", "view middle").is_none());
 }
 
@@ -173,8 +243,10 @@ fn the_band_is_honoured_rather_than_the_whole_crossing() {
 
 #[test]
 fn the_default_band_is_the_whole_crossing() {
-    let mut animated =
-        ScrollTimeline::new(crate::anim::scroll_range::TimelineRange::FULL, Default::default());
+    let mut animated = ScrollTimeline::new(
+        crate::anim::scroll_range::TimelineRange::FULL,
+        Default::default(),
+    );
     let (transform, painted) = pose_at(&mut animated, 0.0);
     assert!(painted);
     // No axes declared: nothing to displace, and the box sits where it was.

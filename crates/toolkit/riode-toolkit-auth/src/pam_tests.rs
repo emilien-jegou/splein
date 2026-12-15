@@ -30,7 +30,10 @@ fn informational_pam_message_does_not_wait_for_a_response() {
         }),
     );
     assert!(!pam.response_required().get());
-    assert!(pam.prompt().is_none(), "an information message asks nothing");
+    assert!(
+        pam.prompt().is_none(),
+        "an information message asks nothing"
+    );
 }
 
 #[test]
@@ -38,8 +41,7 @@ fn an_unsolicited_response_never_reaches_the_child() {
     // The defect this pins: a reply written when nothing asked becomes the
     // answer to the next prompt. There is no call to make now — `prompt()`
     // hands out a token only while a prompt waits, and answering consumes it.
-    let script = std::env::temp_dir()
-        .join(format!("riode-pam-unsolicited-{}", std::process::id()));
+    let script = std::env::temp_dir().join(format!("riode-pam-unsolicited-{}", std::process::id()));
     std::fs::write(
         &script,
         "{\"Message\":{\"message\":\"Password:\",\"echo\":false,\"error\":false,\"response_required\":true}}\n",
@@ -86,7 +88,11 @@ fn a_supersede_publishes_no_result() {
     let _ambient = ambient_guard(&rt);
     let pam = PamConversation::new(rt);
     pam.supersede();
-    assert_eq!(pam.result().get(), None, "a replaced conversation answers nobody");
+    assert_eq!(
+        pam.result().get(),
+        None,
+        "a replaced conversation answers nobody"
+    );
     assert!(!pam.active().get());
     assert!(!pam.response_required().get());
 }
@@ -129,11 +135,17 @@ fn a_finished_conversation_allows_a_fresh_start() {
     pam.use_stub_script(&script); // named on the helper's argv, not exported
     for round in 0..2 {
         pam.start(PamStack::Polkit, "emilien");
-        assert!(pam.active().get(), "round {round}: conversation should be active");
+        assert!(
+            pam.active().get(),
+            "round {round}: conversation should be active"
+        );
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while pam.result().get().is_none() {
             pam.pump(); // the host's pump_all drains through the registered pump
-            assert!(std::time::Instant::now() < deadline, "round {round}: never finished");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "round {round}: never finished"
+            );
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert_eq!(pam.result().get(), Some(PamResult::Success));

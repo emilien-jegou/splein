@@ -15,19 +15,34 @@ use super::*;
 /// (never by a fraction, never retracting, since the rule is outward).
 #[test]
 fn subpixel_translation_moves_the_capture_by_whole_texels_only() {
-    use riode_core::foundation::Chain;
     use super::super::backdrop::capture_window;
+    use riode_core::foundation::Chain;
     let paint = LayerPaint {
         composite: Some(Chain::from(SamplingReader(18.0))),
         ..LayerPaint::default()
     };
-    let content = ResolvedRect::new(0.0, 0.0, 120.0, 80.0);
-    let surface = ResolvedRect::new(0.0, 0.0, 1024.0, 760.0);
+    let content = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(120.0)
+        .height(80.0)
+        .build();
+    let surface = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(1024.0)
+        .height(760.0)
+        .build();
     let parent = ScenePassExecutor::layer_target(&surface, true, 1024, 760, 1.0);
     let mut previous: Option<ResolvedRect> = None;
     for step in 0..=16u8 {
         let x = 100.0 + f32::from(step) * 0.25;
-        let region = ResolvedRect::new(x, 30.0, 120.0, 80.0);
+        let region = ResolvedRect::builder()
+            .x(x)
+            .y(30.0)
+            .width(120.0)
+            .height(80.0)
+            .build();
         let capture = ScenePassExecutor::backdrop_rect(&paint, &region, &content, 1.0);
         assert_eq!(
             (capture.x, capture.y),

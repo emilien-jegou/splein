@@ -14,12 +14,25 @@ const H: u32 = 160;
 /// path-vertex upload, and nothing else in the frame uploads.
 fn path_scene(triangles: usize) -> Scene {
     let mut scene = Scene::new();
-    let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, W as f32, H as f32), Point::ZERO);
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        Point::ZERO,
+    );
     for i in 0..triangles {
         let x = (i % 4) as f32 * 40.0;
         let y = (i / 4) as f32 * 40.0;
         chunk.push(SceneCommand::DrawPath {
-            rect: ResolvedRect::new(x, y, 30.0, 30.0),
+            rect: ResolvedRect::builder()
+                .x(x)
+                .y(y)
+                .width(30.0)
+                .height(30.0)
+                .build(),
             path: Arc::new(
                 riode_core::foundation::PathData::parse(&format!(
                     "M {} {} L {} {} L {} {} Z",
@@ -42,7 +55,14 @@ fn path_scene(triangles: usize) -> Scene {
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+    );
     damage
 }
 
@@ -62,10 +82,7 @@ fn a_path_frame_uploads_its_vertices_once() {
             .render_scene_offscreen_counted(&path_scene(1), Color::hex(0x000000), &full_damage())
             .expect("render");
         let first = counters.uploaded_bytes.expect("the frame reports uploads");
-        assert_eq!(
-            first, 72,
-            "one triangle uploads 72 vertex bytes, once"
-        );
+        assert_eq!(first, 72, "one triangle uploads 72 vertex bytes, once");
 
         // An unchanged frame re-uploads only the per-frame base quad (a
         // fixed 6-vertex rect the frame machinery stamps every frame — the

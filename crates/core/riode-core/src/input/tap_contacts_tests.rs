@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 fn box_at(x: f32, y: f32, w: f32, h: f32) -> LayoutNode {
     let mut node = LayoutNode::new(NodeKind::Group);
-    node.resolved_rect = ResolvedRect::new(x, y, w, h);
+    node.resolved_rect = ResolvedRect::builder().x(x).y(y).width(w).height(h).build();
     node
 }
 
@@ -71,7 +71,10 @@ fn a_two_finger_tap_is_a_click_with_two_contacts() {
     let clicks = seen.borrow().clone();
     assert_eq!(clicks.len(), 1, "one tap, one click: {clicks:?}");
     assert_eq!(clicks[0].click_count, 1);
-    assert_eq!(clicks[0].contacts, 2, "and it says how many fingers made it");
+    assert_eq!(
+        clicks[0].contacts, 2,
+        "and it says how many fingers made it"
+    );
 }
 
 #[test]
@@ -103,8 +106,16 @@ fn a_two_finger_gesture_that_moved_is_not_a_tap() {
 
     let mut router = PointerRouter::new();
     router.dispatch(&mut arena, root, &event(0, PointerPhase::Down, 80.0, 100.0));
-    router.dispatch(&mut arena, root, &event(1, PointerPhase::Down, 120.0, 100.0));
-    router.dispatch(&mut arena, root, &event(1, PointerPhase::Drag, 170.0, 100.0));
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(1, PointerPhase::Down, 120.0, 100.0),
+    );
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(1, PointerPhase::Drag, 170.0, 100.0),
+    );
     router.dispatch(&mut arena, root, &event(1, PointerPhase::Up, 170.0, 100.0));
     router.dispatch(&mut arena, root, &event(0, PointerPhase::Up, 80.0, 100.0));
 
@@ -121,8 +132,16 @@ fn a_three_finger_tap_reports_three() {
 
     let mut router = PointerRouter::new();
     router.dispatch(&mut arena, root, &event(0, PointerPhase::Down, 60.0, 100.0));
-    router.dispatch(&mut arena, root, &event(1, PointerPhase::Down, 100.0, 100.0));
-    router.dispatch(&mut arena, root, &event(2, PointerPhase::Down, 140.0, 100.0));
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(1, PointerPhase::Down, 100.0, 100.0),
+    );
+    router.dispatch(
+        &mut arena,
+        root,
+        &event(2, PointerPhase::Down, 140.0, 100.0),
+    );
     router.dispatch(&mut arena, root, &event(2, PointerPhase::Up, 140.0, 100.0));
     router.dispatch(&mut arena, root, &event(1, PointerPhase::Up, 100.0, 100.0));
     router.dispatch(&mut arena, root, &event(0, PointerPhase::Up, 60.0, 100.0));

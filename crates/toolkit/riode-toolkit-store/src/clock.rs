@@ -20,6 +20,7 @@ pub const DEFAULT_MAX_DELAY: Duration = Duration::from_millis(250);
 ///
 /// `first` is when the key was first enqueued and not yet flushed; `last` is
 /// its most recent enqueue — [`crate::write::WriteBehind`] records both.
+#[bon::builder]
 pub fn is_due(first: Instant, last: Instant, now: Instant, window: Duration) -> bool {
     let quiet = now.duration_since(last) >= window;
     let aged = now.duration_since(first) >= DEFAULT_MAX_DELAY.max(window);
@@ -45,14 +46,24 @@ mod tests {
         let first = start;
         let last = start + Duration::from_millis(10);
         // Quiet past the window: due, whatever the age.
-        assert!(is_due(first, last, last + DEFAULT_WINDOW, DEFAULT_WINDOW));
+        assert!(is_due()
+            .first(first)
+            .last(last)
+            .now(last + DEFAULT_WINDOW)
+            .window(DEFAULT_WINDOW)
+            .call());
         // Still churning: not due before the window, but max_delay forces it.
-        assert!(!is_due(first, last, start + DEFAULT_WINDOW / 2, DEFAULT_WINDOW));
-        assert!(is_due(
-            first,
-            last,
-            start + DEFAULT_MAX_DELAY,
-            DEFAULT_WINDOW
-        ));
+        assert!(!is_due()
+            .first(first)
+            .last(last)
+            .now(start + DEFAULT_WINDOW / 2)
+            .window(DEFAULT_WINDOW)
+            .call());
+        assert!(is_due()
+            .first(first)
+            .last(last)
+            .now(start + DEFAULT_MAX_DELAY)
+            .window(DEFAULT_WINDOW)
+            .call());
     }
 }

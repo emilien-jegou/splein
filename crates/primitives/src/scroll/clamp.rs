@@ -9,6 +9,10 @@ use riode_core::reactive::{Readable, Signal, Ticker};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
+#[path = "clamp/thumb.rs"]
+mod thumb;
+use thumb::ThumbMetrics;
+
 /// Where a gesture started, one offset per channel, so a two-axis drag records both.
 ///
 /// The old shape also carried a `locked_out` flag: the cross-axis veto that abandoned the whole
@@ -67,15 +71,6 @@ pub(crate) struct ScrollPump {
     pub cell: Weak<ScrollClamp>,
 }
 
-#[derive(Clone, Copy)]
-struct ThumbMetrics {
-    view_extent: f32,
-    content_extent: f32,
-    max: f32,
-    current: f32,
-    dt: f32,
-}
-
 impl ScrollPump {
     /// Whether this channel still wants frames — read from the clamp's own fields only, never from a
     /// signal: the caller holds the runtime's borrow (`Ticker::is_active`).
@@ -93,8 +88,7 @@ impl ScrollPump {
             return false;
         }
         let op = cell.last_op.get();
-        let thickness =
-            (cell.last_thumb_w.get() - cell.thickness_target()).abs() > 0.01;
+        let thickness = (cell.last_thumb_w.get() - cell.thickness_target()).abs() > 0.01;
         (op > 0.0 && op < THUMB_ALPHA) || thickness || cell.idle.get() < FADE_DELAY + FADE_TIME
     }
 }
@@ -240,83 +234,6 @@ impl ScrollClamp {
                 dt,
             });
         }
-    }
-
-    /// The width the thumb is easing toward.
-    fn thickness_target(&self) -> f32 {
-        if self.bar_hovered.get() {
-            THUMB_WIDTH_HOVER
-        } else {
-            THUMB_WIDTH
-        }
-    }
-
-    fn update_thumbs(&self, metrics: ThumbMetrics) {
-        let ThumbMetrics {
-            view_extent,
-            content_extent,
-            max,
-            current,
-            dt,
-        } = metrics;
-        let lane = (view_extent - 2.0 * THUMB_EDGE).max(0.0);
-        // Total by construction: `f32::clamp` PANICS on inverted bounds, and a
-        // resize transient can hand this a viewport smaller than THUMB_MIN
-        // (every resize frame then dies, the scene freezes, and the panic
-        // churn reads as lag). The floor only bows when the track itself is
-        // smaller than the minimum thumb; the lane clamp has the last word.
-        let thumb_size = if max <= 0.0 {
-            0.0
-        } else {
-            (view_extent * view_extent / content_extent)
-                .max(THUMB_MIN)
-                .min(view_extent.max(THUMB_MIN))
-                .max(0.0)
-                .min(lane)
-        };
-        self.thumb_size.set_if_changed(thumb_size);
-        let travel = (lane - thumb_size).max(0.0);
-        self.thumb_travel.set_if_changed(travel);
-        let pos = if max <= 0.0 {
-            0.0
-        } else {
-            THUMB_EDGE + current.clamp(0.0, max) / max * travel
-        };
-        self.thumb_pos.set_if_changed(pos);
-
-        let target = if max <= 0.0 {
-            0.0
-        } else if !self.style.fades() || self.bar_hovered.get() {
-            // `Always` (or a hidden bar, which draws nothing anyway) keeps full opacity; an overlay
-            // holds while the pointer is on the bar and otherwise fades on `idle`.
-            THUMB_ALPHA
-        } else {
-            let idle = self.idle.get();
-            if idle < FADE_DELAY {
-                THUMB_ALPHA
-            } else if idle >= FADE_DELAY + FADE_TIME {
-                0.0
-            } else {
-                THUMB_ALPHA * (1.0 - (idle - FADE_DELAY) / FADE_TIME)
-            }
-        };
-
-        let op = if target > 0.0 && self.last_op.get() == 0.0 {
-            self.reveal.set(self.reveal.get() + dt);
-            (THUMB_ALPHA * self.reveal.get() / FADE_IN).min(target)
-        } else {
-            if target == 0.0 {
-                self.reveal.set(0.0);
-            }
-            target
-        };
-        self.thumb_op.set_if_changed(op);
-        self.last_op.set(op);
-        // The pointer on the bar thickens it, and only the pointer on the bar does: content hover is
-        // not a reason to grow a control that is not under the pointer.
-        let w = damp(self.thumb_w.get(), self.thickness_target(), LAMBDA_THICK, dt);
-        self.thumb_w.set_if_changed(w);
-        self.last_thumb_w.set(w);
     }
 }
 

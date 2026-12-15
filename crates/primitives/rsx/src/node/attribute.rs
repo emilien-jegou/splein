@@ -1,3 +1,5 @@
+// Responsibility: Parses RSX attribute forms and emits their syntax tokens.
+
 use proc_macro2::TokenStream;
 use quote::ToTokens;
 use syn::{
@@ -282,7 +284,8 @@ pub struct ConditionalPredicate {
 impl ConditionalAttribute {
     fn parse_recoverable(parser: &mut RecoverableContext, input: ParseStream) -> syn::Result<Self> {
         let keyword_if = input.call(Ident::parse_any)?;
-        let (negated, exposed_key, access, comparison, expected, additional) = if input.peek(Paren) {
+        let (negated, exposed_key, access, comparison, expected, additional) = if input.peek(Paren)
+        {
             let content;
             syn::parenthesized!(content in input);
             let parsed = Self::parse_condition(&content)?;
@@ -314,9 +317,7 @@ impl ConditionalAttribute {
         })
     }
 
-    fn parse_condition(
-        input: ParseStream,
-    ) -> syn::Result<ParsedCondition> {
+    fn parse_condition(input: ParseStream) -> syn::Result<ParsedCondition> {
         let negated = Self::parse_negation(input)?;
         let exposed_key = NodeName::parse(input)?;
         if !matches!(exposed_key, NodeName::Exposed(_, _)) {
@@ -358,7 +359,14 @@ impl ConditionalAttribute {
                 },
             ));
         }
-        Ok((negated, exposed_key, access, comparison, expected, additional))
+        Ok((
+            negated,
+            exposed_key,
+            access,
+            comparison,
+            expected,
+            additional,
+        ))
     }
 
     /// `!` before a predicate. `!` and `!=` are told apart by lookahead: `!=` belongs to the
@@ -424,46 +432,80 @@ impl ConditionalAttribute {
 impl quote::ToTokens for ConditionalAttribute {
     fn to_tokens(&self, tokens: &mut TokenStream) {
         self.keyword_if.to_tokens(tokens);
-        if let Some(negated) = &self.negated {
-            negated.to_tokens(tokens);
-        }
-        self.exposed_key.to_tokens(tokens);
-        for field in &self.access {
-            Token![.](proc_macro2::Span::call_site()).to_tokens(tokens);
-            field.to_tokens(tokens);
-        }
-        if let Some(comparison) = &self.comparison {
-            comparison.to_tokens(tokens);
-        }
-        if let Some(expected) = &self.expected {
-            expected.to_tokens(tokens);
-        }
-        for (join, predicate) in &self.additional {
-            match join {
-                ConditionalJoin::And(token) => token.to_tokens(tokens),
-                ConditionalJoin::Or(token) => token.to_tokens(tokens),
-            }
-            if let Some(negated) = &predicate.negated {
-                negated.to_tokens(tokens);
-            }
-            predicate.exposed_key.to_tokens(tokens);
-            for field in &predicate.access {
-                Token![.](proc_macro2::Span::call_site()).to_tokens(tokens);
-                field.to_tokens(tokens);
-            }
-            if let Some(comparison) = &predicate.comparison {
-                comparison.to_tokens(tokens);
-            }
-            if let Some(expected) = &predicate.expected {
-                expected.to_tokens(tokens);
-            }
-        }
-        let mut content = TokenStream::new();
-        for attribute in &self.attributes {
-            attribute.to_tokens(&mut content);
-        }
-        syn::token::Brace::default().surround(tokens, |tokens| tokens.extend(content));
+        emit_condition(ConditionParts::from(self), tokens);
+        emit_additional_conditions(&self.additional, tokens);
+        emit_conditional_body(&self.attributes, tokens);
     }
+}
+
+struct ConditionParts<'a> {
+    negated: Option<&'a Token![!]>,
+    exposed_key: &'a NodeName,
+    access: &'a [Ident],
+    comparison: Option<&'a ConditionalComparison>,
+    expected: Option<&'a Expr>,
+}
+
+impl<'a> From<&'a ConditionalAttribute> for ConditionParts<'a> {
+    fn from(condition: &'a ConditionalAttribute) -> Self {
+        Self {
+            negated: condition.negated.as_ref(),
+            exposed_key: &condition.exposed_key,
+            access: &condition.access,
+            comparison: condition.comparison.as_ref(),
+            expected: condition.expected.as_ref(),
+        }
+    }
+}
+
+impl<'a> From<&'a ConditionalPredicate> for ConditionParts<'a> {
+    fn from(condition: &'a ConditionalPredicate) -> Self {
+        Self {
+            negated: condition.negated.as_ref(),
+            exposed_key: &condition.exposed_key,
+            access: &condition.access,
+            comparison: condition.comparison.as_ref(),
+            expected: condition.expected.as_ref(),
+        }
+    }
+}
+
+fn emit_condition(condition: ConditionParts<'_>, tokens: &mut TokenStream) {
+    if let Some(negated) = condition.negated {
+        negated.to_tokens(tokens);
+    }
+    condition.exposed_key.to_tokens(tokens);
+    for field in condition.access {
+        Token![.](proc_macro2::Span::call_site()).to_tokens(tokens);
+        field.to_tokens(tokens);
+    }
+    if let Some(comparison) = condition.comparison {
+        comparison.to_tokens(tokens);
+    }
+    if let Some(expected) = condition.expected {
+        expected.to_tokens(tokens);
+    }
+}
+
+fn emit_additional_conditions(
+    conditions: &[(ConditionalJoin, ConditionalPredicate)],
+    tokens: &mut TokenStream,
+) {
+    for (join, condition) in conditions {
+        match join {
+            ConditionalJoin::And(token) => token.to_tokens(tokens),
+            ConditionalJoin::Or(token) => token.to_tokens(tokens),
+        }
+        emit_condition(ConditionParts::from(condition), tokens);
+    }
+}
+
+fn emit_conditional_body(attributes: &[NodeAttribute], tokens: &mut TokenStream) {
+    let mut content = TokenStream::new();
+    for attribute in attributes {
+        attribute.to_tokens(&mut content);
+    }
+    syn::token::Brace::default().surround(tokens, |tokens| tokens.extend(content));
 }
 
 impl quote::ToTokens for ConditionalComparison {

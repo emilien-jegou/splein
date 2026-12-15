@@ -31,7 +31,13 @@ fn word_line_clustered(content: &str, base: usize, x0: f32, top: f32, height: f3
         });
         x += 10.0;
     }
-    ShapedLine::new(glyphs, x - x0, height, top + height * 0.8, 16.0)
+    ShapedLine::builder()
+        .glyphs(glyphs)
+        .width(x - x0)
+        .height(height)
+        .baseline(top + height * 0.8)
+        .font_size(16.0)
+        .build()
 }
 
 #[test]
@@ -75,15 +81,25 @@ fn chars_split_per_cluster_and_mask_covers_a_word() {
     let content = "ab cd";
     let layout = layout_from_lines(vec![word_line(content, 0.0, 0.0, 20.0)]);
     let pieces = split_pieces(&layout, content, SplitGranularity::Chars);
-    assert_eq!(pieces.len(), 5, "one piece per character, the space included");
-    assert_eq!(pieces.iter().map(|p| p.count).collect::<Vec<_>>(), vec![5; 5]);
+    assert_eq!(
+        pieces.len(),
+        5,
+        "one piece per character, the space included"
+    );
+    assert_eq!(
+        pieces.iter().map(|p| p.count).collect::<Vec<_>>(),
+        vec![5; 5]
+    );
     // mask=words over a chars split: every char piece lands in a word band.
     let bands = split_pieces(&layout, content, SplitGranularity::Words);
     assert_eq!(bands.len(), 2);
     let clipped: Vec<_> = pieces.iter().filter_map(|p| mask_clip(p, &bands)).collect();
     assert_eq!(clipped.len(), 5, "every char paints inside some word band");
     for (piece, clip) in pieces.iter().zip(&clipped) {
-        assert!(clip.width <= piece.rect.width + 0.01, "mask narrows the clip");
+        assert!(
+            clip.width <= piece.rect.width + 0.01,
+            "mask narrows the clip"
+        );
         assert!(clip.width > 0.0);
     }
 }
@@ -110,7 +126,11 @@ fn shaped_words_match_the_synthetic_boundaries() {
         size: 16.0,
         ..super::super::TextConfig::default()
     };
-    let layout = ctx.shape_config(&cfg, riode_core::foundation::Constraints::loose(400.0, f32::INFINITY), false);
+    let layout = ctx.shape_config(
+        &cfg,
+        riode_core::foundation::Constraints::loose(400.0, f32::INFINITY),
+        false,
+    );
     let pieces = split_pieces(&layout, content, SplitGranularity::Words);
     assert_eq!(pieces.len(), 2, "one piece per word");
     assert_eq!((pieces[0].start, pieces[0].end), (0, 6));

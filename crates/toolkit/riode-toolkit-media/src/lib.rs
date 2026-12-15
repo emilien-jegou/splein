@@ -64,12 +64,15 @@ pub fn use_media_players() -> MediaPlayers {
 }
 
 /// One player's reactive group for a known bus name (manual testing).
-pub fn player_group(
-    name: String,
-) -> (MprisPlayer, riode_toolkit_dbus::PropertyGroup) {
+pub fn player_group(name: String) -> (MprisPlayer, riode_toolkit_dbus::PropertyGroup) {
     let runtime = use_runtime();
     let group = riode_toolkit_dbus::PropertyGroup::detached(Rc::clone(&runtime));
     let root = riode_toolkit_dbus::PropertyGroup::detached(Rc::clone(&runtime));
-    let player = MprisPlayer::new(runtime, name, group.clone(), root);
+    let player = MprisPlayer::builder()
+        .runtime(runtime)
+        .name(name)
+        .group(group.clone())
+        .root(root)
+        .build();
     (player, group)
 }

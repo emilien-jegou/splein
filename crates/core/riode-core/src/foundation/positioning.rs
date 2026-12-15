@@ -35,7 +35,9 @@ impl Anchor {
     /// already-known sizes, so user code can position with `absolute()` plus
     /// this helper and never touch the `Anchor` wire format. That is the
     /// client-side path for anchor presets.
-    pub fn offset_in(self, parent_w: f32, parent_h: f32, child_w: f32, child_h: f32) -> (f32, f32) {
+    pub fn offset_in(self, parent: [f32; 2], child: [f32; 2]) -> (f32, f32) {
+        let [parent_w, parent_h] = parent;
+        let [child_w, child_h] = child;
         let x = match self {
             Anchor::TopLeft | Anchor::Left | Anchor::BottomLeft => 0.0,
             Anchor::Top | Anchor::Center | Anchor::Bottom => ((parent_w - child_w) * 0.5).max(0.0),
@@ -92,6 +94,25 @@ fn parse_anchor(s: &str) -> Option<Anchor> {
     }
 }
 
+/// The dimensions and margins used to resolve one anchored axis.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct AxisMetrics {
+    parent: f32,
+    desired: f32,
+    margins: (f32, f32),
+}
+
+impl AxisMetrics {
+    /// States the parent extent, desired child extent, and leading/trailing margins.
+    pub const fn new(parent: f32, desired: f32, margins: (f32, f32)) -> Self {
+        Self {
+            parent,
+            desired,
+            margins,
+        }
+    }
+}
+
 impl Anchors {
     /// The horizontal answer: where the box starts and how wide it is, both parent-local.
     ///
@@ -102,13 +123,7 @@ impl Anchors {
     ///
     /// `parent` and the margins are here for the anchor's own fallback alone: a stated coordinate is
     /// taken as written, because a coordinate is a statement and not a preference.
-    pub fn across(
-        self,
-        anchor: Anchor,
-        parent: f32,
-        desired: f32,
-        margins: (f32, f32),
-    ) -> (f32, f32) {
+    pub fn across(self, anchor: Anchor, metrics: AxisMetrics) -> (f32, f32) {
         resolve_axis(
             AxisStated {
                 start: self.left,
@@ -116,14 +131,14 @@ impl Anchors {
                 center: self.center_x,
             },
             anchor.edges().0,
-            parent,
-            desired,
-            margins,
+            metrics.parent,
+            metrics.desired,
+            metrics.margins,
         )
     }
 
     /// The vertical twin of [`Anchors::across`].
-    pub fn down(self, anchor: Anchor, parent: f32, desired: f32, margins: (f32, f32)) -> (f32, f32) {
+    pub fn down(self, anchor: Anchor, metrics: AxisMetrics) -> (f32, f32) {
         resolve_axis(
             AxisStated {
                 start: self.top,
@@ -131,9 +146,9 @@ impl Anchors {
                 center: self.center_y,
             },
             anchor.edges().1,
-            parent,
-            desired,
-            margins,
+            metrics.parent,
+            metrics.desired,
+            metrics.margins,
         )
     }
 }

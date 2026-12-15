@@ -44,7 +44,10 @@ fn a_begin_request_populates_the_dialog_surface() {
     let _ambient = ambient_guard(&rt);
     let flow = AuthFlow::new(rt);
     flow.handle(&PolkitEvent::Begin(request()));
-    assert_eq!(flow.request().get().as_ref().unwrap().action_id, "org.freedesktop.policykit.exec");
+    assert_eq!(
+        flow.request().get().as_ref().unwrap().action_id,
+        "org.freedesktop.policykit.exec"
+    );
     assert_eq!(flow.selected_identity().unwrap().id, "emilien");
     assert!(!flow.is_completed().get());
 }
@@ -255,12 +258,15 @@ fn pam_events_route_through_the_conversation_head() {
     let _ambient = ambient_guard(&rt);
     let flow = AuthFlow::new(rt);
     flow.handle(&PolkitEvent::Begin(request()));
-    apply_event(&flow.pam, &PamEvent::Message(PamMessage {
-        message: "Password: ".into(),
-        echo: false,
-        error: false,
-        response_required: true,
-    }));
+    apply_event(
+        &flow.pam,
+        &PamEvent::Message(PamMessage {
+            message: "Password: ".into(),
+            echo: false,
+            error: false,
+            response_required: true,
+        }),
+    );
     assert!(flow.response_required().get());
 }
 

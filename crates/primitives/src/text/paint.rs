@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::config::TextConfig;
 use super::layout::TextLayout;
-use super::selection::{background_bands, caret_rect_at, selection_bands, TextSelection};
+use super::selection::{background_bands, TextSelection};
 use riode_core::foundation::{LayerPaint, Point};
 use riode_core::input::{CaretAffinity, selection::ContentSpan};
 use riode_core::scene::context::PaintContext;
@@ -93,7 +93,7 @@ pub(super) fn emit(
         // The per-line base band first, then each styled span's own highlight
         // piece over exactly the bytes it owns (T5.3, per-span selection
         // colours): a span without its own colour leaves the base visible.
-        for band in selection_bands(layout, &config.content, &text_sel, &config.spans) {
+        for band in layout.selection_bands(&config.content, &text_sel, &config.spans) {
             let paint_fill = band
                 .span
                 .and_then(|index| config.spans[index].selection_fill.as_ref())
@@ -124,12 +124,8 @@ pub(super) fn emit(
     let (Some(fill), Some(offset)) = (config.caret_fill.as_ref(), content.caret_offset()) else {
         return;
     };
-    let Some(mut caret) = caret_rect_at(
-        layout,
-        &config.content,
-        offset,
-        content.caret_affinity,
-    ) else {
+    let Some(mut caret) = layout.caret_rect_at(&config.content, offset, content.caret_affinity)
+    else {
         return;
     };
     if content.caret_width > 0.0 {

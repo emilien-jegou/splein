@@ -5,7 +5,7 @@ mod portal_events_tests {
     use super::super::imports::*;
     use super::super::portal::portal;
     use super::super::portal_ref::PortalRef;
-    use super::super::{ChildSegment, Element, ContainerDef, IntoElement};
+    use super::super::{ChildSegment, ContainerDef, Element, IntoElement};
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -201,7 +201,11 @@ mod portal_events_tests {
         // The scrim's parent is the anchor, so it bubbles to the anchor (which
         // has no handler) and then the root — never to `page`, which the
         // overlay covers.
-        assert_eq!(fired, vec!["scrim"], "the overlay must absorb the hit: {fired:?}");
+        assert_eq!(
+            fired,
+            vec!["scrim"],
+            "the overlay must absorb the hit: {fired:?}"
+        );
     }
 
     #[test]

@@ -2,7 +2,6 @@
 
 use riode_core::foundation::{Geo, Pass};
 
-
 /// The bytes a pass occupies in its group's uniform block, before alignment.
 ///
 /// A pass counts lanes and the block is counted in bytes: this is the one place the two meet, so
@@ -160,7 +159,13 @@ fn call(idx: usize, src: &str, size: usize, offset: usize) -> String {
 ///
 /// The name matters for a mask stage: it runs against a scratch copy, so calling it against
 /// `payload` would leave the paint untouched and read the paint's alpha back as its coverage.
-pub(super) fn call_with(idx: usize, src: &str, size: usize, offset: usize, payload: &str) -> String {
+pub(super) fn call_with(
+    idx: usize,
+    src: &str,
+    size: usize,
+    offset: usize,
+    payload: &str,
+) -> String {
     if size == 0 {
         return format!("pass_{idx}_apply({payload});");
     }
@@ -169,7 +174,9 @@ pub(super) fn call_with(idx: usize, src: &str, size: usize, offset: usize, paylo
             .map(|slot| format!("param({})", offset + slot))
             .collect::<Vec<_>>()
             .join(", ");
-        return format!("let u_{idx} = {name}_{idx}({args});\n    pass_{idx}_apply({payload}, u_{idx});");
+        return format!(
+            "let u_{idx} = {name}_{idx}({args});\n    pass_{idx}_apply({payload}, u_{idx});"
+        );
     }
     if src.contains("uniforms: ShadowUniforms") {
         let layers = (0..12)

@@ -18,7 +18,10 @@ use riode_core::runtime::Engine;
 use riode_primitives::group::{group, GroupElement};
 
 /// One handle per child, in placement order, over a container the caller shapes.
-fn bands(container: impl FnOnce(Vec<ElementRef>) -> GroupElement, count: usize) -> (Engine, Vec<ElementRef>) {
+fn bands(
+    container: impl FnOnce(Vec<ElementRef>) -> GroupElement,
+    count: usize,
+) -> (Engine, Vec<ElementRef>) {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let refs: Vec<ElementRef> = (0..count)
@@ -26,10 +29,13 @@ fn bands(container: impl FnOnce(Vec<ElementRef>) -> GroupElement, count: usize) 
         .collect();
     let cx = Cx::new(Rc::clone(&runtime));
     let handles = refs.clone();
-    let root: Element = cx.enter_keyed("root", || {
-        container(handles.clone()).into_element()
-    });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+    let root: Element = cx.enter_keyed("root", || container(handles.clone()).into_element());
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -97,7 +103,10 @@ fn a_fill_child_reads_the_cross_track_it_lands_in() {
         4,
     );
     let fourth = refs[3].rect().expect("the fourth child is laid out");
-    assert_eq!(fourth.height, 80.0, "`h=\"fill\"` is the track, not the box");
+    assert_eq!(
+        fourth.height, 80.0,
+        "`h=\"fill\"` is the track, not the box"
+    );
 }
 
 /// The same list across a `<col>`: `cols` states the columns' widths.
@@ -124,7 +133,10 @@ fn a_col_takes_its_cross_list_as_columns() {
         4,
     );
     let third = refs[2].rect().expect("the third child is laid out");
-    assert_eq!(third.x, 40.0, "the second column starts at the first one's width");
+    assert_eq!(
+        third.x, 40.0,
+        "the second column starts at the first one's width"
+    );
     let fourth = refs[3].rect().expect("the fourth child is laid out");
     assert_eq!(fourth.width, 80.0, "`w=\"fill\"` is the track, not the box");
 }

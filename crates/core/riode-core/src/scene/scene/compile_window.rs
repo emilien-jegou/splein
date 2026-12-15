@@ -1,7 +1,7 @@
 // Responsibility: The scene's compile transaction — build the frame aside, publish it on success, drop it on an unwind.
 
-use super::Scene;
 use super::super::chunk::SceneChunk;
+use super::Scene;
 
 impl Scene {
     /// The list a write lands in: the frame being built while one is, the published list otherwise.

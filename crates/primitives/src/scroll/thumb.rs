@@ -3,9 +3,9 @@
 #![allow(clippy::too_many_arguments)] // The thumb needs the whole scroll configuration to stay in sync.
 
 use super::clamp::ScrollGesture;
+use super::imports::*;
 use super::motion::ScrollMotion;
 use super::*;
-use super::imports::*;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Anchor, Chain, Direction, Sizing};
@@ -145,20 +145,8 @@ pub(crate) fn scroll_thumb(args: ThumbArgs<'_>) -> Element {
     let inset: Prop<f32> = (-THUMB_INSET).into_prop();
     let along_pos: Prop<f32> = (*pos).into_prop();
     let (anchor, width, height, x, y) = match direction {
-        Direction::Vertical => (
-            Anchor::TopRight,
-            thumb,
-            along,
-            inset,
-            along_pos,
-        ),
-        Direction::Horizontal => (
-            Anchor::BottomLeft,
-            along,
-            thumb,
-            along_pos,
-            inset,
-        ),
+        Direction::Vertical => (Anchor::TopRight, thumb, along, inset, along_pos),
+        Direction::Horizontal => (Anchor::BottomLeft, along, thumb, along_pos, inset),
     };
     let opacity = *op;
     view! {
@@ -169,7 +157,7 @@ pub(crate) fn scroll_thumb(args: ThumbArgs<'_>) -> Element {
             h=height
             x=x
             y=y
-            visible={move || span.get() > 0.0 && opacity.get() > 0.0}
+            visible={move || span() > 0.0 && opacity() > 0.0}
             on:click={move |_| Propagation::Stop}
             on:pointer-enter={move |_: &HoverInfo| enter.hovered.set(true)}
             on:pointer-move={move |_: &PointerEvent| moved.hovered.set(true)}

@@ -3,13 +3,13 @@
 
 #[cfg(test)]
 mod component_boundary_tests {
+    use super::super::super::runtime::incident::with_run;
     use super::super::component::{component_scope, component_scope_named};
     use super::super::element::Element;
     use super::super::imports::{
         ambient_guard, default_registry, incidents, serial, Cx, Engine, IncidentKind,
         ReactiveRuntime,
     };
-    use super::super::super::runtime::incident::with_run;
     use std::rc::Rc;
 
     /// A run id no engine in this binary claims, so a test reads *its own* incidents.
@@ -45,9 +45,9 @@ mod component_boundary_tests {
         let cx = Cx::new(Rc::clone(&runtime));
 
         let element: Element = with_run(THIS_TEST_RUN, || {
-            cx.enter_keyed("boom", || component_scope(|| -> Element {
-                panic!("component boundary boom")
-            }))
+            cx.enter_keyed("boom", || {
+                component_scope(|| -> Element { panic!("component boundary boom") })
+            })
         });
 
         assert_eq!(
@@ -62,7 +62,10 @@ mod component_boundary_tests {
         assert_eq!(incident.kind, IncidentKind::Panic);
         assert_eq!(incident.site.boundary, "component");
         assert!(
-            incident.site.location.contains("component_boundary_tests.rs"),
+            incident
+                .site
+                .location
+                .contains("component_boundary_tests.rs"),
             "the incident names the panicking line, got {}",
             incident.site.location
         );
@@ -77,9 +80,12 @@ mod component_boundary_tests {
 
         let element: Element = with_run(THIS_TEST_RUN, || {
             cx.enter_keyed("card", || {
-                component_scope_named("Card", "component_boundary_tests.rs", &[], || -> Element {
-                    panic!("named component boom")
-                })
+                component_scope_named()
+                    .path("Card")
+                    .source_file("component_boundary_tests.rs")
+                    .manifest(&[])
+                    .body(|| -> Element { panic!("named component boom") })
+                    .call()
             })
         });
 
@@ -108,7 +114,12 @@ mod component_boundary_tests {
 
         let element: Element = with_run(THIS_TEST_RUN, || {
             cx.enter_keyed("fine", || {
-                component_scope_named("Fine", "component_boundary_tests.rs", &[], Element::empty)
+                component_scope_named()
+                    .path("Fine")
+                    .source_file("component_boundary_tests.rs")
+                    .manifest(&[])
+                    .body(Element::empty)
+                    .call()
             })
         });
         assert_eq!(element.summarize(), Element::empty().summarize());
@@ -141,12 +152,24 @@ mod component_boundary_tests {
         let root: Element = {
             let cx = Cx::new(Rc::clone(&runtime));
             cx.enter_keyed("root", || {
-                component_scope_named("Mixer", "component_boundary_tests.rs", ARGS, || -> Element {
-                    Element::new(super::super::portal_teardown_tests::group("mixer", 40.0, 20.0))
-                })
+                component_scope_named()
+                    .path("Mixer")
+                    .source_file("component_boundary_tests.rs")
+                    .manifest(ARGS)
+                    .body(|| -> Element {
+                        Element::new(super::super::portal_teardown_tests::group(
+                            "mixer", 40.0, 20.0,
+                        ))
+                    })
+                    .call()
             })
         };
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 100, 100);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(100)
+            .height(100)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -162,7 +185,11 @@ mod component_boundary_tests {
             panic!("the boundary stowed no component owner");
         });
         assert_eq!(name, "Mixer");
-        assert_eq!(manifest.len(), 1, "the whole manifest travels: {manifest:?}");
+        assert_eq!(
+            manifest.len(),
+            1,
+            "the whole manifest travels: {manifest:?}"
+        );
         assert_eq!(manifest[0].name, "volume");
         assert_eq!(manifest[0].default, Some("0.8"));
     }

@@ -11,7 +11,9 @@ use std::rc::Rc;
 
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::{DevAxis, Engine};
-use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
+use riode_core::scene::{
+    chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink,
+};
 use riode_primitives_macros::view;
 
 /// Counts the material stamps the compiled scene draws — one per resolved conditional fill.
@@ -42,14 +44,21 @@ fn engine_with_a_hover_arm() -> Engine {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
-    let root = cx.enter_keyed("root", || riode_core::dsl::IntoElement::into_element({
-        view! {
-            <g key="card" w=200.0 h=200.0
-                if @hovered { fill=0xFF0000 }
-            />
-        }
-    }));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+    let root = cx.enter_keyed("root", || {
+        riode_core::dsl::IntoElement::into_element({
+            view! {
+                <g key="card" w=200.0 h=200.0
+                    if @hovered { fill=0xFF0000 }
+                />
+            }
+        })
+    });
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

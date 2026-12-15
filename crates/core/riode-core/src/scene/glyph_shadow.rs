@@ -55,14 +55,16 @@ pub struct GlyphShadow {
 /// The layer budget the engines composite; the box stage's uniform budget.
 const MAX_LAYERS: usize = 6;
 
+#[bon::bon]
 impl GlyphShadow {
     /// The web-like form: `dx dy blur spread color` as one falloff layer.
-    pub fn web_like(dx: f32, dy: f32, blur: f32, spread: f32, color: Color) -> Self {
+    #[builder]
+    pub fn web_like(offset_x: f32, offset_y: f32, blur: f32, spread: f32, color: Color) -> Self {
         Self {
             color,
             layers: vec![GlyphShadowLayer {
-                dx,
-                dy,
+                dx: offset_x,
+                dy: offset_y,
                 sigma: blur * 0.5,
                 spread,
                 opacity: 1.0,
@@ -130,28 +132,55 @@ mod tests {
 
     #[test]
     fn a_blur_radius_is_half_a_sigma_like_css() {
-        let shadow = GlyphShadow::web_like(0.0, 2.0, 12.0, 0.0, Color::BLACK);
-        assert_eq!(shadow.layers[0].sigma, 6.0, "a CSS blur radius b is a sigma of b/2");
+        let shadow = GlyphShadow::web_like()
+            .offset_x(0.0)
+            .offset_y(2.0)
+            .blur(12.0)
+            .spread(0.0)
+            .color(Color::BLACK)
+            .call();
+        assert_eq!(
+            shadow.layers[0].sigma, 6.0,
+            "a CSS blur radius b is a sigma of b/2"
+        );
         assert_eq!(shadow.layers[0].dy, 2.0);
         assert_eq!(shadow.layers[0].spread, 0.0);
     }
 
     #[test]
     fn the_outset_covers_offset_blur_and_spread() {
-        let shadow = GlyphShadow::web_like(0.0, 8.0, 20.0, 0.0, Color::BLACK);
+        let shadow = GlyphShadow::web_like()
+            .offset_x(0.0)
+            .offset_y(8.0)
+            .blur(20.0)
+            .spread(0.0)
+            .color(Color::BLACK)
+            .call();
         // 3σ (blur reach) + spread + |dy|.
         assert!((shadow.outset() - (30.0 + 0.0 + 8.0)).abs() < 1e-4);
     }
 
     #[test]
     fn a_zero_blur_zero_offset_shadow_is_a_noop() {
-        let shadow = GlyphShadow::web_like(0.0, 0.0, 0.0, 0.0, Color::BLACK);
+        let shadow = GlyphShadow::web_like()
+            .offset_x(0.0)
+            .offset_y(0.0)
+            .blur(0.0)
+            .spread(0.0)
+            .color(Color::BLACK)
+            .call();
         assert!(shadow.is_noop(), "the silhouette itself paints nothing new");
     }
 
     #[test]
     fn inset_is_the_identity_on_a_run() {
-        let base = GlyphShadow::web_like(2.0, 2.0, 4.0, 0.0, Color::BLACK);
+        let base = GlyphShadow::web_like()
+            .offset_x(2.0)
+            .offset_y(2.0)
+            .blur(4.0)
+            .spread(0.0)
+            .color(Color::BLACK)
+            .call();
         assert_eq!(base.clone().inset(), base, "a run has no box to inset into");
     }
 

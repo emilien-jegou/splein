@@ -381,7 +381,7 @@ let api = use_http_client()                       // Shared<HttpClient>, §1.1
     .call();
 
 let res = api.get("/me")
-    .bearer(&token.get())
+    .bearer(&token())
     .send(&cancel)?;                              // blocks: caller is a backend thread
 res.status();                                     // u16
 res.json::<User>()?;                              // typed decode, serde
@@ -437,7 +437,7 @@ Cache API / SW                      evictable                      Store::cache(
 // Riode
 let store = use_store(Scope::Persistent);        // per-shell-id dir under XDG
 let sidebar = store.use_value("sidebar.open", false);   // Signal<bool> + writes
-sidebar.get();
+sidebar();
 sidebar.set(true);            // debounced write-behind, atomic
 
 // A whole typed struct with migrations (Zustand persist, Dexie)
@@ -528,8 +528,8 @@ let form = use_form(Login::default())
     .call();
 
 form.value.get();        // Login — the current draft
-form.field(|f| f.user).error.get();   // Option<String>
-form.field(|f| f.user).touched.get();
+form.field(|f| f.user).error();   // Option<String>
+form.field(|f| f.user).touched();
 form.dirty.get();
 form.valid.get();
 form.submitting.get();
@@ -607,7 +607,7 @@ table.sort().set(Sort::By("size", Desc));
 table.filter().set("libc");
 table.page().next();
 table.selection.get();       // Vec<Key>
-table.row(3).get();          // one row, one subscription
+table.row(3)();          // one row, one subscription
 ```
 
 Rules: pipeline order is fixed (filter → group → sort → expand → paginate, the
@@ -684,12 +684,12 @@ let index = use_index(String)
     .from_signal(desktop_entries)            // dynamic sources, same index
     .call();
 
-let hits = use_fuzzy(&index, query.get())
+let hits = use_fuzzy(&index, query())
     .weights(Weights { prefix: 2.0, word_start: 1.5, recency: 1.0, frequency: 0.5 })
     .limit(20)
     .call();
 
-hits.get();     // Vec<Hit> { item, score, spans: Vec<Range<usize>> }
+hits();     // Vec<Hit> { item, score, spans: Vec<Range<usize>> }
 ```
 
 The `spans` are the whole point: highlighting is why the match algorithm must
@@ -776,7 +776,7 @@ let i18n = use_i18n(Locale::detect())
     .call();
 
 i18n.t("mail.unread").count(3);                 // Signal<String>, plural-correct
-i18n.t("window.closed").arg("app", &name.get()); // reactive: re-renders on name
+i18n.t("window.closed").arg("app", &name()); // reactive: re-renders on name
 i18n.locale.get();
 i18n.set_locale(Locale::Fr);                    // every t() re-evaluates
 i18n.direction.get();                           // Ltr | Rtl — layout reads this
@@ -829,7 +829,7 @@ let counter = use_store(Counter::default())            // Shared<Store<Counter>>
     .call();
 
 let count = counter.select(|s: &Counter| s.count, Equality::Always);
-count.get();                     // u32
+count();                     // u32
 counter.dispatch("inc");         // by name, for a keymap/CLI route
 ```
 
@@ -885,7 +885,7 @@ wifi.state.get();        // WifiState::Connecting { ssid }
 wifi.matches(WifiState::Connecting { .. });   // pattern test, cheap
 wifi.context.get();      // WifiCtx
 wifi.send(WifiEvent::Select(ssid));           // ignored in states that reject it
-wifi.can(WifiEvent::Cancel).get();            // → a button's disabled prop
+wifi.can(WifiEvent::Cancel)();            // → a button's disabled prop
 ```
 
 In scope: states as enums (so exhaustive matching is the type system's job),
@@ -1047,7 +1047,7 @@ let keys = use_keymap()
     .call();
 
 keys.scope(Scope::Launcher);        // stack of active scopes, innermost wins
-keys.display("super+return").get(); // Signal<String> — "Super+Return" for the help overlay
+keys.display("super+return")(); // Signal<String> — "Super+Return" for the help overlay
 keys.entries();                     // the whole keymap, for a cheat sheet
 ```
 
@@ -1077,7 +1077,7 @@ usable substitute: if focus is not managed, the bar is unusable with a keyboard.
 useRovingTabIndex(items)
 
 // Riode
-let trap = use_focus_trap(open.get()).initial(&first_field).restore(true).call();
+let trap = use_focus_trap(open()).initial(&first_field).restore(true).call();
 // Escape, Tab cycling, and focus restoration on close are the trap's job.
 
 let menu = use_roving_index(entries.len()).orientation(Axis::Vertical).call();
@@ -1124,7 +1124,7 @@ let focus = use_window_focus();          // Signal<bool> — refetch_on_focus re
 let hover = use_hover(&r);               // Signal<bool>
 
 <g bind=r>{ … }</g>
-size.get().width;                        // f32
+size().width;                        // f32
 ```
 
 Also the small, high-frequency-use observations that the web gets from
@@ -1151,7 +1151,7 @@ Every image in the demo currently assumes the pixels are already there.
 <Image src={url} placeholder="blur" onLoad={…} />
 
 // Riode
-let img = use_image(url.get())
+let img = use_image(url())
     .decode_off_thread(true)             // tk-worker
     .placeholder(Placeholder::Blurhash(hash))
     .priority(Priority::High)

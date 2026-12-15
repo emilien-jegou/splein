@@ -23,6 +23,7 @@ mod neutrals;
 mod panics;
 mod policy;
 mod practices;
+mod practices_matchers;
 mod practices_table;
 mod publish;
 mod vocabulary;

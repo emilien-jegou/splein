@@ -51,11 +51,7 @@ impl Gates {
     ///
     /// Gates are ordered and the *last* active one wins, so a chain reads as a priority
     /// list with the most specific case last.
-    pub fn gate(
-        self,
-        condition: impl Fn() -> bool + 'static,
-        value: impl IntoProp<f32>,
-    ) -> Self {
+    pub fn gate(self, condition: impl Fn() -> bool + 'static, value: impl IntoProp<f32>) -> Self {
         let condition: Rc<dyn Fn() -> bool> = Rc::new(condition);
         self.gate_all([(condition, value.into_prop())])
     }
@@ -95,7 +91,7 @@ impl Gates {
                 let runtime = Rc::clone(&scope.inner.borrow().runtime);
                 let target = Computed::new(runtime, resolve);
                 let animated = transition.bind(target);
-                Prop::Dynamic(Rc::new(move || animated.get()))
+                Prop::Dynamic(Rc::new(move || animated()))
             }
             None => Prop::Dynamic(Rc::new(resolve)),
         }

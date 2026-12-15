@@ -117,18 +117,19 @@ impl<'a> ScenePassExecutor<'a> {
         // The parent's *content*, which is a pooled slot or a retained texture: reading
         // `pool[layer.slot]` would copy whichever target happens to share the depth.
         let parent_tex = match self.layers.stack.last() {
-            Some(layer) => self.layers.content_slot(layer).map_or(&self.gpu.persistent, |slot| {
-                &slot.texture
-            }),
+            Some(layer) => self
+                .layers
+                .content_slot(layer)
+                .map_or(&self.gpu.persistent, |slot| &slot.texture),
             None => &self.gpu.persistent,
         };
         let parent = self.capture_parent();
-        let rect = ResolvedRect::new(
-            allocation.origin.x,
-            allocation.origin.y,
-            allocation.device_width,
-            allocation.device_height,
-        );
+        let rect = ResolvedRect::builder()
+            .x(allocation.origin.x)
+            .y(allocation.origin.y)
+            .width(allocation.device_width)
+            .height(allocation.device_height)
+            .build();
         let Some(window) = capture_window(&rect, parent, allocation) else {
             return;
         };

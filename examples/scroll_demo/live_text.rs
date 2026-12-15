@@ -12,13 +12,13 @@ use riode::prelude::*;
 #[component]
 pub fn LiveAppendLine() -> impl IntoElement {
     let dots = use_signal(0u8);
-    use_interval(0.6, move || dots.set((dots.get() + 1) % 8));
+    use_interval(0.6, move || dots.set((dots() + 1) % 8));
     // The read sits in the closure, so each tick rebuilds the line: a value would be formatted
     // once, when the body ran, and the run would never grow.
     let content = move || {
         format!(
             "live append \u{00B7} select this line{}",
-            "\u{00B7}".repeat(dots.get() as usize)
+            "\u{00B7}".repeat(dots() as usize)
         )
     };
     view! {
@@ -28,8 +28,8 @@ pub fn LiveAppendLine() -> impl IntoElement {
             color=INK
             w="fill"
             selectable
-            selection-fill={selection_ink()}
-            caret-fill={caret_ink()}
+            selection-fill=selection_ink()
+            caret-fill=caret_ink()
         >{content}</text>
     }
 }
@@ -43,7 +43,7 @@ pub fn LiveAppendLine() -> impl IntoElement {
 #[component]
 pub fn RemountLine() -> impl IntoElement {
     let shown = use_signal(true);
-    use_interval(2.0, move || shown.set(!shown.get()));
+    use_interval(2.0, move || shown.set(!shown()));
     // A derived list, not a `Vec` read once: the keyed row has to see the list change to leave
     // the tree.
     let rows = shown.map(|shown| {
@@ -62,8 +62,8 @@ pub fn RemountLine() -> impl IntoElement {
                     color=INK
                     w="fill"
                     selectable
-                    selection-fill={selection_ink()}
-                    caret-fill={caret_ink()}
+                    selection-fill=selection_ink()
+                    caret-fill=caret_ink()
                 >{row}</text>
             }
         </col>

@@ -47,10 +47,7 @@ fn settle(engine: &mut Engine) {
 
 /// Where cell `(0,0)` sits in window coordinates.
 fn origin_cell(engine: &Engine) -> Option<(f32, f32)> {
-    engine
-        .nodes()
-        .absolute_rect("cell-0-0")
-        .map(|r| (r.x, r.y))
+    engine.nodes().absolute_rect("cell-0-0").map(|r| (r.x, r.y))
 }
 
 fn near(a: f32, b: f32) -> bool {
@@ -96,7 +93,12 @@ fn main() {
     let handle = HANDLE
         .with(|slot| slot.borrow().clone())
         .expect("the probe's component ran and kept its handle");
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 800, 600);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(800)
+        .height(600)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     settle(&mut engine);
 

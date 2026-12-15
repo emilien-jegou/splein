@@ -32,7 +32,13 @@ fn layout_at(clusters: &[usize]) -> TextLayout {
         .collect();
     let total = clusters.len() as f32 * 7.0;
     TextLayout::new(
-        vec![ShapedLine::new(glyphs, total, 16.0, 12.0, 13.0)],
+        vec![ShapedLine::builder()
+            .glyphs(glyphs)
+            .width(total)
+            .height(16.0)
+            .baseline(12.0)
+            .font_size(13.0)
+            .build()],
         IntrinsicSize::of(Px::from(total), Px::from(16.0)),
     )
 }
@@ -57,8 +63,16 @@ fn stepping_jumps_the_whole_ligature() {
     let edges = caret_edges(&layout_at(&OFFICE_LIGATED), "office");
     assert_eq!(cluster_step(&edges, 0, 1), 1, "o → the ligature's start");
     assert_eq!(cluster_step(&edges, 1, 1), 4, "the ligature → c");
-    assert_eq!(cluster_step(&edges, 4, -1), 1, "c → the ligature, from the far side");
-    assert_eq!(cluster_step(&edges, 6, 1), 6, "a step off the end stays put");
+    assert_eq!(
+        cluster_step(&edges, 4, -1),
+        1,
+        "c → the ligature, from the far side"
+    );
+    assert_eq!(
+        cluster_step(&edges, 6, 1),
+        6,
+        "a step off the end stays put"
+    );
 }
 
 /// A click or a restored offset can still name a byte inside the ligature — the nearest edge is the
@@ -66,10 +80,22 @@ fn stepping_jumps_the_whole_ligature() {
 #[test]
 fn an_offset_inside_a_cluster_snaps_to_the_nearer_edge() {
     let edges = caret_edges(&layout_at(&OFFICE_LIGATED), "office");
-    assert_eq!(snap_to_edge(&edges, 2), 1, "'f' is nearer the ligature's start");
-    assert_eq!(snap_to_edge(&edges, 3), 4, "the second 'f' is nearer its end");
+    assert_eq!(
+        snap_to_edge(&edges, 2),
+        1,
+        "'f' is nearer the ligature's start"
+    );
+    assert_eq!(
+        snap_to_edge(&edges, 3),
+        4,
+        "the second 'f' is nearer its end"
+    );
     assert_eq!(snap_to_edge(&edges, 5), 5, "an edge is already an edge");
-    assert_eq!(snap_to_edge(&edges, 99), 6, "past the end clamps to the end");
+    assert_eq!(
+        snap_to_edge(&edges, 99),
+        6,
+        "past the end clamps to the end"
+    );
 }
 
 /// A line break produces no glyph at all, so it is a gap in the shaper's clusters — and both sides of

@@ -16,7 +16,9 @@ use riode_core::dsl::axis::{declares, HasAxes};
 use riode_core::dsl::{Element, IntoElement};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
+use riode_core::scene::{
+    chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink,
+};
 use riode_macros::{axes, component};
 use riode_primitives_macros::view;
 
@@ -43,10 +45,7 @@ mod probe {
         let axes = Button::AXES;
         assert_eq!(axes.len(), 2, "the annotation is the whole vocabulary");
         for name in ["hovered", "pressed"] {
-            assert!(
-                declares(axes, name),
-                "`<Button>` must declare `@{name}`"
-            );
+            assert!(declares(axes, name), "`<Button>` must declare `@{name}`");
         }
         assert!(
             !declares(axes, "disabled"),
@@ -117,7 +116,8 @@ mod probe {
         let element = cx.enter_keyed("button", || {
             // The group is the declaration: its handle is what a body splats, so it is what the
             // call site mints — a bare `Axes::new()` declares nothing and could not be written.
-            let handle = <ButtonAxes as riode_core::dsl::axis::AxesGroup>::handle(&ButtonAxes::default());
+            let handle =
+                <ButtonAxes as riode_core::dsl::axis::AxesGroup>::handle(&ButtonAxes::default());
             let element = ButtonProps::props()
                 .label("go".to_string())
                 .axes(handle.clone())
@@ -126,7 +126,12 @@ mod probe {
         });
         let (element, handle) = element;
 
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 200, 200);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(element)
+            .width(200)
+            .height(200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -153,57 +158,67 @@ mod probe {
         assert_eq!(compiled_materials(&engine), 0, "the fill withdrew");
     }
 
-
-/// The vocabulary is the component's: `open` is not one of the engine's five names, and declaring it
-/// is the whole point — the component's body publishes it, or the call site overrides it. A closed
-/// list would have refused this declaration at the annotation.
-#[axes]
-pub struct PanelAxes {
-    hovered: bool,
-    open: bool,
-}
-
-#[component]
-fn Panel(#[axe(group)] axes: PanelAxes, tone: Option<u32>) -> impl IntoElement {
-    view! {
-        <g @=axes w=40 h=40>
-            if tone.is_some() {
-                <g w="fill" h="fill" fill={tone.unwrap()} />
-            }
-        </g>
+    /// The vocabulary is the component's: `open` is not one of the engine's five names, and declaring it
+    /// is the whole point — the component's body publishes it, or the call site overrides it. A closed
+    /// list would have refused this declaration at the annotation.
+    #[axes]
+    pub struct PanelAxes {
+        hovered: bool,
+        open: bool,
     }
-}
 
-#[test]
-fn an_app_named_axis_is_the_components_to_declare() {
-    assert!(declares(Panel::AXES, "open"), "an app name is declared like a native one");
-    assert_eq!(Panel::AXES.len(), 2);
-    let open = Panel::AXES.iter().find(|spec| spec.name == "open").expect("open");
-    assert_eq!(
-        open.kind,
-        riode_core::dsl::axis::AxisKind::Momentary,
-        "nothing in the engine writes an app name, so it is momentary"
-    );
-
-    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    runtime.borrow_mut().begin_build_window();
-    let cx = Cx::new(Rc::clone(&runtime));
-    let element = cx.enter_keyed("panel", || {
+    #[component]
+    fn Panel(#[axe(group)] axes: PanelAxes, tone: Option<u32>) -> impl IntoElement {
         view! {
-            <Panel @open={true} if @open { tone=0xFF0000 } />
+            <g @=axes w=40 h=40>
+                if tone.is_some() {
+                    <g w="fill" h="fill" fill={tone.unwrap()} />
+                }
+            </g>
         }
-        .into_element()
-    });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 200, 200);
-    runtime.borrow_mut().end_build_window(true);
-    engine.advance(1.0 / 60.0);
-    engine.frame();
-    assert_eq!(
-        compiled_materials(&engine),
-        1,
-        "an app-named axis carries a condition like any other"
-    );
-}
+    }
+
+    #[test]
+    fn an_app_named_axis_is_the_components_to_declare() {
+        assert!(
+            declares(Panel::AXES, "open"),
+            "an app name is declared like a native one"
+        );
+        assert_eq!(Panel::AXES.len(), 2);
+        let open = Panel::AXES
+            .iter()
+            .find(|spec| spec.name == "open")
+            .expect("open");
+        assert_eq!(
+            open.kind,
+            riode_core::dsl::axis::AxisKind::Momentary,
+            "nothing in the engine writes an app name, so it is momentary"
+        );
+
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let cx = Cx::new(Rc::clone(&runtime));
+        let element = cx.enter_keyed("panel", || {
+            view! {
+                <Panel @open={true} if @open { tone=0xFF0000 } />
+            }
+            .into_element()
+        });
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(element)
+            .width(200)
+            .height(200)
+            .call();
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(
+            compiled_materials(&engine),
+            1,
+            "an app-named axis carries a condition like any other"
+        );
+    }
 
     /// A host whose view writes a conditional arm on the component tag itself: the arm rides the
     /// surface wrapper onto `Button`'s own root node, so the body takes no part in it and cannot
@@ -256,7 +271,12 @@ fn an_app_named_axis_is_the_components_to_declare() {
             }
             .into_element()
         });
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 200, 200);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(element)
+            .width(200)
+            .height(200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -276,7 +296,12 @@ fn an_app_named_axis_is_the_components_to_declare() {
             }
             .into_element()
         });
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 200, 200);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(element)
+            .width(200)
+            .height(200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -295,7 +320,12 @@ fn an_app_named_axis_is_the_components_to_declare() {
 
         let element = cx.enter_keyed("host", || HostProps::props().build());
 
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 200, 200);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(element)
+            .width(200)
+            .height(200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -314,6 +344,4 @@ fn an_app_named_axis_is_the_components_to_declare() {
             "the call-site arm's fill applied through the bag"
         );
     }
-
-
 }

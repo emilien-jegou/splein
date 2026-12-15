@@ -24,7 +24,12 @@ fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
 }
 
 fn engine(runtime: &Rc<RefCell<ReactiveRuntime>>, root: Element) -> Engine {
-    let mut engine = Engine::with_runtime(Rc::clone(runtime), root, 240, 120);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(runtime))
+        .root(root)
+        .width(240)
+        .height(120)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -64,9 +69,8 @@ mod sites {
         let tick = cx.signal(0u32);
         let log = cx.signal(String::new());
         let root: Element = cx.enter_keyed("root", || {
-            let content = Children::new(move || {
-                vec![view! { <Tagged tag={1} log={log} /> }.into_element()]
-            });
+            let content =
+                Children::new(move || vec![view! { <Tagged tag={1} log={log} /> }.into_element()]);
             view! { <Rebuilt content={content} /> }.into_element()
         });
         let mut engine = engine(&runtime, root);
@@ -100,12 +104,10 @@ mod sites {
         let first = cx.signal(true);
         let log = cx.signal(String::new());
         let root: Element = cx.enter_keyed("root", || {
-            let gated = Children::new(move || {
-                vec![view! { <Tagged tag={1} log={log} /> }.into_element()]
-            });
-            let fixed = Children::new(move || {
-                vec![view! { <Tagged tag={2} log={log} /> }.into_element()]
-            });
+            let gated =
+                Children::new(move || vec![view! { <Tagged tag={1} log={log} /> }.into_element()]);
+            let fixed =
+                Children::new(move || vec![view! { <Tagged tag={2} log={log} /> }.into_element()]);
             view! { <Logged gated={gated} fixed={fixed} first={first} /> }.into_element()
         });
         let mut engine = engine(&runtime, root);

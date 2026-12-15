@@ -33,7 +33,11 @@ const ROW_BG_A: u32 = 0xEDEFF3;
 const ROW_BG_B: u32 = 0xE2E5EC;
 
 fn bg_for(row: usize) -> Color {
-    Color::hex(if row.is_multiple_of(2) { ROW_BG_A } else { ROW_BG_B })
+    Color::hex(if row.is_multiple_of(2) {
+        ROW_BG_A
+    } else {
+        ROW_BG_B
+    })
 }
 
 /// Builds the scene for one frame at scroll offset `s`, mirroring the
@@ -42,10 +46,28 @@ fn bg_for(row: usize) -> Color {
 fn build_scene(offset: f32, rows: std::ops::Range<usize>) -> Scene {
     let mut scene = Scene::new();
 
-    let mut page = scene.new_chunk(ResolvedRect::new(0.0, 0.0, W as f32, H as f32), Point::ZERO);
+    let mut page = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        Point::ZERO,
+    );
     page.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
-        extent: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        rect: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         paint: riode_core::foundation::LayerPaint {
             surface: Some(Fill::solid(PAGE).into()),
             ..Default::default()
@@ -55,18 +77,45 @@ fn build_scene(offset: f32, rows: std::ops::Range<usize>) -> Scene {
 
     let mut clips = InheritedClips::new();
     clips.push(InheritedClip {
-        rect: ResolvedRect::new(0.0, 0.0, W as f32, VIEW_H),
+        rect: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(VIEW_H)
+            .build(),
     });
 
     for i in rows {
         let y = i as f32 * ROW_H - offset;
-        let bounds = ResolvedRect::new(0.0, y, W as f32, ROW_H)
-            .intersect(&ResolvedRect::new(0.0, 0.0, W as f32, VIEW_H));
+        let bounds = ResolvedRect::builder()
+            .x(0.0)
+            .y(y)
+            .width(W as f32)
+            .height(ROW_H)
+            .build()
+            .intersect(
+                &ResolvedRect::builder()
+                    .x(0.0)
+                    .y(0.0)
+                    .width(W as f32)
+                    .height(VIEW_H)
+                    .build(),
+            );
         let mut row = scene.new_chunk(bounds, Point::new(0.0, y));
         row.inherited_clips = clips.clone();
         row.push(SceneCommand::DrawSurface {
-            rect: ResolvedRect::new(0.0, 0.0, W as f32, ROW_H),
-            extent: ResolvedRect::new(0.0, 0.0, W as f32, ROW_H),
+            rect: ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(W as f32)
+                .height(ROW_H)
+                .build(),
+            extent: ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(W as f32)
+                .height(ROW_H)
+                .build(),
             paint: riode_core::foundation::LayerPaint {
                 surface: Some(Fill::solid(bg_for(i)).into()),
                 ..Default::default()
@@ -120,7 +169,11 @@ fn shift_frame(renderer: &mut WgpuRenderer, shift: ScrollShift) {
         // wgpu 30 rejects copying a subresource onto itself, and a same-texture shift is that.
         let scratch = gpu.device().create_texture(&wgpu::TextureDescriptor {
             label: Some("probe-shift-scratch"),
-            size: wgpu::Extent3d { width: sw as u32, height: sh as u32, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: sw as u32,
+                height: sh as u32,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -128,7 +181,11 @@ fn shift_frame(renderer: &mut WgpuRenderer, shift: ScrollShift) {
             usage: wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let extent = wgpu::Extent3d { width: copy_w as u32, height: copy_h as u32, depth_or_array_layers: 1 };
+        let extent = wgpu::Extent3d {
+            width: copy_w as u32,
+            height: copy_h as u32,
+            depth_or_array_layers: 1,
+        };
         enc.copy_texture_to_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: gpu.persistent(),
@@ -205,88 +262,5 @@ fn base_bytes(c: Color) -> [u8; 3] {
     ]
 }
 
-#[test]
-fn virtual_raster_rows_vanish() {
-    pollster::block_on(async {
-        let gpu = WgpuContext::init_headless(W, H)
-            .await
-            .expect("headless gpu");
-        let mut renderer = WgpuRenderer::new(gpu);
-        renderer.set_scale(1.0);
-
-        let base = Color::hex(PAGE);
-        let base_rgb = base_bytes(base);
-        let mut readback = ReadbackBuffer::new();
-        let mut offset = 0.0f32;
-
-        // Warm-up frame: full clear (the very first present is always full).
-        let scene = build_scene(0.0, 0..ROWS);
-        let mut full = DamageRegion::new();
-        full.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
-        renderer
-            .render_scene_offscreen(&scene, base, &full)
-            .expect("render");
-        let _ = readback.readback_rgba8(renderer.gpu()).expect("readback");
-
-        // Wheel cadence from the measured wheel probe: +80px per frame; the
-        // window rebuilds on laid frames (~every 3rd), the others walk the
-        // strip + shift fast path.
-        for step in 0..12 {
-            offset += 80.0;
-            let laid = step % 3 == 0;
-            let s = offset;
-            let first = ((s / ROW_H).floor() as usize).saturating_sub(15);
-            let last = (first + 19).min(ROWS);
-            let scene = build_scene(s, first..last);
-
-            let mut frame_damage = DamageRegion::new();
-            if laid {
-                // Measured wipe shape: spans old margins to new margins,
-                // unclipped to the viewport.
-                frame_damage.push(ResolvedRect::new(
-                    -1.0,
-                    -s - 81.0,
-                    962.0,
-                    ROWS as f32 * ROW_H + 82.0,
-                ));
-            } else {
-                let d = 80.0;
-                frame_damage.push_scroll_shift(
-                    ResolvedRect::new(0.0, 0.0, W as f32, VIEW_H),
-                    Point::new(0.0, -d),
-                );
-                frame_damage.push(ResolvedRect::new(
-                    0.0,
-                    VIEW_H - d - 1.0 + (-1.0),
-                    W as f32,
-                    d + 1.0,
-                ));
-            }
-            let mut cull = DamageRegion::new();
-            for r in frame_damage.rects() {
-                cull.push(*r);
-            }
-            let shifts: Vec<_> = frame_damage.scroll_shifts().to_vec();
-            for shift in shifts {
-                shift_frame(&mut renderer, shift);
-            }
-
-            renderer
-                .render_scene_offscreen(&scene, base, &cull)
-                .expect("render");
-            let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
-
-            let mut line = format!(
-                "step={step:>2} off={s:>6.0} laid={laid} chunks={}",
-                scene.len()
-            );
-            for row in 0..ROWS {
-                let r = row_inked(&pixels, s, row, base_rgb);
-                if r >= 0.0 {
-                    line.push_str(&format!(" r{row}:{r}"));
-                }
-            }
-            println!("{line}");
-        }
-    });
-}
+#[path = "virtual_raster_probe_tests/rows.rs"]
+mod virtual_raster_probe_cases;

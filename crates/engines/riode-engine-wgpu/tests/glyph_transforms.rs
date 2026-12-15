@@ -31,9 +31,13 @@ const FONT: &[u8] = include_bytes!("../../../primitives/assets/inter-var.ttf");
 /// 2x placement keeps every fraction at zero and *nothing* about the phase changes.
 fn integer_run() -> GlyphRun {
     let mut run = run();
-    run.lines[0].glyphs.iter_mut().enumerate().for_each(|(i, glyph)| {
-        glyph.x = i as f32 * 10.0;
-    });
+    run.lines[0]
+        .glyphs
+        .iter_mut()
+        .enumerate()
+        .for_each(|(i, glyph)| {
+            glyph.x = i as f32 * 10.0;
+        });
     run
 }
 
@@ -72,7 +76,12 @@ fn run() -> GlyphRun {
 /// The run drawn once, under `placement`.
 fn scene_of(run: &GlyphRun, placement: Transform) -> Scene {
     let mut scene = Scene::new();
-    let bounds = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let bounds = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build();
     let mut chunk = scene.new_chunk(bounds, Point::ZERO);
     chunk.placement = placement;
     chunk.push(SceneCommand::DrawGlyphs {
@@ -87,7 +96,14 @@ fn scene_of(run: &GlyphRun, placement: Transform) -> Scene {
 
 fn full() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 
@@ -102,10 +118,15 @@ fn case(name: &str, placement: Transform) {
 fn case_with(name: &str, steady: &GlyphRun, placement: Transform) {
     riode_core::runtime::set_demanded_markers(&[Marker::GlyphRaster]);
     let (mut renderer, _readback) = renderer_at(WIDTH, HEIGHT);
-    paint_counted(&mut renderer, &scene_of(steady, Transform::IDENTITY), &full());
+    paint_counted(
+        &mut renderer,
+        &scene_of(steady, Transform::IDENTITY),
+        &full(),
+    );
     let _ = riode_core::runtime::take_semantic_marker_samples();
 
-    let counters: RendererCounters = paint_counted(&mut renderer, &scene_of(steady, placement), &full());
+    let counters: RendererCounters =
+        paint_counted(&mut renderer, &scene_of(steady, placement), &full());
     let samples: MarkerSamples = riode_core::runtime::take_semantic_marker_samples();
     let glyph = counters.glyph.expect("glyph counters");
     println!(
@@ -145,6 +166,14 @@ fn the_transform_matrix() {
     // the quad geometry, so anything the glyph stack re-does here is the scale's doing.
     let integer = integer_run();
     case_with("integer pens", &integer, Transform::IDENTITY);
-    case_with("integer pens, 2x", &integer, Transform::from_scale(2.0, 2.0));
-    case_with("integer pens, 0.5x", &integer, Transform::from_scale(0.5, 0.5));
+    case_with(
+        "integer pens, 2x",
+        &integer,
+        Transform::from_scale(2.0, 2.0),
+    );
+    case_with(
+        "integer pens, 0.5x",
+        &integer,
+        Transform::from_scale(0.5, 0.5),
+    );
 }

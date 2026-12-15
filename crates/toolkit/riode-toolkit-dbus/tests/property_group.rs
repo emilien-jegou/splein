@@ -6,7 +6,7 @@
 
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
 use riode_toolkit_common::HookError;
-use riode_toolkit_dbus::{BusKind, PropertyEvent, PropertyGroup};
+use riode_toolkit_dbus::{BusKind, DBusObject, PropertyEvent, PropertyGroup};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -34,9 +34,7 @@ fn a_missing_bus_degrades_to_the_inert_head() {
     let group = PropertyGroup::subscribe(
         Rc::clone(&runtime),
         BusKind::Session,
-        "org.kiode.Absent",
-        "/org/kiode/Absent",
-        "org.kiode.Test",
+        DBusObject::new("org.kiode.Absent", "/org/kiode/Absent").interface("org.kiode.Test"),
     );
     // With no bus, the hook degrades: unavailable, and the collector reports
     // Gone. The head is inert by construction — availability is false.

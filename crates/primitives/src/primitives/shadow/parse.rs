@@ -34,7 +34,13 @@ impl FromStr for Shadow {
                 // a layer with none is drawn black, which is what CSS's initial value is.
                 None => {
                     let color = layer.color.as_deref().map_or(Color::BLACK, Color::from);
-                    Shadow::web_like(layer.x, layer.y, layer.blur, layer.spread.unwrap_or(0.0), color)
+                    Shadow::web_like()
+                        .offset_x(layer.x)
+                        .offset_y(layer.y)
+                        .blur(layer.blur)
+                        .spread(layer.spread.unwrap_or(0.0))
+                        .color(color)
+                        .call()
                 }
                 // Later layers are lengths only, which the grammar has already enforced.
                 Some(base) => base.clone().add_layer(layer.x, layer.y, layer.blur),
@@ -70,14 +76,24 @@ mod tests {
     /// `web_like` halves the blur into a softness, so equality against a constructed shadow is the
     /// assertion that survives a change of that convention; a literal would not.
     fn web(ox: f32, oy: f32, blur: f32, spread: f32) -> f32 {
-        Shadow::web_like(ox, oy, blur, spread, Color::BLACK).max_softness()
+        Shadow::web_like()
+            .offset_x(ox)
+            .offset_y(oy)
+            .blur(blur)
+            .spread(spread)
+            .color(Color::BLACK)
+            .call()
+            .max_softness()
     }
 
     #[test]
     fn a_stated_unit_is_read_rather_than_ignored() {
         let shadow: Shadow = "0pt 8pt 24pt 0pt #00000040".parse().expect("valid shadow");
         assert_eq!(shadow.max_softness(), web(0.0, 8.0, 24.0, 0.0));
-        assert!(shadow.max_softness() > 0.0, "the blur must survive its unit");
+        assert!(
+            shadow.max_softness() > 0.0,
+            "the blur must survive its unit"
+        );
         // The same shadow with its points written as the short form of each unit.
         let stated: Shadow = "0pt 8pt 24pt 0pt #00000040".parse().expect("valid shadow");
         assert_eq!(shadow, stated);
@@ -96,7 +112,10 @@ mod tests {
     fn a_token_that_is_not_a_length_is_an_error() {
         let error = "0pt 8em 24pt 0pt #00000040".parse::<Shadow>().unwrap_err();
         assert!(error.contains("8em"), "{error}");
-        assert!(error.contains("not a length") || error.contains("units are"), "{error}");
+        assert!(
+            error.contains("not a length") || error.contains("units are"),
+            "{error}"
+        );
     }
 
     /// A shadow is laid out, so a device unit is refused where it used to be stripped.
@@ -118,7 +137,9 @@ mod tests {
     #[test]
     fn an_elevation_and_none_still_read() {
         assert_eq!(
-            "4".parse::<Shadow>().expect("valid elevation").max_softness(),
+            "4".parse::<Shadow>()
+                .expect("valid elevation")
+                .max_softness(),
             Shadow::elevation(4.0).max_softness()
         );
         assert_eq!("none".parse::<Shadow>().expect("valid").max_softness(), 0.0);
@@ -126,7 +147,9 @@ mod tests {
 
     #[test]
     fn inset_still_prefixes() {
-        let shadow: Shadow = "inset 0pt 1pt 2pt 0pt #00000033".parse().expect("valid shadow");
+        let shadow: Shadow = "inset 0pt 1pt 2pt 0pt #00000033"
+            .parse()
+            .expect("valid shadow");
         assert_eq!(shadow.max_softness(), web(0.0, 1.0, 2.0, 0.0));
     }
 }

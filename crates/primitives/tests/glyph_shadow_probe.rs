@@ -14,10 +14,10 @@ use riode_core::dsl::IntoElement;
 use riode_core::foundation::Size;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
+use riode_core::scene::glyph_shadow::GlyphShadow;
 use riode_core::scene::{
     chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink,
 };
-use riode_core::scene::glyph_shadow::GlyphShadow;
 use riode_primitives::group::group;
 use riode_primitives::text::build;
 use riode_primitives_macros::view;
@@ -50,7 +50,12 @@ fn compiled(paragraph: Element) -> ShadowProbe {
             .child(paragraph)
             .into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 300, 60);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(300)
+        .height(60)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -68,12 +73,20 @@ fn the_literal_grammar_reaches_the_draw_call() {
     }));
     assert!(!probe.shadows.is_empty(), "the run painted");
     for shadow in &probe.shadows {
-        let shadow = shadow.as_ref().expect("every colour group carries the shadow");
+        let shadow = shadow
+            .as_ref()
+            .expect("every colour group carries the shadow");
         assert_eq!(shadow.layers.len(), 1, "one authored layer");
         let layer = &shadow.layers[0];
         assert_eq!(layer.dx, 0.0);
-        assert_eq!(layer.dy, 2.0, "logical px, engine-scaled by dpr at draw time");
-        assert!((layer.sigma - 6.0).abs() < 1e-4, "a CSS blur radius of 12 is a sigma of 6");
+        assert_eq!(
+            layer.dy, 2.0,
+            "logical px, engine-scaled by dpr at draw time"
+        );
+        assert!(
+            (layer.sigma - 6.0).abs() < 1e-4,
+            "a CSS blur radius of 12 is a sigma of 6"
+        );
         assert_eq!(layer.spread, 0.0);
         assert!((shadow.color.a - 0x80 as f32 / 255.0).abs() < 1e-4);
     }
@@ -81,12 +94,7 @@ fn the_literal_grammar_reaches_the_draw_call() {
 
 #[test]
 fn a_run_without_the_prop_carries_no_payload() {
-    let probe = compiled(
-        build()
-            .fs(14.0)
-            .append("no shadow here")
-            .into_element(),
-    );
+    let probe = compiled(build().fs(14.0).append("no shadow here").into_element());
     assert!(!probe.shadows.is_empty());
     assert!(
         probe.shadows.iter().all(|s| s.is_none()),
@@ -101,7 +109,10 @@ fn the_none_spelling_is_no_payload() {
     }));
     assert!(!probe.shadows.is_empty());
     assert!(
-        probe.shadows.iter().all(|s| s.as_ref().is_none_or(GlyphShadow::is_noop)),
+        probe
+            .shadows
+            .iter()
+            .all(|s| s.as_ref().is_none_or(GlyphShadow::is_noop)),
         "`none` paints nothing: a zero-elevation shadow is a no-op the engine skips"
     );
 }

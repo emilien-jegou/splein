@@ -18,7 +18,7 @@ use std::rc::Rc;
 
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Color, Chain, Point, Size};
+use riode_core::foundation::{Chain, Color, Point, Size};
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
 use riode_core::scene::chunk_base;
@@ -137,7 +137,12 @@ fn scroll_rows_stay_in_scene() {
     let cx = Cx::new(Rc::clone(&runtime));
     let offset = Signal::new(Rc::clone(&runtime), 0.0);
     let root = cx.enter_keyed("root", || build_page(&offset));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 960, 540);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(960)
+        .height(540)
+        .call();
     runtime.borrow_mut().end_build_window(true);
 
     engine.advance(1.0 / 60.0);

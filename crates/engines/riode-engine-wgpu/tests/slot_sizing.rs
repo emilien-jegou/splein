@@ -29,7 +29,14 @@ const FRAMES: usize = 4;
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 
@@ -37,17 +44,22 @@ fn full_damage() -> DamageRegion {
 fn card(index: usize) -> ResolvedRect {
     let column = (index % 4) as f32;
     let row = (index / 4) as f32;
-    ResolvedRect::new(
-        4.0 + column * 78.0,
-        4.0 + row * 96.0,
-        40.0 + index as f32 * 3.0,
-        30.0 + index as f32 * 4.0,
-    )
+    ResolvedRect::builder()
+        .x(4.0 + column * 78.0)
+        .y(4.0 + row * 96.0)
+        .width(40.0 + index as f32 * 3.0)
+        .height(30.0 + index as f32 * 4.0)
+        .build()
 }
 
 fn scene() -> Scene {
     let mut scene = Scene::new();
-    let viewport = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let viewport = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build();
     let mut chunk = scene.new_chunk(viewport, Point::ZERO);
     chunk.push(SceneCommand::DrawSurface {
         rect: viewport,
@@ -69,8 +81,18 @@ fn scene() -> Scene {
             },
         });
         chunk.push(SceneCommand::DrawSurface {
-            rect: ResolvedRect::new(rect.x + 6.0, rect.y + 6.0, rect.width - 12.0, 10.0),
-            extent: ResolvedRect::new(rect.x + 6.0, rect.y + 6.0, rect.width - 12.0, 10.0),
+            rect: ResolvedRect::builder()
+                .x(rect.x + 6.0)
+                .y(rect.y + 6.0)
+                .width(rect.width - 12.0)
+                .height(10.0)
+                .build(),
+            extent: ResolvedRect::builder()
+                .x(rect.x + 6.0)
+                .y(rect.y + 6.0)
+                .width(rect.width - 12.0)
+                .height(10.0)
+                .build(),
             paint: LayerPaint {
                 surface: Some(Fill::solid(0xF2F4FF).into()),
                 ..LayerPaint::default()

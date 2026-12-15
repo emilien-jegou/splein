@@ -150,19 +150,13 @@ fn scan_attributes(
     vocabulary: &Vocabulary,
     out: &mut Vec<Diagnostic>,
 ) -> usize {
-    let Element { text, end, tag } = element;
-    let bytes = text.as_bytes();
-    let known: Vec<String> = vocabulary
-        .attributes(tag)
-        .into_iter()
-        .map(|attribute| attribute.name)
-        .collect();
-    let mut written: Vec<String> = Vec::new();
-    while j < end {
-        while j < end && (bytes[j].is_ascii_whitespace() || bytes[j] == b',') {
+    let mut scan = AttributeScan::new(element, vocabulary);
+    let bytes = scan.text.as_bytes();
+    while j < scan.end {
+        while j < scan.end && (bytes[j].is_ascii_whitespace() || bytes[j] == b',') {
             j += 1;
         }
-        if j >= end {
+        if j >= scan.end {
             return j;
         }
         if bytes[j] == b'>' {
@@ -173,47 +167,97 @@ fn scan_attributes(
             j += 1;
             continue;
         }
-        let (start, stop) = attribute_name(text, j, end);
-        if start == stop {
-            j += 1;
-            continue;
-        }
-        let name = &text[start..stop];
-        if written.iter().any(|seen| seen == name) {
-            out.push(Diagnostic {
-                start,
-                end: stop,
-                message: format!("`{name}` is written twice on this element; the second one wins."),
-            });
-        } else {
-            written.push(name.to_string());
-            if vocabulary.tag(tag).is_some() && !accepts(&known, vocabulary, name) {
-                out.push(Diagnostic {
-                    start,
-                    end: stop,
-                    message: match riode_vocabulary::accepts(tag, name) {
-                        // The attribute exists, on another tag: say which, in the vocabulary's own
-                        // words — the same sentence the macro's compile error prints.
-                        riode_vocabulary::Verdict::Elsewhere(mismatch) => mismatch.reason(tag, name),
-                        _ => match nearest(&known, name) {
-                            Some(similar) => {
-                                format!("`<{tag}>` has no `{name}`; did you mean `{similar}`?")
-                            }
-                            None => format!("`<{tag}>` has no `{name}`."),
-                        },
-                    },
-                });
-            }
-        }
-        j = stop;
-        while j < end && bytes[j].is_ascii_whitespace() {
-            j += 1;
-        }
-        if j < end && bytes[j] == b'=' {
-            j = skip_value(text, j + 1, end);
-        }
+        j = scan_one_attribute(&mut scan, j, vocabulary, out);
     }
     j
+}
+
+struct AttributeScan<'a> {
+    text: &'a str,
+    end: usize,
+    tag: &'a str,
+    known: Vec<String>,
+    written: Vec<String>,
+}
+
+impl<'a> AttributeScan<'a> {
+    fn new(element: Element<'a>, vocabulary: &Vocabulary) -> Self {
+        let known = vocabulary
+            .attributes(element.tag)
+            .into_iter()
+            .map(|attribute| attribute.name)
+            .collect();
+        Self {
+            text: element.text,
+            end: element.end,
+            tag: element.tag,
+            known,
+            written: Vec::new(),
+        }
+    }
+}
+
+fn scan_one_attribute(
+    scan: &mut AttributeScan<'_>,
+    j: usize,
+    vocabulary: &Vocabulary,
+    out: &mut Vec<Diagnostic>,
+) -> usize {
+    let text = scan.text;
+    let end = scan.end;
+    let tag = scan.tag;
+    let bytes = text.as_bytes();
+    let (start, stop) = attribute_name(text, j, end);
+    if start == stop {
+        return j + 1;
+    }
+    let name = &text[start..stop];
+    if scan.written.iter().any(|seen| seen == name) {
+        out.push(Diagnostic {
+            start,
+            end: stop,
+            message: format!("`{name}` is written twice on this element; the second one wins."),
+        });
+    } else {
+        scan.written.push(name.to_string());
+        if vocabulary.tag(tag).is_some() && !accepts(&scan.known, vocabulary, name) {
+            out.push(unknown_attribute_diagnostic(
+                start,
+                stop,
+                tag,
+                name,
+                &scan.known,
+            ));
+        }
+    }
+    let mut next = stop;
+    while next < end && bytes[next].is_ascii_whitespace() {
+        next += 1;
+    }
+    if next < end && bytes[next] == b'=' {
+        next = skip_value(text, next + 1, end);
+    }
+    next
+}
+
+fn unknown_attribute_diagnostic(
+    start: usize,
+    end: usize,
+    tag: &str,
+    name: &str,
+    known: &[String],
+) -> Diagnostic {
+    Diagnostic {
+        start,
+        end,
+        message: match riode_vocabulary::accepts(tag, name) {
+            riode_vocabulary::Verdict::Elsewhere(mismatch) => mismatch.reason(tag, name),
+            _ => match nearest(known, name) {
+                Some(similar) => format!("`<{tag}>` has no `{name}`; did you mean `{similar}`?"),
+                None => format!("`<{tag}>` has no `{name}`."),
+            },
+        },
+    }
 }
 
 /// Whether a tag accepts an attribute name, namespaced or plain.

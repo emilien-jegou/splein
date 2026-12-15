@@ -69,7 +69,12 @@ fn materials(build: impl FnOnce(&Cx) -> Element) -> usize {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed("root", || build(&cx).into_element());
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -83,7 +88,8 @@ fn materials(build: impl FnOnce(&Cx) -> Element) -> usize {
 #[test]
 fn a_painted_slot_on_a_component_tag_is_delivered_to_its_root_node() {
     let bare = materials(|_cx| view! { <Card title="plain" /> });
-    let shadowed = materials(|_cx| view! { <Card title="shadowed" shadow="0pt 8pt 24pt #00000066" /> });
+    let shadowed =
+        materials(|_cx| view! { <Card title="shadowed" shadow="0pt 8pt 24pt #00000066" /> });
     assert_eq!(bare, 0, "the bare card paints no material");
     assert!(
         shadowed > bare,

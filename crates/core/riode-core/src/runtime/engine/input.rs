@@ -52,7 +52,6 @@ impl Engine {
         self.input.keys.push(event);
     }
 
-
     /// Queues one platform text-input step for the focused editable leaf.
     ///
     /// Queued rather than dispatched inline for the same reason a key is: the step mutates a leaf's
@@ -61,7 +60,6 @@ impl Engine {
     pub fn queue_composition(&mut self, composition: Composition) {
         self.input.compositions.push(composition);
     }
-
 
     /// Queues a paste into the focused editable run.
     ///
@@ -72,42 +70,35 @@ impl Engine {
         self.input.pastes.push(text);
     }
 
-
     /// Queues a wheel scroll for dispatch at the start of the next frame.
     pub fn queue_wheel_event(&mut self, event: WheelInfo) {
         self.input.wheels.push(event);
     }
-
 
     /// Queues a pointer event for dispatch at the start of the next frame.
     pub fn queue_pointer_event(&mut self, event: PointerEvent) {
         self.input.pointer.queue(event);
     }
 
-
     /// Convenience for a press at a point.
     pub fn queue_pointer_down(&mut self, x: f32, y: f32) {
         self.input.pointer.queue_down(x, y);
     }
-
 
     /// Convenience for a release at a point.
     pub fn queue_pointer_up(&mut self, x: f32, y: f32) {
         self.input.pointer.queue_up(x, y);
     }
 
-
     /// Convenience for a pointer move to a point, classified as drag or hover by the router.
     pub fn queue_pointer_move(&mut self, x: f32, y: f32) {
         self.input.pointer.queue_move(x, y);
     }
 
-
     /// Pointer position the engine last saw, absent while the pointer is outside the window.
     pub fn pointer_position(&self) -> Option<Point> {
         self.input.pointer.position()
     }
-
 
     /// Whether the pointer has travelled far enough past a press to count as a drag.
     ///
@@ -117,7 +108,6 @@ impl Engine {
     pub fn pointer_is_dragging(&self) -> bool {
         self.input.pointer.is_dragging()
     }
-
 
     /// Releases any gesture the engine is holding, for instance when the window loses focus
     /// or the pointer leaves the surface.
@@ -129,13 +119,12 @@ impl Engine {
         self.input.pointer.cancel_gesture(&mut self.scheduler);
     }
 
-
     /// Drains queued pointer events, returning the state left behind by the last one.
     pub(super) fn dispatch_queued_events(&mut self) -> Option<PointerOutcome> {
         let _probe = self
             .input
             .has_queued()
-        .then(|| crate::runtime::semantic_probe(crate::runtime::Marker::EventDispatch));
+            .then(|| crate::runtime::semantic_probe(crate::runtime::Marker::EventDispatch));
         let last_delta = self.scheduler.clock.last_delta();
         let wall_delta = self.scheduler.clock.wall_delta();
         let outcome = self
@@ -155,15 +144,16 @@ impl Engine {
         // Compositions run after keys and before wheels: an input method's step belongs with the
         // typing it continues, and must see focus as the last key left it.
         for composition in std::mem::take(&mut self.input.compositions) {
-            self.input.pointer.router_mut().dispatch_composition(
-                &mut self.scheduler.arena,
-                &composition,
-            );
+            self.input
+                .pointer
+                .router_mut()
+                .dispatch_composition(&mut self.scheduler.arena, &composition);
         }
         for paste in std::mem::take(&mut self.input.pastes) {
             let text = paste.or_else(|| self.clipboard_text());
             if let Some(text) = text {
-                self.input.pointer
+                self.input
+                    .pointer
                     .router_mut()
                     .dispatch_paste(&mut self.scheduler.arena, &text);
             }
@@ -182,7 +172,6 @@ impl Engine {
         }
         outcome
     }
-
 
     /// Hands a queued `clip.write(…)` to the router, which is what syncs it to the OS.
     ///

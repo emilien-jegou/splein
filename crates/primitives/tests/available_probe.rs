@@ -18,8 +18,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
+use riode_core::dsl::IntoElement;
 use riode_core::foundation::Available;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
@@ -75,7 +75,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root = cx.enter_keyed(key, props);
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, w, h);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(w)
+            .height(h)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         settle(&mut engine);
         engine
@@ -95,14 +100,18 @@ mod probe {
     /// onto the second line under two.
     fn third(engine: &Engine) -> (f32, f32) {
         let row = engine.absolute_rect("cards").expect("the row is laid out");
-        let c = engine.absolute_rect("c").expect("the third card is laid out");
+        let c = engine
+            .absolute_rect("c")
+            .expect("the third card is laid out");
         (c.x - row.x, c.y - row.y)
     }
 
     /// Where the second card sits, relative to the row, with the width it was given.
     fn second(engine: &Engine) -> (f32, f32, f32) {
         let row = engine.absolute_rect("cards").expect("the row is laid out");
-        let b = engine.absolute_rect("b").expect("the second card is laid out");
+        let b = engine
+            .absolute_rect("b")
+            .expect("the second card is laid out");
         (b.x - row.x, b.y - row.y, b.width)
     }
 

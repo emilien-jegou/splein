@@ -3,7 +3,12 @@
 use super::imports::*;
 
 fn shift_rect(rect: ResolvedRect, dx: f32, dy: f32) -> ResolvedRect {
-    ResolvedRect::new(rect.x + dx, rect.y + dy, rect.width, rect.height)
+    ResolvedRect::builder()
+        .x(rect.x + dx)
+        .y(rect.y + dy)
+        .width(rect.width)
+        .height(rect.height)
+        .build()
 }
 
 fn shift_opt(rect: &Option<ResolvedRect>, dx: f32, dy: f32) -> Option<ResolvedRect> {
@@ -54,7 +59,11 @@ pub(super) fn translate_op(op: Op, translation: Option<Point>) -> Op {
             scissor: shift_opt(&scissor, t.x, t.y),
             bind,
         },
-        Op::Path { start, count, scissor } => Op::Path {
+        Op::Path {
+            start,
+            count,
+            scissor,
+        } => Op::Path {
             start,
             count,
             scissor: shift_opt(&scissor, t.x, t.y),

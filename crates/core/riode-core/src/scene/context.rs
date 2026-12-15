@@ -19,6 +19,7 @@ pub struct PaintContext<'a> {
     abs_origin_y: f32,
 }
 
+#[bon::bon]
 impl<'a> PaintContext<'a> {
     /// Constructs a direct-to-chunk paint context (no frame inputs).
     #[inline(always)]
@@ -79,6 +80,7 @@ impl<'a> PaintContext<'a> {
     /// `Color::WHITE` paints the image's own pixels; anything else modulates them, which is what
     /// makes one monochrome icon serve every state a control has. `cut` is the node's shape,
     /// resolved against its box: replaced content has no paint to shape, so the quad is cut.
+    #[builder]
     pub fn draw_image(
         &mut self,
         rect: ResolvedRect,
@@ -99,6 +101,7 @@ impl<'a> PaintContext<'a> {
     /// The twin of [`Self::draw_image`] with one difference that is the whole feature: the identity is
     /// the handle, so a renderer keeps one texture for the life of the handle and writes each frame
     /// into it. `cut` is the node's shape, resolved against its box, exactly as it is for a still.
+    #[builder]
     pub fn draw_scene_image(
         &mut self,
         rect: ResolvedRect,
@@ -116,6 +119,7 @@ impl<'a> PaintContext<'a> {
 
     /// Appends a shaped glyph-run command. `shadow` is the run's resolved
     /// shadow (T1.18) or `None`; a shadow paints under the run.
+    #[builder]
     pub fn draw_glyphs(
         &mut self,
         origin: Point,

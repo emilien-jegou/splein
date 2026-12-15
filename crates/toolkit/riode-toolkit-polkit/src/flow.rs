@@ -119,9 +119,10 @@ impl AuthFlow {
     /// The identity the conversation authenticates as (defaults to the
     /// first one the authority offered).
     pub fn selected_identity(&self) -> Option<PolkitIdentity> {
-        self.request.get().as_ref().and_then(|request| {
-            request.identities.get(self.selected.get()).cloned()
-        })
+        self.request
+            .get()
+            .as_ref()
+            .and_then(|request| request.identities.get(self.selected.get()).cloned())
     }
 
     /// Authenticates as a different identity (by index into the request's
@@ -201,7 +202,12 @@ impl AuthFlow {
             // Only the cookie the authority began may cancel this flow; other
             // requests' cancels are not ours.
             PolkitEvent::Cancel(cookie) => {
-                if self.request.get().as_ref().is_some_and(|r| r.cookie == *cookie) {
+                if self
+                    .request
+                    .get()
+                    .as_ref()
+                    .is_some_and(|r| r.cookie == *cookie)
+                {
                     self.cancel();
                 }
             }
@@ -233,7 +239,8 @@ impl AuthFlow {
             self.failed.set(true);
             self.is_completed.set(true);
             self.response_required.set(false);
-            self.supplementary.set("No usable user identity was provided".into());
+            self.supplementary
+                .set("No usable user identity was provided".into());
             self.supplementary_is_error.set(true);
             return;
         };
@@ -251,10 +258,10 @@ impl AuthFlow {
         let identity = self
             .selected_identity()
             .and_then(|i| i.pam_user())
-                        .or_else(|| {
-                self.request.get().and_then(|request| {
-                    request.identities.iter().find_map(|i| i.pam_user())
-                })
+            .or_else(|| {
+                self.request
+                    .get()
+                    .and_then(|request| request.identities.iter().find_map(|i| i.pam_user()))
             });
         identity
     }
@@ -281,8 +288,10 @@ impl AuthFlow {
                 // Report to the authority: it waits on the cookie.
                 if let Some(request) = self.request.get() {
                     if let Some(tx) = self.authority_tx.borrow().as_ref() {
-                        tx.send(PolkitEvent::Authenticated { cookie: request.cookie })
-                            .ok();
+                        tx.send(PolkitEvent::Authenticated {
+                            cookie: request.cookie,
+                        })
+                        .ok();
                     }
                 }
             }
@@ -350,8 +359,6 @@ impl AuthFlow {
         self.is_completed.set(true);
     }
 }
-
-
 
 #[cfg(test)]
 #[path = "flow_tests.rs"]

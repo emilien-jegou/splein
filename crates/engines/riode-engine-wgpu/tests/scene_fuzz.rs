@@ -1,9 +1,9 @@
 // Responsibility: The randomized-scene fuzzer: random scenes must render
 // without panics, and the same scene must render to the same pixels.
 
+use riode_core::foundation::Point;
 use riode_core::foundation::{Color, ResolvedRect};
 use riode_core::render::DamageRegion;
-use riode_core::foundation::Point;
 use riode_core::scene::command::SceneCommand;
 use riode_core::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
@@ -32,7 +32,15 @@ impl Rng {
 fn random_scene(seed: u64) -> Scene {
     let mut rng = Rng(seed);
     let mut scene = Scene::new();
-    let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, 200.0, 160.0), Point::ZERO);
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(200.0)
+            .height(160.0)
+            .build(),
+        Point::ZERO,
+    );
     for _ in 0..rng.below(24) {
         let x = rng.below(180) as f32;
         let y = rng.below(140) as f32;
@@ -40,8 +48,8 @@ fn random_scene(seed: u64) -> Scene {
         let h = 4.0 + rng.below(120) as f32;
         let color = 0xFF000000u32 | (rng.below(0xFFFFFF) as u32);
         chunk.push(SceneCommand::DrawSurface {
-            rect: ResolvedRect::new(x, y, w, h),
-            extent: ResolvedRect::new(x, y, w, h),
+            rect: ResolvedRect::builder().x(x).y(y).width(w).height(h).build(),
+            extent: ResolvedRect::builder().x(x).y(y).width(w).height(h).build(),
             paint: riode_core::foundation::LayerPaint {
                 surface: Some(riode_primitives::Fill::solid(color).into()),
                 ..riode_core::foundation::LayerPaint::default()

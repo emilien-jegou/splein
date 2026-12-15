@@ -26,8 +26,8 @@ fn DialogChip(
             scope=DIALOG
             on-activate=on_activate
         >
-            <row w=120 h=40 fill=SURFACE place="center">
-                <text fs=13 color=INK>{label}</text>
+            <row w=120 h=40 fill=SURFACE place="center" >
+                {label}
             </row>
         </Focusable>
     }
@@ -39,7 +39,7 @@ fn DialogBody(input: Rc<InputController>, hits: Signal<u32>, close: Rc<dyn Fn()>
     let dismiss = Rc::clone(&close);
     view! {
         <FocusScope
-            input={input.clone()}
+            input=input.clone()
             scope=DIALOG
             trap=true
             restore=true
@@ -48,8 +48,8 @@ fn DialogBody(input: Rc<InputController>, hits: Signal<u32>, close: Rc<dyn Fn()>
             on-dismiss=dismiss
         >
             <row w="fill" gap=10 items="center" fill=SURFACE p=10>
-                <DialogChip input={input.clone()} name="dialog-a" label="Inside A" hits={hits.clone()} />
-                <DialogChip input={input.clone()} name="dialog-b" label="Inside B" hits={hits.clone()} />
+                <DialogChip input=input.clone() name="dialog-a" label="Inside A" hits=hits.clone() />
+                <DialogChip input=input.clone() name="dialog-b" label="Inside B" hits=hits.clone() />
                 <text fs=12 color=BODY>
                     {"Tab stays here · Escape closes · focus returns to the opener"}
                 </text>
@@ -61,10 +61,10 @@ fn DialogBody(input: Rc<InputController>, hits: Signal<u32>, close: Rc<dyn Fn()>
 #[component]
 fn DialogClosed(open: Signal<bool>) -> impl IntoElement {
     view! {
-        <g on:pointer-down={move |_: &PointerEvent| open.set(true)}>
-            <text fs=12 color=MUTED>
+        <g on:pointer-down={move |_: &PointerEvent| open.set(true)} >
+
                 {"closed — Enter on the opener, or click this line, to open a trapped scope"}
-            </text>
+
         </g>
     }
 }
@@ -81,12 +81,12 @@ fn DialogSlot(
             // `if` in the body would choose its arm once, at mount, and never swap.
             if open.get() {
                 <DialogBody
-                    input={input.clone()}
-                    hits={hits.clone()}
+                    input=input.clone()
+                    hits=hits.clone()
                     close={Rc::new(move || open.set(false)) as Rc<dyn Fn()>}
                 />
             } else {
-                <DialogClosed open={open} />
+                <DialogClosed open=open />
             }
         </col>
     }
@@ -107,13 +107,13 @@ pub fn DialogRow(input: Rc<InputController>) -> impl IntoElement {
             <col w="fill" h="fill" p=14 gap=8 fill=SURFACE>
                 <row gap=12 items="center">
                     <Focusable
-                        input={input.clone()}
+                        input=input.clone()
                         name="dialog-open"
                         tab-index=TabIndex::Auto
                         on-activate=on_activate
                     >
-                        <row w=132 h=44 fill=SURFACE place="center">
-                            <text fs=13 color=INK>{"Open scope"}</text>
+                        <row w=132 h=44 fill=SURFACE place="center" >
+                            {"Open scope"}
                         </row>
                     </Focusable>
                     <text fs=12 color=INK>{hits.map(|n| format!("activations: {n}"))}</text>

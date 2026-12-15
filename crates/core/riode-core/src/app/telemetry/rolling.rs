@@ -133,7 +133,11 @@ mod tests {
         for _ in 0..10 {
             stats.push(10.0, 1.0, 1.0, 40);
         }
-        assert_eq!(stats.p95_dirty(), 40, "a tenth of the window at 40 is the p95");
+        assert_eq!(
+            stats.p95_dirty(),
+            40,
+            "a tenth of the window at 40 is the p95"
+        );
         // The EMA is a trend and the percentile is a tail: after ten heavy frames the average has
         // moved most of the way there, which is what a trend is for, while the p95 names the size
         // those frames actually had.
@@ -142,6 +146,10 @@ mod tests {
             "the average lags the tail: {}",
             stats.avg_dirty
         );
-        assert_eq!(nearest_rank_95(std::iter::empty()), 0, "an empty window has no rank");
+        assert_eq!(
+            nearest_rank_95(std::iter::empty()),
+            0,
+            "an empty window has no rank"
+        );
     }
 }

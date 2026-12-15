@@ -83,9 +83,9 @@ representation, no second system.
 ```rust
 view! {
     <col>
-        if is_active.get() {
+        if is_active() {
             <text>"Active"</text>
-        } else if pending.get() {
+        } else if pending() {
             <text>"Waiting"</text>
         } else {
             <text>"Inactive"</text>
@@ -94,7 +94,7 @@ view! {
 }
 ```
 
-The condition is Rust's: `if let Some(x) = row.get() { … }` and `if { let n = count(); n > 0 } { … }`
+The condition is Rust's: `if let Some(x) = row() { … }` and `if { let n = count(); n > 0 } { … }`
 both work, and an unbraced struct literal does not — its braces would be the body's. The tag form
 `<if COND> … <else> … </else> </if>` still works, and it is the only spelling that takes
 `presence=` (`presence="wait" | "pop"`) on the header.
@@ -104,7 +104,7 @@ both work, and an unbraced struct literal does not — its braces would be the b
 ```rust
 view! {
     <col>
-        match auth_state.get() {
+        match auth_state() {
             AuthState::LoggedOut => { <text>"Please sign in"</text> }
             AuthState::LoggedIn(id) => { <text>{format!("User #{id}")}</text> }
         }
@@ -120,7 +120,7 @@ checked by the compiler. The tag form `<match SCRUT> <case PAT> … </case> </ma
 ```rust
 view! {
     <col>
-        for item in items.get() key={|item: &Item| item.id} {
+        for item in items() key={|item: &Item| item.id} {
             <text>{item.title.clone()}</text>
         }
     </col>
@@ -505,17 +505,17 @@ impl EffectStage for InvertEffect {
 To manage component lifecycles, local variables, and animation without rebuilding components on every frame, Riode provides a fine-grained reactive runtime.
 
 ### Signals (`Signal<T>`)
-Mutable reactive cells. Reading a signal (`sig.get()`) registers the current observer; writing to it (`sig.set(val)`) marks downstream computations and observers dirty and schedules a frame tick.
+Mutable reactive cells. Calling a signal (`sig()`) registers the current observer; writing to it (`sig.set(val)`) marks downstream computations and observers dirty and schedules a frame tick.
 ```rust
 let count = use_signal(|| 0);
-// Read: count.get()
-// Write: count.set(count.get() + 1);
+// Read: count()
+// Write: count.set(count() + 1);
 ```
 
 ### Computed Values (`Computed<T>`)
 Derived reactive values. Lazily evaluated, memoized, and auto-invalidating when dependency signals fire.
 ```rust
-let double = use_computed(move || count.get() * 2);
+let double = use_computed(move || count() * 2);
 ```
 
 ### Component Local Hooks (`use_ref`, `use_signal`)

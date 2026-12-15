@@ -4,17 +4,17 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::imports::{Transition, TransitionCell};
 use super::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
-use super::Readable;
+use super::imports::{Transition, TransitionCell};
 use super::ReactiveRuntime;
+use super::Readable;
 use super::Signal;
 
 /// A value you write to; reads give the animated present.
 ///
 /// This is motion's `useMotionValue` with a transition attached: `x.set(100.)`
 /// retargets the follower (a spring continues from where it is, a tween
-/// replays — the same honesty [`Transition`] declares), and `x.get()` is the
+/// replays — the same honesty [`Transition`] declares), and `x()` is the
 /// value *as it is*, so every binding downstream glides.
 #[derive(Clone)]
 pub struct Animated {
@@ -41,7 +41,8 @@ impl Animated {
         self.cell.snap_to(value);
     }
 
-    /// The animated value as it is right now.
+    /// The animated value as it is right now. Prefer the call spelling, `x()`,
+    /// when reading a handle.
     pub fn get(&self) -> f32 {
         self.out.get()
     }
@@ -58,6 +59,27 @@ impl Animated {
 impl super::readable::SignalRead<f32> for Animated {
     fn get(&self) -> f32 {
         self.out.get()
+    }
+}
+
+/// An animated value reads as its current, tracked output.
+impl FnOnce<()> for Animated {
+    type Output = f32;
+
+    extern "rust-call" fn call_once(self, _: ()) -> f32 {
+        self.get()
+    }
+}
+
+impl FnMut<()> for Animated {
+    extern "rust-call" fn call_mut(&mut self, _: ()) -> f32 {
+        self.get()
+    }
+}
+
+impl Fn<()> for Animated {
+    extern "rust-call" fn call(&self, _: ()) -> f32 {
+        self.get()
     }
 }
 
@@ -124,10 +146,10 @@ impl<S: Readable<f32> + Clone + 'static> AnimatedExt for S {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::ambient_guard;
-    use super::super::Cx;
     use super::super::tick;
+    use super::super::Cx;
+    use super::*;
 
     #[test]
     #[ntest::timeout(30_000)]
@@ -158,7 +180,11 @@ mod tests {
         tick(&rt, 1.0 / 60.0);
         let mid = first.get();
         let second = cx.enter_keyed("row", || crate::anim::Spring::snappy().animate(0.0));
-        assert_eq!(second.get(), mid, "the recalled follower keeps its position");
+        assert_eq!(
+            second.get(),
+            mid,
+            "the recalled follower keeps its position"
+        );
     }
 
     /// A jump lands before the next frame, and does not disarm the transition.
@@ -179,7 +205,10 @@ mod tests {
         assert_eq!(x.get(), 400.0, "the write retargets, it does not jump");
         tick(&rt, 1.0 / 60.0);
         let after = x.get();
-        assert!(after < 400.0 && after > 0.0, "it glides from where the jump left it, got {after}");
+        assert!(
+            after < 400.0 && after > 0.0,
+            "it glides from where the jump left it, got {after}"
+        );
     }
 
     /// `instant()` is spent before it starts, so one pump is all it takes.
@@ -189,11 +218,20 @@ mod tests {
         let rt = Rc::new(RefCell::new(ReactiveRuntime::default()));
         let cx = Cx::new(Rc::clone(&rt));
         let _ambient = ambient_guard(&rt);
-        let x = cx.enter_keyed("instant", || crate::anim::Transition::instant().animate(0.0));
+        let x = cx.enter_keyed("instant", || {
+            crate::anim::Transition::instant().animate(0.0)
+        });
         x.set(400.0);
-        assert_eq!(x.get(), 0.0, "the write still retargets rather than jumping");
+        assert_eq!(
+            x.get(),
+            0.0,
+            "the write still retargets rather than jumping"
+        );
         tick(&rt, 1.0 / 60.0);
-        assert_eq!(x.get(), 400.0, "a zero-duration transition is done when it starts");
+        assert_eq!(
+            x.get(),
+            400.0,
+            "a zero-duration transition is done when it starts"
+        );
     }
 }
-

@@ -23,12 +23,12 @@ impl LayoutNode {
             max_x = max_x.max(p.x);
             max_y = max_y.max(p.y);
         }
-        let bounds = ResolvedRect::new(
-            min_x - Self::AA_PAD,
-            min_y - Self::AA_PAD,
-            (max_x - min_x) + 2.0 * Self::AA_PAD,
-            (max_y - min_y) + 2.0 * Self::AA_PAD,
-        );
+        let bounds = ResolvedRect::builder()
+            .x(min_x - Self::AA_PAD)
+            .y(min_y - Self::AA_PAD)
+            .width((max_x - min_x) + 2.0 * Self::AA_PAD)
+            .height((max_y - min_y) + 2.0 * Self::AA_PAD)
+            .build();
         active_clip.map_or(bounds, |clip| clip.restrict(&bounds))
     }
 
@@ -39,9 +39,9 @@ impl LayoutNode {
     /// its largest edge over-paints every other side by the difference.
     #[inline]
     fn leaf_ink(&self) -> f32 {
-        self.kind
-            .primitive()
-            .map_or(0.0, |primitive| primitive.ink_reach(&self.style, &self.state))
+        self.kind.primitive().map_or(0.0, |primitive| {
+            primitive.ink_reach(&self.style, &self.state)
+        })
     }
 
     /// Painted bounds: the node box grown by every outward-painting stage
@@ -53,7 +53,12 @@ impl LayoutNode {
         active_clip: Option<ResolvedRect>,
     ) -> ResolvedRect {
         let geo = self.geo();
-        let boxed = ResolvedRect::new(0.0, 0.0, geo.width(), geo.height());
+        let boxed = ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(geo.width())
+            .height(geo.height())
+            .build();
         // Per edge: a shadow offset 8 px down and blurred 32 reaches 40 down and 24 up, and the
         // two are different rects. Taking the largest edge for all four repainted ~16 px of
         // untouched screen on every side of every shadowed card, every frame.
@@ -77,12 +82,12 @@ impl LayoutNode {
             max_x = max_x.max(p.x);
             max_y = max_y.max(p.y);
         }
-        let bounds = ResolvedRect::new(
-            min_x - Self::AA_PAD,
-            min_y - Self::AA_PAD,
-            max_x - min_x + 2.0 * Self::AA_PAD,
-            max_y - min_y + 2.0 * Self::AA_PAD,
-        );
+        let bounds = ResolvedRect::builder()
+            .x(min_x - Self::AA_PAD)
+            .y(min_y - Self::AA_PAD)
+            .width(max_x - min_x + 2.0 * Self::AA_PAD)
+            .height(max_y - min_y + 2.0 * Self::AA_PAD)
+            .build();
         active_clip.map_or(bounds, |clip| bounds.intersect(&clip))
     }
 
@@ -102,16 +107,25 @@ impl LayoutNode {
             max_x = max_x.max(p.x);
             max_y = max_y.max(p.y);
         }
-        ResolvedRect::new(
-            min_x - pad,
-            min_y - pad,
-            (max_x - min_x) + 2.0 * pad,
-            (max_y - min_y) + 2.0 * pad,
-        )
+        ResolvedRect::builder()
+            .x(min_x - pad)
+            .y(min_y - pad)
+            .width((max_x - min_x) + 2.0 * pad)
+            .height((max_y - min_y) + 2.0 * pad)
+            .build()
     }
 
     pub fn compute_layout_bounds(&self, tx: &Transform) -> ResolvedRect {
         let (w, h) = (self.resolved_rect.width, self.resolved_rect.height);
-        Self::project_aa(tx, ResolvedRect::new(0.0, 0.0, w, h), 0.0)
+        Self::project_aa(
+            tx,
+            ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(w)
+                .height(h)
+                .build(),
+            0.0,
+        )
     }
 }

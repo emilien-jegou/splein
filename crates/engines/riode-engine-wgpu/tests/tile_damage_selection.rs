@@ -13,8 +13,18 @@ const HEIGHT: u32 = 128;
 fn solid_chunk(scene: &mut Scene, origin: Point, bounds: ResolvedRect, color: u32) {
     let mut chunk = scene.new_chunk(bounds, origin);
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(0.0, 0.0, bounds.width, bounds.height),
-        extent: ResolvedRect::new(0.0, 0.0, bounds.width, bounds.height),
+        rect: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(bounds.width)
+            .height(bounds.height)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(bounds.width)
+            .height(bounds.height)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(color).into()),
             ..LayerPaint::default()
@@ -28,13 +38,23 @@ fn scene_with(left: u32, right: u32) -> Scene {
     solid_chunk(
         &mut scene,
         Point::ZERO,
-        ResolvedRect::new(0.0, 0.0, 64.0, 64.0),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(64.0)
+            .height(64.0)
+            .build(),
         left,
     );
     solid_chunk(
         &mut scene,
         Point::new(128.0, 0.0),
-        ResolvedRect::new(128.0, 0.0, 64.0, 64.0),
+        ResolvedRect::builder()
+            .x(128.0)
+            .y(0.0)
+            .width(64.0)
+            .height(64.0)
+            .build(),
         right,
     );
     scene
@@ -59,7 +79,14 @@ fn damage_tiles_select_only_intersecting_chunks() {
             .expect("headless WGPU context");
         let mut renderer = WgpuRenderer::new(gpu);
         let mut readback = ReadbackBuffer::new();
-        let full = damage(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+        let full = damage(
+            ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(WIDTH as f32)
+                .height(HEIGHT as f32)
+                .build(),
+        );
 
         renderer
             .render_scene_offscreen(&scene_with(0xFF0000, 0x00FF00), Color::hex(0x000000), &full)
@@ -73,7 +100,14 @@ fn damage_tiles_select_only_intersecting_chunks() {
         // Simulate a frame whose scene changed on both sides but whose damage
         // covers only the left chunk. The tile query must not wake the right
         // chunk, so its retained pixels stay green.
-        let left_only = damage(ResolvedRect::new(0.0, 0.0, 64.0, 64.0));
+        let left_only = damage(
+            ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(64.0)
+                .height(64.0)
+                .build(),
+        );
         renderer
             .render_scene_offscreen(
                 &scene_with(0x0000FF, 0xFFFF00),

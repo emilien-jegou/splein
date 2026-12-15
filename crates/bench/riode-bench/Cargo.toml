@@ -14,6 +14,7 @@ name = "riode-bench"
 path = "src/main.rs"
 
 [dependencies]
+bon = "3.10.3"
 clap = { workspace = true, features = ["derive"] }
 serde = { workspace = true }
 ron = { workspace = true }

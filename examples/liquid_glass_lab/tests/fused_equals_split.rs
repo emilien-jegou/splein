@@ -20,11 +20,11 @@
 //! last code. A gate on this path needs something in the frame that has a position.
 
 use riode::foundation::{Chain, Color, Geo, LayerPaint, Pass, Point, ResolvedRect};
+use riode::paint::Fill;
 use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{PlanCensus, ReadbackBuffer, WgpuContext, WgpuRenderer};
-use riode::paint::Fill;
 
 const W: u32 = 240;
 const H: u32 = 160;
@@ -60,7 +60,14 @@ impl Pass for Tint {
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+    );
     damage
 }
 
@@ -81,9 +88,30 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 /// schedules have to agree on. See the module note: without it this test cannot fail.
 fn scene(patch: bool) -> Scene {
     let mut scene = Scene::new();
-    let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, W as f32, H as f32), Point::ZERO);
-    chunk.push(solid(ResolvedRect::new(0.0, 0.0, W as f32, H as f32), 0xE08040));
-    let card = ResolvedRect::new(30.0, 24.0, 160.0, 100.0);
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        Point::ZERO,
+    );
+    chunk.push(solid(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        0xE08040,
+    ));
+    let card = ResolvedRect::builder()
+        .x(30.0)
+        .y(24.0)
+        .width(160.0)
+        .height(100.0)
+        .build();
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
         rect: card,
@@ -98,7 +126,15 @@ fn scene(patch: bool) -> Scene {
     });
     chunk.push(solid(card, 0x808080));
     if patch {
-        chunk.push(solid(ResolvedRect::new(40.0, 34.0, 40.0, 40.0), 0x20E020));
+        chunk.push(solid(
+            ResolvedRect::builder()
+                .x(40.0)
+                .y(34.0)
+                .width(40.0)
+                .height(40.0)
+                .build(),
+            0x20E020,
+        ));
     }
     chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
     scene.push_chunk(chunk);

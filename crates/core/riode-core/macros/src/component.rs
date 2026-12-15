@@ -10,19 +10,15 @@ use crate::scope_args::ScopeArgs;
 pub(crate) fn strip_prop_attrs(sig: &mut syn::Signature) {
     for input in &mut sig.inputs {
         if let syn::FnArg::Typed(pat_type) = input {
-            pat_type
-                .attrs
-                .retain(|attr| {
-                    !matches!(attr.path(), p if p.is_ident("prop")
+            pat_type.attrs.retain(|attr| {
+                !matches!(attr.path(), p if p.is_ident("prop")
                         || p.is_ident("expand")
                         || p.is_ident("grammar")
                         || p.is_ident("context"))
-                });
+            });
         }
     }
 }
-
-
 
 use crate::context_args::{context_args, deferred_build, resolve_context_args, DeferredBuild};
 
@@ -57,7 +53,10 @@ fn thread_implicit_params(
     Ok(())
 }
 
-pub(crate) fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::TokenStream> {
+pub(crate) fn expand_component(
+    input: ItemFn,
+    args: ScopeArgs,
+) -> syn::Result<proc_macro2::TokenStream> {
     if input.sig.asyncness.is_some() {
         return Err(syn::Error::new_spanned(
             input.sig.asyncness,
@@ -90,9 +89,7 @@ pub(crate) fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<pr
     // T5.8 step 4: the wrapper threads the axes mask handle (`axes`) every body receives, so a
     // caller's `if @axis { prop=value }` re-resolves at runtime on the shared mask.
     let group = crate::engine::props::axes_group(&input)?;
-    let group_refs = group
-        .as_ref()
-        .map(|(ident, ty)| (ident, ty));
+    let group_refs = group.as_ref().map(|(ident, ty)| (ident, ty));
     thread_implicit_params(&input, &mut clean_sig, group_refs)?;
 
     // A `#[context]` argument is not a prop: the provider above supplies it and the call site
@@ -157,22 +154,35 @@ pub(crate) fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<pr
                 if contexts.iter().any(|c| c.ident == p.ident)))
     };
     let mut props_input = input.clone();
-    props_input.sig.inputs = input.sig.inputs.iter().filter(|a| keeps_argument(a)).cloned().collect();
+    props_input.sig.inputs = input
+        .sig
+        .inputs
+        .iter()
+        .filter(|a| keeps_argument(a))
+        .cloned()
+        .collect();
     let (props_surface, manifest) =
         published_props(&props_input, &runtime, group_refs, custom_scope, deferred)?;
     let mut wrapper_sig = clean_sig.clone();
-    wrapper_sig.inputs = wrapper_sig.inputs.iter().filter(|a| keeps_argument(a)).cloned().collect();
+    wrapper_sig.inputs = wrapper_sig
+        .inputs
+        .iter()
+        .filter(|a| keeps_argument(a))
+        .cloned()
+        .collect();
     let scope_call = if let Some(path) = args.path {
         wrapper_sig.output = syn::parse_quote!(-> impl IntoElement);
         quote! { #path(|| #body_name(#(#arg_names),*)) }
     } else {
         wrapper_sig.output = syn::parse_quote!(-> #runtime::__contract::Element);
-        quote! { #runtime::__contract::component_scope_named(
-            #identity,
-            ::std::file!(),
-            #manifest,
-            || #body_name(#(#call_args),*),
-        ) }
+        quote! {
+            #runtime::__contract::component_scope_named()
+                .path(#identity)
+                .source_file(::std::file!())
+                .manifest(#manifest)
+                .body(|| #body_name(#(#call_args),*))
+                .call()
+        }
     };
 
     let wrapper = quote! {

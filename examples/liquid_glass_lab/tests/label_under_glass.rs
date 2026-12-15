@@ -18,7 +18,9 @@
 //! deliberately *not* "the card is still there" — a stale region, a missing composite and a wrong
 //! capture all fail the same assertion, which is what makes it worth running.
 
-use riode::foundation::{Chain, Color, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect};
+use riode::foundation::{
+    Chain, Color, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect,
+};
 use riode::paint::Fill;
 use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
@@ -88,9 +90,7 @@ fn font() -> FontRef {
 fn glyph_ids(text: &str) -> Vec<u32> {
     let face = swash::FontRef::from_index(FONT, 0).expect("Inter parses");
     let charmap = face.charmap();
-    text.chars()
-        .map(|c| u32::from(charmap.map(c)))
-        .collect()
+    text.chars().map(|c| u32::from(charmap.map(c))).collect()
 }
 
 /// The word the card's lens has to bend: one line, in the bundled font, positioned relative to
@@ -134,15 +134,36 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 fn scene(label_x: f32) -> Scene {
     let mut scene = Scene::new();
 
-    let mut page = scene.new_chunk(ResolvedRect::new(0.0, 0.0, W as f32, H as f32), Point::ZERO);
-    page.push(solid(ResolvedRect::new(0.0, 0.0, W as f32, H as f32), 0xFFFFFF));
+    let mut page = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        Point::ZERO,
+    );
+    page.push(solid(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        0xFFFFFF,
+    ));
     scene.push_chunk(page);
 
     // The chunk's own origin is zero: the glyph command carries the placement, exactly as the
     // elements crate emits it (`text/paint.rs` passes `Point::ZERO` and bakes the pen into the
     // run). A non-zero chunk origin *and* a command origin place the text twice.
     let mut text = scene.new_chunk(
-        ResolvedRect::new(label_x, LABEL_Y, LABEL_BOX, LABEL_BOX),
+        ResolvedRect::builder()
+            .x(label_x)
+            .y(LABEL_Y)
+            .width(LABEL_BOX)
+            .height(LABEL_BOX)
+            .build(),
         Point::ZERO,
     );
     text.push(SceneCommand::DrawGlyphs {
@@ -153,7 +174,12 @@ fn scene(label_x: f32) -> Scene {
     });
     scene.push_chunk(text);
 
-    let card = ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3);
+    let card = ResolvedRect::builder()
+        .x(CARD.0)
+        .y(CARD.1)
+        .width(CARD.2)
+        .height(CARD.3)
+        .build();
     let mut chunk = scene.new_chunk(card, Point::ZERO);
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
@@ -183,16 +209,37 @@ fn scene(label_x: f32) -> Scene {
 /// new one.
 fn label_damage(from: f32, to: f32) -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(from, LABEL_Y, LABEL_BOX, LABEL_BOX));
+    damage.push(
+        ResolvedRect::builder()
+            .x(from)
+            .y(LABEL_Y)
+            .width(LABEL_BOX)
+            .height(LABEL_BOX)
+            .build(),
+    );
     if (to - from).abs() > f32::EPSILON {
-        damage.push(ResolvedRect::new(to, LABEL_Y, LABEL_BOX, LABEL_BOX));
+        damage.push(
+            ResolvedRect::builder()
+                .x(to)
+                .y(LABEL_Y)
+                .width(LABEL_BOX)
+                .height(LABEL_BOX)
+                .build(),
+        );
     }
     damage
 }
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+    );
     damage
 }
 
@@ -210,9 +257,7 @@ fn paint(
     renderer
         .render_scene_offscreen(scene, Color::hex(0xFFFFFF), damage)
         .expect("render");
-    readback
-        .readback_rgba8(&renderer.gpu())
-        .expect("readback")
+    readback.readback_rgba8(&renderer.gpu()).expect("readback")
 }
 
 fn px(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {
@@ -241,7 +286,10 @@ fn diff(a: &[u8], b: &[u8]) -> Diff {
             let q = px(b, x, y);
             if p != q {
                 out.count += 1;
-                let delta = (0..4).map(|i| (q[i] as i32 - p[i] as i32).abs()).max().unwrap_or(0);
+                let delta = (0..4)
+                    .map(|i| (q[i] as i32 - p[i] as i32).abs())
+                    .max()
+                    .unwrap_or(0);
                 if delta > out.worst.0 {
                     out.worst = (delta, x, y);
                     out.first = p;
@@ -285,7 +333,12 @@ fn three_damaged_moves_equal_a_full_redraw() {
     for step in 1..=STEPS {
         let previous = x;
         x = LABEL_START_X + LABEL_STEP * step as f32;
-        let damaged = paint(&mut renderer, &mut readback, &scene(x), &label_damage(previous, x));
+        let damaged = paint(
+            &mut renderer,
+            &mut readback,
+            &scene(x),
+            &label_damage(previous, x),
+        );
 
         let (mut reference, mut reference_rb) = fresh();
         let full = paint(&mut reference, &mut reference_rb, &scene(x), &full_damage());
@@ -317,16 +370,27 @@ fn the_label_reaches_the_frame_on_every_damaged_move() {
     let mut x = LABEL_START_X;
     paint(&mut renderer, &mut readback, &scene(x), &full_damage());
     assert!(
-        ink_in(&paint(&mut renderer, &mut readback, &scene(x), &label_damage(x, x)), (x, LABEL_Y, LABEL_BOX, LABEL_BOX)) > 0,
+        ink_in(
+            &paint(&mut renderer, &mut readback, &scene(x), &label_damage(x, x)),
+            (x, LABEL_Y, LABEL_BOX, LABEL_BOX)
+        ) > 0,
         "the label is not in the first frame at all, so the probe cannot see it move"
     );
 
     for step in 1..=3u32 {
         let previous = x;
         x = LABEL_START_X + LABEL_STEP * step as f32;
-        let damaged = paint(&mut renderer, &mut readback, &scene(x), &label_damage(previous, x));
+        let damaged = paint(
+            &mut renderer,
+            &mut readback,
+            &scene(x),
+            &label_damage(previous, x),
+        );
         let ink = ink_in(&damaged, (x - 20.0, LABEL_Y, LABEL_BOX + 40.0, LABEL_BOX));
-        assert!(ink > 0, "move {step}: the label is at x={x} and no ink reached the frame there");
+        assert!(
+            ink > 0,
+            "move {step}: the label is at x={x} and no ink reached the frame there"
+        );
     }
 }
 
@@ -336,14 +400,24 @@ fn the_label_reaches_the_frame_on_every_damaged_move() {
 #[test]
 fn the_card_shows_backdrop_from_outside_its_box() {
     let (mut renderer, mut readback) = fresh();
-    let start = paint(&mut renderer, &mut readback, &scene(LABEL_START_X), &full_damage());
+    let start = paint(
+        &mut renderer,
+        &mut readback,
+        &scene(LABEL_START_X),
+        &full_damage(),
+    );
     let (mut other, mut other_rb) = fresh();
-    let moved = paint(&mut other, &mut other_rb, &scene(LABEL_START_X + LABEL_STEP * 2.0), &full_damage());
+    let moved = paint(
+        &mut other,
+        &mut other_rb,
+        &scene(LABEL_START_X + LABEL_STEP * 2.0),
+        &full_damage(),
+    );
 
     // The card's column `x` shows backdrop from `x + LOOK`, so the label — drawn at
     // `LABEL_START_X` — appears in the card's columns `LABEL_START_X - LOOK` onwards.
-    let xs = (LABEL_START_X as usize - LOOK as usize + 8)
-        ..(LABEL_START_X as usize - LOOK as usize + 64);
+    let xs =
+        (LABEL_START_X as usize - LOOK as usize + 8)..(LABEL_START_X as usize - LOOK as usize + 64);
     let ys = (LABEL_Y as usize + 8)..(LABEL_Y as usize + 32);
     let mut differing = 0usize;
     for y in ys {
@@ -363,7 +437,12 @@ fn the_card_shows_backdrop_from_outside_its_box() {
 #[test]
 fn zz_where_is_the_ink() {
     let (mut renderer, mut readback) = fresh();
-    let pixels = paint(&mut renderer, &mut readback, &scene(LABEL_START_X), &full_damage());
+    let pixels = paint(
+        &mut renderer,
+        &mut readback,
+        &scene(LABEL_START_X),
+        &full_damage(),
+    );
     let mut dark: Vec<(usize, usize)> = Vec::new();
     for y in 0..H as usize {
         for x in 0..W as usize {
@@ -387,7 +466,13 @@ fn zz_where_is_the_ink() {
         let row: String = (0..W as usize / 4)
             .map(|i| {
                 let p = px(&pixels, i * 4, y);
-                if p[0] > 0xF0 { '.' } else if p[0] < 0x80 { '#' } else { '+' }
+                if p[0] > 0xF0 {
+                    '.'
+                } else if p[0] < 0x80 {
+                    '#'
+                } else {
+                    '+'
+                }
             })
             .collect();
         println!("{y:>3} {row}");

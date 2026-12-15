@@ -15,9 +15,19 @@ const H: u32 = 96;
 fn scene_with_layer(color: u32, revision: Option<u64>) -> Scene {
     let mut scene = Scene::new();
     let id = riode_core::scene::command::LayerId(7);
-    let rect = ResolvedRect::new(32.0, 16.0, 64.0, 48.0);
+    let rect = ResolvedRect::builder()
+        .x(32.0)
+        .y(16.0)
+        .width(64.0)
+        .height(48.0)
+        .build();
     let mut chunk = SceneChunk::with_layer(
-        ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         Point::ZERO,
         id,
     );
@@ -45,7 +55,14 @@ fn scene_with_layer(color: u32, revision: Option<u64>) -> Scene {
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+    );
     damage
 }
 

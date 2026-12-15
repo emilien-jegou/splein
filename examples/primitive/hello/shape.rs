@@ -4,7 +4,7 @@ use riode::foundation::{Color, Constraints, IntrinsicSize, Point};
 use riode::text::config::TextConfig;
 use riode::text::context::TextContext;
 use riode::tree::binding::NodeBindings;
-use riode::tree::{PaintCall, PrimitiveShape, MeasureCtx, NodeState, NodeStyle};
+use riode::tree::{MeasureCtx, NodeState, NodeStyle, PaintCall, PrimitiveShape};
 
 pub(super) struct HelloShape {
     pub shaping: TextContext,
@@ -37,12 +37,13 @@ impl PrimitiveShape for HelloShape {
             .shaping
             .shape_config(config, constraints, input.ctx.resize_window());
         input.ctx.mark_has_glyph_runs();
-        input.ctx.draw_glyphs(
-            Point::new(bounds.x, bounds.y),
-            layout.run.clone(),
-            config.color,
-            None,
-        );
+        input
+            .ctx
+            .draw_glyphs()
+            .origin(Point::new(bounds.x, bounds.y))
+            .run(layout.run.clone())
+            .color(config.color)
+            .call();
     }
 
     fn update_bindings(&self, config: &mut Self::Config, bindings: &NodeBindings) -> bool {

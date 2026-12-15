@@ -37,7 +37,11 @@ fn every_caret_position_is_a_glyph_anchor() {
                 .glyphs
                 .iter()
                 .map(|glyph| line.align_offset + glyph.point.x)
-                .chain(line.glyphs.last().map(|g| line.align_offset + g.point.x + g.advance))
+                .chain(
+                    line.glyphs
+                        .last()
+                        .map(|g| line.align_offset + g.point.x + g.advance),
+                )
                 .collect();
             for offset in start..=end {
                 let x = caret_x_in_line(line, start, end, offset);

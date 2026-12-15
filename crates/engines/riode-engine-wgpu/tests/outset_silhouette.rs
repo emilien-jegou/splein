@@ -24,10 +24,20 @@ const BOX: (f32, f32, f32, f32) = (100.0, 60.0, 100.0, 80.0);
 const BAND: f32 = 20.0;
 
 fn scene() -> Scene {
-    let rect = ResolvedRect::new(BOX.0, BOX.1, BOX.2, BOX.3);
+    let rect = ResolvedRect::builder()
+        .x(BOX.0)
+        .y(BOX.1)
+        .width(BOX.2)
+        .height(BOX.3)
+        .build();
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(common::WIDTH as f32)
+            .height(common::HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::DrawSurface {
@@ -106,10 +116,20 @@ fn the_surface_stops_at_the_node_box_and_the_band_belongs_to_the_underlay() {
 /// The same ring in the `surface` chain: distinguishes a geometry defect from an overlay-path one.
 #[test]
 fn a_ring_in_the_surface_chain_paints_the_band() {
-    let rect = ResolvedRect::new(BOX.0, BOX.1, BOX.2, BOX.3);
+    let rect = ResolvedRect::builder()
+        .x(BOX.0)
+        .y(BOX.1)
+        .width(BOX.2)
+        .height(BOX.3)
+        .build();
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(common::WIDTH as f32)
+            .height(common::HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::DrawSurface {

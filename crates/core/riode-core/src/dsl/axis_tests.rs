@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod axis_tests {
     use super::super::axis::{
-        declares, position, AxisKind, Axes, AxisSpec, HasAxes, DISABLED, FOCUSED, HOVERED, PRESSED,
+        declares, position, Axes, AxisKind, AxisSpec, HasAxes, DISABLED, FOCUSED, HOVERED, PRESSED,
     };
 
     const GROUP: &[AxisSpec] = &[HOVERED, PRESSED, FOCUSED, DISABLED];
@@ -49,7 +49,10 @@ mod axis_tests {
         assert!(!axes.has("open"));
         axes.set("open");
         assert!(axes.has("open"));
-        assert!(!axes.has("hovered"), "one name set says nothing about another");
+        assert!(
+            !axes.has("hovered"),
+            "one name set says nothing about another"
+        );
     }
 
     #[test]
@@ -96,7 +99,10 @@ mod axis_tests {
         published.set(true);
         assert!(axes.has("open"), "the read follows the source");
         axes.write("open", false);
-        assert!(axes.has("open"), "a source is not overridden by a stored value");
+        assert!(
+            axes.has("open"),
+            "a source is not overridden by a stored value"
+        );
     }
 
     #[test]
@@ -167,7 +173,10 @@ mod axis_tests {
                 let source = source.clone();
                 move || source.has("hovered")
             });
-            assert!(!reader.has("hovered"), "the published source is read lazily");
+            assert!(
+                !reader.has("hovered"),
+                "the published source is read lazily"
+            );
             assert_eq!(
                 source.watched_nodes(),
                 vec![reader_node],

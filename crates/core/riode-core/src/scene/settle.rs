@@ -40,7 +40,12 @@ impl Default for RectSettle {
 }
 
 fn snap_rect(r: ResolvedRect) -> ResolvedRect {
-    ResolvedRect::new(r.x.round(), r.y.round(), r.width.round(), r.height.round())
+    ResolvedRect::builder()
+        .x(r.x.round())
+        .y(r.y.round())
+        .width(r.width.round())
+        .height(r.height.round())
+        .build()
 }
 
 impl RectSettle {
@@ -50,7 +55,7 @@ impl RectSettle {
             return self.displayed;
         }
         if !self.live {
-        let snapped = snap_rect(desired);
+            let snapped = snap_rect(desired);
             self.desired = desired;
             self.displayed = snapped;
             self.latched = Some(snapped);
@@ -68,12 +73,12 @@ impl RectSettle {
         self.displayed.width = desired.width;
         self.displayed.height = desired.height;
         let target = snap_rect(desired);
-        let d = ResolvedRect::new(
-            target.x - self.displayed.x,
-            target.y - self.displayed.y,
-            0.0,
-            0.0,
-        );
+        let d = ResolvedRect::builder()
+            .x(target.x - self.displayed.x)
+            .y(target.y - self.displayed.y)
+            .width(0.0)
+            .height(0.0)
+            .build();
         if d.x == 0.0 && d.y == 0.0 {
             self.latched = Some(target);
         } else {
@@ -84,18 +89,18 @@ impl RectSettle {
                     val + delta.clamp(-GLIDE_PER_FRAME, GLIDE_PER_FRAME)
                 }
             };
-            self.displayed = ResolvedRect::new(
-                move_towards(self.displayed.x, d.x),
-                move_towards(self.displayed.y, d.y),
-                desired.width,
-                desired.height,
-            );
-            let remaining = ResolvedRect::new(
-                target.x - self.displayed.x,
-                target.y - self.displayed.y,
-                0.0,
-                0.0,
-            );
+            self.displayed = ResolvedRect::builder()
+                .x(move_towards(self.displayed.x, d.x))
+                .y(move_towards(self.displayed.y, d.y))
+                .width(desired.width)
+                .height(desired.height)
+                .build();
+            let remaining = ResolvedRect::builder()
+                .x(target.x - self.displayed.x)
+                .y(target.y - self.displayed.y)
+                .width(0.0)
+                .height(0.0)
+                .build();
             if remaining.x == 0.0 && remaining.y == 0.0 {
                 self.latched = Some(target);
             } else {
@@ -124,10 +129,24 @@ mod tests {
     #[test]
     fn size_changes_do_not_keep_position_settling_active() {
         let mut settle = RectSettle::default();
-        settle.observe(ResolvedRect::new(1.2, 2.4, 20.0, 10.0));
+        settle.observe(
+            ResolvedRect::builder()
+                .x(1.2)
+                .y(2.4)
+                .width(20.0)
+                .height(10.0)
+                .build(),
+        );
         assert!(settle.is_settled());
 
-        let displayed = settle.observe(ResolvedRect::new(1.2, 2.4, 30.0, 15.0));
+        let displayed = settle.observe(
+            ResolvedRect::builder()
+                .x(1.2)
+                .y(2.4)
+                .width(30.0)
+                .height(15.0)
+                .build(),
+        );
 
         assert_eq!(displayed.width, 30.0);
         assert_eq!(displayed.height, 15.0);

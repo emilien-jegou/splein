@@ -56,12 +56,14 @@ impl WgpuRenderer {
         let damage = if self.reference {
             full = {
                 let mut full = DamageRegion::new();
-                full.push(ResolvedRect::new(
-                    0.0,
-                    0.0,
-                    self.gpu.target.0.max(1) as f32,
-                    self.gpu.target.1.max(1) as f32,
-                ));
+                full.push(
+                    ResolvedRect::builder()
+                        .x(0.0)
+                        .y(0.0)
+                        .width(self.gpu.target.0.max(1) as f32)
+                        .height(self.gpu.target.1.max(1) as f32)
+                        .build(),
+                );
                 full
             };
             &full
@@ -121,12 +123,14 @@ impl WgpuRenderer {
             repaint.push(*rect);
         }
         for region in &stale {
-            repaint.push(ResolvedRect::new(
-                region.x / scale,
-                region.y / scale,
-                region.width / scale,
-                region.height / scale,
-            ));
+            repaint.push(
+                ResolvedRect::builder()
+                    .x(region.x / scale)
+                    .y(region.y / scale)
+                    .width(region.width / scale)
+                    .height(region.height / scale)
+                    .build(),
+            );
         }
         scene_build::expand_unclipped_rebuilds(scene, &mut repaint);
 
@@ -146,7 +150,4 @@ impl WgpuRenderer {
             repaint,
         }
     }
-
 }
-
-

@@ -64,12 +64,14 @@ impl WgpuRenderer {
     /// Damage covering the whole target, in logical px.
     pub(super) fn target_damage(&self) -> DamageRegion {
         let mut damage = DamageRegion::new();
-        damage.push(ResolvedRect::new(
-            0.0,
-            0.0,
-            self.gpu.target.0.max(1) as f32 / self.scale,
-            self.gpu.target.1.max(1) as f32 / self.scale,
-        ));
+        damage.push(
+            ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(self.gpu.target.0.max(1) as f32 / self.scale)
+                .height(self.gpu.target.1.max(1) as f32 / self.scale)
+                .build(),
+        );
         damage
     }
 }
@@ -110,12 +112,12 @@ fn compare(
         bottom = bottom.max(y + 1);
     }
     verify.region = (verify.differing_px > 0).then(|| {
-        ResolvedRect::new(
-            left as f32,
-            top as f32,
-            (right - left) as f32,
-            (bottom - top) as f32,
-        )
+        ResolvedRect::builder()
+            .x(left as f32)
+            .y(top as f32)
+            .width((right - left) as f32)
+            .height((bottom - top) as f32)
+            .build()
     });
     verify
 }

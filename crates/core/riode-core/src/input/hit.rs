@@ -64,7 +64,7 @@ fn inside_shape(style: &crate::tree::style::NodeStyle, local: Point, size: Resol
     }
     let geo = style
         .paint
-        .resolve_shape_geo(Geo::new(size.width, size.height, [0.0; 4], 0.0));
+        .resolve_shape_geo(Geo::new([size.width, size.height], [0.0; 4], 0.0));
     geo.contains_point(local)
 }
 
@@ -91,6 +91,7 @@ fn contains_clipped(bounds: &ResolvedRect, clip: Option<Clip>, point: Point) -> 
 /// when one of its descendants was hit, because the point has to lie inside the ancestor for
 /// the descendant to be visible at all; that is what makes the result a chain rather than a
 /// single node, and it is what lets a press bubble.
+#[derive(Clone, Copy)]
 struct HitQuery {
     point: Point,
     clip: Option<Clip>,
@@ -190,57 +191,27 @@ fn collect(
     let ChildLayers { above, below, flow } = child_layers(arena, id);
     // The deepest hit found so far, and whether there was one at all. Only the first
     // sibling subtree hit counts: it is the topmost, so anything after it is beneath.
-    let mut deepest: Option<(NodeId, ResolvedRect)> = None;
-
-    for (_, child_id) in above {
-        if collect(
+    let child_query = HitQuery {
+        point,
+        clip: next_clip,
+    };
+    let deepest = collect_layer(
+        arena,
+        above.into_iter().map(|(_, child_id)| child_id),
+        child_tx,
+        child_query,
+        out,
+    )
+    .or_else(|| collect_layer(arena, flow.into_iter().rev(), child_tx, child_query, out))
+    .or_else(|| {
+        collect_layer(
             arena,
-            child_id,
+            below.into_iter().map(|(_, child_id)| child_id),
             child_tx,
-            HitQuery {
-                point,
-                clip: next_clip,
-            },
+            child_query,
             out,
-        ) {
-            deepest = out.first().map(|h| (h.id, h.bounds));
-            break;
-        }
-    }
-    if deepest.is_none() {
-        for child_id in flow.into_iter().rev() {
-            if collect(
-                arena,
-                child_id,
-                child_tx,
-                HitQuery {
-                    point,
-                    clip: next_clip,
-                },
-                out,
-            ) {
-                deepest = out.first().map(|h| (h.id, h.bounds));
-                break;
-            }
-        }
-    }
-    if deepest.is_none() {
-        for (_, child_id) in below {
-            if collect(
-                arena,
-                child_id,
-                child_tx,
-                HitQuery {
-                    point,
-                    clip: next_clip,
-                },
-                out,
-            ) {
-                deepest = out.first().map(|h| (h.id, h.bounds));
-                break;
-            }
-        }
-    }
+        )
+    });
 
     if deepest.is_some() {
         // A descendant was hit. Join the chain behind it if this node is under the point too,
@@ -278,6 +249,21 @@ fn collect(
         return true;
     }
     false
+}
+
+fn collect_layer(
+    arena: &TreeArena,
+    children: impl Iterator<Item = NodeId>,
+    parent_tx: Transform,
+    query: HitQuery,
+    out: &mut Vec<HitNode>,
+) -> Option<(NodeId, ResolvedRect)> {
+    for child_id in children {
+        if collect(arena, child_id, parent_tx, query, out) {
+            return out.first().map(|hit| (hit.id, hit.bounds));
+        }
+    }
+    None
 }
 
 /// The window point as the box sees it: origin at its own top-left corner, before its own transform.

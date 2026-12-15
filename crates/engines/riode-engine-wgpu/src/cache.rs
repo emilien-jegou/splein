@@ -25,6 +25,9 @@ use self::imports::*;
 
 #[path = "cache/translate.rs"]
 mod translate;
+#[path = "cache/key.rs"]
+mod key;
+pub(crate) use key::{chunk_key, chunk_translation};
 use crate::glyph::atlas::AtlasSlot;
 use crate::image::ImageGpu;
 use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
@@ -32,73 +35,6 @@ use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
 #[path = "cache/weight.rs"]
 mod weight;
 use weight::{MAX_CHUNK_BYTES, MIN_CHUNKS};
-
-fn rect_key<H: Hasher>(r: &ResolvedRect, h: &mut H) {
-    r.x.to_bits().hash(h);
-    r.y.to_bits().hash(h);
-    r.width.to_bits().hash(h);
-    r.height.to_bits().hash(h);
-}
-
-/// Identity of a chunk's emitted output: content + clips + scale, plus the
-/// residual placement when it is not translation-only.
-///
-/// Translation-only chunks normalize their base translation out of the key and
-/// store geometry relative to it; replay adds the live translation back. Other
-/// placements stay in the key because cached ops and vertices contain
-/// device-space geometry. (`scale_q16` alone is not enough: it quantizes for
-/// the glyph atlas slot but would let a DPR change inside one bucket reuse
-/// stale verts.)
-pub(crate) fn chunk_key(
-    chunk: &SceneChunk,
-    scale_q16: u16,
-    scale: f32,
-    repaint_clip: Option<&ResolvedRect>,
-) -> u64 {
-    let mut h = rustc_hash::FxHasher::default();
-    // The producer is part of the identity: an overlay chunk with the same content as a tree chunk
-    // is still a different chunk (no node, no retained raster), and one producer's overlay must
-    // never replay another's.
-    std::mem::discriminant(&chunk.tag).hash(&mut h);
-    if let ChunkTag::Overlay(producer) = chunk.tag {
-        producer.hash(&mut h);
-    }
-    // Memoized at chunk finalization (N4); the fallback covers hand-built
-    // chunks that bypassed `push_chunk` (tests, ad-hoc scenes).
-    chunk
-        .content_hash
-        .unwrap_or_else(|| hash_commands(&chunk.commands))
-        .hash(&mut h);
-    let translation = chunk_translation(chunk);
-    if translation.is_some() {
-        // Translation-only placement: content and relative geometry identify
-        // the cache entry. Replay adds the live translation back.
-        0x5Au8.hash(&mut h);
-    } else {
-        transform_bits(&chunk.placement).hash(&mut h);
-        chunk.abs_origin.x.to_bits().hash(&mut h);
-        chunk.abs_origin.y.to_bits().hash(&mut h);
-    }
-    scale_q16.hash(&mut h);
-    scale.to_bits().hash(&mut h);
-    // NOTE: the old key mixed the baseline Y-snap flag in here. Under the
-    // split, that policy lives in the shaping stack and reaches the renderer
-    // THROUGH the commanded offsets — which the content hash above already
-    // covers — so a toggle produces a new content hash and a new key without
-    // this bit. No path exists where commands are identical but correct
-    // verts differ.
-    chunk.inherited_clips.len().hash(&mut h);
-    for clip in chunk.inherited_clips.iter() {
-        let rect = translation.map_or(clip.rect, |t| shift_rect(clip.rect, -t.x, -t.y));
-        rect_key(&rect, &mut h);
-    }
-    repaint_clip.is_some().hash(&mut h);
-    if let Some(clip) = repaint_clip {
-        let rect = translation.map_or(*clip, |t| shift_rect(*clip, -t.x, -t.y));
-        rect_key(&rect, &mut h);
-    }
-    h.finish()
-}
 
 /// Frame-global buffer bases captured when a chunk is lowered.
 #[derive(Clone, Copy, Debug, Default)]
@@ -108,16 +44,6 @@ pub(crate) struct ChunkBases {
     pub path: u32,
     pub image: u32,
     pub image_bind: u32,
-}
-
-/// Device-space translation of a chunk when its base is translation-only.
-pub(crate) fn chunk_translation(chunk: &SceneChunk) -> Option<Point> {
-    let base = chunk_base(chunk);
-    base.is_translation().then(|| Point::new(base.tx, base.ty))
-}
-
-fn shift_rect(rect: ResolvedRect, dx: f32, dy: f32) -> ResolvedRect {
-    ResolvedRect::new(rect.x + dx, rect.y + dy, rect.width, rect.height)
 }
 
 fn shift_vertex(v: &mut [f32; 2], dx: f32, dy: f32) {
@@ -270,7 +196,12 @@ impl ChunkCache {
 
     /// A hit, unless `reference` says this renderer makes no opinions: a replayed chunk is the
     /// compile cache's guess about a frame, and the reference arm does not guess.
-    pub(crate) fn get(&mut self, key: u64, atlas_gen: u64, reference: bool) -> Option<&CachedChunk> {
+    pub(crate) fn get(
+        &mut self,
+        key: u64,
+        atlas_gen: u64,
+        reference: bool,
+    ) -> Option<&CachedChunk> {
         if reference {
             self.misses += 1;
             return None;

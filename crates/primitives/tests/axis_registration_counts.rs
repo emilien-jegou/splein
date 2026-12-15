@@ -12,11 +12,11 @@ use std::rc::Rc;
 
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Color, Size, Sizing};
-use riode_primitives::primitives::fill::Paint;
-use riode_primitives::props::{fill, opacity};
-use riode_core::reactive::{Cx, ReactiveRuntime, Signal, use_signal};
+use riode_core::reactive::{use_signal, Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
 use riode_core::tree::SubscriberCounts;
+use riode_primitives::primitives::fill::Paint;
+use riode_primitives::props::{fill, opacity};
 use riode_primitives_macros::view;
 
 /// Builds and mounts a view, answering the engine and the counts it ended up with.
@@ -25,7 +25,12 @@ fn mount(build: impl FnOnce() -> riode_core::dsl::Element) -> (Engine, Subscribe
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed("root", build);
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 400);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(400)
+        .height(400)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -164,7 +169,12 @@ fn a_signal_write_reaches_the_node_that_reads_it() {
         let read = signal;
         view! { <g w=10.0 h=10.0 fill={move || read.get()} /> }.into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 100, 100);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(100)
+        .height(100)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

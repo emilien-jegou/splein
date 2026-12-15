@@ -35,7 +35,7 @@ impl I18n {
     fn decimal(&self, value: f64) -> String {
         self.inner
             .formats
-            .number(&self.locale.get(), &decimal_literal(value))
+            .number(&self.locale_value(), &decimal_literal(value))
     }
 
     /// A date, in the display zone.
@@ -60,7 +60,7 @@ impl I18n {
         };
         self.inner
             .formats
-            .stamp(&self.locale.get(), &zoned, Stamp::Time(style))
+            .stamp(&self.locale_value(), &zoned, Stamp::Time(style))
     }
 
     /// A duration as its two largest units: `1 h, 2 min`.
@@ -69,18 +69,18 @@ impl I18n {
             .iter()
             .map(|(count, unit)| self.t(unit.unit_key()).count(*count).get())
             .collect();
-        self.inner.formats.units(&self.locale.get(), &texts)
+        self.inner.formats.units(&self.locale_value(), &texts)
     }
 
     /// A conjunction list: `a, b, and c`.
     pub fn list(&self, items: &[String]) -> String {
-        self.inner.formats.list(&self.locale.get(), items)
+        self.inner.formats.list(&self.locale_value(), items)
     }
 
     /// Orders two strings under the current locale's collation, so `Ärger`
     /// files with `A` in German rather than after `Z`.
     pub fn collate(&self, a: &str, b: &str) -> Ordering {
-        self.inner.formats.compare(&self.locale.get(), a, b)
+        self.inner.formats.compare(&self.locale_value(), a, b)
     }
 
     /// Sorts a slice by a string key, under the current collation.
@@ -88,7 +88,7 @@ impl I18n {
     /// Reading the locale here is what makes a list re-sort on a language
     /// switch: the sort happens during a build, and the build is what re-runs.
     pub fn sort_by<T>(&self, items: &mut [T], key: impl Fn(&T) -> String) {
-        let locale = self.locale.get();
+        let locale = self.locale_value();
         let formats = &self.inner.formats;
         items.sort_by(|a, b| formats.compare(&locale, &key(a), &key(b)));
     }
@@ -98,6 +98,8 @@ impl I18n {
         let Some(zoned) = zone.zoned(at) else {
             return out_of_range(at);
         };
-        self.inner.formats.stamp(&self.locale.get(), &zoned, stamp)
+        self.inner
+            .formats
+            .stamp(&self.locale_value(), &zoned, stamp)
     }
 }

@@ -8,12 +8,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
-use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
+use riode_core::dsl::IntoElement;
+use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_primitives_macros::view;
 use riode_macros::{axes, component, expose};
+use riode_primitives_macros::view;
 
 mod probe {
     use super::*;
@@ -33,7 +33,7 @@ mod probe {
             <col
                 key={"strip"}
                 @=axes
-               
+
                 gap=8.0
                 if @wide { gap=40.0 }
                 w=300.0
@@ -59,7 +59,7 @@ mod probe {
             <col
                 key={"switch"}
                 @=axes
-               
+
                 gap=8.0
                 if @wide { row gap=40.0 }
                 w=300.0
@@ -87,7 +87,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("host", || SwitchHostProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 300);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(600)
+            .height(300)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -103,7 +108,11 @@ mod probe {
         engine.advance(1.0 / 60.0);
         engine.frame();
         let d = engine.rect("d").expect("the second child is laid out");
-        assert_eq!((d.x, d.y), (60.0, 0.0), "`if @wide {{ row gap=40 }}`: 20 + 40 along the row");
+        assert_eq!(
+            (d.x, d.y),
+            (60.0, 0.0),
+            "`if @wide {{ row gap=40 }}`: 20 + 40 along the row"
+        );
 
         // And it withdraws to the tag's own axis.
         let switch = engine.rect("switch").expect("the switch is laid out");
@@ -130,7 +139,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("host", || HostProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 300);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(600)
+            .height(300)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -138,7 +152,10 @@ mod probe {
         let b = |engine: &Engine| engine.rect("b").expect("the second child is laid out");
         // The box's own flow: a column, 8 apart, so the second child is below the first.
         let (x, y) = (b(&engine).x, b(&engine).y);
-        assert_eq!(y, 28.0, "`col` with `gap=8` puts the second child at 20 + 8");
+        assert_eq!(
+            y, 28.0,
+            "`col` with `gap=8` puts the second child at 20 + 8"
+        );
         assert_eq!(x, 0.0, "a column stacks on one x");
 
         // One press on the box exposes `wide`, and both arms resolve on it inside the drain: the axis
@@ -149,7 +166,10 @@ mod probe {
         engine.advance(1.0 / 60.0);
         engine.frame();
         let y = b(&engine).y;
-        assert_eq!(y, 60.0, "`if @wide {{ gap=40 }}` states the spacing: 20 + 40");
+        assert_eq!(
+            y, 60.0,
+            "`if @wide {{ gap=40 }}` states the spacing: 20 + 40"
+        );
 
         // And it lets go: both fields are values, so the base comes back rather than a leftover.
         let strip = engine.rect("strip").expect("the strip is laid out");

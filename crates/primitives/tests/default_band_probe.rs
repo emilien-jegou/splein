@@ -61,21 +61,24 @@ fn selected_document_raw(selectable: bool) -> Engine {
             .col()
             .w(Size::Fixed(320.0))
             .h(Size::Fixed(120.0))
-            .child(
-                {
-                    let mut leaf = text("selectable text with no material of its own")
-                        .fs(14)
-                        .lh(20.0)
-                        .selectable(selectable);
-                    // A leaf with no width measures to nothing and shapes no glyphs, so the band
-                    // would have no line to cover: `w="fill"` is what the demo's lines use.
-                    leaf.props.width = Some(Size::fill().into());
-                    leaf.into_element()
-                },
-            )
+            .child({
+                let mut leaf = text("selectable text with no material of its own")
+                    .fs(14)
+                    .lh(20.0)
+                    .selectable(selectable);
+                // A leaf with no width measures to nothing and shapes no glyphs, so the band
+                // would have no line to cover: `w="fill"` is what the demo's lines use.
+                leaf.props.width = Some(Size::fill().into());
+                leaf.into_element()
+            })
             .into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 320, 120);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(320)
+        .height(120)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

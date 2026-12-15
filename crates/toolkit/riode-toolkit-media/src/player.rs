@@ -84,7 +84,9 @@ fn track_meta(map: &HashMap<String, zbus::zvariant::OwnedValue>) -> TrackMeta {
             .or_else(|_| <String>::try_from(value.clone()))
             .ok()
     });
-    let length = map.get("mpris:length").and_then(|value| <i64>::try_from(value.clone()).ok());
+    let length = map
+        .get("mpris:length")
+        .and_then(|value| <i64>::try_from(value.clone()).ok());
     TrackMeta {
         title: text("xesam:title"),
         artist,
@@ -119,8 +121,10 @@ where
     })
 }
 
+#[bon::bon]
 impl MprisPlayer {
     /// A player handle over one MPRIS bus name. Not constructed directly; see [`MediaPlayers`].
+    #[builder]
     pub fn new(
         runtime: Rc<RefCell<ReactiveRuntime>>,
         name: String,
@@ -139,9 +143,15 @@ impl MprisPlayer {
             name,
             group: group.clone(),
             root: root.clone(),
-            volume: mapped(&runtime, &group, "Volume", |volume: f64| volume.clamp(0.0, 1.0)),
-            status: mapped(&runtime, &group, "PlaybackStatus", |wire: String| PlaybackStatus::from_wire(&wire)),
-            loop_status: mapped(&runtime, &group, "LoopStatus", |wire: String| LoopStatus::from_wire(&wire)),
+            volume: mapped(&runtime, &group, "Volume", |volume: f64| {
+                volume.clamp(0.0, 1.0)
+            }),
+            status: mapped(&runtime, &group, "PlaybackStatus", |wire: String| {
+                PlaybackStatus::from_wire(&wire)
+            }),
+            loop_status: mapped(&runtime, &group, "LoopStatus", |wire: String| {
+                LoopStatus::from_wire(&wire)
+            }),
             metadata,
             position: mapped(&runtime, &group, "Position", |micros: i64| {
                 // A negative position is not one: `try_from` says both things.
@@ -173,11 +183,13 @@ impl MprisPlayer {
 
     /// The playback status.
     pub fn status(&self) -> Computed<PlaybackStatus> {
-        self.status.clone()    }
+        self.status.clone()
+    }
 
     /// The loop status (none / track / playlist).
     pub fn loop_status(&self) -> Computed<LoopStatus> {
-        self.loop_status.clone()    }
+        self.loop_status.clone()
+    }
 
     /// Whether shuffle is on.
     pub fn shuffle(&self) -> Computed<bool> {
@@ -186,17 +198,20 @@ impl MprisPlayer {
 
     /// Volume 0.0..1.0.
     pub fn volume(&self) -> Computed<f64> {
-        self.volume.clone()    }
+        self.volume.clone()
+    }
 
     /// The current track's metadata.
     pub fn metadata(&self) -> Computed<TrackMeta> {
-        self.metadata.clone()    }
+        self.metadata.clone()
+    }
 
     /// Playback position; `None` before the player reports one. (Position
     /// interpolation between updates is a follow-up — quickshell interpolates
     /// on a timer; the signal IS the state here.)
     pub fn position(&self) -> Computed<Option<Duration>> {
-        self.position.clone()    }
+        self.position.clone()
+    }
 
     /// Whether the player accepts commands at all.
     pub fn can_control(&self) -> Computed<bool> {

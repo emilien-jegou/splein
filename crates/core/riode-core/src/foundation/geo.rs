@@ -47,9 +47,9 @@ impl Geo {
     /// A snapshot from the node's actual bounds. `corners` should come
     /// from the same resolution the renderer performs (W3C resolve +
     /// half-side cap) so closures author against the drawn silhouette.
-    pub fn new(width: f32, height: f32, corners: [f32; 4], exponent: f32) -> Self {
+    pub fn new(size: [f32; 2], corners: [f32; 4], exponent: f32) -> Self {
         Self {
-            size: [width, height],
+            size,
             corners,
             exponent,
             density: 1.0,
@@ -118,10 +118,7 @@ impl Geo {
             (false, true) => self.corners[3],
         };
         let r = declared.clamp(0.0, half[0].min(half[1]));
-        let q = [
-            p[0].abs() - half[0] + r,
-            p[1].abs() - half[1] + r,
-        ];
+        let q = [p[0].abs() - half[0] + r, p[1].abs() - half[1] + r];
         let outside = [q[0].max(0.0), q[1].max(0.0)];
         // A corner exponent below a circle is not a shape the shaders can express either: they
         // clamp the same way, so a hit test that did not would disagree with the paint.

@@ -30,7 +30,7 @@ pub fn TileCanvasRow(label: &'static str, handle: ScrollHandle) -> GroupElement 
                     h="fill"
                     axis="both"
                     handle=handle
-                    thumb-fill={thumb_ink()}
+                    thumb-fill=thumb_ink()
                 >
                     <TileCanvas
                         rows=TILE_ROWS
@@ -58,8 +58,8 @@ pub fn TileCell(row: usize, col: usize) -> impl IntoElement {
     // The two axes through the origin are tinted, so a pan across the seam has something to read.
     let bg = if x == 0 || y == 0 { 0xD8E0EF } else { checker };
     view! {
-        <col w="fill" h="fill" fill=bg place="center">
-            <text fs=11 color=INK>{format!("{x},{y}")}</text>
+        <col w="fill" h="fill" fill=bg place="center" >
+            {format!("{x},{y}")}
         </col>
     }
 }

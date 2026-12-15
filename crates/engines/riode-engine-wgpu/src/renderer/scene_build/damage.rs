@@ -44,7 +44,7 @@ pub(crate) fn dependencies(chunk: &riode_core::scene::SceneChunk) -> Vec<Depende
                 let backdrop = paint.reads_backdrop();
                 // The box, not the coverage quad: a pass resolves its geometry against the
                 // element, and every reach is a distance from that edge.
-                let geo = Geo::new(rect.width, rect.height, [0.0; 4], 0.0);
+                let geo = Geo::new([rect.width, rect.height], [0.0; 4], 0.0);
                 let insets = paint.sampling_insets(&geo);
                 if backdrop || insets != Outsets::ZERO {
                     let region = paint_box(extent);
@@ -123,7 +123,7 @@ pub(crate) fn reads_beyond_its_output(chunk: &riode_core::scene::SceneChunk) -> 
             // The box, not the coverage quad: a reach is a distance from the element's edge. A mask
             // that samples is folded into `sampling_insets`, and one that reads the capture into
             // `reads_backdrop`, so neither needs a door of its own here.
-            let geo = Geo::new(rect.width, rect.height, [0.0; 4], 0.0);
+            let geo = Geo::new([rect.width, rect.height], [0.0; 4], 0.0);
             paint.reads_content()
                 || paint.reads_backdrop()
                 || paint.declares_resolution()
@@ -151,12 +151,12 @@ pub(crate) fn read_region(chunk: &riode_core::scene::SceneChunk) -> ResolvedRect
 /// The paint box of a layer, floor/ceil-ed out to whole logical px so a fractional box cannot leave
 /// its last column out of a scissor or a coverage test.
 fn paint_box(extent: &ResolvedRect) -> ResolvedRect {
-    ResolvedRect::new(
-        extent.x.floor(),
-        extent.y.floor(),
-        extent.width.ceil(),
-        extent.height.ceil(),
-    )
+    ResolvedRect::builder()
+        .x(extent.x.floor())
+        .y(extent.y.floor())
+        .width(extent.width.ceil())
+        .height(extent.height.ceil())
+        .build()
 }
 
 /// Widens `damage` to the bounds of every chunk this frame replays unclipped.

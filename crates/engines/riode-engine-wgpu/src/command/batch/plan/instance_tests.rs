@@ -55,7 +55,12 @@ fn solid() -> LayerPaint {
 /// One material surface of `paint`, at `x`, scissored to its own region — what `material()` emits
 /// when no ancestor clip is tighter than the box.
 fn push_surface(batch: &mut Batch, x: f32, paint: &LayerPaint) {
-    let region = ResolvedRect::new(x, 10.0, 20.0, 20.0);
+    let region = ResolvedRect::builder()
+        .x(x)
+        .y(10.0)
+        .width(20.0)
+        .height(20.0)
+        .build();
     batch.ops.push(Op::SurfaceDirect {
         region,
         content: region,
@@ -120,7 +125,10 @@ fn a_box_that_overlaps_another_is_not_in_its_batch() {
     push_surface(&mut batch, 10.0, &paint);
     push_surface(&mut batch, 20.0, &paint);
     let stats = batch.plan();
-    assert_eq!(stats.draws_after, 2, "overlapping boxes were grouped into one op");
+    assert_eq!(
+        stats.draws_after, 2,
+        "overlapping boxes were grouped into one op"
+    );
     assert_eq!(stats.instance_blocked, 0);
 }
 
@@ -129,13 +137,25 @@ fn a_tighter_ancestor_clip_is_not_an_instance_record() {
     let mut batch = Batch::new();
     let paint = solid();
     for x in [10.0f32, 50.0] {
-        let region = ResolvedRect::new(x, 10.0, 20.0, 20.0);
+        let region = ResolvedRect::builder()
+            .x(x)
+            .y(10.0)
+            .width(20.0)
+            .height(20.0)
+            .build();
         batch.ops.push(Op::SurfaceDirect {
             region,
             content: region,
             paint: paint.clone(),
             // Tighter than the box: real state one draw cannot hold for two of them.
-            scissor: Some(ResolvedRect::new(x, 10.0, 10.0, 20.0)),
+            scissor: Some(
+                ResolvedRect::builder()
+                    .x(x)
+                    .y(10.0)
+                    .width(10.0)
+                    .height(20.0)
+                    .build(),
+            ),
             instances: None,
         });
     }

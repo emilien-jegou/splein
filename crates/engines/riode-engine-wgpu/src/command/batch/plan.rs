@@ -18,10 +18,10 @@ mod key;
 mod run;
 #[path = "plan/run_index.rs"]
 mod run_index;
-use run_index::RunIndex;
 use bounds::op_bounds;
 use key::{instance_lane, op_key, op_key_without_texture};
 use run::{flush_run, RunStats};
+use run_index::RunIndex;
 
 /// Result counters for one planning pass.
 #[derive(Clone, Copy, Debug, Default)]
@@ -165,9 +165,7 @@ impl Batch {
         self.op_bounds = self
             .ops
             .iter()
-            .map(|op| {
-                op_bounds(op, &self.verts())
-            })
+            .map(|op| op_bounds(op, &self.verts()))
             .collect();
         PlanStats {
             draws_before: before,

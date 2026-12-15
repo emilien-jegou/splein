@@ -115,7 +115,13 @@ fn finish(response: ureq::Response, url: &Url, max_body: u64) -> NetResult<WireR
     let body = read_body(&headers, response.into_reader(), max_body)?;
     // The framing above says where the body ends; the constructor undoes its content coding, which
     // this backend leaves alone (ureq's `gzip` feature is off, so the bytes arrive as sent).
-    WireResponse::received(status, headers, body, url.clone(), max_body)
+    WireResponse::received()
+        .status(status)
+        .headers(headers)
+        .body(body)
+        .url(url.clone())
+        .max_body(max_body)
+        .call()
 }
 
 /// The body through the one decoder, under the client's cap.
@@ -243,7 +249,10 @@ mod tests {
         let headers = vec![pair("content-length", "1024").unwrap()];
         let failure = read_body(&headers, std::io::repeat(b'x').take(1024), 128)
             .expect_err("over the configured cap");
-        assert!(matches!(failure, NetError::BodyTooLarge { limit: 128 }), "{failure:?}");
+        assert!(
+            matches!(failure, NetError::BodyTooLarge { limit: 128 }),
+            "{failure:?}"
+        );
     }
 
     #[test]

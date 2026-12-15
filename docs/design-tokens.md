@@ -95,5 +95,5 @@ replaced by it.
 - **Reading a token eagerly in a component body** — the body has no
   node yet; bind the marker, don't unwrap it.
 - **A spacing token as a `Signal<f32>` threaded through props by
-  hand** — `gap_when(move || dense.get(), 8.0)` is the live form when a
+  hand** — `gap_when(move || dense(), 8.0)` is the live form when a
   gap must actually move; the constant stays a constant otherwise.

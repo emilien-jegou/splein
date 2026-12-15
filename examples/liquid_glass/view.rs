@@ -30,8 +30,8 @@ const INK: u32 = 0x1A1D29;
 fn cursor_label(x: impl IntoLength + 'static, y: impl IntoLength + 'static) -> impl IntoElement {
     view! {
         <g absolute x=x y=y w=CURSOR_BOX h=CURSOR_BOX>
-            <col w="fill" h="fill" place="center">
-                <text fs=28.0 fw=700 color={0xFF8C00}>{"glass"}</text>
+            <col w="fill" h="fill" place="center" >
+                {"glass"}
             </col>
         </g>
     }
@@ -61,15 +61,15 @@ pub fn Page() -> impl IntoElement {
             {cursor_label(ox, oy)}
 
             <col absolute x=0.0 y=0.0 w="fill" p=16.0 gap=10.0>
-                <row w="fill" h=28.0 place="center">
-                    <text fs=20.0 fw=700 color={0xF2F4FF}>
+                <row w="fill" h=28.0 place="center" >
+
                         "Liquid Glass — two implementations, one set of handles"
-                    </text>
+
                 </row>
 
                 <row w="fill" h=18.0 gap=24.0>
-                    <text fs=11.0 fw=700 color={0x5A6070}>"BASELINE · figma_glass"</text>
-                    <text fs=11.0 fw=700 color={0x5A6070}>"VERBATIM · refract.wgsl"</text>
+                    <text fs=11.0 fw=700 color=0x5A6070>"BASELINE · figma_glass"</text>
+                    <text fs=11.0 fw=700 color=0x5A6070>"VERBATIM · refract.wgsl"</text>
                 </row>
 
                 <g w="fill" h=TILE_HEIGHT>
@@ -139,11 +139,11 @@ pub fn Page() -> impl IntoElement {
 
                 <g w="fill" h=TILE_HEIGHT>
                     <row absolute x=0.0 y=0.0 w="fill" h="fill" gap=24.0>
-                        <col w="fill" h="fill" shape={Shape::corners(28.0, 0.0, 28.0, 0.0)} glass={{ backend: Baseline, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 30, frost: 0, splay: 0 }} p=10.0 gap=3.0>
+                        <col w="fill" h="fill" shape=Shape::corners().tl(28.0).tr(0.0).br(28.0).bl(0.0).call() glass={{ backend: Baseline, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 30, frost: 0, splay: 0 }} p=10.0 gap=3.0>
                             <text fs=10.0 fw=700 color=INK>"BASELINE"</text>
                             <text fs=9.0 color=INK>"two radii · sharp corners"</text>
                         </col>
-                        <col w="fill" h="fill" shape={Shape::corners(28.0, 0.0, 28.0, 0.0)} glass={{ backend: Verbatim, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 30, frost: 0, splay: 0 }} p=10.0 gap=3.0>
+                        <col w="fill" h="fill" shape=Shape::corners().tl(28.0).tr(0.0).br(28.0).bl(0.0).call() glass={{ backend: Verbatim, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 30, frost: 0, splay: 0 }} p=10.0 gap=3.0>
                             <text fs=10.0 fw=700 color=INK>"VERBATIM"</text>
                             <text fs=9.0 color=INK>"min radius only"</text>
                         </col>

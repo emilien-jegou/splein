@@ -33,7 +33,12 @@ const CARD: (f32, f32, f32, f32) = (120.0, 80.0, 120.0, 90.0);
 const CORNER: (f32, f32, f32, f32) = (8.0, 8.0, 24.0, 24.0);
 
 fn rect(r: (f32, f32, f32, f32)) -> ResolvedRect {
-    ResolvedRect::new(r.0, r.1, r.2, r.3)
+    ResolvedRect::builder()
+        .x(r.0)
+        .y(r.1)
+        .width(r.2)
+        .height(r.3)
+        .build()
 }
 
 fn surface(r: ResolvedRect, color: u32) -> SceneCommand {
@@ -49,7 +54,12 @@ fn surface(r: ResolvedRect, color: u32) -> SceneCommand {
 
 fn scene() -> Scene {
     let mut scene = Scene::new();
-    let viewport = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let viewport = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build();
 
     let mut page = scene.new_chunk(viewport, Point::ZERO);
     page.push(surface(viewport, 0xE0E0E0));
@@ -67,7 +77,12 @@ fn scene() -> Scene {
         },
     });
     chunk.push(surface(
-        ResolvedRect::new(CARD.0 + 4.0, CARD.1 + 4.0, CARD.2 - 8.0, CARD.3 - 8.0),
+        ResolvedRect::builder()
+            .x(CARD.0 + 4.0)
+            .y(CARD.1 + 4.0)
+            .width(CARD.2 - 8.0)
+            .height(CARD.3 - 8.0)
+            .build(),
         0x203040,
     ));
     chunk.push(SceneCommand::EndLayer { id: LayerId(7) });
@@ -124,7 +139,10 @@ fn a_card_inside_a_shift_is_not_retained() {
     // 2. A shift whose clip covers the card. It is rebuilt — the clip is in the write set — and the
     //    store is the one copy that must go missing.
     let (copies, materials) = harness.frame(&page, &full_with_shift(CARD));
-    assert!(materials > 0, "the shifted frame did not rebuild the card, so nothing was admitted");
+    assert!(
+        materials > 0,
+        "the shifted frame did not rebuild the card, so nothing was admitted"
+    );
     assert_eq!(
         copies,
         built - 1,
@@ -135,7 +153,10 @@ fn a_card_inside_a_shift_is_not_retained() {
     //    otherwise the rule would be "do not retain on any frame that scrolls", which is a different
     //    and much worse change.
     let (copies, materials) = harness.frame(&page, &full_with_shift(CORNER));
-    assert!(materials > 0, "the corner-shifted frame did not rebuild the card");
+    assert!(
+        materials > 0,
+        "the corner-shifted frame did not rebuild the card"
+    );
     assert_eq!(
         copies, built,
         "a shift that never touched the card stopped it being kept"

@@ -1,7 +1,7 @@
 // Responsibility: One op's copy into the planned output: vertex ranges and binds.
 
-use super::*;
 use super::Output;
+use super::*;
 
 fn copy_rect(out: &mut Output, src: &Batch, start: u32, count: u32) -> u32 {
     let start = start as usize;
@@ -54,7 +54,11 @@ pub(crate) fn copy_op(op: &Op, src: &Batch, out: &mut Output) -> Op {
             linear: *linear,
             page: *page,
         },
-        Op::Path { start, count, scissor } => Op::Path {
+        Op::Path {
+            start,
+            count,
+            scissor,
+        } => Op::Path {
             start: copy_path(out, src, *start, *count),
             count: *count,
             scissor: *scissor,
@@ -91,7 +95,7 @@ fn copy_layer_op(op: &Op, src: &Batch, out: &mut Output) -> Op {
     // exhaustive over those two and copies the paint bundle by reference.
     debug_assert!(matches!(op, Op::BeginLayer { .. } | Op::EndLayer { .. }));
     match op {
-Op::BeginLayer {
+        Op::BeginLayer {
             id,
             region,
             content,

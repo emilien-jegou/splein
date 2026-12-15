@@ -1,6 +1,6 @@
 // Responsibility: The platform bridge skeleton: the AT-SPI shape the tree snapshot publishes as.
 
-use super::tree::{AccessibleNode, AccessibilityTree};
+use super::tree::{AccessibilityTree, AccessibleNode};
 
 /// One AT-SPI object: the flat record a D-Bus `org.a11y.atspi.Accessible`
 /// registration would carry for one node of the tree.
@@ -115,10 +115,10 @@ fn object_path(window: u64, id: super::super::tree::NodeId) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::super::super::tree::NodeId;
     use super::super::tree::AccessibleNode;
     use super::super::Role;
-    use super::super::super::tree::NodeId;
+    use super::*;
 
     /// One labelled button under an anonymous container.
     fn sample_tree_with_button() -> AccessibilityTree {
@@ -129,7 +129,12 @@ mod tests {
             tab_index: None,
             focused: false,
             state: super::super::ControlState::default(),
-            rect: crate::foundation::ResolvedRect::new(0.0, 0.0, 16.0, 16.0),
+            rect: crate::foundation::ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(16.0)
+                .height(16.0)
+                .build(),
             children: Vec::new(),
         };
         let container = |id: u32, children: Vec<AccessibleNode>| AccessibleNode {

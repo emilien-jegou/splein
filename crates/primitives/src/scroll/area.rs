@@ -118,12 +118,14 @@ pub(crate) fn install_scroll_area(
                 x: x.max.get(),
                 y: y.max.get(),
             });
-            visible_sig.set_if_changed(ResolvedRect::new(
-                offset.x,
-                offset.y,
-                rect.width,
-                rect.height,
-            ));
+            visible_sig.set_if_changed(
+                ResolvedRect::builder()
+                    .x(offset.x)
+                    .y(offset.y)
+                    .width(rect.width)
+                    .height(rect.height)
+                    .build(),
+            );
         });
     }
     let area = ScrollArea {

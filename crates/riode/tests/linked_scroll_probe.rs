@@ -123,14 +123,23 @@ fn sample(view: fn(&Cx) -> Element, size: (u32, u32), to: (f32, f32)) -> Sample 
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed("view", || view(&cx));
-    let handle = HANDLE.with(|slot| slot.borrow().clone()).expect("the view mounted");
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, size.0, size.1);
+    let handle = HANDLE
+        .with(|slot| slot.borrow().clone())
+        .expect("the view mounted");
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(size.0)
+        .height(size.1)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     settle(&mut engine);
     handle.x.scroll_to(to.0);
     handle.y.scroll_to(to.1);
     settle(&mut engine);
-    let mut probe = TranslationProbe { offsets: Vec::new() };
+    let mut probe = TranslationProbe {
+        offsets: Vec::new(),
+    };
     for chunk in engine.scene().iter() {
         lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
     }
@@ -151,8 +160,17 @@ fn settle(engine: &mut Engine) {
 
 #[test]
 fn one_handle_translates_every_viewport_that_binds_it() {
-    let s = sample(|_| view! { <Split /> }.into_element(), (400, 200), (80.0, 0.0));
-    assert_eq!(s.offsets.len(), 2, "expected both contents to paint: {:?}", s.offsets);
+    let s = sample(
+        |_| view! { <Split /> }.into_element(),
+        (400, 200),
+        (80.0, 0.0),
+    );
+    assert_eq!(
+        s.offsets.len(),
+        2,
+        "expected both contents to paint: {:?}",
+        s.offsets
+    );
     assert!(
         s.offsets.iter().all(|(tx, _)| (tx + 80.0).abs() < 0.5),
         "the shared offset reached only some viewports: translations were {:?}, expected -80 twice",
@@ -164,8 +182,16 @@ fn one_handle_translates_every_viewport_that_binds_it() {
 fn a_shared_handle_reports_the_travel_it_was_given() {
     // What this pins is the *sign and magnitude* a caller reads back, because a header drawn from
     // `offset.map(|o| -o.x)` depends on both.
-    let s = sample(|_| view! { <Split /> }.into_element(), (400, 200), (80.0, 0.0));
-    assert!((s.x.0 - 80.0).abs() < 0.5, "the handle reported {} after a scroll to 80", s.x.0);
+    let s = sample(
+        |_| view! { <Split /> }.into_element(),
+        (400, 200),
+        (80.0, 0.0),
+    );
+    assert!(
+        (s.x.0 - 80.0).abs() < 0.5,
+        "the handle reported {} after a scroll to 80",
+        s.x.0
+    );
     assert!(
         (s.x.1 - 400.0).abs() < 0.5,
         "800 of content in a 400 viewport allows 400 of travel, not {}",
@@ -175,11 +201,20 @@ fn a_shared_handle_reports_the_travel_it_was_given() {
 
 #[test]
 fn a_table_freezes_its_header_and_its_first_column() {
-    let s = sample(|_| view! { <Quadrants /> }.into_element(), (1000, 300), (60.0, 120.0));
+    let s = sample(
+        |_| view! { <Quadrants /> }.into_element(),
+        (1000, 300),
+        (60.0, 120.0),
+    );
     // Four painted boxes in layout order: the corner, the header at (220, 0), the first column at
     // (0, 40), the body at (220, 40). A viewport's transform is its content's own origin composed with
     // the scroll translation, so each pair below reads "where the box sits, minus what scrolled it".
-    assert_eq!(s.offsets.len(), 4, "expected four quadrant contents: {:?}", s.offsets);
+    assert_eq!(
+        s.offsets.len(),
+        4,
+        "expected four quadrant contents: {:?}",
+        s.offsets
+    );
     let expected = [(0.0, 0.0), (160.0, 0.0), (0.0, -80.0), (160.0, -80.0)];
     for (i, (seen, want)) in s.offsets.iter().zip(expected).enumerate() {
         assert!(
@@ -196,6 +231,14 @@ fn the_shared_range_is_the_longest_content() {
     // The body is 520 tall in a 260 viewport and the column is too, so both binders agree on 260. This
     // is the property the composition rests on: a table's quadrants describe the same content, so the
     // one range they publish is not a race between them.
-    let s = sample(|_| view! { <Quadrants /> }.into_element(), (1000, 300), (0.0, 120.0));
-    assert!((s.y.1 - 260.0).abs() < 0.5, "the shared vertical range was {}", s.y.1);
+    let s = sample(
+        |_| view! { <Quadrants /> }.into_element(),
+        (1000, 300),
+        (0.0, 120.0),
+    );
+    assert!(
+        (s.y.1 - 260.0).abs() < 0.5,
+        "the shared vertical range was {}",
+        s.y.1
+    );
 }

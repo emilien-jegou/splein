@@ -98,7 +98,11 @@ impl ScenePassExecutor<'_> {
             );
             return 1.0;
         }
-        let refusal = if paint.composite.as_ref().is_some_and(|chain| !chain.is_empty()) {
+        let refusal = if paint
+            .composite
+            .as_ref()
+            .is_some_and(|chain| !chain.is_empty())
+        {
             Some("composite-chain")
         } else if !region_sized {
             Some("surface-sized-target")
@@ -108,9 +112,7 @@ impl ScenePassExecutor<'_> {
         if let Some(reason) = refusal {
             riode_core::runtime::frame_trace::event(
                 "layer.resolution",
-                format_args!(
-                    "region={region:?} declared={declared} honored=false reason={reason}"
-                ),
+                format_args!("region={region:?} declared={declared} honored=false reason={reason}"),
             );
             return 1.0;
         }
@@ -158,7 +160,7 @@ impl ScenePassExecutor<'_> {
         let dpr = scale.max(f32::EPSILON);
         // Unresolved on purpose: `sampling_insets` resolves the shape geometry itself, and doing
         // it twice would apply an authored shape offset twice.
-        let geo = Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0);
+        let geo = Geo::new([content.width / dpr, content.height / dpr], [0.0; 4], 0.0);
         let reach = paint.sampling_insets(&geo).largest() * dpr;
         let box_ = if reach <= 0.0 {
             *region
@@ -178,7 +180,7 @@ impl ScenePassExecutor<'_> {
     /// 40 px outward still reads one sharp texel per tap.
     pub(crate) fn backdrop_sigma(paint: &LayerPaint, content: &ResolvedRect, scale: f32) -> f32 {
         let dpr = scale.max(f32::EPSILON);
-        let geo = Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0);
+        let geo = Geo::new([content.width / dpr, content.height / dpr], [0.0; 4], 0.0);
         let geo = paint.resolve_shape_geo(geo);
         [
             paint.underlay.as_ref(),
@@ -190,8 +192,12 @@ impl ScenePassExecutor<'_> {
         .flatten()
         .map(|chain| chain.backdrop_sigma(&geo))
         .fold(0.0, f32::max)
-        .max(paint.mask.as_ref().map_or(0.0, |mask| mask.backdrop_sigma(&geo)))
-            * dpr
+        .max(
+            paint
+                .mask
+                .as_ref()
+                .map_or(0.0, |mask| mask.backdrop_sigma(&geo)),
+        ) * dpr
     }
 
     /// What this phase's chain reads from a capture, in the level it lands on.
@@ -342,11 +348,11 @@ impl ScenePassExecutor<'_> {
     }
 }
 
-#[path = "spec/level.rs"]
-mod level;
 #[cfg(test)]
 #[path = "spec/capture_tests.rs"]
 mod capture_tests;
+#[path = "spec/level.rs"]
+mod level;
 #[cfg(test)]
 #[path = "spec/lod_tests.rs"]
 mod lod_tests;

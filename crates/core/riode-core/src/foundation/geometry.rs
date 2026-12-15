@@ -28,6 +28,7 @@ pub struct ResolvedRect {
     pub height: f32,
 }
 
+#[bon::bon]
 impl ResolvedRect {
     pub const ZERO: Self = Self {
         x: 0.0,
@@ -37,6 +38,7 @@ impl ResolvedRect {
     };
 
     #[inline(always)]
+    #[builder]
     pub fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
         Self {
             x,
@@ -131,7 +133,7 @@ impl ResolvedRect {
         let b = self.bottom().min(other.bottom());
 
         if r > x && b > y {
-            Self::new(x, y, r - x, b - y)
+            Self::builder().x(x).y(y).width(r - x).height(b - y).build()
         } else {
             Self::ZERO
         }
@@ -152,7 +154,12 @@ impl ResolvedRect {
         let max_r = self.right().max(other.right());
         let max_b = self.bottom().max(other.bottom());
 
-        Self::new(min_x, min_y, max_r - min_x, max_b - min_y)
+        Self::builder()
+            .x(min_x)
+            .y(min_y)
+            .width(max_r - min_x)
+            .height(max_b - min_y)
+            .build()
     }
 
     /// Expands the rectangle symmetrically in all directions.
@@ -161,12 +168,12 @@ impl ResolvedRect {
         if self.is_empty() {
             return Self::ZERO;
         }
-        Self::new(
-            self.x - amount,
-            self.y - amount,
-            self.width + 2.0 * amount,
-            self.height + 2.0 * amount,
-        )
+        Self::builder()
+            .x(self.x - amount)
+            .y(self.y - amount)
+            .width(self.width + 2.0 * amount)
+            .height(self.height + 2.0 * amount)
+            .build()
     }
     /// Converts logical coordinates to physical device pixels with outward rounding to eliminate fractional seams.
     #[inline]
@@ -180,7 +187,12 @@ impl ResolvedRect {
         let right = (self.right() * scale_factor).ceil();
         let bottom = (self.bottom() * scale_factor).ceil();
 
-        Self::new(left, top, right - left, bottom - top)
+        Self::builder()
+            .x(left)
+            .y(top)
+            .width(right - left)
+            .height(bottom - top)
+            .build()
     }
 
     /// The box rounded outward to whole texels: the one snapping rule for a device-space box.
@@ -212,13 +224,23 @@ impl ResolvedRect {
         let top = self.y.floor();
         let right = (self.x + self.width).ceil().max(left + 1.0);
         let bottom = (self.y + self.height).ceil().max(top + 1.0);
-        Self::new(left, top, right - left, bottom - top)
+        Self::builder()
+            .x(left)
+            .y(top)
+            .width(right - left)
+            .height(bottom - top)
+            .build()
     }
 
     /// Returns this box translated by `delta`.
     #[inline]
     pub fn shifted_by(&self, delta: Point) -> Self {
-        Self::new(self.x + delta.x, self.y + delta.y, self.width, self.height)
+        Self::builder()
+            .x(self.x + delta.x)
+            .y(self.y + delta.y)
+            .width(self.width)
+            .height(self.height)
+            .build()
     }
 
     /// Subtracts `cut` from this box, returning the up-to-four disjoint rects
@@ -233,81 +255,35 @@ impl ResolvedRect {
             return out;
         }
         // Left / right bands span the cut's height; top / bottom span full width.
-        let left = Self::new(self.x, hit.y, hit.x - self.x, hit.height);
-        let right = Self::new(hit.right(), hit.y, self.right() - hit.right(), hit.height);
-        let top = Self::new(self.x, self.y, self.width, hit.y - self.y);
-        let bottom = Self::new(
-            self.x,
-            hit.bottom(),
-            self.width,
-            self.bottom() - hit.bottom(),
-        );
+        let left = Self::builder()
+            .x(self.x)
+            .y(hit.y)
+            .width(hit.x - self.x)
+            .height(hit.height)
+            .build();
+        let right = Self::builder()
+            .x(hit.right())
+            .y(hit.y)
+            .width(self.right() - hit.right())
+            .height(hit.height)
+            .build();
+        let top = Self::builder()
+            .x(self.x)
+            .y(self.y)
+            .width(self.width)
+            .height(hit.y - self.y)
+            .build();
+        let bottom = Self::builder()
+            .x(self.x)
+            .y(hit.bottom())
+            .width(self.width)
+            .height(self.bottom() - hit.bottom())
+            .build();
         for r in [left, right, top, bottom] {
             if !r.is_empty() {
                 out.push(r);
             }
         }
         out
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::ResolvedRect;
-
-    /// A card's box, as a fractional layout hands it over.
-    fn card(x: f32, y: f32) -> ResolvedRect {
-        ResolvedRect::new(x, y, 215.8, 146.4)
-    }
-
-    #[test]
-    fn snapping_is_outward_and_idempotent() {
-        let snapped = card(214.7, 12.25).snapped_to_texels();
-        assert_eq!(snapped, ResolvedRect::new(214.0, 12.0, 217.0, 147.0));
-        // A capture one texel short samples a texel nobody wrote, so it must never shrink.
-        assert!(snapped.x <= 214.7 && snapped.y <= 12.25);
-        assert!(snapped.right() >= 214.7 + 215.8 && snapped.bottom() >= 12.25 + 146.4);
-        assert_eq!(snapped.snapped_to_texels(), snapped);
-    }
-
-    /// What "stable under subpixel motion" actually means, stated so it cannot be overclaimed.
-    ///
-    /// The *origin* is the part that must hold still: a capture whose origin moves while its
-    /// content has not crosses the texel grid, so the frost resamples and the panel shimmers. The
-    /// *extent* is allowed to grow by one when the far edge crosses a texel, because the
-    /// alternative is clipping the last column of the content off.
-    #[test]
-    fn a_quarter_pixel_sweep_holds_the_origin_and_grows_the_extent_by_at_most_one() {
-        let start = card(214.0, 30.0).snapped_to_texels();
-        for step in 1..4 {
-            let swept = card(214.0 + 0.25 * step as f32, 30.0).snapped_to_texels();
-            let region = card(214.0 + 0.25 * step as f32, 30.0);
-            assert_eq!(swept.x, start.x, "the capture origin must not move inside one texel");
-            assert_eq!(swept.y, start.y);
-            assert!(
-                swept.right() >= region.right() && swept.bottom() >= region.bottom(),
-                "the capture must always contain the content, or its last column is cut off"
-            );
-            assert!(
-                (swept.width - start.width).abs() <= 1.0 && (swept.height - start.height).abs() <= 1.0,
-                "the extent may grow by one texel at an edge crossing, never jump further"
-            );
-        }
-        // Crossing a boundary moves the origin by exactly one texel and nothing else.
-        let crossed = card(215.1, 30.0).snapped_to_texels();
-        assert_eq!(crossed.x, start.x + 1.0);
-        assert_eq!(crossed.height, start.height);
-    }
-
-    #[test]
-    fn a_subpixel_box_still_occupies_a_texel() {
-        let sliver = ResolvedRect::new(10.4, 20.4, 0.4, 0.4).snapped_to_texels();
-        assert_eq!(sliver, ResolvedRect::new(10.0, 20.0, 1.0, 1.0));
-    }
-
-    #[test]
-    fn non_finite_boxes_snap_to_nothing_rather_than_to_nan() {
-        let broken = ResolvedRect::new(f32::NAN, 0.0, 10.0, 10.0).snapped_to_texels();
-        assert_eq!(broken, ResolvedRect::ZERO);
     }
 }

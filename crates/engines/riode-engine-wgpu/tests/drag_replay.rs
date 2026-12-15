@@ -18,7 +18,7 @@
 
 mod common;
 
-use common::{renderer_at_with, WIDTH, HEIGHT};
+use common::{renderer_at_with, HEIGHT, WIDTH};
 use riode_core::foundation::{Color, LayerPaint, Point, ResolvedRect};
 use riode_core::render::DamageRegion;
 use riode_core::runtime::RendererCounters;
@@ -37,7 +37,12 @@ const WARMUP: usize = 4;
 const PANEL: (f32, f32) = (80.0, 60.0);
 
 fn panel_at(offset: f32) -> ResolvedRect {
-    ResolvedRect::new(20.0 + offset, 40.0, PANEL.0, PANEL.1)
+    ResolvedRect::builder()
+        .x(20.0 + offset)
+        .y(40.0)
+        .width(PANEL.0)
+        .height(PANEL.1)
+        .build()
 }
 
 /// The bands' paints, built once.
@@ -72,12 +77,22 @@ fn one_band() -> Vec<LayerPaint> {
 fn dragged(offset: f32, paints: &[LayerPaint]) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::new(offset, 0.0),
     );
     let pitch = PANEL.1 / paints.len() as f32;
     for (band, paint) in paints.iter().enumerate() {
-        let rect = ResolvedRect::new(4.0, 4.0 + band as f32 * pitch, PANEL.0 - 8.0, pitch * 0.8);
+        let rect = ResolvedRect::builder()
+            .x(4.0)
+            .y(4.0 + band as f32 * pitch)
+            .width(PANEL.0 - 8.0)
+            .height(pitch * 0.8)
+            .build();
         chunk.push(SceneCommand::DrawSurface {
             rect,
             extent: rect,
@@ -185,9 +200,7 @@ fn a_translating_drag_replays_its_chunk() {
     .0;
 
     println!("\n=== drag replay: replay vs re-render ({FRAMES} frames, {WIDTH}x{HEIGHT}) ===");
-    println!(
-        "subtree    arm         hit rate  build us/f  encode us/f  draws/f  merged/f"
-    );
+    println!("subtree    arm         hit rate  build us/f  encode us/f  draws/f  merged/f");
     let cases: [(&str, Vec<LayerPaint>); 3] = [
         ("5 bands", bands(5)),
         ("200 bands", bands(200)),

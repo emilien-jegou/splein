@@ -4,7 +4,12 @@ use super::*;
 
 /// A card-sized region at `(x, y)`.
 fn card(x: f32, y: f32) -> ResolvedRect {
-    ResolvedRect::new(x, y, 120.0, 90.0)
+    ResolvedRect::builder()
+        .x(x)
+        .y(y)
+        .width(120.0)
+        .height(90.0)
+        .build()
 }
 
 /// The surface, as the copy sees it: one texel per device pixel, from the origin.
@@ -53,7 +58,11 @@ fn a_region_that_moved_is_still_copied_whole() {
         (120, 90),
         "the copy was truncated to the leftover of the region's own size"
     );
-    assert_eq!(plan.source, (153, 97), "the source is the region in the host");
+    assert_eq!(
+        plan.source,
+        (153, 97),
+        "the source is the region in the host"
+    );
     assert_eq!(
         plan.destination,
         (0, 0),
@@ -69,7 +78,12 @@ fn a_region_that_moved_is_still_copied_whole() {
 /// the slot end instead.
 #[test]
 fn a_host_clips_the_copy_rather_than_moving_it() {
-    let region = ResolvedRect::new(-40.0, 10.0, 120.0, 90.0);
+    let region = ResolvedRect::builder()
+        .x(-40.0)
+        .y(10.0)
+        .width(120.0)
+        .height(90.0)
+        .build();
     let plan = plan(region, host(), CopyBounds::of_slot(region, (120, 90))).expect("a plan");
 
     assert_eq!(
@@ -89,6 +103,11 @@ fn a_host_clips_the_copy_rather_than_moving_it() {
 /// rather than as a zero-sized copy wgpu would reject.
 #[test]
 fn a_region_outside_its_host_is_no_copy() {
-    let region = ResolvedRect::new(-200.0, 0.0, 120.0, 90.0);
+    let region = ResolvedRect::builder()
+        .x(-200.0)
+        .y(0.0)
+        .width(120.0)
+        .height(90.0)
+        .build();
     assert!(plan(region, host(), CopyBounds::of_slot(region, (120, 90))).is_none());
 }

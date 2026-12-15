@@ -8,7 +8,7 @@ use crate::foundation::{
     Anchor, Key, LayerPaint, LayoutPresence, Margin, Position, Sizing, Transform, ZIndex,
 };
 use crate::reactive::prop::Prop;
-use crate::tree::binding::NodeBindings;
+use crate::tree::binding::{DynamicBindings, NodeBindings};
 use crate::tree::{DirtyFlags, NodeId};
 use std::rc::Rc;
 
@@ -266,20 +266,20 @@ impl ElementNode for SurfaceElement {
         // The rule the box states about each dimension, arm included: a gated arm speaks over the
         // base while it holds and says nothing when it does not, so the base is captured here. A
         // plain `w=` is the base itself, which is why the two arms differ by one closure.
-        let width_bound = match &p.width_when {
-            Some(gate) => {
-                let base = stated_rule(&p.width, store.width.clone(), &style_before, true);
-                Some(gated(gate, base))
-            }
-            None => p.width.as_ref().and_then(Prop::dynamic_closure),
-        };
-        let height_bound = match &p.height_when {
-            Some(gate) => {
-                let base = stated_rule(&p.height, store.height.clone(), &style_before, false);
-                Some(gated(gate, base))
-            }
-            None => p.height.as_ref().and_then(Prop::dynamic_closure),
-        };
+        let width_bound = dimension_binding(
+            &p.width,
+            p.width_when.as_ref(),
+            store.width.clone(),
+            &style_before,
+            true,
+        );
+        let height_bound = dimension_binding(
+            &p.height,
+            p.height_when.as_ref(),
+            store.height.clone(),
+            &style_before,
+            false,
+        );
         store.width = width_bound.clone();
         store.height = height_bound.clone();
         if let Some(c) = p.presence.as_ref().and_then(Prop::dynamic_closure) {
@@ -296,54 +296,17 @@ impl ElementNode for SurfaceElement {
         }
         // The mode: the arm while it holds, the box's own otherwise — captured as a rule for the same
         // reason a size is, because the base is whatever the body stated and only this pass can see it.
-        let position_base = p
-            .position
-            .as_ref()
-            .map(|prop| prop.evaluate())
-            .unwrap_or(style_before.position);
-        let position_rule = match &p.position_when {
-            Some(gate) => {
-                let gate = gate.clone();
-                Some(Rc::new(move || gate.resolve().unwrap_or(position_base))
-                    as Rc<dyn Fn() -> Position>)
-            }
-            None => p.position.as_ref().and_then(Prop::dynamic_closure),
-        };
+        let position_rule = position_binding(p, &style_before);
         store.position = position_rule.clone();
         // The box's margin is a rule when a part of it is live or an arm writes one: the statement
         // the caller made merges over whatever the body said, and an arm that goes off withdraws with
         // no rebuild because the merge's identity is what it contributes then.
-        let margin_rule = p.margin.is_dynamic().then(|| {
-            let base: Rc<dyn Fn() -> Margin> = match &store.margin {
-                Some(inner) => inner.clone(),
-                None => {
-                    let stated = style_before.margin;
-                    Rc::new(move || stated)
-                }
-            };
-            let part = p.margin.clone();
-            Rc::new(move || base().merged(part.evaluate())) as Rc<dyn Fn() -> Margin>
-        });
+        let margin_rule = margin_binding(p, &store, &style_before);
         store.margin = margin_rule.clone();
         // The painted arms: the body's own paint with the active arms applied over it, recomputed on
         // the paint lane. Captured from what the inner reconcile just wrote, so "the body's paint" is
         // literally the paint the body stated rather than a second guess at it.
-        if !p.paint_when.is_empty() {
-            let base: Rc<dyn Fn() -> LayerPaint> = match &store.paint {
-                Some(inner) => Rc::clone(inner),
-                None => {
-                    let stated = style_before.paint.clone();
-                    Rc::new(move || stated.clone())
-                }
-            };
-            let arms = p.paint_when.clone();
-            store.paint = Some(Rc::new(move || {
-                let mut paint = base();
-                let borrowed = arms.iter().collect::<Vec<_>>();
-                crate::dsl::apply_arms(&borrowed, &mut paint);
-                paint
-            }));
-        }
+        store.paint = paint_binding(p, &store, &style_before);
         store.pose = pose.is_bound().then_some(pose);
         // The subscriptions are read off the store rather than off the props that filled it: a slot
         // that holds a rule is a slot the frame has to re-resolve, so a field added to the store is
@@ -453,6 +416,79 @@ impl ElementNode for SurfaceElement {
         );
         id
     }
+}
+
+fn dimension_binding(
+    prop: &Option<Prop<Sizing>>,
+    gate: Option<&SurfaceGate<Sizing>>,
+    existing: Option<Rc<dyn Fn() -> Sizing>>,
+    style: &crate::tree::style::NodeStyle,
+    is_width: bool,
+) -> Option<Rc<dyn Fn() -> Sizing>> {
+    match gate {
+        Some(gate) => Some(gated(gate, stated_rule(prop, existing, style, is_width))),
+        None => prop.as_ref().and_then(Prop::dynamic_closure),
+    }
+}
+
+fn position_binding(
+    props: &SurfaceProps,
+    style: &crate::tree::style::NodeStyle,
+) -> Option<Rc<dyn Fn() -> Position>> {
+    let base = props
+        .position
+        .as_ref()
+        .map(Prop::evaluate)
+        .unwrap_or(style.position);
+    match &props.position_when {
+        Some(gate) => {
+            let gate = gate.clone();
+            Some(Rc::new(move || gate.resolve().unwrap_or(base)))
+        }
+        None => props.position.as_ref().and_then(Prop::dynamic_closure),
+    }
+}
+
+fn margin_binding(
+    props: &SurfaceProps,
+    store: &DynamicBindings,
+    style: &crate::tree::style::NodeStyle,
+) -> Option<Rc<dyn Fn() -> Margin>> {
+    props.margin.is_dynamic().then(|| {
+        let base: Rc<dyn Fn() -> Margin> = match &store.margin {
+            Some(inner) => inner.clone(),
+            None => {
+                let stated = style.margin;
+                Rc::new(move || stated)
+            }
+        };
+        let part = props.margin.clone();
+        Rc::new(move || base().merged(part.evaluate())) as Rc<dyn Fn() -> Margin>
+    })
+}
+
+fn paint_binding(
+    props: &SurfaceProps,
+    store: &DynamicBindings,
+    style: &crate::tree::style::NodeStyle,
+) -> Option<Rc<dyn Fn() -> LayerPaint>> {
+    if props.paint_when.is_empty() {
+        return store.paint.clone();
+    }
+    let base: Rc<dyn Fn() -> LayerPaint> = match &store.paint {
+        Some(inner) => Rc::clone(inner),
+        None => {
+            let stated = style.paint.clone();
+            Rc::new(move || stated.clone())
+        }
+    };
+    let arms = props.paint_when.clone();
+    Some(Rc::new(move || {
+        let mut paint = base();
+        let borrowed = arms.iter().collect::<Vec<_>>();
+        crate::dsl::apply_arms(&borrowed, &mut paint);
+        paint
+    }))
 }
 
 /// The rule the box states about one dimension when no gated arm is speaking: the caller's `w=`,

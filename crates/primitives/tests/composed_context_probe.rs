@@ -14,8 +14,8 @@ use std::rc::Rc;
 
 use riode_core::dsl::{Element, IntoElement};
 use riode_core::reactive::context::{Ctx, Data};
-use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::reactive::prop::Prop;
+use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::incident::incidents;
 use riode_core::runtime::Engine;
 use riode_core::tree::NodeId;
@@ -28,7 +28,12 @@ fn mounted(build: impl FnOnce(&Cx) -> Element) -> Engine {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed("root", || build(&cx));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 400);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(400)
+        .height(400)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -47,10 +52,7 @@ fn leaf_width(engine: &Engine) -> f32 {
             }
             stack.extend(children);
         }
-        arena
-            .get(found.expect("a leaf"))
-            .resolved_rect
-            .width
+        arena.get(found.expect("a leaf")).resolved_rect.width
     })
 }
 

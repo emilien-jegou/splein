@@ -7,12 +7,14 @@
 //! box chain could not pass and the pyramid must: a box filter's transition width does not
 //! scale with `sigma` the way a Gaussian's does.
 
-use riode::foundation::{Chain, Color, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect};
+use riode::foundation::{
+    Chain, Color, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect,
+};
+use riode::paint::Fill;
 use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
-use riode::paint::Fill;
 
 const W: u32 = 480;
 const H: u32 = 320;
@@ -23,8 +25,6 @@ const STEP_X: f32 = 240.0;
 const ROW: usize = 160;
 /// The roadmap allows 15 % on the measured width.
 const TOLERANCE: f32 = 0.05;
-
-
 
 /// Samples the capture through `blur_lod(sigma)` and writes it straight out.
 struct BlurProbe {
@@ -73,21 +73,45 @@ impl Pass for BlurProbe {
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+    );
     damage
 }
-
 
 fn scene(sigma: f32) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         Point::ZERO,
     );
-    for (x, width, color) in [(0.0, STEP_X, 0x000000u32), (STEP_X, W as f32 - STEP_X, 0xFFFFFF)] {
+    for (x, width, color) in [
+        (0.0, STEP_X, 0x000000u32),
+        (STEP_X, W as f32 - STEP_X, 0xFFFFFF),
+    ] {
         chunk.push(SceneCommand::DrawSurface {
-            rect: ResolvedRect::new(x, 0.0, width, H as f32),
-            extent: ResolvedRect::new(x, 0.0, width, H as f32),
+            rect: ResolvedRect::builder()
+                .x(x)
+                .y(0.0)
+                .width(width)
+                .height(H as f32)
+                .build(),
+            extent: ResolvedRect::builder()
+                .x(x)
+                .y(0.0)
+                .width(width)
+                .height(H as f32)
+                .build(),
             paint: LayerPaint {
                 surface: Some(Fill::solid(color).into()),
                 ..LayerPaint::default()
@@ -96,16 +120,36 @@ fn scene(sigma: f32) -> Scene {
     }
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
-        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
-        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        rect: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
         paint: LayerPaint {
             composite: Some(Chain::from_boxes(vec![Box::new(BlurProbe { sigma })])),
             ..LayerPaint::default()
         },
     });
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
-        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        rect: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(Color::hex_alpha(0xFFFFFF, 0.0)).into()),
             ..LayerPaint::default()
@@ -147,7 +191,9 @@ fn crossing(pixels: &[u8], level: f32, from: usize, to: usize) -> f32 {
 
 fn render(sigma: f32) -> Vec<u8> {
     pollster::block_on(async {
-        let gpu = WgpuContext::init_headless(W, H).await.expect("headless gpu");
+        let gpu = WgpuContext::init_headless(W, H)
+            .await
+            .expect("headless gpu");
         let mut renderer = WgpuRenderer::new(gpu);
         renderer
             .render_scene_offscreen(&scene(sigma), Color::hex(0xFFFFFF), &full_damage())
@@ -194,5 +240,8 @@ fn the_transition_is_not_the_sharp_edge() {
     let span = hi - lo;
     let measured = crossing(&pixels, lo + 0.9 * span, scan.start, scan.end)
         - crossing(&pixels, lo + 0.1 * span, scan.start, scan.end);
-    assert!(measured > 4.0, "sigma 8 blurred the step by only {measured:.1} px");
+    assert!(
+        measured > 4.0,
+        "sigma 8 blurred the step by only {measured:.1} px"
+    );
 }

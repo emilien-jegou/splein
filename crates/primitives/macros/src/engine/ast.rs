@@ -35,7 +35,7 @@ pub(crate) fn condition_expression(
     conditional: &ConditionalAttribute,
     exposed: &HashMap<String, TokenStream2>,
 ) -> syn::Result<TokenStream2> {
-    #[allow(clippy::too_many_arguments)] // One condition grammar, read at once: the arm's shape has this many parts.
+    #[allow(clippy::too_many_arguments)] // The six pieces together are one parsed predicate and its name resolver.
     fn predicate(
         negated: Option<&syn::Token![!]>,
         key: &NodeName,

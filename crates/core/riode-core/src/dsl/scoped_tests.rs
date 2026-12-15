@@ -3,14 +3,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::component::scoped;
-use super::core_props::CoreProps;
-use super::element::{Element, ElementNode};
-use super::reconcile_ctx::ReconcileCtx;
 use super::super::foundation::Key;
 use super::super::reactive::context::{Ctx, Data};
 use super::super::reactive::{ReactiveRuntime, Signal};
 use super::super::tree::{LayoutNode, NodeId};
+use super::component::scoped;
+use super::core_props::CoreProps;
+use super::element::{Element, ElementNode};
+use super::reconcile_ctx::ReconcileCtx;
 
 /// The smallest element a body can return: a scope's subject is *when* the body runs, not what it
 /// builds, so a bare node keeps the probe about the scope.
@@ -45,7 +45,11 @@ fn scoped_makes_a_grant_live_while_the_body_builds() {
         Element::new(Bare)
     });
 
-    assert_eq!(*seen.borrow(), "dark", "the body read the grant while it built");
+    assert_eq!(
+        *seen.borrow(),
+        "dark",
+        "the body read the grant while it built"
+    );
     drop(element);
 }
 

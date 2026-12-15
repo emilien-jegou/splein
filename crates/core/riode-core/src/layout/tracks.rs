@@ -136,7 +136,8 @@ pub(crate) fn resolve(expanded: &[Track], input: TrackInput<'_>) -> Resolved {
                 .sum();
             let space = (available - gaps - explicit).max(0.0);
             if weight_sum > 0.0 {
-                for (index, share) in bounded_share(space, &weights, &floors, &ceilings).iter()
+                for (index, share) in bounded_share(space, &weights, &floors, &ceilings)
+                    .iter()
                     .enumerate()
                 {
                     if weights[index] > 0.0 {
@@ -173,11 +174,7 @@ pub(crate) fn resolve(expanded: &[Track], input: TrackInput<'_>) -> Resolved {
         }
         starts.push(cursor);
     }
-    Resolved {
-        starts,
-        sizes,
-        gap,
-    }
+    Resolved { starts, sizes, gap }
 }
 
 /// Hands the float remainder of a division to the last track that could take it.
@@ -234,7 +231,11 @@ pub(crate) fn implicit(
     stated_total: f32,
     offered: Offered,
 ) -> SmallVec<[f32; 8]> {
-    let Offered { extent, gap, window } = offered;
+    let Offered {
+        extent,
+        gap,
+        window,
+    } = offered;
     let count = intrinsic.len();
     if count == 0 {
         return SmallVec::new();
@@ -246,8 +247,14 @@ pub(crate) fn implicit(
     };
     // The gap before the first implicit track is a gap like any other, and it belongs to the stated
     // stack rather than to the share.
-    let before = if stated_total > 0.0 { gap.max(0.0) } else { 0.0 };
-    let available = extent.is_finite().then(|| (extent - stated_total - before).max(0.0));
+    let before = if stated_total > 0.0 {
+        gap.max(0.0)
+    } else {
+        0.0
+    };
+    let available = extent
+        .is_finite()
+        .then(|| (extent - stated_total - before).max(0.0));
     let expanded = vec![track.clone(); count];
     let resolved = resolve(
         &expanded,
@@ -275,7 +282,13 @@ pub(crate) fn reads_content(track: &Track, kind: Intrinsic) -> bool {
         (Track::Fit, Intrinsic::Preferred)
             | (Track::FitMin, Intrinsic::Min)
             | (Track::FitMax, Intrinsic::Max)
-            | (Track::Clamp { min: Floor::Fit, .. }, Intrinsic::Preferred)
+            | (
+                Track::Clamp {
+                    min: Floor::Fit,
+                    ..
+                },
+                Intrinsic::Preferred
+            )
     )
 }
 
@@ -409,12 +422,7 @@ fn size_of(track: &Track) -> Option<Size> {
 ///
 /// A weighted track already took the free space, so there is nothing to distribute and the answer
 /// is zero — the same rule the item allocator follows.
-fn offsets(
-    distribution: Distribution,
-    free: f32,
-    count: usize,
-    weight_sum: f32,
-) -> (f32, f32) {
+fn offsets(distribution: Distribution, free: f32, count: usize, weight_sum: f32) -> (f32, f32) {
     if weight_sum > 0.0 || free <= 0.0 || count == 0 {
         return (0.0, 0.0);
     }

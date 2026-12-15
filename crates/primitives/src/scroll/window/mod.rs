@@ -6,8 +6,8 @@ use super::tracks::ScrollTrack;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::ChildSegment;
 use riode_core::reactive::computed::Computed;
-use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::hooks::{current_scope, no_scope};
+use riode_core::reactive::ReactiveRuntime;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -159,17 +159,17 @@ impl ScrollWindow {
 
     /// The extent each axis reported, in content pixels: the ratcheted value on an open axis.
     pub fn extent(&self) -> (f64, f64) {
-        self.derived().extent.get()
+        (self.derived().extent)()
     }
 
     /// The mounted indices, overscan included — what the segment builds.
     pub fn range(&self) -> CoordRange {
-        self.derived().window.get()
+        (self.derived().window)()
     }
 
     /// The visible indices, overscan excluded — for a status line or a minimap.
     pub fn visible(&self) -> CoordRange {
-        self.derived().visible.get()
+        (self.derived().visible)()
     }
 
     /// The height the content box must state, in content pixels. For an open row axis this is the

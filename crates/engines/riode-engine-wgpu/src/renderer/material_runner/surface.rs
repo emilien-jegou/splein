@@ -132,10 +132,8 @@ impl<'a> MaterialRunner<'a> {
         {
             let index = u32::try_from(index).ok()?;
             let geo_data = self.geo_frame(draw, &placement);
-            self.buffers.stage_geo(
-                geo + index * slot,
-                bytemuck::cast_slice(&geo_data),
-            );
+            self.buffers
+                .stage_geo(geo + index * slot, bytemuck::cast_slice(&geo_data));
             if let Some(base) = uniforms {
                 let lanes = self.payload(draw, &placement, composed, instanced);
                 self.buffers.stage_uniform(
@@ -159,28 +157,30 @@ impl<'a> MaterialRunner<'a> {
         placement: &Placement,
     ) -> [f32; crate::compose::ELEMENT_GEO_LANES] {
         let capture = draw.capture;
-        crate::compose::ElementGeoFrame::for_paint(
-            placement.region,
-            placement.content,
-            [self.sw as f32, self.sh as f32],
-            self.scale,
-            [self.origin.x, self.origin.y],
-            capture.map_or(crate::compose::ElementGeoFrame::NO_CAPTURE, |c| {
-                [
-                    c.rect.origin.x,
-                    c.rect.origin.y,
-                    c.rect.extent.0 as f32,
-                    c.rect.extent.1 as f32,
-                ]
-            }),
+        crate::compose::ElementGeoFrame::for_paint()
+            .quad(placement.region)
+            .node(placement.content)
+            .surface([self.sw as f32, self.sh as f32])
+            .scale(self.scale)
+            .origin([self.origin.x, self.origin.y])
+            .capture(
+                capture.map_or(crate::compose::ElementGeoFrame::NO_CAPTURE, |c| {
+                    [
+                        c.rect.origin.x,
+                        c.rect.origin.y,
+                        c.rect.extent.0 as f32,
+                        c.rect.extent.1 as f32,
+                    ]
+                }),
+            )
             // One texel per device pixel when nothing is bound: a capture that does not exist
             // cannot shift any level.
-            capture.map_or(1.0, |c| c.rect.ratio),
+            .capture_ratio(capture.map_or(1.0, |c| c.rect.ratio))
             // What a read outside the capture means (II.10.1). The paint declares it; every
             // capture read in a composed module goes through it.
-            draw.paint.boundary.id(),
-        )
-        .lanes()
+            .boundary(draw.paint.boundary.id())
+            .call()
+            .lanes()
     }
 
     /// One element's payload lanes.
@@ -205,28 +205,28 @@ impl<'a> MaterialRunner<'a> {
         // for — the `baseline` backend clamps `radius * dpr` to 0 and the `verbatim` one folds the
         // corners to 0 outright. The composite phase always resolved (`effect.rs`), which is why only
         // a pass in these two phases ever saw it.
-        let geo = draw
-            .stage_geo
-            .filter(|_| !instanced)
-            .unwrap_or_else(|| {
-                let dpr = self.scale.max(f32::EPSILON);
-                draw.paint.resolve_shape_geo(riode_core::foundation::Geo::new(
-                    placement.content.width / dpr,
-                    placement.content.height / dpr,
+        let geo = draw.stage_geo.filter(|_| !instanced).unwrap_or_else(|| {
+            let dpr = self.scale.max(f32::EPSILON);
+            draw.paint
+                .resolve_shape_geo(riode_core::foundation::Geo::new(
+                    [
+                        placement.content.width / dpr,
+                        placement.content.height / dpr,
+                    ],
                     [0.0; 4],
                     0.0,
                 ))
-            });
-        crate::compose::write_group_uniforms(
-            draw.paint,
-            draw.phase,
-            draw.group,
+        });
+        crate::compose::write_group_uniforms()
+            .paint(draw.paint)
+            .phase(draw.phase)
+            .group(draw.group)
             // The surface's factor travels with the geometry: a pass that holds a device unit
             // resolves it here, and nothing earlier could have.
-            &geo.with_density(self.density),
-            &mut lanes,
-            self.fusion,
-        );
+            .geo(&geo.with_density(self.density))
+            .lanes(&mut lanes)
+            .fusion(self.fusion)
+            .call();
         lanes
     }
 

@@ -63,7 +63,11 @@ impl Inspector {
     /// The box under the cursor, if the cursor is over any sampled box.
     fn hovered(&self) -> Option<usize> {
         let (x, y) = self.cursor_physical?;
-        model::pick_at(&self.boxes, logical(x / self.scale as f64), logical(y / self.scale as f64))
+        model::pick_at(
+            &self.boxes,
+            logical(x / self.scale as f64),
+            logical(y / self.scale as f64),
+        )
     }
 
     /// Draws one line of HUD text on a dark badge whose top-left is `at`.
@@ -71,14 +75,21 @@ impl Inspector {
         let Some((run, width, height)) = shape_text(text) else {
             return;
         };
-        let badge = ResolvedRect::new(
-            at.x - report::LABEL_PAD,
-            at.y - report::LABEL_PAD,
-            width + report::LABEL_PAD * 2.0,
-            height + report::LABEL_PAD * 2.0,
-        );
+        let badge = ResolvedRect::builder()
+            .x(at.x - report::LABEL_PAD)
+            .y(at.y - report::LABEL_PAD)
+            .width(width + report::LABEL_PAD * 2.0)
+            .height(height + report::LABEL_PAD * 2.0)
+            .build();
         paint.record(badge, |chunk| {
-            for command in commands::label(badge, at, run, Color::hex(BADGE), ink) {
+            for command in commands::label()
+                .badge(badge)
+                .origin(at)
+                .run(run)
+                .badge_color(Color::hex(BADGE))
+                .ink(ink)
+                .call()
+            {
                 chunk.push(command);
             }
         });
@@ -101,19 +112,23 @@ impl Inspector {
         let Some((run, width, height)) = shape_text(&text) else {
             return;
         };
-        let logical = report::label_rect(
-            &text,
-            width,
-            logical(cursor_x / self.scale as f64) + CURSOR_OFFSET,
-            logical(cursor_y / self.scale as f64) + CURSOR_OFFSET,
-            caps.viewport,
-        );
-        let origin = Point::new(
-            logical.x + report::LABEL_PAD,
-            logical.y + report::LABEL_PAD,
-        );
+        let logical = report::label_rect()
+            .text(&text)
+            .shaped_width(width)
+            .x(logical(cursor_x / self.scale as f64) + CURSOR_OFFSET)
+            .y(logical(cursor_y / self.scale as f64) + CURSOR_OFFSET)
+            .viewport(caps.viewport)
+            .call();
+        let origin = Point::new(logical.x + report::LABEL_PAD, logical.y + report::LABEL_PAD);
         paint.record(logical, |chunk| {
-            for command in commands::label(logical, origin, run, Color::hex(BADGE), Color::hex(INK)) {
+            for command in commands::label()
+                .badge(logical)
+                .origin(origin)
+                .run(run)
+                .badge_color(Color::hex(BADGE))
+                .ink(Color::hex(INK))
+                .call()
+            {
                 chunk.push(command);
             }
         });
@@ -134,11 +149,22 @@ impl Inspector {
             let Some((run, width, readout_height)) = shape_text(readout) else {
                 continue;
             };
-            let below = report::label_rect(readout, width, logical.x, top, caps.viewport);
+            let below = report::label_rect()
+                .text(readout)
+                .shaped_width(width)
+                .x(logical.x)
+                .y(top)
+                .viewport(caps.viewport)
+                .call();
             paint.record(below, |chunk| {
                 let origin = Point::new(below.x + report::LABEL_PAD, below.y + report::LABEL_PAD);
-                for command in
-                    commands::label(below, origin, run, Color::hex(BADGE), Color::hex(INK))
+                for command in commands::label()
+                    .badge(below)
+                    .origin(origin)
+                    .run(run)
+                    .badge_color(Color::hex(BADGE))
+                    .ink(Color::hex(INK))
+                    .call()
                 {
                     chunk.push(command);
                 }
@@ -160,7 +186,12 @@ impl AppExtension for Inspector {
         }
         self.scale = engine.scale_factor();
         let (width, height) = engine.logical_size();
-        let viewport = ResolvedRect::new(0.0, 0.0, width as f32, height as f32);
+        let viewport = ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(width as f32)
+            .height(height as f32)
+            .build();
         self.boxes = engine
             .nodes()
             .with_arena(|arena, root| model::sample_boxes(arena, root, viewport));
@@ -239,8 +270,11 @@ fn shape_text(text: &str) -> Option<(Arc<GlyphRun>, f32, f32)> {
         size: report::LABEL_SIZE,
         ..riode_primitives::text::TextConfig::default()
     };
-    let layout =
-        riode_primitives::text::shared_text().shape_config(&config, Constraints::UNCONSTRAINED, false);
+    let layout = riode_primitives::text::shared_text().shape_config(
+        &config,
+        Constraints::UNCONSTRAINED,
+        false,
+    );
     (!layout.total_size.width.is_zero()).then(|| {
         (
             Arc::clone(&layout.run),

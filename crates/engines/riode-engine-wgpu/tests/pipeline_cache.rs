@@ -13,11 +13,11 @@
 mod common;
 
 use common::{full_damage, paint, renderer_with};
-use riode_engine_wgpu::{PipelineCache, RenderOptions};
-use std::path::Path;
 use riode_core::foundation::{LayerPaint, Point, ResolvedRect};
 use riode_core::scene::scene::Scene;
+use riode_engine_wgpu::{PipelineCache, RenderOptions};
 use riode_primitives::Fill;
+use std::path::Path;
 
 /// One process's worth of work: open a context, build the renderer (which compiles every base
 /// pipeline), render one frame, read it back.
@@ -28,12 +28,27 @@ fn frame(dir: &Path) -> (Vec<u8>, Option<u64>, Option<std::path::PathBuf>) {
     });
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(common::WIDTH as f32)
+            .height(common::HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(riode_core::scene::command::SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(8.0, 8.0, 40.0, 24.0),
-        extent: ResolvedRect::new(8.0, 8.0, 40.0, 24.0),
+        rect: ResolvedRect::builder()
+            .x(8.0)
+            .y(8.0)
+            .width(40.0)
+            .height(24.0)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(8.0)
+            .y(8.0)
+            .width(40.0)
+            .height(24.0)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(0x3366CC).into()),
             ..LayerPaint::default()
@@ -42,7 +57,10 @@ fn frame(dir: &Path) -> (Vec<u8>, Option<u64>, Option<std::path::PathBuf>) {
     scene.push_chunk(chunk);
     let pixels = paint(&mut renderer, &mut readback, &scene, &full_damage());
     let seeded = renderer.gpu().pipeline_cache_seeded_bytes();
-    let path = renderer.gpu().pipeline_cache_path().map(|p| p.to_path_buf());
+    let path = renderer
+        .gpu()
+        .pipeline_cache_path()
+        .map(|p| p.to_path_buf());
     (pixels, seeded, path)
 }
 
@@ -68,19 +86,16 @@ fn the_second_start_is_seeded_by_the_first_ones_write_back() {
 
     // The write-back is inside the render path, but it is debounced; ask explicitly so the
     // assertion does not depend on the frame having crossed the interval.
-    let written = std::fs::read(&path).unwrap_or_else(|e| {
-        panic!(
-            "the cache was not written back to {}: {e}",
-            path.display()
-        )
-    });
-    assert!(
-        !written.is_empty(),
-        "the write-back produced an empty file"
-    );
+    let written = std::fs::read(&path)
+        .unwrap_or_else(|e| panic!("the cache was not written back to {}: {e}", path.display()));
+    assert!(!written.is_empty(), "the write-back produced an empty file");
 
     let (warm_pixels, warm_seeded, warm_path) = frame(&dir);
-    assert_eq!(warm_path.as_deref(), Some(path.as_path()), "one file per adapter");
+    assert_eq!(
+        warm_path.as_deref(),
+        Some(path.as_path()),
+        "one file per adapter"
+    );
     assert_eq!(
         warm_seeded,
         Some(written.len() as u64),

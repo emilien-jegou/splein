@@ -1,7 +1,6 @@
 // Responsibility: Pins that a source's blank lines survive shaping — the line count is the source's,
 // not a cleanup's.
 
-
 /// The lines one paragraph shapes to: the count, and how tall the paragraph claims to be.
 fn shape(content: &str) -> (usize, f32) {
     let ctx = crate::text::TextContext::new();
@@ -55,7 +54,10 @@ fn a_blank_line_costs_a_line_of_height() {
     let (_, one) = shape("a");
     let (_, two) = shape("a\n");
     let (_, three) = shape("a\n\n");
-    assert!(two > one, "a trailing newline added no height: {two} vs {one}");
+    assert!(
+        two > one,
+        "a trailing newline added no height: {two} vs {one}"
+    );
     assert!(
         three > two,
         "a deliberate blank line added no height: {three} vs {two}"

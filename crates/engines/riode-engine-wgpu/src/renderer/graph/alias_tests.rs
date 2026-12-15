@@ -4,7 +4,12 @@ use super::plan::GroupRecord;
 use super::*;
 
 fn region() -> ResolvedRect {
-    ResolvedRect::new(0.0, 0.0, 64.0, 64.0)
+    ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(64.0)
+        .height(64.0)
+        .build()
 }
 
 fn layer_spec() -> ResourceSpec {
@@ -108,7 +113,11 @@ fn targets_stay_out_of_the_packing() {
     let mut plan = FramePlan::new(320, 200);
     plan.record_layer(0, layer_spec(), None);
     plan.record_group(plain(0));
-    assert_eq!(plan.census().packed_bytes, 0, "a layer's content draws, it is not packed");
+    assert_eq!(
+        plan.census().packed_bytes,
+        0,
+        "a layer's content draws, it is not packed"
+    );
 }
 
 #[test]

@@ -20,7 +20,7 @@ use riode_core::render::DamageRegion;
 use riode_core::scene::command::{LayerId, SceneCommand};
 use riode_core::scene::scene::Scene;
 use riode_core::scene::SceneChunk;
-use riode_engine_wgpu::{set_encode_census_enabled, WgpuRenderer, ReadbackBuffer};
+use riode_engine_wgpu::{set_encode_census_enabled, ReadbackBuffer, WgpuRenderer};
 use riode_primitives::Fill;
 
 /// The card: small enough that its capture rect leaves most of the frame out of it.
@@ -29,7 +29,12 @@ const CARD: (f32, f32, f32, f32) = (120.0, 80.0, 120.0, 90.0);
 const CORNER: (f32, f32, f32, f32) = (8.0, 8.0, 24.0, 24.0);
 
 fn rect(r: (f32, f32, f32, f32)) -> ResolvedRect {
-    ResolvedRect::new(r.0, r.1, r.2, r.3)
+    ResolvedRect::builder()
+        .x(r.0)
+        .y(r.1)
+        .width(r.2)
+        .height(r.3)
+        .build()
 }
 
 fn damage(r: (f32, f32, f32, f32)) -> DamageRegion {
@@ -54,7 +59,12 @@ fn surface(r: ResolvedRect, color: u32) -> SceneCommand {
 /// A page, and a frosted card over it in its own layer-carrying chunk.
 fn scene(page_color: u32) -> Scene {
     let mut scene = Scene::new();
-    let viewport = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let viewport = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build();
 
     let mut page = scene.new_chunk(viewport, Point::ZERO);
     page.push(surface(viewport, page_color));
@@ -76,7 +86,12 @@ fn scene(page_color: u32) -> Scene {
     });
     // The card's own content: nothing visible, but enough for the layer to have a body.
     card_chunk.push(surface(
-        ResolvedRect::new(CARD.0 + 8.0, CARD.1 + 8.0, 20.0, 10.0),
+        ResolvedRect::builder()
+            .x(CARD.0 + 8.0)
+            .y(CARD.1 + 8.0)
+            .width(20.0)
+            .height(10.0)
+            .build(),
         0x203040,
     ));
     card_chunk.push(SceneCommand::EndLayer { id: LayerId(7) });

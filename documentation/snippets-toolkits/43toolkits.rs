@@ -18,7 +18,7 @@ pub fn Pg43_Profile() -> impl IntoElement {
     view! {
         // a stored value driving a text size: the two hooks feed one view
         <text fs={if compact() { 12 } else { 15 }}>
-            {(profile.data)().unwrap_or_default()}
+            {profile.data.get().unwrap_or_default()}
         </text>
     }
 }

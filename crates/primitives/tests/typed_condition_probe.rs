@@ -10,13 +10,15 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::dsl::axis::AxesGroup;
-use riode_core::foundation::Sizing;
-use riode_core::reactive::prop::Prop;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
-use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
+use riode_core::foundation::Sizing;
+use riode_core::reactive::prop::Prop;
+use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
+use riode_core::scene::{
+    chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink,
+};
 use riode_macros::{axes, component, expose};
 use riode_primitives_macros::view;
 
@@ -78,7 +80,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("gauge", || GaugeProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 400);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(400)
+            .height(400)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -101,8 +108,6 @@ mod probe {
         );
     }
 
-
-
     /// A value that mentions an axis is live: `w={@progress * 300.0}` cannot be a snapshot, or it
     /// would freeze at build time and look identical at the call site. The pass wraps the whole
     /// expression, so the box's width follows the child's own axis.
@@ -120,7 +125,7 @@ mod probe {
             <g
                 key={"track"}
                 @=axes
-               
+
                 w={@progress * 300.0 + 40.0}
                 h=20.0
                 fill=0x333333
@@ -146,7 +151,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("ruler", || RulerProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 200);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(600)
+            .height(200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -169,7 +179,6 @@ mod probe {
         );
     }
 
-
     /// The same read at a *call site*: `w={@progress * 300.0}` is the spelling a page shows, and the
     /// prop it lands on is the component's own (`Prop<Sizing>`), so the live value crosses the
     /// component boundary rather than staying inside the body.
@@ -182,7 +191,7 @@ mod probe {
             <g
                 key={"frame"}
                 @=axes
-               
+
                 w={w}
                 h=20.0
                 fill=0x333333
@@ -206,7 +215,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("sheet", || SheetProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 200);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(600)
+            .height(200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -220,7 +234,6 @@ mod probe {
         assert_eq!(width(&engine), 340.0, "the caller's prop followed the axis");
     }
 
-
     /// An override is checked against the declaration: `@progress={0.5}` writes a *number* where a
     /// bit was the only thing an override could write. The body's own arm is what proves the write
     /// reached the instance's axis, and typed — the box widens across `0.4` and not below it.
@@ -230,7 +243,7 @@ mod probe {
             <g
                 key={"dial"}
                 @=axes
-               
+
                 w=100.0
                 h=20.0
                 fill=0x333333
@@ -251,7 +264,12 @@ mod probe {
             }
             .into_element()
         });
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 200);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(600)
+            .height(200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -263,7 +281,6 @@ mod probe {
         assert_eq!(dial_width(0.5), 200.0, "0.5 is past 0.4");
         assert_eq!(dial_width(0.1), 100.0, "0.1 is not");
     }
-
 
     #[derive(Clone, PartialEq)]
     pub(crate) enum Flavor {
@@ -296,7 +313,7 @@ mod probe {
             <g
                 key={"row"}
                 @=axes
-               
+
                 w={@item.width}
                 h=20.0
                 fill=0x333333
@@ -321,7 +338,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("column", || ColumnProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 200);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(600)
+            .height(200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -354,7 +376,12 @@ mod probe {
             }
             .into_element()
         });
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(200)
+            .height(200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -384,7 +411,12 @@ mod probe {
         let handle = <MeterAxes as AxesGroup>::handle(&MeterAxes::default());
         let minted = handle.clone();
         let root: Element = cx.enter_keyed("meter", || MeterProps::props().axes(minted).build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 400);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(400)
+            .height(400)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();

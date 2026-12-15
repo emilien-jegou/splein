@@ -1,8 +1,8 @@
 // Responsibility: Proof of the handle's surface — events before mount, and the geometry a bound box
 // publishes.
 
-use super::*;
 use super::super::imports::{ambient_guard, use_memo, Cx};
+use super::*;
 use crate::foundation::snapshot::MeasuredElement;
 use crate::foundation::{Point, ResolvedRect};
 use crate::tree::{NodeId, TreeArena};
@@ -115,7 +115,12 @@ fn a_reading_follows_the_box_when_it_moves() {
     runtime.borrow().snapshot().put(
         slot,
         MeasuredElement {
-            rect: ResolvedRect::new(50.0, 20.0, 100.0, 40.0),
+            rect: ResolvedRect::builder()
+                .x(50.0)
+                .y(20.0)
+                .width(100.0)
+                .height(40.0)
+                .build(),
             children: Box::new([]),
         },
     );
@@ -166,7 +171,10 @@ fn a_memo_over_a_rect_reads_nothing_before_layout_and_never_follows_it() {
         },
     );
 
-    assert!(handle.rect().is_some(), "the direct read is the current frame");
+    assert!(
+        handle.rect().is_some(),
+        "the direct read is the current frame"
+    );
     assert!(
         !present.get(),
         "a memo is not a geometry subscription: the box appeared and the sample did not"

@@ -26,7 +26,7 @@ use riode_engine_wgpu::compose::{group_count, Fusion, GroupPhase};
 
 /// A card-sized geometry, so a port that fits its reach to the shape reports what it means.
 fn geo() -> Geo {
-    Geo::new(200.0, 120.0, [24.0; 4], 0.0)
+    Geo::new([200.0, 120.0], [24.0; 4], 0.0)
 }
 
 fn paint(pass: Box<dyn Pass>) -> LayerPaint {
@@ -131,10 +131,15 @@ fn every_port_declares_the_approximations_its_body_takes() {
         );
         // And the declaration reaches the trace: a group prints what its passes admit to, so a
         // silent shortcut is a *visible* one on the frame line.
-        let composed =
-            riode_engine_wgpu::compose::compose_group(&paint(pass), GroupPhase::Composite, 0, Fusion::Fused);
+        let composed = riode_engine_wgpu::compose::compose_group()
+            .paint(&paint(pass))
+            .phase(GroupPhase::Composite)
+            .group(0)
+            .fusion(Fusion::Fused)
+            .call();
         assert!(
-            composed.declaration().contains("encoded-body") == declared.contains(&Approximation::EncodedBody),
+            composed.declaration().contains("encoded-body")
+                == declared.contains(&Approximation::EncodedBody),
             "{name}: the composed group declares what its passes declared: {}",
             composed.declaration()
         );

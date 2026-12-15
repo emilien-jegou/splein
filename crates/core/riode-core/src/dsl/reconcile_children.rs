@@ -39,12 +39,12 @@ fn enter_mounted_child(
         composite: node.style.paint.composite.clone(),
         transform: node.state.core.declared_transform,
     };
-    let run = crate::dsl::presence_exit::ExitRun::start_entered(
-        declaration.transition,
-        declaration.targets,
-        base.clone(),
-        declaration.stagger.unwrap_or(0.0) * new_idx as f32,
-    );
+    let run = crate::dsl::presence_exit::ExitRun::start_entered()
+        .transition(declaration.transition)
+        .targets(declaration.targets)
+        .base(base.clone())
+        .stagger_secs(declaration.stagger.unwrap_or(0.0) * new_idx as f32)
+        .call();
     let rect = arena.get(child_id).resolved_rect;
     let (composite, transform) = run.paint(rect);
     if let Some(composite) = composite {
@@ -76,11 +76,8 @@ fn start_arrival(runtime: &Rc<RefCell<ReactiveRuntime>>, arena: &mut TreeArena, 
         return;
     };
     let base = departure_base(arena, child_id);
-    let run = crate::dsl::presence_exit::ExitRun::clock_entered(
-        arrival.completion.secs(),
-        base,
-        arrival,
-    );
+    let run =
+        crate::dsl::presence_exit::ExitRun::clock_entered(arrival.completion.secs(), base, arrival);
     arena.begin_enter(child_id, run);
     arena.mark_dirty(child_id, DirtyFlags::PAINT);
 }
@@ -89,14 +86,21 @@ fn start_arrival(runtime: &Rc<RefCell<ReactiveRuntime>>, arena: &mut TreeArena, 
 /// node joins the leaver list, its subtree learns through the
 /// container-provided context (not a callback), and it leaves interaction
 /// the moment removal is decided — no clicks on a ghost.
-fn start_exit_run(arena: &mut TreeArena, stale: NodeId, declaration: &crate::dsl::presence::ExitDeclaration) {
+fn start_exit_run(
+    arena: &mut TreeArena,
+    stale: NodeId,
+    declaration: &crate::dsl::presence::ExitDeclaration,
+) {
     let node = arena.get(stale);
     let base = crate::dsl::presence_exit::Base {
         composite: node.style.paint.composite.clone(),
         transform: node.state.core.declared_transform,
     };
-    let run =
-        crate::dsl::presence_exit::ExitRun::start(declaration.transition, declaration.targets, base);
+    let run = crate::dsl::presence_exit::ExitRun::start(
+        declaration.transition,
+        declaration.targets,
+        base,
+    );
     arena.begin_leave(stale, run);
     if let Some(leaving) = arena.get(stale).state.core.leave_signal {
         leaving.set(true);
@@ -116,7 +120,11 @@ fn start_exit_run(arena: &mut TreeArena, stale: NodeId, declaration: &crate::dsl
 /// Returns whether anything departs. When only a descendant declares, the removed box still takes
 /// a run — a zero one — because the purge has to have something to wait on and the flow contract
 /// belongs to the node that had a slot.
-fn start_departure(runtime: &Rc<RefCell<ReactiveRuntime>>, arena: &mut TreeArena, stale: NodeId) -> bool {
+fn start_departure(
+    runtime: &Rc<RefCell<ReactiveRuntime>>,
+    arena: &mut TreeArena,
+    stale: NodeId,
+) -> bool {
     let mut stack = vec![stale];
     let mut starts: Vec<(
         NodeId,
@@ -133,7 +141,11 @@ fn start_departure(runtime: &Rc<RefCell<ReactiveRuntime>>, arena: &mut TreeArena
         if arena.get(id).state.core.leaving.is_some() {
             continue;
         }
-        starts.push((id, arena.get(id).style.exit.clone(), self_departure(runtime, arena, id)));
+        starts.push((
+            id,
+            arena.get(id).style.exit.clone(),
+            self_departure(runtime, arena, id),
+        ));
     }
     if !starts
         .iter()
@@ -206,7 +218,8 @@ fn departure_base(arena: &TreeArena, id: NodeId) -> crate::dsl::presence_exit::B
 /// Reported per list rather than per child, and deduped by the incident registry, so a list that keeps
 /// its collision across frames files one entry rather than one per frame.
 fn report_duplicate_keys(parent: NodeId, keys: &[Option<crate::foundation::Key>]) {
-    let mut seen: std::collections::HashSet<&crate::foundation::Key> = std::collections::HashSet::new();
+    let mut seen: std::collections::HashSet<&crate::foundation::Key> =
+        std::collections::HashSet::new();
     for key in keys.iter().flatten() {
         if !seen.insert(key) {
             super::imports::note(

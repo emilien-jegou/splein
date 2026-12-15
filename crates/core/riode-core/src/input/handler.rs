@@ -103,7 +103,7 @@ impl<T> Handler<T> {
 ///
 /// #[component]
 /// fn Chip(#[prop(expand)] on: Listener, label: &'static str) -> impl IntoElement {
-///     view! { <g on:click={on.click}>{label}</g> }
+///     view! { <g on:click=on.click>{label}</g> }
 /// }
 ///
 /// <Chip on:click={move |_: &ClickInfo| saved.increment()} label="Save" />

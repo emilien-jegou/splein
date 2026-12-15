@@ -10,6 +10,7 @@ license.workspace = true
 name = "riode_inspector"
 
 [dependencies]
+bon = "3.10.3"
 # `devtools`: the inspector is the consumer of `Engine::pin_axis`, so the feature that door sits
 # behind is on for this crate by construction and off for everyone else. `default-features = false`
 # because this crate is inside `crates/riode/`: the facade's `--no-default-features` promise reaches

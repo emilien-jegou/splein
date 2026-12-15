@@ -4,14 +4,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use probe::FeedProps;
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Chain, Size};
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
-use riode_primitives::scroll::{open_extent, scroll_area, ExtentAxis, ScrollTrack};
-use probe::FeedProps;
-use riode_primitives_macros::view;
 use riode_macros::component;
+use riode_primitives::scroll::{open_extent, scroll_area, ExtentAxis, ScrollTrack};
+use riode_primitives_macros::view;
 
 /// One feed row, and a viewport showing two of them.
 const ROW_H: f32 = 200.0;
@@ -37,12 +37,12 @@ mod probe {
     pub fn Feed() -> impl IntoElement {
         let offset = use_signal(0.0f32);
         OFFSET.with(|slot| *slot.borrow_mut() = Some(offset));
-        let height = open_extent(
-            scroll_area(),
-            ScrollTrack::uniform(ROW_H),
-            ExtentAxis::Rows,
-            0.0,
-        );
+        let height = open_extent()
+            .area(scroll_area())
+            .track(ScrollTrack::uniform(ROW_H))
+            .axis(ExtentAxis::Rows)
+            .origin(0.0)
+            .call();
         view! {
             <col w="fill" h="fill">
                 <scroll
@@ -83,7 +83,12 @@ fn an_open_axis_states_an_extent_that_only_grows() {
     let offset = OFFSET
         .with(|slot| *slot.borrow())
         .expect("the probe's component ran and kept its offset");
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 400);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(600)
+        .height(400)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     settle(&mut engine);
 

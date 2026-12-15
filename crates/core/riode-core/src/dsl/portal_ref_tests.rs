@@ -2,11 +2,11 @@
 
 #[cfg(test)]
 mod portal_ref_tests {
+    use super::super::imports::{Engine, FrameReport};
+    use super::super::imports::{Key, Position, Size, Sizing, Transform};
     use super::super::portal::portal;
     use super::super::portal_ref::PortalRef;
-    use super::super::{ChildSegment, Element, ContainerDef};
-    use super::super::imports::{Engine, FrameReport};
-    use super::super::imports::{Key, Position, Sizing, Size, Transform};
+    use super::super::{ChildSegment, ContainerDef, Element};
     use std::rc::Rc;
 
     fn group(key: &'static str, w: f32, h: f32) -> ContainerDef {
@@ -200,5 +200,4 @@ mod portal_ref_tests {
         engine.frame();
         assert!(engine.rect(Key::from("portaled")).is_some());
     }
-
 }

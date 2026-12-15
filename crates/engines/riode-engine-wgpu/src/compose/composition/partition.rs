@@ -70,11 +70,12 @@ pub(super) fn passes_of<'a>(paint: &'a LayerPaint, phase: GroupPhase) -> Vec<&'a
             }
             passes
         }
-        GroupPhase::Composite => paint
-            .composite
-            .as_ref()
-            .map_or_else(Vec::new, |chain| {
-                chain.passes().iter().map(|pass| &**pass as &dyn Pass).collect()
-            }),
+        GroupPhase::Composite => paint.composite.as_ref().map_or_else(Vec::new, |chain| {
+            chain
+                .passes()
+                .iter()
+                .map(|pass| &**pass as &dyn Pass)
+                .collect()
+        }),
     }
 }

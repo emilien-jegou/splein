@@ -4,7 +4,18 @@ use super::*;
 
 /// The surface the captures are taken from: `1024 x 760` at one texel per device pixel.
 fn surface() -> LayerTarget {
-    ScenePassExecutor::layer_target(&ResolvedRect::new(0.0, 0.0, 1024.0, 760.0), true, 1024, 760, 1.0)
+    ScenePassExecutor::layer_target(
+        &ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(1024.0)
+            .height(760.0)
+            .build(),
+        true,
+        1024,
+        760,
+        1.0,
+    )
 }
 
 fn mib(target: LayerTarget) -> f32 {
@@ -21,7 +32,12 @@ fn mib(target: LayerTarget) -> f32 {
 #[test]
 fn a_capture_is_the_layers_rect_and_not_the_surface() {
     let parent = surface();
-    let rect = ResolvedRect::new(40.0, 30.0, 300.0, 200.0);
+    let rect = ResolvedRect::builder()
+        .x(40.0)
+        .y(30.0)
+        .width(300.0)
+        .height(200.0)
+        .build();
     let capture = ScenePassExecutor::capture_target(&rect, parent);
     assert_eq!(
         (capture.width, capture.height),
@@ -44,10 +60,24 @@ fn a_capture_is_the_layers_rect_and_not_the_surface() {
 #[test]
 fn two_rects_inside_one_class_share_an_allocation() {
     let parent = surface();
-    let first =
-        ScenePassExecutor::capture_target(&ResolvedRect::new(64.0, 64.0, 300.0, 200.0), parent);
-    let second =
-        ScenePassExecutor::capture_target(&ResolvedRect::new(70.0, 70.0, 290.0, 200.0), parent);
+    let first = ScenePassExecutor::capture_target(
+        &ResolvedRect::builder()
+            .x(64.0)
+            .y(64.0)
+            .width(300.0)
+            .height(200.0)
+            .build(),
+        parent,
+    );
+    let second = ScenePassExecutor::capture_target(
+        &ResolvedRect::builder()
+            .x(70.0)
+            .y(70.0)
+            .width(290.0)
+            .height(200.0)
+            .build(),
+        parent,
+    );
     assert_eq!(
         (first.width, first.height),
         (second.width, second.height),
@@ -64,8 +94,15 @@ fn two_rects_inside_one_class_share_an_allocation() {
 #[test]
 fn a_capture_at_the_edge_is_clipped_to_the_parent() {
     let parent = surface();
-    let capture =
-        ScenePassExecutor::capture_target(&ResolvedRect::new(900.0, 600.0, 300.0, 200.0), parent);
+    let capture = ScenePassExecutor::capture_target(
+        &ResolvedRect::builder()
+            .x(900.0)
+            .y(600.0)
+            .width(300.0)
+            .height(200.0)
+            .build(),
+        parent,
+    );
     assert_eq!(
         (capture.width, capture.height),
         (128, 184),
@@ -88,7 +125,12 @@ fn a_capture_at_the_edge_is_clipped_to_the_parent() {
 fn a_capture_origin_is_a_whole_number_of_parent_texels() {
     for q in [1.0f32, 0.5, 2.0] {
         let parent = ScenePassExecutor::layer_target(
-            &ResolvedRect::new(0.0, 0.0, 1024.0, 760.0),
+            &ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(1024.0)
+                .height(760.0)
+                .build(),
             true,
             1024,
             760,
@@ -99,8 +141,15 @@ fn a_capture_origin_is_a_whole_number_of_parent_texels() {
             origin: Point::new(8.0, 4.0),
             ..parent
         };
-        let capture =
-            ScenePassExecutor::capture_target(&ResolvedRect::new(50.0, 40.0, 300.0, 200.0), parent);
+        let capture = ScenePassExecutor::capture_target(
+            &ResolvedRect::builder()
+                .x(50.0)
+                .y(40.0)
+                .width(300.0)
+                .height(200.0)
+                .build(),
+            parent,
+        );
         for (edge, origin, limit) in [
             (capture.origin.x, parent.origin.x, parent.width),
             (capture.origin.y, parent.origin.y, parent.height),

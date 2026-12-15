@@ -11,9 +11,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::Engine;
 use super::super::super::input::FileDrop;
 use super::super::super::reactive::{Cx, Signal};
+use super::Engine;
 
 /// A headless engine with an empty tree, plus the signal `use_file_drop()` would have handed a view.
 fn engine_and_view() -> (Engine, Signal<FileDrop>) {
@@ -34,7 +34,10 @@ fn a_drag_published_by_the_runner_reaches_the_view() {
     hover.hover_over("/tmp/report.pdf".into());
     engine.publish_file_drop(hover);
 
-    assert!(view.get().is_hovering(), "a drop zone has to be able to light up");
+    assert!(
+        view.get().is_hovering(),
+        "a drop zone has to be able to light up"
+    );
     assert_eq!(
         view.get().hovering(),
         Some(std::path::Path::new("/tmp/report.pdf")),

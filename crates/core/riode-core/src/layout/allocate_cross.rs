@@ -173,20 +173,9 @@ mod tests {
             start: 10.0,
             end: 10.0,
         };
-        let percent = resolve_child_cross(
-            Alignment::Start,
-            200.0,
-            Size::Percent(0.5),
-            0.0,
-            margins,
-        );
-        let fixed = resolve_child_cross(
-            Alignment::Start,
-            200.0,
-            Size::Fixed(100.0),
-            0.0,
-            margins,
-        );
+        let percent =
+            resolve_child_cross(Alignment::Start, 200.0, Size::Percent(0.5), 0.0, margins);
+        let fixed = resolve_child_cross(Alignment::Start, 200.0, Size::Fixed(100.0), 0.0, margins);
 
         assert_eq!(percent.0, fixed.0);
     }
@@ -212,7 +201,10 @@ mod tests {
     #[test]
     fn a_justified_box_moves_through_the_room_it_was_given() {
         assert_eq!(justified_offset(Some(Alignment::Start), 300.0, 50.0), 0.0);
-        assert_eq!(justified_offset(Some(Alignment::Center), 300.0, 50.0), 125.0);
+        assert_eq!(
+            justified_offset(Some(Alignment::Center), 300.0, 50.0),
+            125.0
+        );
         assert_eq!(justified_offset(Some(Alignment::End), 300.0, 50.0), 250.0);
         assert_eq!(
             justified_offset(Some(Alignment::Stretch), 300.0, 300.0),

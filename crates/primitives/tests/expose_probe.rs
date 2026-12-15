@@ -9,12 +9,14 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use riode_core::dsl::axis::AxesGroup;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
-use riode_core::dsl::axis::AxesGroup;
-use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
+use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
+use riode_core::scene::{
+    chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink,
+};
 use riode_macros::{axes, component, expose};
 use riode_primitives::props::stroke as stroke_prop;
 use riode_primitives_macros::view;
@@ -74,8 +76,6 @@ mod probe {
         counter.materials
     }
 
-
-
     /// A typed axis: the declaration promises an `f32`, the body publishes whatever it measures,
     /// and the box derives its own condition from it in Rust. This is the half the DSL cannot
     /// spell yet (`if @progress > 0.8` needs `@name` in value position); the store is already
@@ -113,7 +113,12 @@ mod probe {
         let handle = <MeterAxes as AxesGroup>::handle(&MeterAxes::default());
         let minted = handle.clone();
         let root: Element = cx.enter_keyed("meter", || MeterProps::props().axes(minted).build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 400);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(400)
+            .height(400)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -147,9 +152,13 @@ mod probe {
         let cx = Cx::new(Rc::clone(&runtime));
         let handle = <PanelAxes as AxesGroup>::handle(&PanelAxes::default());
         let minted = handle.clone();
-        let root: Element =
-            cx.enter_keyed("panel", || PanelProps::props().axes(minted).build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 400);
+        let root: Element = cx.enter_keyed("panel", || PanelProps::props().axes(minted).build());
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(400)
+            .height(400)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -158,7 +167,10 @@ mod probe {
         engine.queue_pointer_up(10.0, 10.0);
         engine.advance(1.0 / 60.0);
         engine.frame();
-        assert!(handle.has("open"), "the press flipped the body's signal onto the axis");
+        assert!(
+            handle.has("open"),
+            "the press flipped the body's signal onto the axis"
+        );
     }
 
     #[test]
@@ -168,7 +180,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("host", || HostProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 400);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(400)
+            .height(400)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();

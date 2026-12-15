@@ -11,7 +11,12 @@ fn a_gliding_box() -> (TreeArena, ElementRef) {
     let mut arena = TreeArena::new();
     let id = arena.insert(LayoutNode::new(NodeKind::Group));
     let node = arena.get_mut(id);
-    node.resolved_rect = ResolvedRect::new(40.0, 0.0, 20.0, 20.0);
+    node.resolved_rect = ResolvedRect::builder()
+        .x(40.0)
+        .y(0.0)
+        .width(20.0)
+        .height(20.0)
+        .build();
     // The box has to be one that would glide, or there is nothing for a forget to land.
     node.style.layout_motion = true;
     arena.seed_motion(id, -20.0, 0.0);
@@ -31,7 +36,10 @@ fn node_of(arena: &TreeArena, handle: &ElementRef) -> NodeId {
 fn a_forget_lands_the_motion_in_flight() {
     let (mut arena, handle) = a_gliding_box();
     let id = node_of(&arena, &handle);
-    assert!(arena.get(id).layout_offset.is_some(), "the box starts mid-glide");
+    assert!(
+        arena.get(id).layout_offset.is_some(),
+        "the box starts mid-glide"
+    );
 
     forget(&handle);
     drain(&mut arena);
@@ -55,7 +63,10 @@ fn the_next_move_after_a_forget_arrives() {
         arena.get(id).layout_offset.is_none(),
         "a box read as new has no before to glide from"
     );
-    assert!(!arena.get(id).forget_layout, "the flag is consumed by the move it applied to");
+    assert!(
+        !arena.get(id).forget_layout,
+        "the flag is consumed by the move it applied to"
+    );
 }
 
 /// One forget covers one move: the move after that is measured normally.

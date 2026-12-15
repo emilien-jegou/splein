@@ -55,9 +55,8 @@ fn serve_once() -> SocketAddr {
         if let Ok((mut stream, _)) = listener.accept() {
             let mut head = [0u8; 2048];
             let _ = std::io::Read::read(&mut stream, &mut head);
-            let _ = stream.write_all(
-                b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok",
-            );
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok");
             let _ = stream.flush();
         }
     });
@@ -76,7 +75,8 @@ fn drip(gap: Duration, bytes: usize) -> SocketAddr {
         if let Ok((mut stream, _)) = listener.accept() {
             let mut head = [0u8; 2048];
             let _ = std::io::Read::read(&mut stream, &mut head);
-            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 4096\r\nconnection: close\r\n\r\n");
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 4096\r\nconnection: close\r\n\r\n");
             for _ in 0..bytes {
                 if stream.write_all(b"x").is_err() {
                     return;
@@ -134,7 +134,10 @@ fn every_address_refusing_is_reported_as_a_connect_failure() {
         )
         .expect_err("nothing is listening");
 
-    assert!(matches!(error, NetError::Connect(_) | NetError::Timeout { .. }), "{error:?}");
+    assert!(
+        matches!(error, NetError::Connect(_) | NetError::Timeout { .. }),
+        "{error:?}"
+    );
 }
 
 #[test]
@@ -197,8 +200,7 @@ fn serve_gzip(body: &'static [u8]) -> SocketAddr {
     use std::io::Write as _;
 
     let compressed = {
-        let mut encoder =
-            flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         encoder.write_all(body).expect("an in-memory write");
         encoder.finish().expect("an in-memory finish")
     };
@@ -227,7 +229,11 @@ fn serve_gzip(body: &'static [u8]) -> SocketAddr {
 fn a_gzip_body_arrives_decoded_from_a_real_socket() {
     let address = serve_gzip(b"{\"ok\":true}");
     let response = TcpTransport::with_resolver(Fixed(vec![address]))
-        .exchange(&request(address.port()), &Cancel::never(), limits(Duration::from_secs(2)))
+        .exchange(
+            &request(address.port()),
+            &Cancel::never(),
+            limits(Duration::from_secs(2)),
+        )
         .expect("the response arrives");
 
     assert_eq!(response.status, 200);
@@ -294,9 +300,7 @@ fn a_peer_that_goes_quiet_names_the_read_deadline_not_the_exchange() {
 
     assert_eq!(
         error,
-        NetError::Timeout {
-            phase: Phase::Body
-        },
+        NetError::Timeout { phase: Phase::Body },
         "the head landed, so the quiet read was a body read"
     );
 }

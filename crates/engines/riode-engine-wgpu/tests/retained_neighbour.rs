@@ -46,7 +46,12 @@ const NEAR_A_SPLIT: Card = (30.0, 20.0, 8.0, 8.0);
 const FAR: Card = (10.0, 190.0, 4.0, 4.0);
 
 fn rect(r: Card) -> ResolvedRect {
-    ResolvedRect::new(r.0, r.1, r.2, r.3)
+    ResolvedRect::builder()
+        .x(r.0)
+        .y(r.1)
+        .width(r.2)
+        .height(r.3)
+        .build()
 }
 
 fn damage(r: Card) -> DamageRegion {
@@ -69,7 +74,12 @@ fn surface(r: ResolvedRect, color: u32) -> SceneCommand {
 /// A page with two frosted cards on it, each in its own layer-carrying chunk.
 fn scene(a: Card, b: Card) -> Scene {
     let mut scene = Scene::new();
-    let viewport = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let viewport = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build();
 
     let mut page = scene.new_chunk(viewport, Point::ZERO);
     page.push(surface(viewport, 0xE0E0E0));
@@ -92,7 +102,12 @@ fn scene(a: Card, b: Card) -> Scene {
             },
         });
         chunk.push(surface(
-            ResolvedRect::new(card.0 + 4.0, card.1 + 4.0, card.2 - 8.0, card.3 - 8.0),
+            ResolvedRect::builder()
+                .x(card.0 + 4.0)
+                .y(card.1 + 4.0)
+                .width(card.2 - 8.0)
+                .height(card.3 - 8.0)
+                .build(),
             0x203040,
         ));
         chunk.push(SceneCommand::EndLayer { id });

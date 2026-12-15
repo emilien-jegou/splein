@@ -249,6 +249,7 @@ vocabulary is verified while compiling.
 | `prop-separator` | an attribute name written with underscores, whichever namespace owns it | `on:pointer-down`, `max-lines` — an attribute name is not a Rust name |
 | `long-body` | a function body reaching 80 code lines, counted from the signature to its closing brace | one body, one job — split at the seam the name already implies |
 | `hook-subject` | a hook whose first argument is the thing it is about (`use_transition(t, x)`, `use_flip(r, …)`) | the method on that value — `t.bind(x)`, `r.flip(…)`, `card.viewport_progress()` |
+| `double-signal-call` | an immediate second call on a declared signal accessor/field — `handle.offset()()`, `(y.offset)()` | make the read explicit — `handle.offset().get()`, `y.offset.get()`. Callable fields without a matching signal declaration are left alone |
 
 `text-child-shorthand` is the one element-level rule, and its precision is the
 point: `sole` **direct** child, not `first` child. A `<text>` inside an `if` branch, a

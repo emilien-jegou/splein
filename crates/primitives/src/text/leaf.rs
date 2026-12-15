@@ -14,9 +14,8 @@ use crate::text::config::TextConfig;
 use crate::text::layout::TextLayout;
 use crate::text::paint::{emit, ContentPaint};
 use crate::text::selection::{
-    caret_at_point, caret_line_col_at, caret_rect_at, expand_selection,
-    line_byte_ranges, line_span, move_grapheme,
-    offset_at_visual_line, snap_to_boundary, word_bounds, word_edge,
+    caret_at_point, expand_selection, line_byte_ranges, move_grapheme, snap_to_boundary,
+    word_bounds, word_edge,
 };
 use riode_core::foundation::{
     Baseline, Constraints, Direction, IntrinsicSize, Point, ResolvedRect, Size,
@@ -28,7 +27,7 @@ use riode_core::scene::context::PaintContext;
 use riode_core::scene::SceneCommand;
 use riode_core::tree::binding::NodeBindings;
 use riode_core::tree::flags::DirtyFlags;
-use riode_core::tree::kind::{EditOutcome, LeafChange, PrimitiveDirt, MeasureCtx, Primitive};
+use riode_core::tree::kind::{EditOutcome, LeafChange, MeasureCtx, Primitive, PrimitiveDirt};
 use riode_core::tree::state::NodeState;
 use riode_core::tree::style::NodeStyle;
 use std::cell::RefCell;
@@ -270,22 +269,25 @@ impl TextLeaf {
     ///
     /// The budget is the limit minus what survives the edit, i.e. everything except the span being
     /// replaced — which is why a paste over a selection may be longer than the limit on its own.
-    fn truncate(content: &str, start: usize, end: usize, text: &str, max_chars: Option<usize>) -> String {
+    fn truncate(
+        content: &str,
+        start: usize,
+        end: usize,
+        text: &str,
+        max_chars: Option<usize>,
+    ) -> String {
         let Some(max) = max_chars else {
             return text.to_string();
         };
-        let kept = content.chars().count()
-            - content.get(start..end).map_or(0, |s| s.chars().count());
+        let kept =
+            content.chars().count() - content.get(start..end).map_or(0, |s| s.chars().count());
         let room = max.saturating_sub(kept);
         text.chars().take(room).collect()
     }
 
     /// The state an edit is about to overwrite.
     fn snapshot(&self, slot: &SharedLeafState) -> Snapshot {
-        let span = slot
-            .borrow()
-            .selection
-            .unwrap_or(ContentSpan::new(0, 0));
+        let span = slot.borrow().selection.unwrap_or(ContentSpan::new(0, 0));
         Snapshot {
             content: self.config.borrow().content.clone(),
             anchor: span.anchor,
@@ -427,7 +429,6 @@ impl TextLeaf {
         };
         (handler.0)(&info);
     }
-
 
     /// Inline width text wraps against, from the node's width intent and offered space.
     ///
@@ -626,7 +627,7 @@ mod named_prop_tests {
     /// plain `color={sig}` that read as live and was a still frame.
     #[test]
     fn the_plain_colour_setter_is_the_deferred_entry() {
-        use riode_core::reactive::{ReactiveRuntime, Signal, ambient_guard};
+        use riode_core::reactive::{ambient_guard, ReactiveRuntime, Signal};
         let runtime = Rc::new(std::cell::RefCell::new(ReactiveRuntime::default()));
         let _ambient = ambient_guard(&runtime);
         let tint = Signal::new(Rc::clone(&runtime), Color::BLACK);
@@ -643,11 +644,11 @@ mod named_prop_tests {
         leaf.primitive.update_paint_bindings(&bindings);
         assert_eq!(text_leaf.config.borrow().color, Color::BLACK);
 
-        tint.set(Color::rgba(1.0, 0.0, 0.0, 1.0));
+        tint.set(Color::rgba().r(1.0).g(0.0).b(0.0).a(1.0).call());
         leaf.primitive.update_paint_bindings(&bindings);
         assert_eq!(
             text_leaf.config.borrow().color,
-            Color::rgba(1.0, 0.0, 0.0, 1.0),
+            Color::rgba().r(1.0).g(0.0).b(0.0).a(1.0).call(),
             "`color={{…}}` re-reads"
         );
     }
@@ -750,14 +751,14 @@ fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
             } else {
                 1
             };
-            let (line, x) = caret_line_col_at(layout, content, caret, affinity)?;
+            let (line, x) = layout.caret_line_col_at(content, caret, affinity)?;
             let gx = goal_x.unwrap_or(x);
             // A caret step is signed and the line list is not: the step saturates at both
             // ends instead of wrapping into the other end of the document.
             let last = layout.lines.len().saturating_sub(1);
             let step = isize::try_from(dir).unwrap_or(0);
             let target = line.saturating_add_signed(step).min(last);
-            let f = offset_at_visual_line(layout, content, target, gx)?;
+            let f = layout.offset_at_visual_line(content, target, gx)?;
             keep_goal = true;
             Some(extend(anchor, f))
         }
@@ -769,7 +770,7 @@ fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
                     len
                 }
             } else {
-                let (line, _) = caret_line_col_at(layout, content, caret, affinity)?;
+                let (line, _) = layout.caret_line_col_at(content, caret, affinity)?;
                 let ranges = line_byte_ranges(layout, content);
                 let (ls, le) = ranges[line];
                 if matches!(&event.code, KeyCode::Home) {
@@ -819,7 +820,12 @@ impl Primitive for TextLeaf {
         click: &riode_core::input::ClickInfo,
     ) -> bool {
         let config = self.config.borrow();
-        crate::text::span_click::click_at(&config, state, local, click)
+        crate::text::span_click::click_at()
+            .config(&config)
+            .state(state)
+            .local(local)
+            .click(click)
+            .call()
     }
 
     fn measure(&self, style: &NodeStyle, state: &mut NodeState, ctx: &MeasureCtx) -> IntrinsicSize {
@@ -1012,9 +1018,13 @@ impl Primitive for TextLeaf {
             // what a wrap produced, and no content offset can say where it ended.
             let slot = Self::state_view(state)?;
             let layout = slot.borrow().cached_layout.clone()?;
-            return Some(line_span(&layout, &content, anchor, focus));
+            return Some(layout.line_span(&content, anchor, focus));
         }
-        let expanded = expand_selection(&content, anchor, focus, granularity);
+        let expanded = expand_selection(
+            &content,
+            super::selection::TextSelection { anchor, focus },
+            granularity,
+        );
         let (s, e) = expanded.normalized();
         Some((s, e))
     }
@@ -1027,7 +1037,6 @@ impl Primitive for TextLeaf {
             None => snap_to_boundary(&self.config.borrow().content, offset),
         })
     }
-
 
     fn word_span(&self, state: &NodeState, offset: usize) -> Option<(usize, usize)> {
         let _ = state;
@@ -1079,10 +1088,12 @@ impl Primitive for TextLeaf {
             KeyCode::Text(text) if !event.command_modifier() => insert(text),
             // A single-line run consumes `Enter` and does nothing: submitting is the app's call, and
             // a field that quietly grew a second line would not be a field.
-            KeyCode::Enter if policy => return Some(EditOutcome {
-                changed: false,
-                span,
-            }),
+            KeyCode::Enter if policy => {
+                return Some(EditOutcome {
+                    changed: false,
+                    span,
+                })
+            }
             KeyCode::Enter => insert("\n"),
             KeyCode::Backspace => {
                 // A non-collapsed span deletes the selection; a collapsed one deletes the cluster
@@ -1238,7 +1249,7 @@ impl Primitive for TextLeaf {
         let content = self.config.borrow().content.clone();
         // The painted caret uses the same affinity the movement used, or a caret that "went down"
         // would be drawn back on the line above.
-        caret_rect_at(&layout, &content, offset, affinity)
+        layout.caret_rect_at(&content, offset, affinity)
     }
 
     fn selected_span(&self, state: &NodeState) -> Option<ContentSpan> {
@@ -1297,7 +1308,8 @@ impl Primitive for TextLeaf {
         match Self::state_view(state) {
             Some(slot) => {
                 let slot = slot.borrow();
-                !slot.placement.needs_settle() && !slot.props.needs_settle(self.config.borrow().color)
+                !slot.placement.needs_settle()
+                    && !slot.props.needs_settle(self.config.borrow().color)
             }
             None => true,
         }
@@ -1403,14 +1415,13 @@ impl Primitive for TextLeaf {
     }
 }
 
-
 #[cfg(test)]
 mod edit_tests {
     use super::{Primitive, TextLeaf};
     use crate::text::text;
     use riode_core::input::keyboard::{KeyCode, KeyEvent};
-    use riode_core::input::Composition;
     use riode_core::input::selection::ContentSpan;
+    use riode_core::input::Composition;
     use riode_core::tree::state::NodeState;
     use std::cell::Cell;
     use std::rc::Rc;
@@ -1462,20 +1473,23 @@ mod edit_tests {
     fn typing_inserts_at_the_caret_and_consumes_the_key() {
         let leaf = leaf("hello");
         let mut state = state_with_span(&*leaf, ContentSpan::new(5, 5));
-        assert_eq!(press(&*leaf, &mut state, KeyCode::Char('!')), Some((true, 6)));
+        assert_eq!(
+            press(&*leaf, &mut state, KeyCode::Char('!')),
+            Some((true, 6))
+        );
         assert_eq!(content_of(&*leaf), "hello!");
         // The caret stays owned by the leaf: it moved past what was typed.
-        assert_eq!(
-            leaf.selected_span(&state),
-            Some(ContentSpan::new(6, 6))
-        );
+        assert_eq!(leaf.selected_span(&state), Some(ContentSpan::new(6, 6)));
     }
 
     #[test]
     fn deleting_selection_then_typing_replaces_the_span() {
         let leaf = leaf("hello world");
         let mut state = state_with_span(&*leaf, ContentSpan::new(6, 11));
-        assert_eq!(press(&*leaf, &mut state, KeyCode::Char('X')), Some((true, 7)));
+        assert_eq!(
+            press(&*leaf, &mut state, KeyCode::Char('X')),
+            Some((true, 7))
+        );
         assert_eq!(content_of(&*leaf), "hello X");
     }
 
@@ -1484,7 +1498,10 @@ mod edit_tests {
         let leaf = leaf("abc");
         let mut state = state_with_span(&*leaf, ContentSpan::new(0, 0));
         // `changed: false` is what keeps the router from re-measuring for a no-op.
-        assert_eq!(press(&*leaf, &mut state, KeyCode::Backspace), Some((false, 0)));
+        assert_eq!(
+            press(&*leaf, &mut state, KeyCode::Backspace),
+            Some((false, 0))
+        );
         assert_eq!(content_of(&*leaf), "abc");
     }
 
@@ -1493,7 +1510,10 @@ mod edit_tests {
         let leaf = leaf("a🇫🇷");
         let mut state = state_with_span(&*leaf, ContentSpan::new("a🇫🇷".len(), "a🇫🇷".len()));
         // The flag emoji is one cluster: one Backspace must not leave half of it behind.
-        assert_eq!(press(&*leaf, &mut state, KeyCode::Backspace), Some((true, 1)));
+        assert_eq!(
+            press(&*leaf, &mut state, KeyCode::Backspace),
+            Some((true, 1))
+        );
         assert_eq!(content_of(&*leaf), "a");
     }
 
@@ -1501,7 +1521,10 @@ mod edit_tests {
     fn backspace_on_a_selection_deletes_the_selection_not_a_cluster() {
         let leaf = leaf("abcdef");
         let mut state = state_with_span(&*leaf, ContentSpan::new(4, 1));
-        assert_eq!(press(&*leaf, &mut state, KeyCode::Backspace), Some((true, 1)));
+        assert_eq!(
+            press(&*leaf, &mut state, KeyCode::Backspace),
+            Some((true, 1))
+        );
         assert_eq!(content_of(&*leaf), "aef");
     }
 
@@ -1522,7 +1545,9 @@ mod edit_tests {
     fn readonly_runs_do_not_edit() {
         let leaf = text("readonly").into_leaf().primitive;
         let mut state = NodeState::default();
-        assert!(leaf.edit_content(&mut state, &KeyEvent::new(KeyCode::Char('x'))).is_none());
+        assert!(leaf
+            .edit_content(&mut state, &KeyEvent::new(KeyCode::Char('x')))
+            .is_none());
         assert_eq!(content_of(&*leaf), "readonly");
     }
 
@@ -1530,7 +1555,9 @@ mod edit_tests {
     fn navigation_keys_are_left_to_the_navigation_path() {
         let leaf = leaf("abc");
         let mut state = state_with_span(&*leaf, ContentSpan::new(1, 1));
-        assert!(leaf.edit_content(&mut state, &KeyEvent::new(KeyCode::Left)).is_none());
+        assert!(leaf
+            .edit_content(&mut state, &KeyEvent::new(KeyCode::Left))
+            .is_none());
         assert_eq!(content_of(&*leaf), "abc");
     }
 
@@ -1549,7 +1576,10 @@ mod edit_tests {
     fn a_composition_replaces_its_own_range_instead_of_appending() {
         let leaf = leaf("ab");
         let mut state = state_with_span(&*leaf, ContentSpan::new(1, 1));
-        assert_eq!(compose(&*leaf, &mut state, Composition::Update("k".into())), (true, 2));
+        assert_eq!(
+            compose(&*leaf, &mut state, Composition::Update("k".into())),
+            (true, 2)
+        );
         assert_eq!(content_of(&*leaf), "akb");
         assert_eq!(composition_of(&state), Some((1, 2)));
         // The next step replaces what the last one wrote, which is the whole point of the range.
@@ -1588,10 +1618,7 @@ mod edit_tests {
         let leaf = leaf("abcdef");
         let mut state = state_with_span(&*leaf, ContentSpan::new(1, 4));
         // Nothing was composing, so there is nothing to discard and the selected text must survive.
-        assert_eq!(
-            compose(&*leaf, &mut state, Composition::Cancel),
-            (false, 4)
-        );
+        assert_eq!(compose(&*leaf, &mut state, Composition::Cancel), (false, 4));
         assert_eq!(content_of(&*leaf), "abcdef");
     }
 
@@ -1723,7 +1750,11 @@ mod edit_tests {
     }
 
     fn single_line_leaf(content: &'static str) -> Rc<dyn Primitive> {
-        text(content).editable(true).single_line(true).into_leaf().primitive
+        text(content)
+            .editable(true)
+            .single_line(true)
+            .into_leaf()
+            .primitive
     }
 
     #[test]
@@ -1764,9 +1795,15 @@ mod edit_tests {
     fn typing_stops_at_the_character_limit() {
         let leaf = capped_leaf("abc", 4);
         let mut state = state_with_span(&*leaf, ContentSpan::new(3, 3));
-        assert_eq!(press(&*leaf, &mut state, KeyCode::Char('d')), Some((true, 4)));
+        assert_eq!(
+            press(&*leaf, &mut state, KeyCode::Char('d')),
+            Some((true, 4))
+        );
         // Full: the key is consumed but changes nothing, so neither layout nor history moves.
-        assert_eq!(press(&*leaf, &mut state, KeyCode::Char('e')), Some((false, 4)));
+        assert_eq!(
+            press(&*leaf, &mut state, KeyCode::Char('e')),
+            Some((false, 4))
+        );
         assert_eq!(content_of(&*leaf), "abcd");
     }
 
@@ -1861,7 +1898,10 @@ mod edit_tests {
     #[test]
     fn a_run_that_stops_being_selectable_drops_the_selection() {
         let before = run("still selectable");
-        let after = text("still selectable").selectable(false).into_leaf().primitive;
+        let after = text("still selectable")
+            .selectable(false)
+            .into_leaf()
+            .primitive;
         assert!(!survives(&*before, &*after));
     }
 
@@ -1869,7 +1909,9 @@ mod edit_tests {
     fn edits_report_the_new_content_to_the_input_handler() {
         let seen = Rc::new(Cell::new(String::new()));
         let sink = Rc::clone(&seen);
-        let leaf = text("a").editable(true).on_input(move |next| sink.set(next.text.clone()));
+        let leaf = text("a")
+            .editable(true)
+            .on_input(move |next| sink.set(next.text.clone()));
         let primitive = leaf.into_leaf().primitive;
         let mut state = state_with_span(&*primitive, ContentSpan::new(1, 1));
         press(&*primitive, &mut state, KeyCode::Char('b'));

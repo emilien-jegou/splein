@@ -2,8 +2,8 @@
 
 use riode::dsl::flip::{use_ref, FlipHandle, FollowHandle, Trigger};
 use riode::foundation::Transform;
-use riode::prelude::*;
 use riode::paint::props::{fill, rounded, stroke};
+use riode::prelude::*;
 use std::rc::Rc;
 
 use super::chrome::{hairline_dark, VERCEL_PILL};
@@ -18,18 +18,18 @@ fn row_content(index: usize, label: String) -> Element {
                 h="fill"
                 rounded=14
                 fill=VERCEL_PILL
-                stroke={(1.0, hairline_dark())}
+                stroke=(1.0, hairline_dark())
                 items="center"
                 gap=24
                 mx=2
             >
-                <g ml=16>
-                    <text fs=13 fw=700 color={Color::white_alpha(0.70)}>{index + 1}</text>
+                <g ml=16 >
+                    {index + 1}
                 </g>
                 <text fs=14 fw=600 color=Color::WHITE>{label}</text>
                 <g w="fill" />
-                <g mr=16>
-                    <text fs=12 color={Color::white_alpha(0.6)}>"drag me"</text>
+                <g mr=16 >
+                    "drag me"
                 </g>
             </row>
     }
@@ -91,7 +91,7 @@ fn drag_attach(attach: DragAttach) -> Drag {
         .end({
             move |_info: &DragInfo| {
                 follow_handle.resolve_now();
-                end_flip.reseed(displayed.get());
+                end_flip.reseed(displayed());
                 landing.set(true);
                 end_drag.held.set(None);
                 end_drag.want_centre.set(None);
@@ -128,7 +128,7 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
     let is_held = use_memo({
         let held = drag.held;
         let label = label.clone();
-        move || held.get().as_deref() == Some(label.as_str())
+        move || held().as_deref() == Some(label.as_str())
     });
     // Landing flag: true from release until the flip spring rests.
     let landing = use_signal(false);
@@ -137,7 +137,7 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
     use_effect_post_layout({
         let flip_handle = flip_handle.clone();
         move |_| {
-            if landing.get() && !flip_handle.is_running() {
+            if landing() && !flip_handle.is_running() {
                 landing.set(false);
                 z_mine.set(0);
             }
@@ -147,8 +147,8 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
     let follow = use_memo({
         let is_held = is_held.clone();
         move || {
-            if is_held.get() {
-                follow_sig.get()
+            if is_held() {
+                follow_sig()
             } else {
                 Transform::IDENTITY
             }
@@ -157,8 +157,8 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
     let elevation = use_memo({
         let is_held = is_held.clone();
         move || {
-            if is_held.get() || landing.get() {
-                z_mine.get()
+            if is_held() || landing() {
+                z_mine()
             } else {
                 0
             }
@@ -171,20 +171,20 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
     use_effect_post_layout({
         let displayed = displayed.clone();
         move |_dt| {
-            displayed_sig.set_if_changed(displayed.get());
+            displayed_sig.set_if_changed(displayed());
         }
     });
 
     view! {
         <col
-            key={format!("row-{label}")}
+            key=format!("row-{label}")
             ref=row_ref
             w="fill"
             h="fill"
             py=PAD
             transform=displayed_sig
             z=elevation
-            attach={drag_attach(DragAttach {
+            attach=drag_attach(DragAttach {
                 drag: drag.clone(),
                 label: label.clone(),
                 flip_handle: flip_handle.clone(),
@@ -192,8 +192,8 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
                 displayed: displayed.clone(),
                 z_mine,
                 landing,
-            })}
-            on:pointer-up={pointer_up_handler(drag.clone(), flip_handle)}
+            })
+            on:pointer-up=pointer_up_handler(drag.clone(), flip_handle)
         >
             {row_content(index, label.clone())}
         </col>

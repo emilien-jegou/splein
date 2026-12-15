@@ -10,14 +10,24 @@ use riode_core::scene::scene::Scene;
 use riode_primitives::{effects::Opacity, Fill};
 
 fn layer() -> ResolvedRect {
-    ResolvedRect::new(80.0, 50.0, 120.0, 80.0)
+    ResolvedRect::builder()
+        .x(80.0)
+        .y(50.0)
+        .width(120.0)
+        .height(80.0)
+        .build()
 }
 
 /// One chunk carrying the scene's layer so every frame re-emits it.
 fn scene_with(paint: LayerPaint, content: LayerPaint) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, 320.0, 200.0),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(320.0)
+            .height(200.0)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::BeginLayer {
@@ -135,7 +145,12 @@ fn faded_layer_partial_repaints_are_stable() {
     damage.push(layer());
     for frame in 2..=4 {
         let current = paint(&mut renderer, &mut readback, &scene, &damage);
-        assert_stable(&previous, &current, None, &format!("opacity layer frame {frame}"));
+        assert_stable(
+            &previous,
+            &current,
+            None,
+            &format!("opacity layer frame {frame}"),
+        );
         previous = current;
     }
 }
@@ -143,10 +158,28 @@ fn faded_layer_partial_repaints_are_stable() {
 /// Two isolated cards, far apart, in one chunk — the layout a repaint has to narrow.
 fn two_cards() -> Scene {
     let mut scene = Scene::new();
-    let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, 320.0, 200.0), Point::ZERO);
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(320.0)
+            .height(200.0)
+            .build(),
+        Point::ZERO,
+    );
     for (index, rect) in [
-        ResolvedRect::new(10.0, 10.0, 60.0, 40.0),
-        ResolvedRect::new(200.0, 110.0, 80.0, 60.0),
+        ResolvedRect::builder()
+            .x(10.0)
+            .y(10.0)
+            .width(60.0)
+            .height(40.0)
+            .build(),
+        ResolvedRect::builder()
+            .x(200.0)
+            .y(110.0)
+            .width(80.0)
+            .height(60.0)
+            .build(),
     ]
     .into_iter()
     .enumerate()
@@ -203,7 +236,14 @@ fn a_repainted_chunk_executes_every_layer_in_it() {
     );
 
     let mut one = DamageRegion::new();
-    one.push(ResolvedRect::new(10.0, 10.0, 60.0, 40.0));
+    one.push(
+        ResolvedRect::builder()
+            .x(10.0)
+            .y(10.0)
+            .width(60.0)
+            .height(40.0)
+            .build(),
+    );
     let partial = paint(&mut renderer, &mut readback, &scene, &one);
     let culled = renderer.last_encode_census().expect("census").culled_layers;
     assert!(
@@ -212,7 +252,9 @@ fn a_repainted_chunk_executes_every_layer_in_it() {
          bounded by the chunk rather than by the damage"
     );
     let differing = reference
-        .as_chunks::<4>().0.iter()
+        .as_chunks::<4>()
+        .0
+        .iter()
         .zip(partial.chunks_exact(4))
         .filter(|(a, b)| a != b)
         .count();
@@ -243,7 +285,14 @@ fn a_damage_only_frame_replays_a_layer_chunk_instead_of_re_lowering_it() {
     // A repaint clip inside the layer's box: the chunk is damage-selected and its content is
     // unchanged, so there is nothing to lower.
     let mut one = DamageRegion::new();
-    one.push(ResolvedRect::new(90.0, 60.0, 40.0, 20.0));
+    one.push(
+        ResolvedRect::builder()
+            .x(90.0)
+            .y(60.0)
+            .width(40.0)
+            .height(20.0)
+            .build(),
+    );
     let second = paint_counted(&mut renderer, &scene, &one);
     assert_eq!(
         second.chunk_cache_misses,

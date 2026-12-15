@@ -20,7 +20,7 @@ use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::chunk_base;
 use riode_core::scene::image::ImageSource;
-use riode_core::scene::{SceneSink, lower_chunk};
+use riode_core::scene::{lower_chunk, SceneSink};
 use riode_primitives::group::group;
 use riode_primitives::image::image;
 use riode_primitives::props::{rounded, squircle, superellipse};
@@ -39,7 +39,9 @@ impl SceneSink for Cuts {
 }
 
 /// The cut of one image, `24x24` in a `64x64` box, with `paint` shaping the leaf.
-fn cut_of(paint: impl FnOnce(riode_primitives::image::ImageElement) -> riode_primitives::image::ImageElement) -> Option<ImageCut> {
+fn cut_of(
+    paint: impl FnOnce(riode_primitives::image::ImageElement) -> riode_primitives::image::ImageElement,
+) -> Option<ImageCut> {
     // A landscape source in a square box: `cover` paints wider than the node, so a cut taken from
     // the painted rect instead of the box would say `64x38` and this would see it.
     let source = ImageSource::from_rgba8(40, 20, [255u8; 40 * 20 * 4].to_vec());
@@ -57,7 +59,12 @@ fn cut_of(paint: impl FnOnce(riode_primitives::image::ImageElement) -> riode_pri
             .child(paint(leaf).into_element())
             .into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 64, 64);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(64)
+        .height(64)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -82,7 +89,10 @@ fn an_unshaped_image_is_not_cut() {
 fn rounded_carries_four_circular_corners() {
     let cut = cut_of(|leaf| leaf.prop::<rounded>(12.0)).expect("`rounded` cuts the quad");
     assert_eq!(cut.corners, [12.0; 4]);
-    assert_eq!(cut.exponent, 2.0, "a rounded rect is the exponent-2 squircle");
+    assert_eq!(
+        cut.exponent, 2.0,
+        "a rounded rect is the exponent-2 squircle"
+    );
 }
 
 #[test]
@@ -90,8 +100,7 @@ fn squircle_carries_its_exponent_which_is_what_tells_the_two_apart() {
     let cut = cut_of(|leaf| leaf.prop::<squircle>(12.0)).expect("`squircle` cuts the quad");
     assert_eq!(cut.corners, [12.0; 4]);
     assert_eq!(
-        cut.exponent,
-        4.0,
+        cut.exponent, 4.0,
         "the exponent is the whole difference between this and `rounded`, and the scene around \
          it is identical — so nothing but this number can report it"
     );
@@ -109,7 +118,12 @@ fn the_cut_is_stated_against_the_node_box_not_the_painted_rect() {
     let cut = cut_of(|leaf| leaf.prop::<rounded>(6.0)).expect("`rounded` cuts the quad");
     assert_eq!(
         cut.box_rect,
-        ResolvedRect::new(0.0, 0.0, 24.0, 24.0),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(24.0)
+            .height(24.0)
+            .build(),
         "`cover` paints wider than the box; the corners belong to the box"
     );
 }

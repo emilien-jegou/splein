@@ -27,7 +27,12 @@ const ROW_H: f32 = 40.0;
 const ROWS: usize = 5;
 
 fn viewport() -> ResolvedRect {
-    ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32)
+    ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build()
 }
 
 fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
@@ -49,7 +54,12 @@ fn list(band: f32) -> Scene {
     for row in 0..ROWS {
         let y = row as f32 * ROW_H + band;
         chunk.push(solid(
-            ResolvedRect::new(20.0, y, 200.0, ROW_H - 4.0),
+            ResolvedRect::builder()
+                .x(20.0)
+                .y(y)
+                .width(200.0)
+                .height(ROW_H - 4.0)
+                .build(),
             0x202020 + row as u32 * 0x101010,
         ));
     }
@@ -69,9 +79,19 @@ fn banded(band: f32) -> Vec<u8> {
     let mut damage = DamageRegion::new();
     let height = HEIGHT as f32;
     let strip = if band >= 0.0 {
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, band + 1.0)
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(band + 1.0)
+            .build()
     } else {
-        ResolvedRect::new(0.0, height + band - 1.0, WIDTH as f32, -band + 1.0)
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(height + band - 1.0)
+            .width(WIDTH as f32)
+            .height(-band + 1.0)
+            .build()
     };
     damage.push(strip);
     damage.push_scroll_shift(viewport(), Point::new(0.0, band));
@@ -157,7 +177,12 @@ fn card_list(band: f32) -> Scene {
     scene.push_chunk(page);
     for row in 0..3 {
         let y = row as f32 * 60.0 + band;
-        let rect = ResolvedRect::new(20.0, y, 200.0, 56.0);
+        let rect = ResolvedRect::builder()
+            .x(20.0)
+            .y(y)
+            .width(200.0)
+            .height(56.0)
+            .build();
         // The compiled chunk bounds are the box the damage walk measured, clipped by the viewport —
         // not the viewport. A card half pulled out of the box therefore has short bounds, and the
         // selection sees only that part.
@@ -185,13 +210,25 @@ fn card_list(band: f32) -> Scene {
 fn a_band_over_a_card_list_matches_a_full_redraw() {
     for band in [0.0f32, 10.0, 40.0] {
         let (mut want_renderer, mut want_readback) = fresh();
-        let want = paint(&mut want_renderer, &mut want_readback, &card_list(band), &full());
+        let want = paint(
+            &mut want_renderer,
+            &mut want_readback,
+            &card_list(band),
+            &full(),
+        );
 
         let (mut renderer, mut readback) = fresh();
         paint(&mut renderer, &mut readback, &card_list(0.0), &full());
         let mut damage = DamageRegion::new();
         if band > 0.0 {
-            damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, band + 1.0));
+            damage.push(
+                ResolvedRect::builder()
+                    .x(0.0)
+                    .y(0.0)
+                    .width(WIDTH as f32)
+                    .height(band + 1.0)
+                    .build(),
+            );
             damage.push_scroll_shift(viewport(), Point::new(0.0, band));
         }
         let shifts = damage.scroll_shifts().to_vec();

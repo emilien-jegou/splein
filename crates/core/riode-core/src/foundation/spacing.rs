@@ -127,7 +127,9 @@ impl From<Side> for Inset {
     fn from(side: Side) -> Self {
         match side {
             Side::Points(points) => Self::Distance(Length::points(points)),
-            Side::Percent(ratio) => Self::Ratio(Finite::new(ratio).unwrap_or(Finite::constant(0.0))),
+            Side::Percent(ratio) => {
+                Self::Ratio(Finite::new(ratio).unwrap_or(Finite::constant(0.0)))
+            }
             Side::Pixels(pixels) => Self::Distance(Length::pixels(pixels)),
         }
     }
@@ -172,6 +174,7 @@ macro_rules! four_sided {
             rank: [u8; 4],
         }
 
+        #[bon::bon]
         impl $name {
             pub const ZERO: Self = Self {
                 top: Inset::ZERO,
@@ -235,10 +238,7 @@ macro_rules! four_sided {
             }
 
             pub const fn symmetric(y: f32, x: f32) -> Self {
-                let (y, x) = (
-                    Inset::distance(y),
-                    Inset::distance(x),
-                );
+                let (y, x) = (Inset::distance(y), Inset::distance(x));
                 Self {
                     top: y,
                     right: x,
@@ -311,6 +311,7 @@ macro_rules! four_sided {
                 self
             }
 
+            #[builder]
             pub const fn sides(top: f32, right: f32, bottom: f32, left: f32) -> Self {
                 Self {
                     top: Inset::distance(top),
@@ -398,7 +399,9 @@ macro_rules! four_sided {
             /// The same four sides with every share resolved, against the inline size they are a
             /// share of — for the passes that read a whole box more than once.
             pub fn resolved(&self, against: Option<f32>) -> Self {
-                let side = |value: Inset| Inset::Distance(super::units::Length::from(value.resolve(against)));
+                let side = |value: Inset| {
+                    Inset::Distance(super::units::Length::from(value.resolve(against)))
+                };
                 Self {
                     top: side(self.top),
                     right: side(self.right),
@@ -480,8 +483,14 @@ macro_rules! four_sided {
     };
 }
 
-four_sided!(Margin, "External spacing offset applied around element bounding boxes.");
-four_sided!(Padding, "Internal spacing inset applied inside an element's bounding box.");
+four_sided!(
+    Margin,
+    "External spacing offset applied around element bounding boxes."
+);
+four_sided!(
+    Padding,
+    "Internal spacing inset applied inside an element's bounding box."
+);
 
 impl From<Margin> for Padding {
     fn from(m: Margin) -> Self {
@@ -515,7 +524,10 @@ pub enum Gap {
     /// The same space in both directions.
     Fixed(Length),
     /// Rows then columns — CSS's `<row-gap> <column-gap>`.
-    Split { vertical: Length, horizontal: Length },
+    Split {
+        vertical: Length,
+        horizontal: Length,
+    },
 }
 
 impl Gap {
@@ -626,7 +638,6 @@ macro_rules! box_spacing_from_str {
                 }
             }
         }
-
     };
 }
 
@@ -688,7 +699,9 @@ mod precedence_tests {
     /// horizontal padding.
     #[test]
     fn a_declared_zero_beats_a_wider_declaration() {
-        let padding = Padding::ZERO.merged(Padding::all(16.0)).merged(Padding::x(0.0));
+        let padding = Padding::ZERO
+            .merged(Padding::all(16.0))
+            .merged(Padding::x(0.0));
         assert_eq!(padding.horizontal(None), 0.0, "px=0 is a value");
         assert_eq!(padding.vertical(None), 32.0, "the p=16 sides are untouched");
     }
@@ -724,7 +737,14 @@ mod precedence_tests {
     fn rank_is_not_part_of_equality() {
         let declared = Padding::ZERO.merged(Padding::all(0.0));
         assert_eq!(declared, Padding::ZERO);
-        let other = Margin::ZERO.merged(Margin::sides(1.0, 2.0, 3.0, 4.0));
+        let other = Margin::ZERO.merged(
+            Margin::sides()
+                .top(1.0)
+                .right(2.0)
+                .bottom(3.0)
+                .left(4.0)
+                .call(),
+        );
         assert_eq!(other.to_array(None), [1.0, 2.0, 3.0, 4.0]);
     }
 }

@@ -24,18 +24,24 @@ pub trait FmtRead {
 }
 
 impl<T: Display + Clone + 'static> FmtRead for Signal<T> {
-    type Out<'a> = T where Self: 'a;
+    type Out<'a>
+        = T
+    where
+        Self: 'a;
 
     fn fmt_read(&self) -> T {
-        self.get()
+        self()
     }
 }
 
 impl<T: Display + Clone + 'static> FmtRead for Computed<T> {
-    type Out<'a> = T where Self: 'a;
+    type Out<'a>
+        = T
+    where
+        Self: 'a;
 
     fn fmt_read(&self) -> T {
-        self.get()
+        self()
     }
 }
 
@@ -45,7 +51,10 @@ impl<T: Display + Clone + 'static> FmtRead for Computed<T> {
 /// here without ceremony. The blanket impl is safe next to the specific ones
 /// because neither `Signal` nor `Computed` implements `Display`.
 impl<T: Display + ?Sized> FmtRead for &T {
-    type Out<'a> = &'a T where Self: 'a;
+    type Out<'a>
+        = &'a T
+    where
+        Self: 'a;
 
     fn fmt_read(&self) -> &T {
         self

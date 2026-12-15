@@ -5,9 +5,9 @@ use super::depinfo::parse_depinfo;
 use super::dylib::DylibReloader;
 use super::events::{SupervisorEvent, SupervisorState};
 use super::freshness::{decide_freshness, max_mtime_under, FreshDecision};
+use super::imports::{console, DevConsole};
 use super::noise::is_temp_noise;
 use super::watcher::{is_build_trigger, FileWatcher};
-use super::imports::{console, DevConsole};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -97,6 +97,31 @@ impl DevSupervisor {
     }
 
     pub fn poll(&mut self) -> SupervisorEvent {
+        let watcher_hit = self.collect_watcher_changes();
+        if self.active_build.is_some() {
+            if watcher_hit {
+                self.dirty_during_build = true;
+            }
+            return self.poll_active_build();
+        }
+        if let Some(event) = self.start_initial_build() {
+            return event;
+        }
+        if let Some(event) = self.start_debounced_build() {
+            return event;
+        }
+        if let Some(event) = self.check_source_freshness() {
+            return event;
+        }
+        if self.loader.refresh() {
+            self.refresh_source_set();
+            self.has_failure = false;
+            return SupervisorEvent::LibraryReady;
+        }
+        SupervisorEvent::Idle
+    }
+
+    fn collect_watcher_changes(&mut self) -> bool {
         let sources = self.source_files.clone();
         let changed: Vec<_> = self
             .watcher
@@ -105,9 +130,10 @@ impl DevSupervisor {
             .filter(|p| !is_temp_noise(p))
             .filter(|p| is_build_trigger(p, &sources))
             .collect();
-        let watcher_hit = !changed.is_empty();
-
-        if watcher_hit {
+        if changed.is_empty() {
+            return false;
+        }
+        {
             tracing::debug!("riode: hot-reload detected changes: {changed:?}");
             self.last_change_time = Some(Instant::now());
             self.has_failure = false;
@@ -117,68 +143,64 @@ impl DevSupervisor {
                 }
             }
         }
+        true
+    }
 
-        if self.active_build.is_some() {
-            if watcher_hit {
-                self.dirty_during_build = true;
-            }
-            return self.poll_active_build();
+    fn start_initial_build(&mut self) -> Option<SupervisorEvent> {
+        if !self.initial_build_pending {
+            return None;
         }
-
         // Prepare the hot-reload library once at startup even when watcher
         // events and freshness checks report no changes. This is the baseline
         // build that makes future source edits reloadable.
-        if self.initial_build_pending {
-            self.initial_build_pending = false;
-            self.last_change_time = None;
-            self.spawn_build("initial hot-reload preparation");
-            if self.active_build.is_some() {
-                return SupervisorEvent::Building;
-            }
-            return SupervisorEvent::Idle;
-        }
+        self.initial_build_pending = false;
+        self.last_change_time = None;
+        self.spawn_build("initial hot-reload preparation");
+        Some(if self.active_build.is_some() {
+            SupervisorEvent::Building
+        } else {
+            SupervisorEvent::Idle
+        })
+    }
 
-        if !self.has_failure {
-            if let Some(change_time) = self.last_change_time {
-                if change_time.elapsed() < DEBOUNCE_INTERVAL {
-                    return SupervisorEvent::Building;
-                }
-                self.last_change_time = None;
-                self.spawn_build("sources changed");
-                if self.active_build.is_some() {
-                    return SupervisorEvent::Building;
-                }
-            }
+    fn start_debounced_build(&mut self) -> Option<SupervisorEvent> {
+        if self.has_failure {
+            return None;
         }
+        let change_time = self.last_change_time?;
+        if change_time.elapsed() < DEBOUNCE_INTERVAL {
+            return Some(SupervisorEvent::Building);
+        }
+        self.last_change_time = None;
+        self.spawn_build("sources changed");
+        self.active_build
+            .is_some()
+            .then_some(SupervisorEvent::Building)
+    }
 
+    fn check_source_freshness(&mut self) -> Option<SupervisorEvent> {
         // A failed build leaves source mtimes newer than the last loaded
         // library. Do not let the freshness fallback retry that same failure
         // every interval; after failure, wait for a new watcher event.
-        if !self.has_failure && self.last_freshness_check.elapsed() >= FRESHNESS_INTERVAL {
-            if let Some(max_src) = self.max_source_mtime() {
-                let (decision, baseline) = decide_freshness(
-                    max_src,
-                    self.last_trigger_sources,
-                    self.loader.loaded_mtime(),
-                );
-                self.last_trigger_sources = baseline;
-                if decision == FreshDecision::Build {
-                    self.spawn_build("sources newer than image");
-                    if self.active_build.is_some() {
-                        return SupervisorEvent::Building;
-                    }
+        if self.has_failure || self.last_freshness_check.elapsed() < FRESHNESS_INTERVAL {
+            return None;
+        }
+        if let Some(max_src) = self.max_source_mtime() {
+            let (decision, baseline) = decide_freshness(
+                max_src,
+                self.last_trigger_sources,
+                self.loader.loaded_mtime(),
+            );
+            self.last_trigger_sources = baseline;
+            if decision == FreshDecision::Build {
+                self.spawn_build("sources newer than image");
+                if self.active_build.is_some() {
+                    return Some(SupervisorEvent::Building);
                 }
             }
-            self.last_freshness_check = Instant::now();
         }
-
-        if self.loader.refresh() {
-            self.refresh_source_set();
-            self.has_failure = false;
-            return SupervisorEvent::LibraryReady;
-        }
-
-        SupervisorEvent::Idle
+        self.last_freshness_check = Instant::now();
+        None
     }
 
     fn poll_active_build(&mut self) -> SupervisorEvent {

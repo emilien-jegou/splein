@@ -32,17 +32,17 @@ pub(super) fn sources<'a>(
             || CaptureRect {
                 origin: child.origin,
                 extent: (
-                texel::offset(child.device_width, Rounding::Ceil),
-                texel::offset(child.device_height, Rounding::Ceil),
-            ),
+                    texel::offset(child.device_width, Rounding::Ceil),
+                    texel::offset(child.device_height, Rounding::Ceil),
+                ),
                 ratio: child.resolution(),
             },
             |slot| CaptureRect {
                 origin: slot.origin,
                 extent: (
-                texel::offset(slot.device_extent.0, Rounding::Ceil),
-                texel::offset(slot.device_extent.1, Rounding::Ceil),
-            ),
+                    texel::offset(slot.device_extent.0, Rounding::Ceil),
+                    texel::offset(slot.device_extent.1, Rounding::Ceil),
+                ),
                 ratio: slot.resolution(),
             },
         ),

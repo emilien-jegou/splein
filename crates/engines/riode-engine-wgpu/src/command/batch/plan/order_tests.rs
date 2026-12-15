@@ -1,8 +1,8 @@
 // Responsibility: Pins painter order — what the reorder run may not move, and the barriers that
 // stop it.
 
-use super::*;
 use super::test_support::*;
+use super::*;
 
 #[test]
 fn overlapping_runs_keep_painter_order_whatever_the_key_says() {
@@ -68,7 +68,12 @@ fn overlapping_draw_breaks_the_reorder_run() {
 #[test]
 fn overlapping_materials_keep_painter_order() {
     let mut batch = Batch::new();
-    let region = ResolvedRect::new(10.0, 10.0, 20.0, 20.0);
+    let region = ResolvedRect::builder()
+        .x(10.0)
+        .y(10.0)
+        .width(20.0)
+        .height(20.0)
+        .build();
     for _ in 0..2 {
         batch.ops.push(Op::SurfaceDirect {
             region,
@@ -114,7 +119,7 @@ fn overlapping_quads_never_change_relative_order() {
         let y = next(140.0);
         let w = 8.0 + next(30.0);
         let h = 8.0 + next(30.0);
-        rects.push(ResolvedRect::new(x, y, w, h));
+        rects.push(ResolvedRect::builder().x(x).y(y).width(w).height(h).build());
         let start = batch.glyph_verts.len() as u32;
         for [dx, dy] in [[0.0, 0.0], [w, 0.0], [0.0, h], [w, 0.0], [w, h], [0.0, h]] {
             batch.glyph_verts.push(GlyphVertex {

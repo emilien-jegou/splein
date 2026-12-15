@@ -27,10 +27,7 @@ pub fn component<C: Component>(comp: C) -> Element {
 }
 
 #[component]
-pub fn Provider(
-    data: crate::reactive::context::Data,
-    children: Vec<Element>,
-) -> impl IntoElement {
+pub fn Provider(data: crate::reactive::context::Data, children: Vec<Element>) -> impl IntoElement {
     Element::new(ProviderElement { data, children })
 }
 
@@ -76,7 +73,10 @@ impl ElementNode for ProviderElement {
 ///
 /// The scope is lexical and panic-safe: it closes when `body` returns or unwinds, so a grant cannot
 /// outlive the subtree it was opened for.
-pub fn scoped<T: IntoElement>(grants: &[crate::reactive::context::Data], body: impl FnOnce() -> T) -> Element {
+pub fn scoped<T: IntoElement>(
+    grants: &[crate::reactive::context::Data],
+    body: impl FnOnce() -> T,
+) -> Element {
     crate::reactive::context_scope::in_scope(grants, || body().into_element())
 }
 
@@ -93,19 +93,27 @@ pub fn component_scope<T: IntoElement>(body: impl FnOnce() -> T) -> Element {
     }
 }
 
+#[bon::builder]
 pub fn component_scope_named<T: IntoElement>(
     path: &'static str,
     source_file: &'static str,
     manifest: &'static [crate::dsl::component_manifest::ComponentArg],
     body: impl FnOnce() -> T,
 ) -> Element {
-    component_scope_named_in(Cx::expect_current(), path, source_file, manifest, body)
+    component_scope_named_in()
+        .cx(Cx::expect_current())
+        .path(path)
+        .source_file(source_file)
+        .manifest(manifest)
+        .body(body)
+        .call()
 }
 
 /// [`component_scope_named`] for a body that runs where no ambient `Cx` is left: a `#[context]`
 /// component is built at reconcile, so the context of the body that *built* it is carried in rather
 /// than looked up. Everything else — the panic boundary, the instance note, the scope capture — is
 /// the same work, which is why this is one function with two doors.
+#[bon::builder]
 pub fn component_scope_named_in<T: IntoElement>(
     cx: Cx,
     path: &'static str,

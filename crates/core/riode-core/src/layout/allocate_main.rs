@@ -121,7 +121,9 @@ pub(crate) fn allocate_main_axis(
             .map(|i| plan_sizes[i])
             .sum();
         let space = (available_space - total_fixed_gaps - explicit).max(0.0);
-        for (index, share) in bounded_share(space, &weights, &floors, &ceilings).iter().enumerate()
+        for (index, share) in bounded_share(space, &weights, &floors, &ceilings)
+            .iter()
+            .enumerate()
         {
             if weights[index] > 0.0 {
                 plan_sizes[index] = *share;
@@ -152,7 +154,12 @@ pub(crate) fn allocate_main_axis(
             // A line that had to give way hands each box the shrunk size: the shrink *is* the box,
             // and it leaves no slack for an alignment to move through.
             boxes = plan_sizes.clone();
-        } else if weight_sum == 0.0 && matches!(distribution, Distribution::SpaceBetween | Distribution::Around | Distribution::Evenly) {
+        } else if weight_sum == 0.0
+            && matches!(
+                distribution,
+                Distribution::SpaceBetween | Distribution::Around | Distribution::Evenly
+            )
+        {
             // Every distributing mode bakes the free space into the gap: the
             // placement cursor handles the end-half-gaps (`Around`) and the
             // leading gap (`Evenly`), so the allocator only spaces the items.

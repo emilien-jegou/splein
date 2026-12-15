@@ -16,6 +16,7 @@ mod imports {
     pub(super) use riode_core::input::keyboard::KeyEvent;
 }
 
+use super::super::scroll::ScrollHandle;
 use super::control::ControlKey;
 use super::defaults;
 use super::focus::{Entry, FocusMode};
@@ -25,9 +26,8 @@ use super::reveal::RevealQueue;
 use super::roving::Roving;
 use super::scope::ScopeStack;
 use super::tab_order::Registry;
-use riode_core::dsl::element_ref::ElementRef;
-use super::super::scroll::ScrollHandle;
 use super::theme::FocusTheme;
+use riode_core::dsl::element_ref::ElementRef;
 use riode_core::input::keyboard::{KeyCode, KeyEvent};
 use riode_core::reactive::hooks::{use_effect_post_layout, use_signal_keyed};
 use riode_core::reactive::{use_signal, Signal};
@@ -79,7 +79,7 @@ pub fn use_input() -> Rc<InputController> {
     let revision = use_signal(0u64);
     let theme = use_signal(FocusTheme::default());
     let active = use_signal(true);
-    let controller = match cell.get() {
+    let controller = match cell() {
         Some(existing) => existing,
         None => {
             let fresh = Rc::new(InputController {
@@ -199,7 +199,9 @@ impl InputController {
             None => roving.active(),
         };
         let nominal = roving.set(index);
-        keys.get(nominal).map(|key| self.focus(*key)).unwrap_or(false)
+        keys.get(nominal)
+            .map(|key| self.focus(*key))
+            .unwrap_or(false)
     }
 
     /// Runs the focused control's activation (Enter, Space).
@@ -264,7 +266,6 @@ impl InputController {
         self.resolve_autofocus();
         self.reveal.resolve(&self.order);
     }
-
 
     /// Makes this window's reveals jump instead of gliding — the one writer of the preference.
     ///

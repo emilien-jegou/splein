@@ -179,17 +179,12 @@ impl Ease {
         }
     }
 
-    /// A custom cubic-bezier easing — the constructor CSS's
-    /// `cubic-bezier(x1, y1, x2, y2)` names.
-    pub fn curve(x1: f32, y1: f32, x2: f32, y2: f32) -> Self {
+    /// A custom cubic-bezier easing, specified by its two control points.
+    pub fn curve(mut curve: Curve) -> Self {
         // x is clamped by the spec; y is free (overshoot is the point).
-        let clamp01 = |v: f32| v.clamp(0.0, 1.0);
-        Self::Curve(Curve {
-            x1: clamp01(x1),
-            y1,
-            x2: clamp01(x2),
-            y2,
-        })
+        curve.x1 = curve.x1.clamp(0.0, 1.0);
+        curve.x2 = curve.x2.clamp(0.0, 1.0);
+        Self::Curve(curve)
     }
 }
 
@@ -234,7 +229,12 @@ impl From<riode_grammar::transition::Ease> for Ease {
             Parsed::OutBack => Self::OutBack,
             Parsed::InOutBack => Self::InOutBack,
             Parsed::Curve { x1, y1, x2, y2 } => {
-                Self::curve(x1.get(), y1.get(), x2.get(), y2.get())
+                Self::curve(Curve {
+                    x1: x1.get(),
+                    y1: y1.get(),
+                    x2: x2.get(),
+                    y2: y2.get(),
+                })
             }
         }
     }

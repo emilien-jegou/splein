@@ -7,8 +7,8 @@ use super::super::foundation::{Key, Position, Transform};
 use super::super::reactive::{ambient_guard, ReactiveRuntime};
 use super::super::tree::router::SubscriberRouter;
 use super::super::tree::{LayoutNode, NodeId, TreeArena};
-use super::element::Element;
 use super::container_def::ContainerDef;
+use super::element::Element;
 use super::reconcile_ctx::ReconcileCtx;
 
 /// One box. `None` for motion means "whatever my container says", which is the rule under test.
@@ -102,7 +102,10 @@ fn a_declared_container_animates_its_subtree() {
     };
 
     assert!(glides(&arena, container), "the declaration itself");
-    assert!(glides(&arena, card), "a direct child inherits the container's answer");
+    assert!(
+        glides(&arena, card),
+        "a direct child inherits the container's answer"
+    );
     assert!(
         glides(&arena, arena.children(card)[0]),
         "so does a grandchild, which never named it"

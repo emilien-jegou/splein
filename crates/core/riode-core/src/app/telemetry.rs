@@ -229,22 +229,44 @@ mod tests {
         assert_eq!(layout_subtrees(&diag).count, 0);
         diag.layout.subtrees = vec![
             crate::runtime::SubtreeTiming {
-                rect: crate::foundation::ResolvedRect::new(0.0, 0.0, 10.0, 10.0),
+                rect: crate::foundation::ResolvedRect::builder()
+                    .x(0.0)
+                    .y(0.0)
+                    .width(10.0)
+                    .height(10.0)
+                    .build(),
                 elapsed: Duration::from_micros(200),
             },
             crate::runtime::SubtreeTiming {
-                rect: crate::foundation::ResolvedRect::new(0.0, 0.0, 4.0, 4.0),
+                rect: crate::foundation::ResolvedRect::builder()
+                    .x(0.0)
+                    .y(0.0)
+                    .width(4.0)
+                    .height(4.0)
+                    .build(),
                 elapsed: Duration::from_micros(50),
             },
         ];
         let summary = layout_subtrees(&diag);
         assert_eq!(summary.count, 2);
         assert!((summary.total_ms - 0.25).abs() < 1e-9, "200 + 50 µs");
-        assert!((summary.worst_ms - 0.2).abs() < 1e-9, "the worst boundary, not the last");
-        diag.layout.recomputed_nodes = vec![crate::foundation::ResolvedRect::new(0.0, 0.0, 1.0, 1.0)];
+        assert!(
+            (summary.worst_ms - 0.2).abs() < 1e-9,
+            "the worst boundary, not the last"
+        );
+        diag.layout.recomputed_nodes = vec![crate::foundation::ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(1.0)
+            .height(1.0)
+            .build()];
         diag.layout.cached_nodes = diag.layout.recomputed_nodes.clone();
         diag.layout.boundary_nodes = diag.layout.recomputed_nodes.clone();
-        assert_eq!(diag.layout.decisions(), 3, "one decision per node evaluated");
+        assert_eq!(
+            diag.layout.decisions(),
+            3,
+            "one decision per node evaluated"
+        );
     }
 
     #[test]

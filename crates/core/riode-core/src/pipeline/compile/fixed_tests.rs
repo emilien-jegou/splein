@@ -9,7 +9,12 @@ const PAGE: (f32, f32) = (200.0, 100.0);
 
 fn boxed(width: f32, height: f32, x: f32, y: f32) -> LayoutNode {
     let mut node = LayoutNode::default();
-    node.resolved_rect = ResolvedRect::new(x, y, width, height);
+    node.resolved_rect = ResolvedRect::builder()
+        .x(x)
+        .y(y)
+        .width(width)
+        .height(height)
+        .build();
     node
 }
 
@@ -60,7 +65,12 @@ fn a_fixed_box_is_not_clipped_by_the_page_it_is_written_in() {
         scene: &mut scene,
         damage: &mut damage,
         view: CompileView {
-            viewport: ResolvedRect::new(0.0, 0.0, PAGE.0, 200.0),
+            viewport: ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(PAGE.0)
+                .height(200.0)
+                .build(),
             resize_window: false,
             density: 1.0,
         },
@@ -73,7 +83,8 @@ fn a_fixed_box_is_not_clipped_by_the_page_it_is_written_in() {
         toast_chunk.inherited_clips
     );
 
-    let overflow_chunk = chunk_of(&scene, overflow).expect("the sibling paints in a chunk of its own");
+    let overflow_chunk =
+        chunk_of(&scene, overflow).expect("the sibling paints in a chunk of its own");
     assert!(
         !overflow_chunk.inherited_clips.is_empty(),
         "a sibling written inside the page is still clipped by it"

@@ -265,9 +265,7 @@ impl LayoutNode {
     }
 
     pub fn geo(&self) -> Geo {
-        Geo::new(
-            self.resolved_rect.width,
-            self.resolved_rect.height,
+        Geo::new([self.resolved_rect.width, self.resolved_rect.height],
             [0.0; 4],
             0.0,
         )

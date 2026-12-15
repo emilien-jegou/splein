@@ -70,13 +70,20 @@ fn a_host_without_popups_gets_the_overlay_rather_than_nothing() {
         Position::Fixed,
         "placed against the window, not its parent, so an ancestor's clip cannot cut it"
     );
-    assert!(node.style.is_overlay, "it paints above the siblings it lands between");
+    assert!(
+        node.style.is_overlay,
+        "it paints above the siblings it lands between"
+    );
     assert_eq!(node.style.width, Size::Fixed(240.0));
     assert_eq!(node.style.height, Size::Fixed(180.0));
     // `side="below"` by default: the box starts under the trigger rather than over it.
     assert_eq!(coordinate(&arena, id, "left"), Some(40.0));
     assert_eq!(coordinate(&arena, id, "top"), Some(44.0));
-    assert_eq!(arena.children(id).len(), 1, "the content is this node's own child");
+    assert_eq!(
+        arena.children(id).len(),
+        1,
+        "the content is this node's own child"
+    );
     assert!(
         windows.take_popup_requests().is_empty(),
         "a host that said no is not asked anyway"
@@ -196,7 +203,11 @@ fn a_dismissible_overlay_puts_a_backdrop_under_its_content() {
     let handler = handlers.pointer_down.clone();
     assert!(handler.is_some(), "there is a press for it to answer");
     assert!(!heard.get());
-    assert_eq!(handler.invoke(&press()), Propagation::Stop, "the grab claims it");
+    assert_eq!(
+        handler.invoke(&press()),
+        Propagation::Stop,
+        "the grab claims it"
+    );
     assert!(heard.get(), "and the app hears about it");
 }
 

@@ -35,9 +35,12 @@ impl ScenePassExecutor<'_> {
         ratio: f32,
     ) -> Option<BackdropRead> {
         let dpr = scale.max(f32::EPSILON);
-        let geo = Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0);
+        let geo = Geo::new([content.width / dpr, content.height / dpr], [0.0; 4], 0.0);
         let geo = paint.resolve_shape_geo(geo);
-        let mask = paint.mask.as_ref().map_or(0.0, |mask| mask.backdrop_sigma(&geo));
+        let mask = paint
+            .mask
+            .as_ref()
+            .map_or(0.0, |mask| mask.backdrop_sigma(&geo));
         let sigma = match phase {
             crate::compose::GroupPhase::Surface => [&paint.underlay, &paint.surface],
             crate::compose::GroupPhase::Overlay => [&paint.after_children, &None],
@@ -70,5 +73,4 @@ impl ScenePassExecutor<'_> {
         texel::offset(Self::capture_level(sigma_texels), Rounding::Ceil)
             .min(crate::renderer::layers::max_mips(sw, sh))
     }
-
 }

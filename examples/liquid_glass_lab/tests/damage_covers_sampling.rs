@@ -16,12 +16,14 @@
 //! covers the orb, the card keeps its stale columns and this fails on them — which is the
 //! "dependency-aware damage" item of Part II, expressed as an equality.
 
-use riode::foundation::{Chain, Color, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect};
+use riode::foundation::{
+    Chain, Color, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect,
+};
+use riode::paint::Fill;
 use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
-use riode::paint::Fill;
 
 const W: u32 = 400;
 const H: u32 = 300;
@@ -72,7 +74,14 @@ impl Pass for LookRight {
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+    );
     damage
 }
 
@@ -80,12 +89,14 @@ fn full_damage() -> DamageRegion {
 /// geometry-only plan produces for a move.
 fn orb_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(
-        ORB_X,
-        ORB_Y,
-        ORB + STEP,
-        ORB,
-    ));
+    damage.push(
+        ResolvedRect::builder()
+            .x(ORB_X)
+            .y(ORB_Y)
+            .width(ORB + STEP)
+            .height(ORB)
+            .build(),
+    );
     damage
 }
 
@@ -104,13 +115,50 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 /// layer whose composite reads the backdrop the orb is drawn into.
 fn scene(orb_x: f32) -> Scene {
     let mut scene = Scene::new();
-    let mut base = scene.new_chunk(ResolvedRect::new(0.0, 0.0, W as f32, H as f32), Point::ZERO);
-    base.push(solid(ResolvedRect::new(0.0, 0.0, W as f32, H as f32), 0xFFFFFF));
-    base.push(solid(ResolvedRect::new(orb_x, ORB_Y, ORB, ORB), 0x000000));
+    let mut base = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        Point::ZERO,
+    );
+    base.push(solid(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        0xFFFFFF,
+    ));
+    base.push(solid(
+        ResolvedRect::builder()
+            .x(orb_x)
+            .y(ORB_Y)
+            .width(ORB)
+            .height(ORB)
+            .build(),
+        0x000000,
+    ));
     scene.push_chunk(base);
 
-    let card = ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3);
-    let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, W as f32, H as f32), Point::ZERO);
+    let card = ResolvedRect::builder()
+        .x(CARD.0)
+        .y(CARD.1)
+        .width(CARD.2)
+        .height(CARD.3)
+        .build();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        Point::ZERO,
+    );
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
         rect: card,
@@ -205,7 +253,12 @@ fn the_card_displays_backdrop_from_outside_its_box() {
     let (mut first, mut first_rb) = fresh();
     let a = paint(&mut first, &mut first_rb, &scene(ORB_X), &full_damage());
     let (mut second, mut second_rb) = fresh();
-    let b = paint(&mut second, &mut second_rb, &scene(ORB_X + STEP), &full_damage());
+    let b = paint(
+        &mut second,
+        &mut second_rb,
+        &scene(ORB_X + STEP),
+        &full_damage(),
+    );
 
     let xs = (ORB_X - LOOK) as usize..(ORB_X + ORB - LOOK) as usize;
     let ys = ORB_Y as usize..(ORB_Y + ORB) as usize;

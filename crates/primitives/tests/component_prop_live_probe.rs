@@ -13,10 +13,10 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use riode_core::dsl::IntoElement;
-use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::reactive::prop::Prop;
-use riode_primitives_macros::view;
+use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_macros::component;
+use riode_primitives_macros::view;
 
 thread_local! {
     /// Every value the card's body saw, in order of consumption.
@@ -62,7 +62,12 @@ fn a_live_prop_reads_the_new_value_without_the_caller_rerunning() {
     });
     assert_eq!(caller_runs.get(), 1);
 
-    let mut engine = riode_core::runtime::Engine::with_runtime(Rc::clone(&runtime), root, 200, 80);
+    let mut engine = riode_core::runtime::Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(80)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -103,7 +108,8 @@ fn the_record_stores_the_binding() {
     live.set(String::from("b"));
     assert_eq!(from_handle.evaluate(), "b");
 
-    let from_value: Prop<String> = riode_core::reactive::prop::IntoProp::into_prop(String::from("c"));
+    let from_value: Prop<String> =
+        riode_core::reactive::prop::IntoProp::into_prop(String::from("c"));
     assert!(!from_value.is_dynamic(), "a value is a constant");
     assert_eq!(from_value.evaluate(), "c");
 }

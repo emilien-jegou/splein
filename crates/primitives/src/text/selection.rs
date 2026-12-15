@@ -6,8 +6,8 @@
 // Keyboard and clipboard are deliberately out of scope.
 
 use crate::text::layout::TextLayout;
-use riode_core::input::CaretAffinity;
 use riode_core::foundation::{Point, ResolvedRect};
+use riode_core::input::CaretAffinity;
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Width of the caret drawn for a focused collapsed selection.
@@ -151,42 +151,45 @@ pub fn word_edge(content: &str, offset: usize, dir: i8) -> usize {
         .split_word_bound_indices()
         .map(|(s, chunk)| (s, s + chunk.len(), is_word_chunk(chunk)))
         .collect();
-    if chunks.is_empty() {
-        return 0;
-    }
     if dir < 0 {
-        // The word at or before the caret: from inside a word (not at its
-        // start) stop at its start, else take the previous word's start.
-        let mut prev_start = 0;
-        for &(s, e, is_word) in &chunks {
-            if !is_word {
-                continue;
-            }
-            if offset > s && offset <= e {
-                return if offset == s { prev_start } else { s };
-            }
-            if s >= offset {
-                return prev_start;
-            }
-            prev_start = s;
-        }
-        prev_start
+        word_edge_left(&chunks, offset)
     } else {
-        let mut next_end = content.len();
-        for &(s, e, is_word) in chunks.iter().rev() {
-            if !is_word {
-                continue;
-            }
-            if offset >= s && offset < e {
-                return if offset == e { next_end } else { e };
-            }
-            if e <= offset {
-                return next_end;
-            }
-            next_end = e;
-        }
-        next_end
+        word_edge_right(&chunks, offset, content.len())
     }
+}
+
+fn word_edge_left(chunks: &[(usize, usize, bool)], offset: usize) -> usize {
+    let mut previous_start = 0;
+    for &(start, end, is_word) in chunks {
+        if !is_word {
+            continue;
+        }
+        if offset > start && offset <= end {
+            return start;
+        }
+        if start >= offset {
+            return previous_start;
+        }
+        previous_start = start;
+    }
+    previous_start
+}
+
+fn word_edge_right(chunks: &[(usize, usize, bool)], offset: usize, content_len: usize) -> usize {
+    let mut next_end = content_len;
+    for &(start, end, is_word) in chunks.iter().rev() {
+        if !is_word {
+            continue;
+        }
+        if offset >= start && offset < end {
+            return end;
+        }
+        if end <= offset {
+            return next_end;
+        }
+        next_end = end;
+    }
+    next_end
 }
 
 /// Byte range of every visual line, derived from glyph clusters.
@@ -340,7 +343,7 @@ pub fn caret_at_point(layout: &TextLayout, content: &str, local: Point) -> usize
 /// triple-click that means "line" in a field and "paragraph" in a document is exactly the ambiguity
 /// the ladder exists to remove. So the definition lives here, on the layout, and the ladder never
 /// reaches it.
-pub fn line_span(
+pub(crate) fn line_span(
     layout: &TextLayout,
     content: &str,
     anchor: usize,
@@ -373,12 +376,11 @@ pub fn line_span(
 
 pub fn expand_selection(
     content: &str,
-    anchor: usize,
-    focus: usize,
+    selection: TextSelection,
     granularity: SelectionGranularity,
 ) -> TextSelection {
-    let anchor = snap_to_boundary(content, anchor);
-    let focus = snap_to_boundary(content, focus);
+    let anchor = snap_to_boundary(content, selection.anchor);
+    let focus = snap_to_boundary(content, selection.focus);
     match granularity {
         SelectionGranularity::Character => TextSelection { anchor, focus },
         // A display line needs the layout, so it never reaches this content-only function: the leaf
@@ -472,19 +474,14 @@ fn end_of_paragraph(content: &str, offset: usize) -> usize {
 /// start of the next, so the caret prefers the line it visually continues on.
 /// An explicit newline byte belongs to the line it terminates.
 pub fn caret_line_col(layout: &TextLayout, content: &str, offset: usize) -> Option<(usize, f32)> {
-    caret_line_col_at(
-        layout,
-        content,
-        offset,
-        CaretAffinity::Downstream,
-    )
+    caret_line_col_at(layout, content, offset, CaretAffinity::Downstream)
 }
 
 /// Visual line index and caret x for an offset, resolving a wrap boundary by affinity.
 ///
 /// This is the difference between a caret that sits still and one that flips: a soft wrap gives one
 /// offset two homes, and only the direction the caret arrived from says which.
-pub fn caret_line_col_at(
+pub(crate) fn caret_line_col_at(
     layout: &TextLayout,
     content: &str,
     offset: usize,
@@ -502,10 +499,7 @@ pub fn caret_line_col_at(
             .position(|&(_, le)| offset < le)
             .unwrap_or(ranges.len() - 1),
         // The line this offset terminates: the last one that started before it.
-        CaretAffinity::Upstream => ranges
-            .iter()
-            .rposition(|&(ls, _)| ls < offset)
-            .unwrap_or(0),
+        CaretAffinity::Upstream => ranges.iter().rposition(|&(ls, _)| ls < offset).unwrap_or(0),
     };
     let line = &layout.lines[idx];
     let (ls, le) = ranges[idx];
@@ -514,16 +508,11 @@ pub fn caret_line_col_at(
 
 /// Caret rectangle for an offset: full line-box height, `CARET_WIDTH` wide.
 pub fn caret_rect(layout: &TextLayout, content: &str, offset: usize) -> Option<ResolvedRect> {
-    caret_rect_at(
-        layout,
-        content,
-        offset,
-        CaretAffinity::Downstream,
-    )
+    caret_rect_at(layout, content, offset, CaretAffinity::Downstream)
 }
 
 /// Caret rectangle for an offset, resolving a wrap boundary by affinity.
-pub fn caret_rect_at(
+pub(crate) fn caret_rect_at(
     layout: &TextLayout,
     content: &str,
     offset: usize,
@@ -531,16 +520,18 @@ pub fn caret_rect_at(
 ) -> Option<ResolvedRect> {
     let (idx, x) = caret_line_col_at(layout, content, offset, affinity)?;
     let height = layout.lines[idx].height.max(1.0);
-    Some(ResolvedRect::new(
-        x,
-        line_top(layout, idx),
-        CARET_WIDTH,
-        height,
-    ))
+    Some(
+        ResolvedRect::builder()
+            .x(x)
+            .y(line_top(layout, idx))
+            .width(CARET_WIDTH)
+            .height(height)
+            .build(),
+    )
 }
 
 /// Byte offset on a visual line at a goal x (for Up/Down movement).
-pub fn offset_at_visual_line(
+pub(crate) fn offset_at_visual_line(
     layout: &TextLayout,
     content: &str,
     line_idx: usize,
@@ -586,7 +577,14 @@ fn cluster_ceil(content: &str, offset: usize) -> usize {
 /// silently erased every RTL run. A span narrower than half a pixel is not a band.
 fn band_from_edges(x0: f32, x1: f32, top: f32, height: f32) -> Option<ResolvedRect> {
     let (left, right) = if x1 > x0 { (x0, x1) } else { (x1, x0) };
-    (right - left >= 0.5).then(|| ResolvedRect::new(left, top, right - left, height))
+    (right - left >= 0.5).then(|| {
+        ResolvedRect::builder()
+            .x(left)
+            .y(top)
+            .width(right - left)
+            .height(height)
+            .build()
+    })
 }
 
 /// Per-line highlight rectangles for a selection, in layout-local coordinates.
@@ -615,7 +613,7 @@ pub fn selection_rects(
 /// positions, so a range ending inside an emoji or a combining sequence covers the whole cluster
 /// instead of stretching to the next glyph's edge. A range that crosses a line break produces one
 /// rect per line; an empty or reversed range produces none.
-pub fn range_rects(
+pub(crate) fn range_rects(
     layout: &TextLayout,
     content: &str,
     start: usize,
@@ -661,7 +659,7 @@ pub struct SpanBand {
 /// the selection — the paint walk stamps the base first and the span pieces
 /// over it, both behind the glyphs. Spans without their own colour produce
 /// no piece: the base band already covers them.
-pub fn selection_bands(
+pub(crate) fn selection_bands(
     layout: &TextLayout,
     content: &str,
     selection: &TextSelection,
@@ -947,7 +945,10 @@ mod shaping_tests {
     #[test]
     fn a_reversed_span_is_painted_not_dropped() {
         let band = band_from_edges(100.0, 60.0, 12.0, 20.0).expect("a reversed span is a band");
-        assert_eq!((band.x, band.width, band.y, band.height), (60.0, 40.0, 12.0, 20.0));
+        assert_eq!(
+            (band.x, band.width, band.y, band.height),
+            (60.0, 40.0, 12.0, 20.0)
+        );
         // And a degenerate one is not.
         assert!(band_from_edges(60.0, 60.2, 0.0, 20.0).is_none());
     }
@@ -958,8 +959,12 @@ mod shaping_tests {
     fn paragraph_granularity_stops_at_a_blank_line() {
         let content = "first paragraph\nstill first\n\nsecond paragraph\nstill second";
         let second = content.find("second").expect("marker") + 2;
-        let (a, f) = expand_selection(content, second, second, SelectionGranularity::Paragraph)
-            .normalized();
+        let (a, f) = expand_selection(
+            content,
+            TextSelection::collapsed(second),
+            SelectionGranularity::Paragraph,
+        )
+        .normalized();
         assert_eq!(a, content.find("second").expect("marker"));
         assert_eq!(f, content.len(), "the second paragraph runs to the end");
         assert!(
@@ -968,8 +973,12 @@ mod shaping_tests {
         );
 
         let first = content.find("still first").expect("marker") + 3;
-        let (a, f) = expand_selection(content, first, first, SelectionGranularity::Paragraph)
-            .normalized();
+        let (a, f) = expand_selection(
+            content,
+            TextSelection::collapsed(first),
+            SelectionGranularity::Paragraph,
+        )
+        .normalized();
         assert_eq!(a, 0);
         assert_eq!(
             f,
@@ -984,7 +993,12 @@ mod shaping_tests {
     fn a_single_paragraph_leaf_still_selects_whole() {
         let content = "one run with no blank line at all";
         let at = content.find("blank").expect("marker");
-        let (a, f) = expand_selection(content, at, at, SelectionGranularity::Paragraph).normalized();
+        let (a, f) = expand_selection(
+            content,
+            TextSelection::collapsed(at),
+            SelectionGranularity::Paragraph,
+        )
+        .normalized();
         assert_eq!((a, f), (0, content.len()));
     }
 }
@@ -1012,7 +1026,10 @@ mod span_band_tests {
             ..TextSpan::default()
         }];
         let bands = selection_bands(&layout, "hello world", &span_selection(11), &spans);
-        assert!(bands.iter().all(|band| band.span.is_none()), "no colour, no overlay piece");
+        assert!(
+            bands.iter().all(|band| band.span.is_none()),
+            "no colour, no overlay piece"
+        );
     }
 
     #[test]
@@ -1021,17 +1038,31 @@ mod span_band_tests {
         let spans = vec![TextSpan {
             start: 6,
             end: 11,
-            selection_fill: Some(riode_core::foundation::Chain::collect([Solid::new(Color::BLACK)])),
+            selection_fill: Some(riode_core::foundation::Chain::collect([Solid::new(
+                Color::BLACK,
+            )])),
             ..TextSpan::default()
         }];
         let bands = selection_bands(&layout, "hello world", &span_selection(11), &spans);
         assert_eq!(bands.iter().filter(|b| b.span.is_some()).count(), 1);
-        let base = bands.iter().find(|b| b.span.is_none()).expect("the base band");
-        let piece = bands.iter().find(|b| b.span.is_some()).expect("the span piece");
+        let base = bands
+            .iter()
+            .find(|b| b.span.is_none())
+            .expect("the base band");
+        let piece = bands
+            .iter()
+            .find(|b| b.span.is_some())
+            .expect("the span piece");
         // The piece covers only the span's bytes: narrower than the base, and
         // its left edge is past the base's left edge.
-        assert!(piece.rect.width < base.rect.width, "the piece is the span's bytes only");
-        assert!(piece.rect.x > base.rect.x, "the piece starts where the span starts");
+        assert!(
+            piece.rect.width < base.rect.width,
+            "the piece is the span's bytes only"
+        );
+        assert!(
+            piece.rect.x > base.rect.x,
+            "the piece starts where the span starts"
+        );
         assert!(piece.rect.width > 0.0);
     }
 
@@ -1040,19 +1071,28 @@ mod span_band_tests {
         // The same arithmetic a selection uses, asked about a span instead: a paragraph marks one word
         // and the band it stamps is that word, not the line.
         let (_ctx, layout) = shape("hello world", 400.0);
-        let spans = vec![TextSpan::new(6, 11).background(riode_core::foundation::Chain::collect([
-            Solid::new(Color::BLACK),
-        ]))];
+        let spans = vec![
+            TextSpan::new(6, 11).background(riode_core::foundation::Chain::collect([Solid::new(
+                Color::BLACK,
+            )])),
+        ];
         let bands = background_bands(&layout, "hello world", &spans);
         assert_eq!(bands.len(), 1, "one line, one band: {bands:?}");
-        assert_eq!(bands[0].span, Some(0), "the band names the span that colours it");
+        assert_eq!(
+            bands[0].span,
+            Some(0),
+            "the band names the span that colours it"
+        );
         let whole = range_rects(&layout, "hello world", 0, 11);
         assert!(
             bands[0].rect.width < whole[0].width,
             "the band covered the whole line ({:?}) instead of the word",
             bands[0].rect
         );
-        assert!(bands[0].rect.x > whole[0].x, "the band starts where the word starts");
+        assert!(
+            bands[0].rect.x > whole[0].x,
+            "the band starts where the word starts"
+        );
     }
 
     #[test]
@@ -1068,7 +1108,10 @@ mod span_band_tests {
         // second line bare.
         let content = "one two three four five six seven eight nine ten eleven twelve thirteen";
         let (_ctx, layout) = shape(content, 90.0);
-        assert!(layout.lines.len() > 1, "the paragraph must wrap for this to mean anything");
+        assert!(
+            layout.lines.len() > 1,
+            "the paragraph must wrap for this to mean anything"
+        );
         let spans = vec![TextSpan::new(0, content.len()).background(
             riode_core::foundation::Chain::collect([Solid::new(Color::BLACK)]),
         )];
@@ -1092,7 +1135,9 @@ mod span_band_tests {
             ..TextSpan::default()
         };
         let mut b = a.clone();
-        b.selection_fill = Some(riode_core::foundation::Chain::collect([Solid::new(Color::BLACK)]));
+        b.selection_fill = Some(riode_core::foundation::Chain::collect([Solid::new(
+            Color::BLACK,
+        )]));
         assert_ne!(a, b, "the colour is part of the span's identity");
     }
 }

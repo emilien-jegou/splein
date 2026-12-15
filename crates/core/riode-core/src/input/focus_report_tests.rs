@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 fn box_at(x: f32, y: f32, w: f32, h: f32) -> LayoutNode {
     let mut node = LayoutNode::new(NodeKind::Group);
-    node.resolved_rect = ResolvedRect::new(x, y, w, h);
+    node.resolved_rect = ResolvedRect::builder().x(x).y(y).width(w).height(h).build();
     node
 }
 
@@ -121,7 +121,11 @@ fn the_slot_does_not_bubble_but_the_typed_channel_is_focusin() {
         vec![("left", true)],
         "the root declared slots and none of them fired: focus does not bubble"
     );
-    assert_eq!(*heard.borrow(), vec![true], "the ancestor's listener heard it");
+    assert_eq!(
+        *heard.borrow(),
+        vec![true],
+        "the ancestor's listener heard it"
+    );
 }
 
 #[test]

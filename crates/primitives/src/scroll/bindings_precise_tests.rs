@@ -102,7 +102,10 @@ fn a_lift_past_the_end_still_springs_instead_of_coasting() {
     b.bounce = true;
     y.motion.borrow_mut().bounce = true;
     b.wheel(&precise(0.0, 30.0));
-    assert!(y.motion.borrow().x < 0.0, "the pull did not leave the bounds");
+    assert!(
+        y.motion.borrow().x < 0.0,
+        "the pull did not leave the bounds"
+    );
     assert_eq!(b.wheel(&lift(0.0, -900.0)), Propagation::Stop);
     assert_eq!(
         y.motion.borrow().regime,

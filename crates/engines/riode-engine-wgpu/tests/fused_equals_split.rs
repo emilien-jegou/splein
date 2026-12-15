@@ -18,8 +18,8 @@ use common::{full_damage, paint, pixel, renderer, HEIGHT, WIDTH};
 use riode_core::foundation::{Chain, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect};
 use riode_core::scene::command::{LayerId, SceneCommand};
 use riode_core::scene::scene::Scene;
-use riode_primitives::{Fill};
 use riode_engine_wgpu::compose::{group_count, Fusion, GroupPhase};
+use riode_primitives::Fill;
 
 /// Halves the accumulated colour: `0.5 * in`.
 struct Halve;
@@ -84,9 +84,21 @@ fn chain(order: &[bool]) -> Chain {
 /// A card painted `colour`, composited through `composite`.
 fn card(composite: Chain, colour: u32) -> Scene {
     let mut scene = Scene::new();
-    let card = ResolvedRect::new(60.0, 40.0, 160.0, 100.0);
-    let mut chunk =
-        scene.new_chunk(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32), Point::ZERO);
+    let card = ResolvedRect::builder()
+        .x(60.0)
+        .y(40.0)
+        .width(160.0)
+        .height(100.0)
+        .build();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+        Point::ZERO,
+    );
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
         rect: card,
@@ -115,7 +127,12 @@ fn render(composite: Chain, reference: bool) -> Vec<u8> {
     // process's other renderers — if any — keep their own.
     let (mut painted, mut readback) = renderer();
     painted.set_reference_mode(reference);
-    paint(&mut painted, &mut readback, &card(composite, 0x3366CC), &full_damage())
+    paint(
+        &mut painted,
+        &mut readback,
+        &card(composite, 0x3366CC),
+        &full_damage(),
+    )
 }
 
 fn differing(first: &[u8], second: &[u8]) -> usize {
@@ -157,7 +174,10 @@ fn the_image_does_not_depend_on_the_fusion_partition() {
     let split = render(chain(&[true, false]), true);
 
     assert_eq!(fused_groups, 1, "two plain passes did not fuse");
-    assert_eq!(split_groups, 2, "the reference partition did not split them");
+    assert_eq!(
+        split_groups, 2,
+        "the reference partition did not split them"
+    );
     assert_eq!(
         differing(&fused, &split),
         0,

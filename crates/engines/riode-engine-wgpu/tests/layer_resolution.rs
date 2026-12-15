@@ -44,10 +44,15 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 /// ramp across the two texels the seam straddles.
 fn scene(resolution: f32) -> Scene {
     let (x, y, w, h) = BOX;
-    let boxed = ResolvedRect::new(x, y, w, h);
+    let boxed = ResolvedRect::builder().x(x).y(y).width(w).height(h).build();
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(common::WIDTH as f32)
+            .height(common::HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::BeginLayer {
@@ -60,11 +65,21 @@ fn scene(resolution: f32) -> Scene {
         },
     });
     chunk.push(solid(
-        ResolvedRect::new(x, y, SEAM, h),
+        ResolvedRect::builder()
+            .x(x)
+            .y(y)
+            .width(SEAM)
+            .height(h)
+            .build(),
         RED,
     ));
     chunk.push(solid(
-        ResolvedRect::new(x + SEAM, y, w - SEAM, h),
+        ResolvedRect::builder()
+            .x(x + SEAM)
+            .y(y)
+            .width(w - SEAM)
+            .height(h)
+            .build(),
         BLUE,
     ));
     chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
@@ -74,7 +89,12 @@ fn scene(resolution: f32) -> Scene {
 
 fn render(resolution: f32) -> Vec<u8> {
     let (mut renderer, mut readback) = renderer();
-    paint(&mut renderer, &mut readback, &scene(resolution), &full_damage())
+    paint(
+        &mut renderer,
+        &mut readback,
+        &scene(resolution),
+        &full_damage(),
+    )
 }
 
 /// Whether `pixel` is within `tolerance` of `reference`, per channel.
@@ -105,11 +125,7 @@ fn row_mean(pixels: &[u8], y: usize, from: usize, to: usize) -> [f64; 3] {
             sums[channel] += f64::from(px[channel]);
         }
     }
-    [
-        sums[0] / count,
-        sums[1] / count,
-        sums[2] / count,
-    ]
+    [sums[0] / count, sums[1] / count, sums[2] / count]
 }
 
 /// The same node at 1:1 and at half resolution, compared where the geometry has to agree.
@@ -143,8 +159,15 @@ fn a_node_at_half_resolution_keeps_its_box_and_is_reconstructed() {
         );
     }
     // And nothing leaked outside it.
-    assert_eq!(pixel(&half, 10, 10), pixel(&whole, 10, 10), "outside the box");
-    assert_eq!(pixel(&whole, 10, 10)[..3], [BASE as u8, (BASE >> 8) as u8, (BASE >> 16) as u8]);
+    assert_eq!(
+        pixel(&half, 10, 10),
+        pixel(&whole, 10, 10),
+        "outside the box"
+    );
+    assert_eq!(
+        pixel(&whole, 10, 10)[..3],
+        [BASE as u8, (BASE >> 8) as u8, (BASE >> 16) as u8]
+    );
 
     // Reconstruction: the target is materially smaller, so the seam is a wider ramp.
     let sharp = seam_width(&whole, left, right);

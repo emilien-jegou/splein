@@ -8,13 +8,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
+use riode_core::dsl::IntoElement;
 use riode_core::foundation::{ClipAxes, Key};
-use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
+use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_primitives_macros::view;
 use riode_macros::{axes, component, expose};
+use riode_primitives_macros::view;
 
 mod probe {
     use super::*;
@@ -33,7 +33,7 @@ mod probe {
             <g
                 key={"box"}
                 @=axes
-               
+
                 if @cut { clip=true }
                 if @cut { clip-x=false }
                 w=200.0
@@ -67,7 +67,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("host", || HostProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 200);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(400)
+            .height(200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();

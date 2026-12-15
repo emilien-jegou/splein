@@ -82,12 +82,12 @@ fn a_session_view_reads_its_properties() {
     let rt = runtime();
     let _ambient = ambient_guard(&rt);
     let group = PropertyGroup::detached(Rc::clone(&rt));
-    let session = riode_toolkit_system::LoginSession::new(
-        Rc::clone(&rt),
-        group.clone(),
-        "2".into(),
-        "/org/freedesktop/login1/session/_32".into(),
-    );
+    let session = riode_toolkit_system::LoginSession::builder()
+        .runtime(Rc::clone(&rt))
+        .group(group.clone())
+        .id("2".into())
+        .path("/org/freedesktop/login1/session/_32".into())
+        .build();
     let mut map = HashMap::new();
     let owned = |value: Value| -> OwnedValue { value.try_to_owned().expect("owned") };
     map.insert("Active".to_string(), owned(Value::from(true)));

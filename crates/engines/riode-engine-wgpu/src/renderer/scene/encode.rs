@@ -33,7 +33,10 @@ impl WgpuRenderer {
         } else {
             wgpu::LoadOp::Load
         };
-        let mut plan = crate::renderer::graph::FramePlan::new(self.gpu.target.0.max(1), self.gpu.target.1.max(1));
+        let mut plan = crate::renderer::graph::FramePlan::new(
+            self.gpu.target.0.max(1),
+            self.gpu.target.1.max(1),
+        );
         plan.set_recording(self.plan_recording);
         plan.set_fusion(self.fusion());
         let mut capture_share = crate::renderer::scene_pass::CaptureShare::new();
@@ -62,12 +65,12 @@ impl WgpuRenderer {
         // does land on a card is judged not to and the card keeps last frame's pixels.
         let scale = self.scale;
         let device = |rect: &ResolvedRect| {
-            ResolvedRect::new(
-                rect.x * scale,
-                rect.y * scale,
-                rect.width * scale,
-                rect.height * scale,
-            )
+            ResolvedRect::builder()
+                .x(rect.x * scale)
+                .y(rect.y * scale)
+                .width(rect.width * scale)
+                .height(rect.height * scale)
+                .build()
         };
         // What *changed*: the retained composite's question. A widened repaint redraws the same
         // content, so it does not invalidate a composite — only a region whose content moved does.
@@ -75,7 +78,12 @@ impl WgpuRenderer {
             .rects()
             .iter()
             .map(device)
-            .chain(damage.scroll_shifts().iter().map(|shift| device(&shift.clip)))
+            .chain(
+                damage
+                    .scroll_shifts()
+                    .iter()
+                    .map(|shift| device(&shift.clip)),
+            )
             .collect();
         // What *moved*: the shift clips on their own, because admission asks a different question
         // from invalidation. `writes` merges them with the damage, and refusing to retain a
@@ -94,18 +102,23 @@ impl WgpuRenderer {
         // samples the erase.
         let erased: Vec<ResolvedRect> = if clear {
             // A clear frame's erase is the whole target.
-            vec![ResolvedRect::new(
-                0.0,
-                0.0,
-                self.gpu.target.0 as f32,
-                self.gpu.target.1 as f32,
-            )]
+            vec![ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(self.gpu.target.0 as f32)
+                .height(self.gpu.target.1 as f32)
+                .build()]
         } else {
             repaint
                 .rects()
                 .iter()
                 .map(device)
-                .chain(damage.scroll_shifts().iter().map(|shift| device(&shift.clip)))
+                .chain(
+                    damage
+                        .scroll_shifts()
+                        .iter()
+                        .map(|shift| device(&shift.clip)),
+                )
                 .collect()
         };
         ScenePassExecutor {
@@ -135,7 +148,10 @@ impl WgpuRenderer {
         if self.materials.take_deferred() {
             // A pipeline this frame draws is still compiling. Nothing below runs and nothing is
             // submitted, so the frame is dropped whole rather than presented half-painted.
-            riode_core::runtime::frame_trace::event("encode.deferred", format_args!("reason=material"));
+            riode_core::runtime::frame_trace::event(
+                "encode.deferred",
+                format_args!("reason=material"),
+            );
             return Encoded::Deferred;
         }
         if let Some((start, count)) = self.damage_tint.take() {
@@ -148,7 +164,7 @@ impl WgpuRenderer {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("blit-pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                depth_slice: None,
+                    depth_slice: None,
                     view,
                     resolve_target: None,
                     ops: wgpu::Operations {

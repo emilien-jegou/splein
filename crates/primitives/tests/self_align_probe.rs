@@ -14,8 +14,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
+use riode_core::dsl::IntoElement;
 use riode_core::prelude::ResolvedRect;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
@@ -111,7 +111,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("host", || HostProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 300);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(600)
+            .height(300)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -133,9 +138,21 @@ mod probe {
 
         // Relative to the band, not to the window: what the assertion is about is the offset inside
         // the space the container gave the item.
-        assert_eq!(mid.y - trio.y, 40.0, "the container centres a child with no opinion");
-        assert_eq!(top.y - trio.y, 0.0, "`self-align=\"start\"` is the band's top");
-        assert_eq!(low.y - trio.y, 80.0, "`self-align=\"end\"` is the band's bottom");
+        assert_eq!(
+            mid.y - trio.y,
+            40.0,
+            "the container centres a child with no opinion"
+        );
+        assert_eq!(
+            top.y - trio.y,
+            0.0,
+            "`self-align=\"start\"` is the band's top"
+        );
+        assert_eq!(
+            low.y - trio.y,
+            80.0,
+            "`self-align=\"end\"` is the band's bottom"
+        );
         assert_eq!(
             (top.x - trio.x, mid.x - trio.x, low.x - trio.x),
             (0.0, 40.0, 80.0),

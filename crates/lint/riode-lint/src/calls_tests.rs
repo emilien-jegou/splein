@@ -64,6 +64,35 @@ fn a_wide_definition_is_found_across_lines() {
     assert_eq!(wide_signatures(&lines(source), 3), vec![1]);
 }
 
+/// Component arguments are named attributes in RSX, not positional call arguments.
+#[test]
+fn component_props_are_not_counted_as_positional_api_arguments() {
+    let source = "/// A component.\n#[component]\npub fn Card(title: &str, body: &str, tone: Tone, child: Element) {}\n";
+
+    assert!(wide_signatures(&lines(source), 3).is_empty());
+}
+
+#[test]
+fn builder_methods_are_not_counted_as_positional_api_arguments() {
+    let source = "#[builder]\npub fn keyframes(self, position: Position, span: f32, write: Write, points: Points) -> Self {}\n";
+
+    assert!(wide_signatures(&lines(source), 3).is_empty());
+}
+
+#[test]
+fn free_builder_functions_are_not_counted_as_positional_api_arguments() {
+    let source = "#[bon::builder]\npub fn present(engine: Engine, backend: Backend, resize: Resize, scale: f64) {}\n";
+
+    assert!(wide_signatures(&lines(source), 3).is_empty());
+}
+
+#[test]
+fn configured_builder_functions_are_not_counted_as_positional_api_arguments() {
+    let source = "#[builder(const)]\npub fn layout(direction: Direction, gap: Gap, distribution: Distribution, wrap: Wrap) {}\n";
+
+    assert!(wide_signatures(&lines(source), 3).is_empty());
+}
+
 #[test]
 fn the_receiver_is_not_a_positional_parameter() {
     let source = "pub fn with(&mut self, a: impl Into<String>, b: [f32; 4]) -> Self {}\n";
@@ -86,7 +115,10 @@ fn a_return_arrow_is_not_a_closing_bracket() {
 fn a_return_arrow_keeps_the_parameter_list_split() {
     let split = arguments("a: f32, transform: impl Fn() -> bool, b: f32");
 
-    assert_eq!(split, vec!["a: f32", "transform: impl Fn() -> bool", "b: f32"]);
+    assert_eq!(
+        split,
+        vec!["a: f32", "transform: impl Fn() -> bool", "b: f32"]
+    );
 }
 
 /// The same bracket, legitimately closing a generic: the pair still matches.
@@ -102,7 +134,8 @@ fn a_generic_angle_bracket_still_nests() {
 /// report the hook it is asking authors to stop calling.
 #[test]
 fn a_declaration_is_not_a_call_site() {
-    let sites = call_sites("pub fn use_layout(target: ElementRef, spring: Spring) -> Signal<f32> {");
+    let sites =
+        call_sites("pub fn use_layout(target: ElementRef, spring: Spring) -> Signal<f32> {");
 
     assert!(sites.is_empty(), "{sites:?}");
 }

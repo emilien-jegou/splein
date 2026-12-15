@@ -23,7 +23,7 @@
 use riode_core::foundation::{Color, Point, ResolvedRect};
 use riode_core::render::DamageRegion;
 use riode_core::runtime::{Marker, MarkerSamples, RendererCounters};
-use riode_core::scene::glyph::{FontData, FontRef, GlyphPoint, GlyphLine, GlyphRun};
+use riode_core::scene::glyph::{FontData, FontRef, GlyphLine, GlyphPoint, GlyphRun};
 use riode_core::scene::scene::Scene;
 use riode_core::scene::SceneCommand;
 
@@ -49,9 +49,7 @@ fn font() -> FontRef {
 fn glyph_ids(text: &str) -> Vec<u32> {
     let face = swash::FontRef::from_index(FONT, 0).expect("Inter parses");
     let charmap = face.charmap();
-    text.chars()
-        .map(|c| u32::from(charmap.map(c)))
-        .collect()
+    text.chars().map(|c| u32::from(charmap.map(c))).collect()
 }
 
 /// One run of `lines` lines, `size` px, `glyphs_per_line` glyphs, at `phase`.
@@ -92,7 +90,12 @@ fn run(size: f32, lines: usize, glyphs_per_line: usize, phase: f32) -> GlyphRun 
 fn scene_of(run: &GlyphRun, origin: Point) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(origin.x, origin.y, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(origin.x)
+            .y(origin.y)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     chunk.push(SceneCommand::DrawGlyphs {
@@ -107,7 +110,14 @@ fn scene_of(run: &GlyphRun, origin: Point) -> Scene {
 
 fn full() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 
@@ -115,12 +125,21 @@ fn full() -> DamageRegion {
 /// content is unchanged — the frame the phase 2 gate is about.
 fn sliver() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, 8.0, 8.0));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(8.0)
+            .height(8.0)
+            .build(),
+    );
     damage
 }
 
 fn print(label: &str, counters: &RendererCounters, samples: MarkerSamples) {
-    let glyph = counters.glyph.expect("the wgpu backend reports glyph counters");
+    let glyph = counters
+        .glyph
+        .expect("the wgpu backend reports glyph counters");
     let raster_ns = samples.duration_ns(Marker::GlyphRaster).unwrap_or(0);
     println!(
         "{label:<22} ops={:<6} verts={:<6} chunk={}h/{}m  bitmap={}h/{}m ({} entries, {} B, {} evicted)  atlas={}h/{}i ({} slots, {} pages, {} repack, {} B)  glyph-path={} calls {} ns",
@@ -177,7 +196,10 @@ fn arm(name: &str, size: f32, lines: usize, per_line: usize, churn: bool) {
             last = Some((counters, samples));
         }
     }
-    println!("-- arm: {name} ({lines} lines x {per_line} glyphs at {size} px{})", if churn { ", churning" } else { "" });
+    println!(
+        "-- arm: {name} ({lines} lines x {per_line} glyphs at {size} px{})",
+        if churn { ", churning" } else { "" }
+    );
     let (counters, samples) = first.expect("first frame");
     print("  frame 0 (full)", &counters, samples);
     let (counters, samples) = last.expect("last frame");

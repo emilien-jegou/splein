@@ -12,8 +12,8 @@ use riode_core::dsl::Children;
 use riode_core::dsl::IntoElement;
 use riode_core::reactive::hooks::use_signal;
 use riode_core::reactive::{Cx, ReactiveRuntime};
-use riode_core::runtime::Engine;
 use riode_core::runtime::incident::{incidents, with_run, IncidentKind};
+use riode_core::runtime::Engine;
 use riode_macros::component;
 use riode_primitives_macros::view;
 
@@ -24,7 +24,12 @@ fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
 }
 
 fn engine(runtime: &Rc<RefCell<ReactiveRuntime>>, root: Element) -> Engine {
-    let mut engine = Engine::with_runtime(Rc::clone(runtime), root, 240, 120);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(runtime))
+        .root(root)
+        .width(240)
+        .height(120)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -53,9 +58,8 @@ mod description {
     fn one_description_mounted_twice_is_two_mounts() {
         let runtime = runtime();
         let cx = Cx::new(Rc::clone(&runtime));
-        let root: Element = cx.enter_keyed("root", || {
-            view! { <Host><Counted /></Host> }.into_element()
-        });
+        let root: Element =
+            cx.enter_keyed("root", || view! { <Host><Counted /></Host> }.into_element());
         let engine = engine(&runtime, root);
         let kids = engine.with_arena(|arena, root| arena.children(root).len());
 
@@ -127,9 +131,8 @@ mod description {
         let runtime = runtime();
         with_run(SHARED_RUN, || {
             let cx = Cx::new(Rc::clone(&runtime));
-            let root: Element = cx.enter_keyed("root", || {
-                view! { <Host><Counted /></Host> }.into_element()
-            });
+            let root: Element =
+                cx.enter_keyed("root", || view! { <Host><Counted /></Host> }.into_element());
             let _engine = engine(&runtime, root);
         });
         assert!(

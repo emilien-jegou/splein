@@ -343,9 +343,7 @@ impl ParleyEngine {
                     .find(|a| a.tag.to_be_bytes() == *b"opsz")
                     .map(|a| (a.min, a.max))
             });
-        self.opsz_ranges
-            .lock()
-            .insert(name.to_string(), range);
+        self.opsz_ranges.lock().insert(name.to_string(), range);
         range
     }
 }
@@ -378,9 +376,12 @@ impl ParleyEngine {
         if let (TextOverflow::Ellipsis, Some(max_lines)) = (params.overflow, params.max_lines) {
             let budget = max_lines.max(1) as usize;
             if layout.lines.len() > budget {
-                return truncate_to_lines(&params, layout, budget, |text| {
-                    shape_text(self, fcx, text, &params)
-                });
+                return truncate_to_lines()
+                    .params(&params)
+                    .full(layout)
+                    .max_lines(budget)
+                    .shape(|text| shape_text(self, fcx, text, &params))
+                    .call();
             }
         }
         layout

@@ -17,7 +17,12 @@ use super::WgpuRenderer;
 use encoded::Encoded;
 
 fn to_wgpu(c: Color) -> wgpu::Color {
-    wgpu::Color { r: c.r as f64, g: c.g as f64, b: c.b as f64, a: c.a as f64 }
+    wgpu::Color {
+        r: c.r as f64,
+        g: c.g as f64,
+        b: c.b as f64,
+        a: c.a as f64,
+    }
 }
 
 /// Clear color for the sRGB-tagged persistent target. wgpu passes clear
@@ -90,12 +95,14 @@ impl WgpuRenderer {
         self.gpu.timing.begin(&self.gpu.device);
         let setup = self.begin_frame(scene, damage, base_color);
         let measure_renderer_timing = riode_core::runtime::renderer_timing_enabled();
-        let mut coverage = FrameCoverage::new(ResolvedRect::new(
-            0.0,
-            0.0,
-            self.gpu.target.0 as f32 / self.scale,
-            self.gpu.target.1 as f32 / self.scale,
-        ));
+        let mut coverage = FrameCoverage::new(
+            ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(self.gpu.target.0 as f32 / self.scale)
+                .height(self.gpu.target.1 as f32 / self.scale)
+                .build(),
+        );
         let scene_build_ns = self.rasterize_chunks(
             scene,
             &setup.stale,
@@ -130,7 +137,11 @@ impl WgpuRenderer {
             "raster.plan",
             format_args!(
                 "draws_before={} draws_after={} merged={} texture_blocked={} instance_blocked={}",
-                plan.draws_before, plan.draws_after, plan.merged, plan.texture_blocked, plan.instance_blocked
+                plan.draws_before,
+                plan.draws_after,
+                plan.merged,
+                plan.texture_blocked,
+                plan.instance_blocked
             ),
         );
         let (upload_bytes, upload_cpu_ns) = self.flush_uploads(measure_renderer_timing);
@@ -234,7 +245,8 @@ impl WgpuRenderer {
     fn flush_uploads(&mut self, measure: bool) -> (usize, Option<u64>) {
         // Resolve the frame's batched atlas uploads before anything submits:
         // every dirty glyph cell reaches the GPU in one write_texture.
-        let _gpu_upload_probe = riode_core::runtime::semantic_probe(riode_core::runtime::Marker::GpuUpload);
+        let _gpu_upload_probe =
+            riode_core::runtime::semantic_probe(riode_core::runtime::Marker::GpuUpload);
         let upload_started = measure.then(std::time::Instant::now);
         self.atlas.flush(&self.gpu.queue);
         let upload_bytes = self.upload_vertex_buffers();

@@ -97,7 +97,12 @@ fn frame(engine: &mut Engine) {
 #[test]
 fn unmounting_a_subtree_returns_the_whole_census_to_what_it_was() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), empty(&runtime), 240, 200);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(empty(&runtime))
+        .width(240)
+        .height(200)
+        .call();
     frame(&mut engine);
     let before = runtime.borrow().census();
 
@@ -138,7 +143,8 @@ fn unmounting_a_subtree_returns_the_whole_census_to_what_it_was() {
 
     let after = runtime.borrow().census();
     assert_eq!(
-        after, before,
+        after,
+        before,
         "unmounting left resources behind: {} more than before",
         after.total().saturating_sub(before.total())
     );
@@ -151,7 +157,12 @@ fn unmounting_a_subtree_returns_the_whole_census_to_what_it_was() {
 #[test]
 fn the_census_is_stable_between_frames() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), busy(&runtime), 240, 200);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(busy(&runtime))
+        .width(240)
+        .height(200)
+        .call();
     frame(&mut engine);
     let first = runtime.borrow().census();
     assert_eq!(first, runtime.borrow().census(), "a second read disagreed");
@@ -167,7 +178,12 @@ fn the_census_is_stable_between_frames() {
 #[test]
 fn a_signal_the_caller_holds_survives_the_subtree() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), empty(&runtime), 240, 200);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(empty(&runtime))
+        .width(240)
+        .height(200)
+        .call();
     let held: Signal<u32> = engine.signal(7);
     let before = runtime.borrow().census();
 
@@ -176,7 +192,11 @@ fn a_signal_the_caller_holds_survives_the_subtree() {
     engine.mount(empty(&runtime));
     frame(&mut engine);
 
-    assert_eq!(held.get(), 7, "the caller's own signal was disposed with the subtree");
+    assert_eq!(
+        held.get(),
+        7,
+        "the caller's own signal was disposed with the subtree"
+    );
     assert_eq!(
         runtime.borrow().census(),
         before,

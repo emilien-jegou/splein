@@ -132,7 +132,9 @@ pub(crate) fn band(
                 band.max = band.max.max(outer);
             }
             Size::Percent(ratio) if sense.cross_extent(layout).is_finite() => {
-                band.container = band.container.max((sense.cross_extent(layout) * ratio).max(0.0));
+                band.container = band
+                    .container
+                    .max((sense.cross_extent(layout) * ratio).max(0.0));
             }
             Size::Fill { .. } | Size::Fold if sense.cross_extent(layout).is_finite() => {
                 band.container = band.container.max(sense.cross_extent(layout));
@@ -175,15 +177,11 @@ pub(crate) fn measure_cross(
 ) -> f32 {
     let cell = cell.max(0.0);
     match sense {
-        Sense::Horizontal => compute_child_desired(
-            arena,
-            child,
-            Constraints::tight_width(cell),
-            None,
-            None,
-        )
-        .height
-        .get(),
+        Sense::Horizontal => {
+            compute_child_desired(arena, child, Constraints::tight_width(cell), None, None)
+                .height
+                .get()
+        }
         // A column's width is its widest child, so a `fit`-width child is measured against the
         // container — the same loose probe `prepare_axis` uses for the vertical cross axis. The
         // cell's own extent is a height here, and feeding it in as a width would answer a question
@@ -216,14 +214,10 @@ pub(crate) fn measure_cross_kind(
 ) -> f32 {
     let cell = cell.max(0.0);
     match (sense, kind) {
-        (Sense::Horizontal, Intrinsic::Min) => {
-            compute_min_size(arena, child, Direction::Vertical)
-        }
+        (Sense::Horizontal, Intrinsic::Min) => compute_min_size(arena, child, Direction::Vertical),
         // A row's cross axis is already unbounded in the preferred measurement — the width is tight
         // and the height is what this asks for — so the high end is the same question.
-        (Sense::Horizontal, Intrinsic::Max) => {
-            measure_cross(arena, child, cell, sense, content_w)
-        }
+        (Sense::Horizontal, Intrinsic::Max) => measure_cross(arena, child, cell, sense, content_w),
         (Sense::Vertical, Intrinsic::Min) => compute_min_size(arena, child, Direction::Horizontal),
         (Sense::Vertical, Intrinsic::Max) => compute_child_desired_for_height(
             arena,

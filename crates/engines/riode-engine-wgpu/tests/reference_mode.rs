@@ -9,11 +9,11 @@
 mod common;
 
 use common::{full_damage, paint, pixel, renderer_with, HEIGHT, WIDTH};
-use riode_engine_wgpu::RenderOptions;
 use riode_core::foundation::{Chain, LayerPaint, Point, ResolvedRect};
 use riode_core::render::DamageRegion;
 use riode_core::scene::command::{LayerId, SceneCommand};
 use riode_core::scene::scene::Scene;
+use riode_engine_wgpu::RenderOptions;
 use riode_primitives::{effects::Opacity, Fill};
 
 // The scene deliberately holds no backdrop reader. An effect composite reports itself as
@@ -34,16 +34,50 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 /// A base, a translucent card, and a small marker that moves.
 fn scene(marker_x: f32) -> Scene {
     let mut scene = Scene::new();
-    let mut base = scene.new_chunk(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32), Point::ZERO);
+    let mut base = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+        Point::ZERO,
+    );
     base.push(solid(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         0xFFFFFF,
     ));
-    base.push(solid(ResolvedRect::new(marker_x, 20.0, 12.0, 12.0), 0xFF8C00));
+    base.push(solid(
+        ResolvedRect::builder()
+            .x(marker_x)
+            .y(20.0)
+            .width(12.0)
+            .height(12.0)
+            .build(),
+        0xFF8C00,
+    ));
     scene.push_chunk(base);
 
-    let card = ResolvedRect::new(60.0, 40.0, 160.0, 100.0);
-    let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32), Point::ZERO);
+    let card = ResolvedRect::builder()
+        .x(60.0)
+        .y(40.0)
+        .width(160.0)
+        .height(100.0)
+        .build();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+        Point::ZERO,
+    );
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(2),
         rect: card,
@@ -61,7 +95,14 @@ fn scene(marker_x: f32) -> Scene {
 
 fn tiny_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(10.0, 20.0, 14.0, 14.0));
+    damage.push(
+        ResolvedRect::builder()
+            .x(10.0)
+            .y(20.0)
+            .width(14.0)
+            .height(14.0)
+            .build(),
+    );
     damage
 }
 

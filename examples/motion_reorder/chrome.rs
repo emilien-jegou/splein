@@ -70,10 +70,10 @@ pub fn VercelPanel(head: Element, children: Vec<Element>) -> impl IntoElement {
             h="fill"
             rounded=16
             fill=VERCEL_SURFACE
-            stroke={(1.0, hairline_dark())}
+            stroke=(1.0, hairline_dark())
         >
             {head}
-            <g w="fill" h=1 fill={hairline_dark()} />
+            <g w="fill" h=1 fill=hairline_dark() />
             <col w="fill" h="fill" m=20>{children}</col>
         </col>
     }
@@ -94,7 +94,7 @@ pub fn VercelShell(
                 <WhiteHeading title=title />
                 <GrayBlurb copy=copy />
             </col>
-            <g w="fill" h=1 fill={hairline_dark()} />
+            <g w="fill" h=1 fill=hairline_dark() />
             <col w="fill" h="fill" clip m=24>{children}</col>
         </col>
     }

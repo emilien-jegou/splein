@@ -81,7 +81,7 @@ impl Data {
         Self {
             id: CtxId::of::<T>(),
             reader: Rc::new(move || {
-                let v: T = signal.get();
+                let v: T = signal();
                 let b: Box<dyn Any> = Box::new(v);
                 b
             }),

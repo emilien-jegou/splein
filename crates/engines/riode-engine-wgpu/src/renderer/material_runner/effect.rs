@@ -38,7 +38,8 @@ impl<'a> MaterialRunner<'a> {
     ) {
         let started = encode_census::timer();
         encode_census::material();
-        let (signature, composed) = materials.compose(paint, GroupPhase::Composite, group, self.fusion, Lane::One);
+        let (signature, composed) =
+            materials.compose(paint, GroupPhase::Composite, group, self.fusion, Lane::One);
         // Still compiling on the thread: draw nothing for this group; the frame is not presented.
         let Some(entry) = materials.get_or_create_effect(EffectPipelineSpec {
             device: &self.gpu.device,
@@ -54,24 +55,26 @@ impl<'a> MaterialRunner<'a> {
             return;
         };
 
-        let Some((geo_offset, u_offset)) =
-            self.upload_effect_data(
-                region,
-                node,
-                target,
-                paint,
-                &composed,
-                (start, count),
-                src_origin,
-                capture,
-                group,
-            )
-        else {
+        let Some((geo_offset, u_offset)) = self.upload_effect_data(
+            region,
+            node,
+            target,
+            paint,
+            &composed,
+            (start, count),
+            src_origin,
+            capture,
+            group,
+        ) else {
             return;
         };
         pass.set_pipeline(&entry.pipeline);
         pass.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
-        pass.set_bind_group(0, &entry.geo_bind_group, &[parent_ortho.offset(), geo_offset]);
+        pass.set_bind_group(
+            0,
+            &entry.geo_bind_group,
+            &[parent_ortho.offset(), geo_offset],
+        );
 
         let bind_started = encode_census::timer();
         let built = materials.with_effect_bind_group(
@@ -125,28 +128,28 @@ impl<'a> MaterialRunner<'a> {
     ) -> Option<(u32, u32)> {
         let (start, count) = quads;
         let geo_offset = self.buffers.alloc_geo_offset()?;
-        let geo_data = crate::compose::ElementGeoFrame::for_paint(
-            *region,
-            *node,
+        let geo_data = crate::compose::ElementGeoFrame::for_paint()
+            .quad(*region)
+            .node(*node)
             // The chain's own target, never the frame: a group past the first samples the one
             // before it as a texture of this extent, and the frame's extent is a different rect
             // whenever the layer is smaller than the surface — which is every material.
-            [target.device_width, target.device_height],
-            self.scale,
-            [src_origin.x, src_origin.y],
-            [
+            .surface([target.device_width, target.device_height])
+            .scale(self.scale)
+            .origin([src_origin.x, src_origin.y])
+            .capture([
                 capture.origin.x,
                 capture.origin.y,
                 capture.extent.0 as f32,
                 capture.extent.1 as f32,
-            ],
-            capture.ratio,
+            ])
+            .capture_ratio(capture.ratio)
             // What a read outside the capture means (II.10.1). A composite pass reads the capture
             // like any other, so the paint's declaration governs here too: the phase is a different
             // executor, not a different policy.
-            paint.boundary.id(),
-        )
-        .lanes();
+            .boundary(paint.boundary.id())
+            .call()
+            .lanes();
         self.buffers
             .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));
         let u_size = composed.total_uniform_size.max(16);
@@ -155,7 +158,8 @@ impl<'a> MaterialRunner<'a> {
         let dpr = self.scale.max(f32::EPSILON);
         // The box, never the region: resolving a shape against the quad the paint covers would
         // inflate it by exactly the band its own outward reach declares.
-        let geo = riode_core::foundation::Geo::new(node.width / dpr, node.height / dpr, [0.0; 4], 0.0);
+        let geo =
+            riode_core::foundation::Geo::new([node.width / dpr, node.height / dpr], [0.0; 4], 0.0);
         if riode_core::runtime::frame_trace::enabled() {
             riode_core::runtime::frame_trace::event(
                 "raster.effect-geometry",
@@ -166,14 +170,14 @@ impl<'a> MaterialRunner<'a> {
                 ),
             );
         }
-        crate::compose::write_group_uniforms(
-            paint,
-            GroupPhase::Composite,
-            group,
-            &paint.resolve_shape_geo(geo.with_density(self.density)),
-            &mut uniform_lanes,
-            self.fusion,
-        );
+        crate::compose::write_group_uniforms()
+            .paint(paint)
+            .phase(GroupPhase::Composite)
+            .group(group)
+            .geo(&paint.resolve_shape_geo(geo.with_density(self.density)))
+            .lanes(&mut uniform_lanes)
+            .fusion(self.fusion)
+            .call();
         self.buffers
             .stage_uniform(u_offset, bytemuck::cast_slice(&uniform_lanes));
         Some((geo_offset, u_offset))

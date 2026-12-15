@@ -9,7 +9,15 @@ use std::sync::Arc;
 use super::{chunk_key, CachedChunk, ChunkCache, GlyphVertex, SceneChunk};
 
 fn chunk(tag: ChunkTag) -> SceneChunk {
-    let mut chunk = SceneChunk::new(ResolvedRect::new(0.0, 0.0, 8.0, 8.0), Point::ZERO);
+    let mut chunk = SceneChunk::new(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(8.0)
+            .height(8.0)
+            .build(),
+        Point::ZERO,
+    );
     chunk.push(SceneCommand::PopTransform);
     chunk.tag = tag;
     chunk
@@ -152,7 +160,10 @@ fn the_budget_stops_a_cache_of_large_chunks_before_a_cache_of_small_ones() {
 fn a_single_chunk_larger_than_the_budget_is_still_retained() {
     let mut cache = ChunkCache::default();
     cache.next_frame();
-    cache.insert(7, entry(super::MAX_CHUNK_BYTES / std::mem::size_of::<crate::pipeline::GlyphVertex>() + 1));
+    cache.insert(
+        7,
+        entry(super::MAX_CHUNK_BYTES / std::mem::size_of::<crate::pipeline::GlyphVertex>() + 1),
+    );
     assert_eq!(cache.len(), 1, "the floor did not hold the only chunk");
     assert!(cache.retained_bytes() > super::MAX_CHUNK_BYTES);
 }

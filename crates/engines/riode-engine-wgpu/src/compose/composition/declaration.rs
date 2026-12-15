@@ -49,9 +49,9 @@ pub(super) fn approximations(passes: &[&dyn Pass]) -> Vec<Approximation> {
 mod tests {
     use super::super::imports::*;
     use super::super::test_support::{composite, Probe};
-    use super::super::{compose_group, GroupPhase};
-        use riode_core::foundation::{Approximation, Pass};
     use super::super::Fusion;
+    use super::super::{compose_group, GroupPhase};
+    use riode_core::foundation::{Approximation, Pass};
 
     /// The group's declaration is a fact about the group, and the trace prints it verbatim.
     ///
@@ -60,7 +60,12 @@ mod tests {
     #[test]
     fn a_group_declares_its_space_and_its_approximations() {
         let encoded = composite(vec![Probe::plain(), Probe::encoding(), Probe::encoding()]);
-        let group = compose_group(&encoded, GroupPhase::Composite, 0, Fusion::Fused);
+        let group = compose_group()
+            .paint(&encoded)
+            .phase(GroupPhase::Composite)
+            .group(0)
+            .fusion(Fusion::Fused)
+            .call();
         assert_eq!(
             group.declaration(),
             "space=linear approximations=encoded-body",
@@ -68,7 +73,12 @@ mod tests {
         );
 
         let gamma = composite(vec![Probe::gamma()]);
-        let group = compose_group(&gamma, GroupPhase::Composite, 0, Fusion::Fused);
+        let group = compose_group()
+            .paint(&gamma)
+            .phase(GroupPhase::Composite)
+            .group(0)
+            .fusion(Fusion::Fused)
+            .call();
         assert_eq!(group.declaration(), "space=gamma approximations=exact");
     }
 
@@ -102,7 +112,10 @@ mod tests {
     /// here, which is the whole reason `riode_primitives::ships` exists.
     #[test]
     fn the_shipped_paints_are_discovered_not_enumerated() {
-        let named: Vec<&str> = riode_primitives::ships().iter().map(|(name, _)| *name).collect();
+        let named: Vec<&str> = riode_primitives::ships()
+            .iter()
+            .map(|(name, _)| *name)
+            .collect();
         assert!(
             named.len() >= 15,
             "the library ships at least fifteen passes, this list found {}: {named:?}",

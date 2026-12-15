@@ -110,15 +110,17 @@ pub(crate) fn flip_hook(
     // and the offset would freeze mid-flight the moment nothing else drove frames.
     if cell.register_post_layout_once() {
         let owner = cell.owner.clone();
-        cell.runtime().borrow_mut().register_post_layout_for(&owner, {
-            let cell = Rc::clone(&cell);
-            move |dt| {
-                if let Some(delta) = cell.sample() {
-                    cell.invert(delta);
+        cell.runtime()
+            .borrow_mut()
+            .register_post_layout_for(&owner, {
+                let cell = Rc::clone(&cell);
+                move |dt| {
+                    if let Some(delta) = cell.sample() {
+                        cell.invert(delta);
+                    }
+                    cell.advance(dt);
                 }
-                cell.advance(dt);
-            }
-        });
+            });
         FlipCell::refresh_ticker(&cell, true);
     } else {
         FlipCell::refresh_ticker(&cell, false);
@@ -155,15 +157,17 @@ pub fn use_layout(target: ElementRef, spring: Spring) -> (Signal<Transform>, Fli
     };
     if cell.register_post_layout_once() {
         let owner = cell.owner.clone();
-        cell.runtime().borrow_mut().register_post_layout_for(&owner, {
-            let cell = Rc::clone(&cell);
-            move |dt| {
-                if let Some(delta) = cell.sample() {
-                    cell.invert(delta);
+        cell.runtime()
+            .borrow_mut()
+            .register_post_layout_for(&owner, {
+                let cell = Rc::clone(&cell);
+                move |dt| {
+                    if let Some(delta) = cell.sample() {
+                        cell.invert(delta);
+                    }
+                    cell.advance(dt);
                 }
-                cell.advance(dt);
-            }
-        });
+            });
         FlipCell::refresh_ticker(&cell, true);
     } else {
         FlipCell::refresh_ticker(&cell, false);
@@ -226,8 +230,9 @@ impl FlipHandle {
         let layout_id = layout_id.into();
         let handle = self.clone();
         let cell = Rc::clone(&self.0);
-        cell.runtime().borrow_mut().register_post_layout(Box::new(
-            move |_dt| {
+        cell.runtime()
+            .borrow_mut()
+            .register_post_layout(Box::new(move |_dt| {
                 if cell.handoff.get() == HANDOFF_SPENT {
                     return;
                 }
@@ -246,8 +251,7 @@ impl FlipHandle {
                 let dx = rect.x + rect.width * 0.5 - now.x;
                 let dy = rect.y + rect.height * 0.5 - now.y;
                 handle.reseed(Transform::from_translation(dx, dy));
-            },
-        ));
+            }));
     }
 
     /// Whether the displacement spring is still gliding.
@@ -729,7 +733,7 @@ impl FollowHandle {
     /// Recomputes the offset now and returns it.
     pub fn resolve_now(&self) -> Transform {
         self.0.resolve();
-        self.0.out.get()
+        (self.0.out)()
     }
 }
 

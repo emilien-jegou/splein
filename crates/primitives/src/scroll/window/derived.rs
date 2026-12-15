@@ -43,11 +43,11 @@ pub(super) fn derive(spec: &Rc<RefCell<Spec>>, runtime: &Rc<RefCell<ReactiveRunt
     });
     let height = Computed::new(Rc::clone(runtime), {
         let extent = extent.clone();
-        move || extents(extent.get().0)
+        move || extents(extent().0)
     });
     let width = Computed::new(Rc::clone(runtime), {
         let extent = extent.clone();
-        move || extents(extent.get().1)
+        move || extents(extent().1)
     });
     Derived {
         extent,
@@ -136,12 +136,7 @@ fn extents(value: f64) -> f32 {
 /// Silent otherwise: the content still scrolls, `max` is short, the tail is unreachable, and nothing
 /// in the frame says why (see `units::wire_eaten` for the rule). Once per window, because the answer
 /// cannot change without the tree being rebuilt.
-fn report_eaten_wire(
-    spec: &Spec,
-    stated: (f64, f64),
-    visible: ResolvedRect,
-    warned: &Cell<bool>,
-) {
+fn report_eaten_wire(spec: &Spec, stated: (f64, f64), visible: ResolvedRect, warned: &Cell<bool>) {
     if warned.get() {
         return;
     }

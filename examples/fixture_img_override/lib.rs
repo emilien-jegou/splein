@@ -62,12 +62,11 @@ impl Primitive for FitImage {
         let (w, h) = (iw * scale, ih * scale);
         let x = bounds.x + (bounds.width - w) * 0.5;
         let y = bounds.y + (bounds.height - h) * 0.5;
-        ctx.draw_image(
-            ResolvedRect::new(x, y, w, h),
-            self.image.clone(),
-            riode::foundation::Color::WHITE,
-            None,
-        );
+        ctx.draw_image()
+            .rect(ResolvedRect::builder().x(x).y(y).width(w).height(h).build())
+            .image(self.image.clone())
+            .tint(riode::foundation::Color::WHITE)
+            .call();
     }
 
     fn reconcile(&self, next: &dyn Primitive) -> Option<LeafChange> {

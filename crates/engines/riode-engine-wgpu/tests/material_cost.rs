@@ -12,13 +12,13 @@
 
 use std::time::Instant;
 
+use riode_core::foundation::ResolvedRect;
 use riode_core::foundation::{Chain, LayerPaint};
 use riode_core::render::DamageRegion;
-use riode_core::foundation::ResolvedRect;
 use riode_core::scene::scene::Scene;
 use riode_core::scene::SceneCommand;
-use riode_primitives::{Fill};
 use riode_engine_wgpu::compose::{compose_group, Fusion, GroupPhase};
+use riode_primitives::Fill;
 
 mod common;
 
@@ -30,7 +30,9 @@ const HEIGHT: u32 = 192;
 /// A `surface` chain of `passes` fills — the composition shape without needing a primitive's
 /// parameters: what the composer does with a chain does not depend on which stages it chains.
 fn paint(passes: usize) -> LayerPaint {
-    let chain: Chain = (0..passes).fold(Chain::empty(), |chain, _| chain.with_pass(Fill::solid(0x101014)));
+    let chain: Chain = (0..passes).fold(Chain::empty(), |chain, _| {
+        chain.with_pass(Fill::solid(0x101014))
+    });
     LayerPaint {
         surface: Some(chain),
         ..LayerPaint::default()
@@ -39,7 +41,12 @@ fn paint(passes: usize) -> LayerPaint {
 
 fn scene_of(paint: &LayerPaint) -> Scene {
     let mut scene = Scene::new();
-    let bounds = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let bounds = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build();
     let mut chunk = scene.new_chunk(bounds, riode_core::foundation::Point::ZERO);
     chunk.push(SceneCommand::DrawSurface {
         rect: bounds,
@@ -52,7 +59,14 @@ fn scene_of(paint: &LayerPaint) -> Scene {
 
 fn full() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 
@@ -62,12 +76,22 @@ fn what_composing_a_chain_costs() {
     for passes in [1usize, 3, 6] {
         let paint = paint(passes);
         // Warm the allocator, then time enough calls for a stable per-call figure.
-        let _ = compose_group(&paint, GroupPhase::Surface, 0, Fusion::Fused);
+        let _ = compose_group()
+            .paint(&paint)
+            .phase(GroupPhase::Surface)
+            .group(0)
+            .fusion(Fusion::Fused)
+            .call();
         let runs = 200;
         let started = Instant::now();
         let mut bytes = 0usize;
         for _ in 0..runs {
-            let composed = compose_group(&paint, GroupPhase::Surface, 0, Fusion::Fused);
+            let composed = compose_group()
+                .paint(&paint)
+                .phase(GroupPhase::Surface)
+                .group(0)
+                .fusion(Fusion::Fused)
+                .call();
             bytes += composed.wgsl.len();
         }
         let per_call = started.elapsed().as_nanos() / runs as u128;
@@ -112,12 +136,34 @@ fn scene_of_many(count: usize) -> Scene {
     let mut scene = Scene::new();
     for index in 0..count {
         let passes = index + 1;
-        let chain: Chain = (0..passes).fold(Chain::empty(), |chain, _| chain.with_pass(Fill::solid(0x101014)));
-        let paint = LayerPaint { surface: Some(chain), ..LayerPaint::default() };
+        let chain: Chain = (0..passes).fold(Chain::empty(), |chain, _| {
+            chain.with_pass(Fill::solid(0x101014))
+        });
+        let paint = LayerPaint {
+            surface: Some(chain),
+            ..LayerPaint::default()
+        };
         let x = 8.0 + index as f32 * 40.0;
-        let rect = ResolvedRect::new(x, 8.0, 32.0, 32.0);
-        let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32), Point::ZERO);
-        chunk.push(SceneCommand::DrawSurface { rect, extent: rect, paint });
+        let rect = ResolvedRect::builder()
+            .x(x)
+            .y(8.0)
+            .width(32.0)
+            .height(32.0)
+            .build();
+        let mut chunk = scene.new_chunk(
+            ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(WIDTH as f32)
+                .height(HEIGHT as f32)
+                .build(),
+            Point::ZERO,
+        );
+        chunk.push(SceneCommand::DrawSurface {
+            rect,
+            extent: rect,
+            paint,
+        });
         scene.push_chunk(chunk);
     }
     scene

@@ -44,12 +44,14 @@ impl Arm {
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(
-        0.0,
-        0.0,
-        HOT_WIDTH as f32,
-        HOT_HEIGHT as f32,
-    ));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(HOT_WIDTH as f32)
+            .height(HOT_HEIGHT as f32)
+            .build(),
+    );
     damage
 }
 
@@ -85,9 +87,7 @@ fn paint(
     renderer
         .render_scene_offscreen(scene, Color::hex(HOT_BG), damage)
         .expect("render");
-    readback
-        .readback_rgba8(&renderer.gpu())
-        .expect("readback")
+    readback.readback_rgba8(&renderer.gpu()).expect("readback")
 }
 
 /// The engine, booted the way `App::boot_engine` boots it.
@@ -100,8 +100,15 @@ fn boot(arm: &Arm) -> Engine {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
-    let root = cx.enter_keyed("root", || Page().into_element()).into_element();
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, HOT_WIDTH, HOT_HEIGHT);
+    let root = cx
+        .enter_keyed("root", || Page().into_element())
+        .into_element();
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(HOT_WIDTH)
+        .height(HOT_HEIGHT)
+        .call();
     engine.set_background(Color::hex(HOT_BG));
     engine.set_scale_factor(arm.density);
     runtime.borrow_mut().end_build_window(true);
@@ -133,7 +140,10 @@ fn diff(a: &[u8], b: &[u8], arm: &Arm) -> Diff {
             let q = px(b, arm.width, x, y);
             if p != q {
                 out.count += 1;
-                let delta = (0..4).map(|i| (q[i] as i32 - p[i] as i32).abs()).max().unwrap_or(0);
+                let delta = (0..4)
+                    .map(|i| (q[i] as i32 - p[i] as i32).abs())
+                    .max()
+                    .unwrap_or(0);
                 if delta > out.worst.0 {
                     out.worst = (delta, x, y);
                     out.before = p;
@@ -152,7 +162,12 @@ fn sweep(arm: &Arm, from: u32, frames: u32) -> Vec<String> {
     engine.frame();
 
     let (mut settled, mut settled_rb) = fresh(arm);
-    paint(&mut settled, &mut settled_rb, engine.scene(), &full_damage());
+    paint(
+        &mut settled,
+        &mut settled_rb,
+        engine.scene(),
+        &full_damage(),
+    );
 
     let mut failures = Vec::new();
     for step in from..frames {
@@ -177,7 +192,13 @@ fn sweep(arm: &Arm, from: u32, frames: u32) -> Vec<String> {
             failures.push(format!(
                 "step {step} (pointer {x},{y}): the damaged frame differs from a full redraw in \
                  {} px; worst at device ({}, {}) {:?} -> {:?} by {} codes; damage {:?}",
-                d.count, d.worst.1, d.worst.2, d.before, d.after, d.worst.0, damage.rects()
+                d.count,
+                d.worst.1,
+                d.worst.2,
+                d.before,
+                d.after,
+                d.worst.0,
+                damage.rects()
             ));
         }
         let _ = &full;
@@ -190,7 +211,6 @@ fn sweep(arm: &Arm, from: u32, frames: u32) -> Vec<String> {
                 "step {step} (pointer {x},{y}): the label left no ink within 120 px of the pointer"
             ));
         }
-
     }
     failures
 }
@@ -264,4 +284,3 @@ fn the_first_damaged_frame_after_a_clear_matches_a_full_redraw() {
     let failures = sweep(&arm, 0, 1);
     report(&arm, &failures);
 }
-

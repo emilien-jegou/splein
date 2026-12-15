@@ -21,11 +21,11 @@ fn RevealSlot(index: usize, handle: ScrollHandle, input: Rc<InputController>) ->
     let row: Element = if index.is_multiple_of(4) {
         view! {
             <row w="fill" h=SCROLL_VIEW_ROW_HEIGHT fill=bg items="center">
-                <Focusable input=input name={STOPS[index / 4]} scrollers={vec![handle]}>
-                    <row w="fill" h={SCROLL_VIEW_ROW_HEIGHT - 8.0} fill=SURFACE items="center">
-                        <text fs=14 color=INK>
+                <Focusable input=input name=STOPS[index / 4] scrollers=vec![handle]>
+                    <row w="fill" h={SCROLL_VIEW_ROW_HEIGHT - 8.0} fill=SURFACE items="center" >
+
                             {format!("stop {} — Tab reached row {index:02}", index / 4 + 1)}
-                        </text>
+
                     </row>
                 </Focusable>
             </row>
@@ -33,10 +33,10 @@ fn RevealSlot(index: usize, handle: ScrollHandle, input: Rc<InputController>) ->
         .into_element()
     } else {
         view! {
-            <g w="fill" h=SCROLL_VIEW_ROW_HEIGHT fill=bg>
-                <text fs=14 color=INK>
+            <g w="fill" h=SCROLL_VIEW_ROW_HEIGHT fill=bg >
+
                     {format!("row {index:02} — pack my box with five dozen liquor jugs")}
-                </text>
+
             </g>
         }
         .into_element()
@@ -49,7 +49,7 @@ fn RevealContent(handle: ScrollHandle, input: Rc<InputController>) -> impl IntoE
     view! {
         <col w="fill" h={SCROLL_VIEW_ROW_COUNT as f32 * SCROLL_VIEW_ROW_HEIGHT}>
             for i in 0..SCROLL_VIEW_ROW_COUNT {
-                <RevealSlot index=i handle={handle.clone()} input={input.clone()} />
+                <RevealSlot index=i handle=handle.clone() input=input.clone() />
             }
         </col>
     }
@@ -73,8 +73,8 @@ pub fn RevealRow(
                     axis="y"
                     w="fill"
                     h="fill"
-                    handle={handle.clone()}
-                    thumb-fill={thumb_ink()}
+                    handle=handle.clone()
+                    thumb-fill=thumb_ink()
                 >
                     <RevealContent handle=handle input=input />
                 </scroll>

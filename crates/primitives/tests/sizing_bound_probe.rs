@@ -16,8 +16,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
+use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Size, Sizing};
 use riode_core::prelude::ResolvedRect;
 use riode_core::reactive::{Cx, ReactiveRuntime};
@@ -71,7 +71,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root = cx.enter_keyed(key, props);
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, w, h);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(w)
+            .height(h)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -119,7 +124,6 @@ mod probe {
             stated(&engine, "plain"),
             (Size::Percent(1.0), None, Some(600.0))
         );
-
     }
 
     /// `clamp(floor, size, ceiling)` — the one word a *weighted* box needs, and the reason a `view!`
@@ -149,7 +153,11 @@ mod probe {
         });
         assert_eq!((intent, min, max), (Size::Percent(1.0), None, Some(120.0)));
         assert_eq!(box_(&engine, "short").height, 120.0);
-        assert_eq!(box_(&engine, "tall").height, 200.0, "10% of 400 floored at 200");
+        assert_eq!(
+            box_(&engine, "tall").height,
+            200.0,
+            "10% of 400 floored at 200"
+        );
     }
 
     /// The escape hatch stays the escape hatch: `clamp` is the same value spelled in Rust, so a

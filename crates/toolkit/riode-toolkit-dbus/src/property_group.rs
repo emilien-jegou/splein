@@ -9,6 +9,7 @@
 use crate::cancel::Cancel;
 use crate::property_collector::spawn_collector;
 use crate::connection::{BusKind, DBusConnection};
+use crate::target::DBusInterface;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
 use riode_toolkit_common::{Availability, Bridge, Subscription};
@@ -71,12 +72,10 @@ impl PropertyGroup {
     pub fn subscribe(
         runtime: Rc<RefCell<ReactiveRuntime>>,
         kind: BusKind,
-        destination: &str,
-        path: &str,
-        interface: &str,
+        target: DBusInterface<'_>,
     ) -> Self {
         match DBusConnection::connect(kind) {
-            Ok(conn) => Self::subscribe_conn(runtime, &conn, destination, path, interface),
+            Ok(conn) => Self::subscribe_conn(runtime, &conn, target),
             Err(_) => {
                 // The bus itself is absent: the degraded head, no backend thread.
                 let head = Self {
@@ -97,9 +96,7 @@ impl PropertyGroup {
     pub fn subscribe_conn(
         runtime: Rc<RefCell<ReactiveRuntime>>,
         conn: &DBusConnection,
-        destination: &str,
-        path: &str,
-        interface: &str,
+        target: DBusInterface<'_>,
     ) -> Self {
         let (bridge, sender) = Bridge::channel();
         let availability = Availability::new(Rc::clone(&runtime));
@@ -119,7 +116,14 @@ impl PropertyGroup {
         // call somebody has to remember.
         let lease = Some(Subscription::new(&runtime, Rc::new(move || bridge.pump())));
         let cancel = Cancel::default();
-        spawn_collector(sender, conn, destination, path, interface, cancel.clone());
+        spawn_collector(
+            sender,
+            conn,
+            target.object.destination,
+            target.object.path,
+            target.interface,
+            cancel.clone(),
+        );
         Self {
             properties,
             availability,

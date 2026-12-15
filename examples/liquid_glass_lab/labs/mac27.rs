@@ -107,14 +107,23 @@ impl Pass for LabMac27 {
             [
                 half_size[0],
                 half_size[1],
-                if geo.exponent > 0.0 { geo.exponent } else { SUPERELLIPSE },
+                if geo.exponent > 0.0 {
+                    geo.exponent
+                } else {
+                    SUPERELLIPSE
+                },
                 SCALE_REF,
             ],
             [1.0, 0.0, 0.0, 1.0],
             [INNER_AMOUNT, INNER_HEIGHT, OUTER_AMOUNT, OUTER_HEIGHT],
             [THRESHOLD[0], THRESHOLD[1], REFRACT_OPACITY, BLUR_RADIUS],
             EDGE_BLEED,
-            [EDGE_BLEED_DIST[0], EDGE_BLEED_DIST[1], BLEED_DARKEN[0], BLEED_DARKEN[1]],
+            [
+                EDGE_BLEED_DIST[0],
+                EDGE_BLEED_DIST[1],
+                BLEED_DARKEN[0],
+                BLEED_DARKEN[1],
+            ],
             SHADOW,
             SHADOW_MISC,
             SHADOW_FACE,

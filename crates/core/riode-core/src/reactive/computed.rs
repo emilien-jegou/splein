@@ -191,7 +191,7 @@ impl<T: Clone + 'static> Computed<T> {
     /// derivation is dirty.
     pub fn map<U: Clone + 'static>(&self, f: impl Fn(T) -> U + 'static) -> Computed<U> {
         let source = self.clone();
-        Computed::new(Rc::clone(&self.runtime), move || f(source.get()))
+        Computed::new(Rc::clone(&self.runtime), move || f(source()))
     }
 
     /// Derives a value from two upstream signals at once.
@@ -213,7 +213,7 @@ impl<T: Clone + 'static> Computed<T> {
         // `read` rather than `get`, so a plain `Signal` on the right tracks its reads the same
         // way this derivation does on the left. The recompute condition then depends on both
         // sources regardless of which of them happens to be writable.
-        Computed::new(Rc::clone(&self.runtime), move || f(a.get(), b.read()))
+        Computed::new(Rc::clone(&self.runtime), move || f(a(), b.read()))
     }
 
     /// The runtime this derivation belongs to, for owners that need to register work.
@@ -222,11 +222,11 @@ impl<T: Clone + 'static> Computed<T> {
     }
 }
 
-/// A derivation is its read: `doubled()` is `doubled.get()`.
+/// A derivation is its read: `doubled()` returns the tracked value.
 ///
 /// The same call syntax [`Signal`](crate::reactive::Signal) has, so a value and the expression
 /// that derives it are spelled alike — a caller switching from one to the other changes the
-/// declaration, not every site that reads it. Tracked, memoized and lazy exactly as `.get()` is:
+/// declaration, not every site that reads it. Tracked, memoized and lazy exactly as a method read is:
 /// calling does not recompute anything a read would not.
 impl<T: Clone + 'static> FnOnce<()> for Computed<T> {
     type Output = T;

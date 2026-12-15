@@ -13,11 +13,11 @@
 mod common;
 
 use common::{full_damage, paint, pixel, renderer, renderer_with, HEIGHT, WIDTH};
-use riode_engine_wgpu::RenderOptions;
 use riode_core::foundation::{LayerPaint, Point, ResolvedRect};
 use riode_core::render::DamageRegion;
 use riode_core::scene::command::SceneCommand;
 use riode_core::scene::scene::Scene;
+use riode_engine_wgpu::RenderOptions;
 use riode_primitives::Fill;
 
 /// The marker the small damage rect covers, well inside the frame.
@@ -40,11 +40,21 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 /// frame is close to the overlay's magenta.
 fn scene() -> Scene {
     let mut scene = Scene::new();
-    let viewport = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let viewport = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(WIDTH as f32)
+        .height(HEIGHT as f32)
+        .build();
     let mut chunk = scene.new_chunk(viewport, Point::ZERO);
     chunk.push(solid(viewport, 0xF0F0F0));
     chunk.push(solid(
-        ResolvedRect::new(MARKER.0, MARKER.1, MARKER.2, MARKER.3),
+        ResolvedRect::builder()
+            .x(MARKER.0)
+            .y(MARKER.1)
+            .width(MARKER.2)
+            .height(MARKER.3)
+            .build(),
         0x1060F0,
     ));
     scene.push_chunk(chunk);
@@ -56,7 +66,7 @@ fn damage(rect: Option<(f32, f32, f32, f32)>) -> DamageRegion {
         None => full_damage(),
         Some((x, y, w, h)) => {
             let mut damage = DamageRegion::new();
-            damage.push(ResolvedRect::new(x, y, w, h));
+            damage.push(ResolvedRect::builder().x(x).y(y).width(w).height(h).build());
             damage
         }
     }
@@ -70,7 +80,13 @@ fn assert_tinted_exactly(before: &[u8], after: &[u8], rect: (f32, f32, f32, f32)
     for y in 0..HEIGHT as usize {
         for x in 0..WIDTH as usize {
             let centre = Point::new(x as f32 + 0.5, y as f32 + 0.5);
-            let covered = ResolvedRect::new(rect.0, rect.1, rect.2, rect.3).contains(centre);
+            let covered = ResolvedRect::builder()
+                .x(rect.0)
+                .y(rect.1)
+                .width(rect.2)
+                .height(rect.3)
+                .build()
+                .contains(centre);
             let changed = pixel(before, x, y) != pixel(after, x, y);
             match (covered, changed) {
                 (true, true) => inside += 1,
@@ -121,7 +137,11 @@ fn the_overlay_tints_exactly_the_rects_the_frame_was_given() {
     // not the tint.
     let full = paint(&mut renderer, &mut readback, &scene, &full_damage());
     let again = paint(&mut renderer, &mut readback, &scene, &full_damage());
-    assert_first_difference(&full, &again, "two full-damage frames disagree, so nothing here could be attributed to the overlay");
+    assert_first_difference(
+        &full,
+        &again,
+        "two full-damage frames disagree, so nothing here could be attributed to the overlay",
+    );
 
     renderer.set_damage_overlay(true);
     let tinted_full = paint(&mut renderer, &mut readback, &scene, &full_damage());

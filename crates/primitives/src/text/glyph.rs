@@ -39,8 +39,10 @@ pub struct ShapedLine {
     pub align_offset: f32,
 }
 
+#[bon::bon]
 impl ShapedLine {
     /// Constructs a shaped line run with explicit typographic metrics.
+    #[builder]
     pub fn new(
         glyphs: Vec<ShapedGlyph>,
         width: f32,

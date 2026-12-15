@@ -30,7 +30,12 @@ impl SpecPass {
     }
 
     fn backdrop() -> Self {
-        Self::new(Needs::backdrop(true), Space::Gamma, BlendMode::Normal, Reach::ZERO)
+        Self::new(
+            Needs::backdrop(true),
+            Space::Gamma,
+            BlendMode::Normal,
+            Reach::ZERO,
+        )
     }
 
     fn sampling(inset: f32) -> Self {
@@ -83,7 +88,10 @@ impl Pass for SpecPass {
 fn port(specs: &[SpecPass]) -> LayerPaint {
     LayerPaint {
         composite: Some(Chain::from_boxes(
-            specs.iter().map(|spec| Box::new(*spec) as Box<dyn Pass>).collect(),
+            specs
+                .iter()
+                .map(|spec| Box::new(*spec) as Box<dyn Pass>)
+                .collect(),
         )),
         ..LayerPaint::default()
     }
@@ -144,12 +152,7 @@ fn rn26() -> Vec<SpecPass> {
 fn rn27() -> Vec<SpecPass> {
     vec![
         SpecPass::painting(30.0),
-        SpecPass::new(
-            Needs::NONE,
-            Space::Gamma,
-            BlendMode::Additive,
-            Reach::ZERO,
-        ),
+        SpecPass::new(Needs::NONE, Space::Gamma, BlendMode::Additive, Reach::ZERO),
         SpecPass::new(
             Needs {
                 content: true,
@@ -186,7 +189,13 @@ fn each_port_fuses_into_the_groups_its_list_implies() {
             "{name}: {passes} passes are {groups} draw(s)"
         );
         assert!(
-            compose_group(&paint, GroupPhase::Composite, 0, Fusion::Fused).needs_capture,
+            compose_group()
+                .paint(&paint)
+                .phase(GroupPhase::Composite)
+                .group(0)
+                .fusion(Fusion::Fused)
+                .call()
+                .needs_capture,
             "{name}: the chain samples its capture"
         );
     }
@@ -199,21 +208,29 @@ fn android_splits_only_because_the_highlight_is_linear() {
     for pass in &mut specs {
         pass.space = Space::Gamma;
     }
-    assert_eq!(group_count(&port(&specs), GroupPhase::Composite, Fusion::Fused), 1);
+    assert_eq!(
+        group_count(&port(&specs), GroupPhase::Composite, Fusion::Fused),
+        1
+    );
     assert_eq!(
         group_count(&port(&android()), GroupPhase::Composite, Fusion::Fused),
         2,
         "the additive highlight is written in linear light"
     );
     // ... and the two groups are what makes the second one read the first one's output.
-    let composed = compose_group(&port(&android()), GroupPhase::Composite, 1, Fusion::Fused);
+    let composed = compose_group()
+        .paint(&port(&android()))
+        .phase(GroupPhase::Composite)
+        .group(1)
+        .fusion(Fusion::Fused)
+        .call();
     assert!(composed.wgsl.contains("accumulated_tex"));
 }
 
 /// §3's reach column: what a chain paints outward is the union of its painting passes.
 #[test]
 fn port_outsets_come_from_the_painting_passes() {
-    let geo = Geo::new(200.0, 120.0, [18.0; 4], 0.0);
+    let geo = Geo::new([200.0, 120.0], [18.0; 4], 0.0);
     for (name, paint, expected) in [
         ("android", port(&android()), 0.5),
         ("kit", port(&kit()), 0.0),

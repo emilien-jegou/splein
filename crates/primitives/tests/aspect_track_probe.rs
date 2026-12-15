@@ -66,7 +66,12 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("host", || RatiosProps::props().build());
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 2000, 900);
+        let mut engine = Engine::with_runtime()
+            .runtime(Rc::clone(&runtime))
+            .root(root)
+            .width(2000)
+            .height(900)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -85,7 +90,10 @@ mod probe {
     fn a_content_width_in_a_track_reads_the_cell() {
         let engine = engine();
         let image = engine.rect("fit").expect("the ratio's box is laid out");
-        assert_eq!(image.width, 320.0, "inside a cell, content-sized is the cell");
+        assert_eq!(
+            image.width, 320.0,
+            "inside a cell, content-sized is the cell"
+        );
         assert_eq!(
             image.height, 180.0,
             "a tight cell gives a `fit` width the width the ratio needs"

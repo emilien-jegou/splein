@@ -47,16 +47,34 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 /// keep: a composite chain samples its own content in that chain's space and is still refused.
 fn scene(resolution: f32) -> Scene {
     let (x, y, w, h) = BOX;
-    let boxed = ResolvedRect::new(x, y, w, h);
+    let boxed = ResolvedRect::builder().x(x).y(y).width(w).height(h).build();
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(WIDTH as f32)
+            .height(HEIGHT as f32)
+            .build(),
         Point::ZERO,
     );
     // The backdrop the layer reads: two hard halves that meet at the middle of its box.
-    chunk.push(solid(ResolvedRect::new(0.0, 0.0, SEAM, HEIGHT as f32), RED));
     chunk.push(solid(
-        ResolvedRect::new(SEAM, 0.0, WIDTH as f32 - SEAM, HEIGHT as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(SEAM)
+            .height(HEIGHT as f32)
+            .build(),
+        RED,
+    ));
+    chunk.push(solid(
+        ResolvedRect::builder()
+            .x(SEAM)
+            .y(0.0)
+            .width(WIDTH as f32 - SEAM)
+            .height(HEIGHT as f32)
+            .build(),
         BLUE,
     ));
     chunk.push(SceneCommand::BeginLayer {

@@ -116,7 +116,10 @@ mod tests {
     fn a_nul_is_refused_at_construction() {
         assert_eq!(Secret::new("a\0b"), Err(SecretError::InteriorNul));
         assert!(Secret::new("hunter2").is_ok());
-        assert!(Secret::new(String::new()).is_ok(), "an empty answer is a valid answer");
+        assert!(
+            Secret::new(String::new()).is_ok(),
+            "an empty answer is a valid answer"
+        );
     }
 
     #[test]

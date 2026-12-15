@@ -34,13 +34,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode::foundation::{Color, Point, ResolvedRect};
-use riode::scene::{chunk_base, lower_chunk, PlacedGlyphs, SceneSink};
 use riode::input::{GesturePhase, WheelInfo};
 use riode::prelude::*;
 use riode::reactive::ReactiveRuntime;
 use riode::render::DamageRegion;
 use riode::runtime::Engine;
 use riode::scene::scene::Scene;
+use riode::scene::{chunk_base, lower_chunk, PlacedGlyphs, SceneSink};
 use riode_engine_wgpu::{Extent, ReadbackBuffer, RenderOptions, WgpuContext, WgpuRenderer};
 
 use liquid_glass_lab::view::{Page, HOT_BG, HOT_HEIGHT, HOT_WIDTH};
@@ -73,12 +73,14 @@ impl Arm {
 
     fn full_damage(&self) -> DamageRegion {
         let mut damage = DamageRegion::new();
-        damage.push(ResolvedRect::new(
-            0.0,
-            0.0,
-            HOT_WIDTH as f32,
-            HOT_HEIGHT as f32,
-        ));
+        damage.push(
+            ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(HOT_WIDTH as f32)
+                .height(HOT_HEIGHT as f32)
+                .build(),
+        );
         damage
     }
 
@@ -121,9 +123,7 @@ impl Arm {
         renderer
             .render_scene_offscreen(scene, Color::hex(HOT_BG), damage)
             .expect("render");
-        readback
-            .readback_rgba8(&renderer.gpu())
-            .expect("readback")
+        readback.readback_rgba8(&renderer.gpu()).expect("readback")
     }
 
     /// How far a frame is from the full redraw of the same scene, and where.
@@ -178,8 +178,15 @@ fn boot(arm: &Arm) -> Engine {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
-    let root = cx.enter_keyed("root", || Page().into_element()).into_element();
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, HOT_WIDTH, HOT_HEIGHT);
+    let root = cx
+        .enter_keyed("root", || Page().into_element())
+        .into_element();
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(HOT_WIDTH)
+        .height(HOT_HEIGHT)
+        .call();
     engine.set_background(Color::hex(HOT_BG));
     engine.set_scale_factor(arm.density);
     runtime.borrow_mut().end_build_window(true);
@@ -310,7 +317,12 @@ fn sweep(arm: &Arm, steps: Steps) -> Vec<String> {
     let (mut kept, mut kept_rb) = arm.fresh();
     let (mut shadow, mut shadow_rb) = arm.fresh();
     let (mut truth, mut truth_rb) = arm.reference();
-    let baseline = arm.paint(&mut shadow, &mut shadow_rb, engine.scene(), &arm.full_damage());
+    let baseline = arm.paint(
+        &mut shadow,
+        &mut shadow_rb,
+        engine.scene(),
+        &arm.full_damage(),
+    );
     arm.paint(&mut kept, &mut kept_rb, engine.scene(), &arm.full_damage());
     let rest_ink = arm.ink(&baseline);
     assert!(rest_ink > 1000, "the page inks nothing to begin with");

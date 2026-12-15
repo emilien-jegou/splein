@@ -2,7 +2,9 @@
 
 use super::motion::{ScrollMotion, LAMBDA_KEYS};
 use riode_core::foundation::{Direction, ResolvedRect};
-use riode_core::reactive::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
+use riode_core::reactive::hooks::{
+    current_scope, next_slot, no_scope, recall_value, remember_value,
+};
 use riode_core::reactive::{use_signal, Signal};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -26,6 +28,7 @@ pub struct ScrollAxisChannel {
     pub(crate) motion: Rc<RefCell<ScrollMotion>>,
 }
 
+#[bon::bon]
 impl ScrollAxisChannel {
     /// Whether this channel moves horizontally.
     pub fn is_horizontal(&self) -> bool {
@@ -80,7 +83,14 @@ impl ScrollAxisChannel {
     ///
     /// Returns whether the offset changed, so a client walking a chain of nested scrollers knows
     /// when to stop asking.
-    pub fn reveal_in(&self, rect: ResolvedRect, viewport: ResolvedRect, margin: f32, smooth: bool) -> bool {
+    #[builder]
+    pub fn reveal_in(
+        &self,
+        rect: ResolvedRect,
+        viewport: ResolvedRect,
+        margin: f32,
+        smooth: bool,
+    ) -> bool {
         let next = super::handle::reveal_goal(
             rect,
             viewport,

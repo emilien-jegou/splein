@@ -121,7 +121,7 @@ impl<T: Clone + 'static, E: Clone + 'static> ResourceHandle<T, E> {
     }
 }
 
-/// The state is the handle's read, so `user()` is `user.get()`.
+/// The state is the handle's read, so `user()` is the read spelling.
 ///
 /// The same call syntax a signal and a derivation have: one shape for every handle an app reads,
 /// which is what lets `match user() { … }` be the branch between children.
@@ -246,10 +246,12 @@ fn poll<T: Clone + 'static, E: Clone + 'static>(driver: &Driver<T, E>) {
     let mut context = Context::from_waker(Waker::noop());
     // Archive into the effect instead of replacing it: a read after an `await` must keep the
     // dependencies the earlier polls found, or the branch it left would stop restarting the work.
-    let depth = driver
-        .effect
-        .get()
-        .map(|id| driver.runtime.borrow().push_observer_accumulating(Observer::Effect(id)));
+    let depth = driver.effect.get().map(|id| {
+        driver
+            .runtime
+            .borrow()
+            .push_observer_accumulating(Observer::Effect(id))
+    });
 
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         future.as_mut().poll(&mut context)

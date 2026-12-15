@@ -26,10 +26,10 @@
 // for no reason.
 #![allow(unreachable_pub)]
 
-use riode::prelude::*;
 use riode::dsl::primitive_def::PrimitiveDef;
 use riode::foundation::path::PathData;
 use riode::foundation::{Constraints, IntrinsicSize, Px, ResolvedRect};
+use riode::prelude::*;
 use riode::reactive::{Cx, ReactiveRuntime};
 use riode::runtime::Engine;
 use riode::scene::{
@@ -214,7 +214,12 @@ fn run(build: impl FnOnce() -> Element) -> PathProbe {
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed("root", || build().into_element());
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -227,9 +232,18 @@ fn run(build: impl FnOnce() -> Element) -> PathProbe {
 
 fn bars() -> Vec<Bar> {
     vec![
-        Bar { share: 0.5, fill: Color::hex(0x8AB4F8) },
-        Bar { share: 1.0, fill: Color::hex(0x81C995) },
-        Bar { share: 0.75, fill: Color::hex(0xFDD663) },
+        Bar {
+            share: 0.5,
+            fill: Color::hex(0x8AB4F8),
+        },
+        Bar {
+            share: 1.0,
+            fill: Color::hex(0x81C995),
+        },
+        Bar {
+            share: 0.75,
+            fill: Color::hex(0xFDD663),
+        },
     ]
 }
 
@@ -237,7 +251,11 @@ fn bars() -> Vec<Bar> {
 #[test]
 fn an_application_leaf_paints_through_the_scene() {
     let probe = run(|| SparkElement::chart(bars()).into_element());
-    assert_eq!(probe.paths.len(), 3, "one path per bar, through a leaf the app defined");
+    assert_eq!(
+        probe.paths.len(),
+        3,
+        "one path per bar, through a leaf the app defined"
+    );
 }
 
 /// The leaf's measure decides the box it asks for: three 8px bars, two 2px gaps, at the stated height.
@@ -300,7 +318,10 @@ fn an_empty_leaf_paints_nothing() {
 #[test]
 fn an_application_leaf_takes_the_fluent_chain() {
     let element = SparkElement::build().bars(bars()).height(40.0).gap(4.0);
-    assert_eq!(element.gap, 4.0, "the setter writes the field it is named for");
+    assert_eq!(
+        element.gap, 4.0,
+        "the setter writes the field it is named for"
+    );
     assert_eq!(element.bars.len(), 3);
     let probe = run(move || element.into_element());
     assert_eq!(probe.paths.len(), 3);

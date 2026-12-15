@@ -4,7 +4,7 @@ use riode_core::foundation::{
     Bound, Color, Constraints, Direction, ImageCut, ImageFit, IntrinsicSize, Px, ResolvedRect,
 };
 use riode_core::scene::context::PaintContext;
-use riode_core::tree::{PaintCall, PrimitiveShape, MeasureCtx, NodeState, NodeStyle};
+use riode_core::tree::{MeasureCtx, NodeState, NodeStyle, PaintCall, PrimitiveShape};
 
 /// Declarative image leaf data: source pixels and object-fit policy.
 #[derive(Clone, Debug, PartialEq)]
@@ -27,9 +27,7 @@ impl ImageConfig {
         // A bounded, non-zero offer fits the image to it; an unbounded or collapsed one leaves the
         // picture at its own size.
         match Bound::at(constraints.max_width) {
-            Bound::At(ceiling) if !ceiling.is_zero() => {
-                IntrinsicSize::of(ceiling, ceiling / ratio)
-            }
+            Bound::At(ceiling) if !ceiling.is_zero() => IntrinsicSize::of(ceiling, ceiling / ratio),
             _ => IntrinsicSize::of(iw, ih),
         }
     }
@@ -56,23 +54,45 @@ impl ImageConfig {
             ImageFit::Cover => {
                 let scale = (bounds.width / iw).max(bounds.height / ih);
                 let (w, h) = (iw * scale, ih * scale);
-                (ResolvedRect::new(bounds.x, bounds.y, w, h), true)
+                (
+                    ResolvedRect::builder()
+                        .x(bounds.x)
+                        .y(bounds.y)
+                        .width(w)
+                        .height(h)
+                        .build(),
+                    true,
+                )
             }
             ImageFit::CenterCrop => {
                 let scale = (bounds.width / iw).max(bounds.height / ih);
                 let (w, h) = (iw * scale, ih * scale);
                 let x = bounds.x + (bounds.width - w) * 0.5;
                 let y = bounds.y + (bounds.height - h) * 0.5;
-                (ResolvedRect::new(x, y, w, h), true)
+                (
+                    ResolvedRect::builder().x(x).y(y).width(w).height(h).build(),
+                    true,
+                )
             }
             ImageFit::Contain => {
                 let scale = (bounds.width / iw).min(bounds.height / ih);
                 let (w, h) = (iw * scale, ih * scale);
                 let x = bounds.x + (bounds.width - w) * 0.5;
                 let y = bounds.y + (bounds.height - h) * 0.5;
-                (ResolvedRect::new(x, y, w, h), false)
+                (
+                    ResolvedRect::builder().x(x).y(y).width(w).height(h).build(),
+                    false,
+                )
             }
-            ImageFit::None => (ResolvedRect::new(bounds.x, bounds.y, iw, ih), true),
+            ImageFit::None => (
+                ResolvedRect::builder()
+                    .x(bounds.x)
+                    .y(bounds.y)
+                    .width(iw)
+                    .height(ih)
+                    .build(),
+                true,
+            ),
         };
 
         // An image is replaced content: it has no paint of its own to shape, so the quad is cut
@@ -94,10 +114,20 @@ impl ImageConfig {
     fn draw(&self, ctx: &mut PaintContext, rect: ResolvedRect, cut: Option<ImageCut>) {
         match &self.image {
             crate::image::ImageData::Still(source) => {
-                ctx.draw_image(rect, source.clone(), self.tint, cut);
+                ctx.draw_image()
+                    .rect(rect)
+                    .image(source.clone())
+                    .tint(self.tint)
+                    .maybe_cut(cut)
+                    .call();
             }
             crate::image::ImageData::Live(handle) => {
-                ctx.draw_scene_image(rect, handle.clone(), self.tint, cut);
+                ctx.draw_scene_image()
+                    .rect(rect)
+                    .image(handle.clone())
+                    .tint(self.tint)
+                    .maybe_cut(cut)
+                    .call();
             }
         }
     }

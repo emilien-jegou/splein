@@ -19,9 +19,9 @@ use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::image::ImageSource;
 use riode_core::scene::scene_image::SceneImage;
-use riode_core::scene::{SceneSink, chunk_base, lower_chunk};
+use riode_core::scene::{chunk_base, lower_chunk, SceneSink};
 use riode_primitives::group::group;
-use riode_primitives::image::{ImageElement, image};
+use riode_primitives::image::{image, ImageElement};
 
 /// How many stamps arrived, and how many of them were live handles.
 #[derive(Default)]
@@ -56,7 +56,12 @@ fn stamps_of(leaf: ImageElement) -> Stamps {
             .child(leaf.into_element())
             .into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 64, 64);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(64)
+        .height(64)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();

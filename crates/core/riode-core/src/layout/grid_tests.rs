@@ -35,7 +35,10 @@ fn cells(grid: &Grid, count: usize) -> Vec<(usize, usize)> {
 #[test]
 fn sequential_placement_fills_a_line_then_starts_the_next() {
     let grid = plan(3, None, &[want(1, 1); 5], Pack::Sequential);
-    assert_eq!(cells(&grid, 5), vec![(0, 0), (1, 0), (2, 0), (0, 1), (1, 1)]);
+    assert_eq!(
+        cells(&grid, 5),
+        vec![(0, 0), (1, 0), (2, 0), (0, 1), (1, 1)]
+    );
     assert_eq!(grid.cross(), 2);
 }
 
@@ -80,10 +83,20 @@ fn a_pinned_cell_is_reserved_before_automatic_placement() {
 #[test]
 fn one_pinned_axis_leaves_the_other_to_placement() {
     // Column zero, next free line — the first child already took column zero of line zero.
-    let grid = plan(2, None, &[want(1, 1), pinned(Some(0), None)], Pack::Sequential);
+    let grid = plan(
+        2,
+        None,
+        &[want(1, 1), pinned(Some(0), None)],
+        Pack::Sequential,
+    );
     assert_eq!(cells(&grid, 2), vec![(0, 0), (0, 1)]);
     // The same statement, with the pinned box first: it takes column zero of the first line.
-    let grid = plan(2, None, &[pinned(Some(0), None), want(1, 1)], Pack::Sequential);
+    let grid = plan(
+        2,
+        None,
+        &[pinned(Some(0), None), want(1, 1)],
+        Pack::Sequential,
+    );
     assert_eq!(cells(&grid, 2), vec![(0, 0), (1, 0)]);
 }
 

@@ -31,7 +31,12 @@ const RIGHT: (f32, f32, f32, f32) = (200.0, 60.0, 90.0, 60.0);
 const OVERLAP: (f32, f32, f32, f32) = (150.0, 60.0, 90.0, 60.0);
 
 fn rect(r: (f32, f32, f32, f32)) -> ResolvedRect {
-    ResolvedRect::new(r.0, r.1, r.2, r.3)
+    ResolvedRect::builder()
+        .x(r.0)
+        .y(r.1)
+        .width(r.2)
+        .height(r.3)
+        .build()
 }
 
 fn card_with(id: u64, at: (f32, f32, f32, f32), composite: Chain) -> Vec<SceneCommand> {
@@ -100,7 +105,12 @@ struct Census {
 fn run(first: (f32, f32, f32, f32)) -> (Vec<u8>, Census) {
     let (mut renderer, mut readback): (WgpuRenderer, ReadbackBuffer) = renderer();
     set_encode_census_enabled(true);
-    frame(&mut renderer, &mut readback, &scene(first, 0xE0E0E0), &full_damage())
+    frame(
+        &mut renderer,
+        &mut readback,
+        &scene(first, 0xE0E0E0),
+        &full_damage(),
+    )
 }
 
 fn frame(

@@ -3,6 +3,10 @@
 use super::track_list::{Track, TrackList};
 use crate::foundation::spacing::Gap;
 
+#[path = "alignment/place.rs"]
+mod place;
+pub use place::Place;
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
 pub enum Direction {
     #[default]
@@ -176,24 +180,38 @@ pub struct LayoutConfig {
     pub arranger: Option<super::arranger::ArrangerRef>,
 }
 
+#[bon::bon]
 impl LayoutConfig {
     /// The narrowest constructor: no distribution, no wrapping.
     pub const fn new(direction: Direction, gap: Gap, alignment: Alignment) -> Self {
-        Self::with_distribution(direction, gap, alignment, Distribution::Start)
+        Self::with_distribution()
+            .direction(direction)
+            .gap(gap)
+            .alignment(alignment)
+            .distribution(Distribution::Start)
+            .call()
     }
 
     /// Adds an explicit main-axis distribution; wrapping stays off.
+    #[builder(const)]
     pub const fn with_distribution(
         direction: Direction,
         gap: Gap,
         alignment: Alignment,
         distribution: Distribution,
     ) -> Self {
-        Self::with_wrap(direction, gap, alignment, distribution, Wrap::None)
+        Self::with_wrap()
+            .direction(direction)
+            .gap(gap)
+            .alignment(alignment)
+            .distribution(distribution)
+            .wrap(Wrap::None)
+            .call()
     }
 
     /// The one initializer: every field is written here, so a new field cannot leave the
     /// narrower constructors stale.
+    #[builder(const)]
     pub const fn with_wrap(
         direction: Direction,
         gap: Gap,
@@ -268,7 +286,7 @@ fn parse_direction(s: &str) -> Option<Direction> {
 /// while compiling and this function is what a Rust caller reaches, and the two
 /// must accept the same words.
 fn parse_alignment(s: &str) -> Option<Alignment> {
-    riode_grammar::place::alignment(s).map(alignment_from)
+    riode_grammar::place::alignment(s).map(place::alignment_from)
 }
 
 /// The `wrap=` vocabulary — `auto` or `none`, and nothing else.
@@ -298,104 +316,29 @@ fn parse_pack(s: &str) -> Option<Pack> {
     }
 }
 
-/// The `place=` vocabulary: the cross-axis value first, the main-axis value
-/// second — `<cross>` or `<cross> <main>` (CSS `place-content` order).
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
-pub struct Place {
-    pub items: Alignment,
-    pub justify: Distribution,
-}
-
-impl Place {
-    /// One value: both axes share it. A cross-only word (`stretch`) carries
-    /// no main-axis meaning and falls back to `Start` there.
-    ///
-    /// The words are `riode-grammar::place`'s — the tables `place=`, `items=` and `justify=` share.
-    pub fn single(value: &str) -> Option<Self> {
-        let items = parse_alignment(value)?;
-        let justify = parse_justify(value).unwrap_or(Distribution::Start);
-        Some(Self { items, justify })
-    }
-
-    /// Two values, `<cross> <main>` as in CSS `place-content`.
-    pub fn pair(value: &str) -> Option<Self> {
-        let (cross, main) = value.split_once(' ')?;
-        Some(Self {
-            items: parse_alignment(cross)?,
-            justify: parse_justify(main)?,
-        })
-    }
-}
-
-impl std::str::FromStr for Place {
-    type Err = String;
-
-    /// The `place=` grammar, read as a value — the same parser the attribute uses.
-    ///
-    /// `From<&str>` used to fall back to `Place::default()` on *any* invalid value, which is the
-    /// silent half of the problem: a typo in a theme file laid the children out from the start and
-    /// said nothing. Here the rejection is a sentence naming the axis and the words, and `From<&str>`
-    /// keeps its policy — loud in debug, the default in release.
-    fn from_str(s: &str) -> Result<Self, String> {
-        let spec = riode_grammar::place::parse(s).map_err(|error| error.to_string())?;
-        Ok(Place {
-            items: alignment_from(spec.items),
-            justify: distribution_from(spec.justify),
-        })
-    }
-}
-
-/// The `Alignment` a grammar word names.
-fn alignment_from(alignment: riode_grammar::place::Alignment) -> Alignment {
-    match alignment {
-        riode_grammar::place::Alignment::Start => Alignment::Start,
-        riode_grammar::place::Alignment::Center => Alignment::Center,
-        riode_grammar::place::Alignment::End => Alignment::End,
-        riode_grammar::place::Alignment::Stretch => Alignment::Stretch,
-        riode_grammar::place::Alignment::Baseline => Alignment::Baseline,
-        riode_grammar::place::Alignment::BaselineLast => Alignment::BaselineLast,
-    }
-}
-
-/// The `Distribution` a grammar word names.
-fn distribution_from(distribution: riode_grammar::place::Distribution) -> Distribution {
-    match distribution {
-        riode_grammar::place::Distribution::Start => Distribution::Start,
-        riode_grammar::place::Distribution::Center => Distribution::Center,
-        riode_grammar::place::Distribution::End => Distribution::End,
-        riode_grammar::place::Distribution::SpaceBetween => Distribution::SpaceBetween,
-        riode_grammar::place::Distribution::Around => Distribution::Around,
-        riode_grammar::place::Distribution::Evenly => Distribution::Evenly,
-    }
-}
-
-impl From<&str> for Place {
-    /// One token sets both axes, two tokens are `<cross> <main>`. A malformed value is a dev
-    /// failure: it panics in debug and lays the children out from the start in release.
-    fn from(value: &str) -> Self {
-        match value.parse::<Self>() {
-            Ok(place) => place,
-            Err(message) => {
-                debug_assert!(false, "invalid place `{value}`: {message}");
-                Place::default()
-            }
-        }
-    }
-}
-
 /// The `justify=` / `content=` vocabulary.
 ///
 /// This is the one distribution parser — `Distribution::from_str` is wired to it
 /// directly, so a word `view!` accepts cannot be one a Rust caller is refused.
 fn parse_justify(s: &str) -> Option<Distribution> {
-    riode_grammar::place::distribution(s).map(distribution_from)
+    riode_grammar::place::distribution(s).map(place::distribution_from)
 }
 
 // One parser per enum, one conversion policy for all five: `FromStr` reports the rejected
 // spelling, `From<&str>` falls back to that enum's own default. The aliases live in the
 // parsers above.
-crate::parse_string_enum!(Direction, parse_direction, Direction::Horizontal, "bad direction");
-crate::parse_string_enum!(Alignment, parse_alignment, Alignment::Start, "bad alignment");
+crate::parse_string_enum!(
+    Direction,
+    parse_direction,
+    Direction::Horizontal,
+    "bad direction"
+);
+crate::parse_string_enum!(
+    Alignment,
+    parse_alignment,
+    Alignment::Start,
+    "bad alignment"
+);
 crate::parse_string_enum!(
     Distribution,
     parse_justify,

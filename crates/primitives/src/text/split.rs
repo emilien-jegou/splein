@@ -13,9 +13,9 @@
 //! index/count contract [`riode_core::anim::Stagger`] delays over.
 
 use super::glyph::{ShapedGlyph, ShapedLine};
-use unicode_segmentation::UnicodeSegmentation;
 use super::layout::TextLayout;
 use riode_core::foundation::ResolvedRect;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// The granularity a text run splits into for animation.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -40,7 +40,12 @@ fn parse_split(s: &str) -> Option<SplitGranularity> {
     }
 }
 
-riode_core::parse_string_enum!(SplitGranularity, parse_split, SplitGranularity::Chars, "bad split");
+riode_core::parse_string_enum!(
+    SplitGranularity,
+    parse_split,
+    SplitGranularity::Chars,
+    "bad split"
+);
 
 /// One animatable piece of a split text run.
 ///
@@ -118,7 +123,12 @@ pub fn split_pieces(
                 count: 0,
                 start,
                 end: end.max(start),
-                rect: ResolvedRect::new(left, top, right - left, line.height.max(1.0)),
+                rect: ResolvedRect::builder()
+                    .x(left)
+                    .y(top)
+                    .width(right - left)
+                    .height(line.height.max(1.0))
+                    .build(),
             });
             let _ = *key;
         }
@@ -153,7 +163,14 @@ fn intersect(a: &ResolvedRect, b: &ResolvedRect) -> Option<ResolvedRect> {
     let y0 = a.y.max(b.y);
     let x1 = (a.x + a.width).min(b.x + b.width);
     let y1 = (a.y + a.height).min(b.y + b.height);
-    (x1 > x0 && y1 > y0).then(|| ResolvedRect::new(x0, y0, x1 - x0, y1 - y0))
+    (x1 > x0 && y1 > y0).then(|| {
+        ResolvedRect::builder()
+            .x(x0)
+            .y(y0)
+            .width(x1 - x0)
+            .height(y1 - y0)
+            .build()
+    })
 }
 
 fn glyph_x(line: &ShapedLine, glyph: &ShapedGlyph) -> f32 {
@@ -161,7 +178,10 @@ fn glyph_x(line: &ShapedLine, glyph: &ShapedGlyph) -> f32 {
 }
 
 fn cluster_len(content: &str, byte: usize) -> usize {
-    content.get(byte..).and_then(|s| s.chars().next()).map_or(1, char::len_utf8)
+    content
+        .get(byte..)
+        .and_then(|s| s.chars().next())
+        .map_or(1, char::len_utf8)
 }
 
 /// Table mapping every word-bound chunk of `content` to its word id

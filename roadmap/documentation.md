@@ -1295,3 +1295,51 @@ second time.
   the macro refuses: a `for (a, b, c) in rows` tuple pattern is an "unsupported child node", so the
   example indexes the row instead. Nothing on the page was confirmed by eye — the demo is the
   developer's check.
+
+## The questions.md audit, 2026-12-23
+
+The same pass removed the React framing from the site: the "In React terms" closing section on
+every concept and toolkit page, the `coming-from-react` page and its registry entries, the
+React-vs-riode scaffolding in the overview's "one idea", and the stray comparisons in hooks,
+testing, routing, devtools, lifecycle, scroll and overlay prose. The framework comparison page
+keeps gpui and dioxus. riode's own model now leads every paragraph; web-platform comparisons
+(CSS, `display: none`, IntersectionObserver) survive only where they carry meaning. One caveat:
+`pnpm build` of the site could not run in the agent sandbox (pnpm's build-script approval for
+esbuild), so the registry edits (`sections.ts`, `content-map.ts`) are verified by the doc-snippets
+gate and by hand, not by a site build.
+
+`questions.md` is a 300-question review plus ~40 per-page additions, written against an older
+build. A pass flipped the 17 numbered questions the current pages already answer (emoji, video,
+popups, layer shell, drag in and out, frozen quadrants, the compile gate — each tick now names its
+page). What the review found that is still genuinely open, in the order a reader would trip on it:
+
+- [x] **A glossary page.** `85Glossary.mdx` — the three identities (element, mount, placement) and
+  the words on the tree, state, frame and shell, registered in the Reference group.
+- **A feature inventory** — the one page that says what riode does and does not do
+  (`missing-features.md` is repo-internal and not a page).
+- **Stability labels, and a migration story** — nothing on the site says what is settled versus
+  early API, and the breaking changes of the last weeks (units, props, control flow) have no
+  migration notes. The `!` commits in the git log are the raw material.
+- [x] **A feature inventory.** `86Inventory.mdx` — what riode does and does not do, per area, in
+  plain language; sourced from `missing-features.md` but written for a reader, so the two must be
+  re-checked against each other when either moves. (Question 5 of the review.)
+- **Setup completeness**: `00Setup` gained "What the machine needs" (Vulkan driver, GStreamer for
+  `<video>`, both failing with a message). Still missing: binary/install size guidance — that needs
+  a measured release build, not a claim.
+- **Primary selection** — `79Clipboard` covers text/markup/images/files; the Linux primary
+  selection half of question 254 is still undocumented.
+- **Window title/size beyond the first frame** — minimum size and the window icon
+  (question 281) are not on `82Windows`.
+- [x] **The per-page review questions with a known answer** — twenty now live on their pages
+  (fragments and comments in `view!`, the one box model, culling, display-scale change, the no-GPU
+  message, state near readers, keyed filter/sort, `use_async` cancellation, the global keymap,
+  `text:wrap` on owned runs, library-bundled fonts, keyboard selection, the numeric pre-write hook,
+  alpha-on-fill, pinning between two edges, portal-anchored tooltips, pinch drift, `@pressed` until
+  release, hit-and-clip, scoped shortcuts, a11y role/label, named slots as absent) and their ticks
+  in `questions.md` name the page. What remains there are the `?!` questions with no answer yet —
+  real gaps (anchor preservation on inserts, keyboard reorder, conditional fetch, image from raw
+  pixels, outside-click popup dismissal, route query/fragment, virtualized row state) or real
+  absences, and the pages should say so when the framework does.
+
+Not docs work, and deliberately not queued here: the marketing/GEO/blog plan at the end of
+`questions.md` is a launch plan, not a documentation pass.

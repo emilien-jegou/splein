@@ -29,6 +29,7 @@ impl Clone for DBusConnection {
     }
 }
 
+#[bon::bon]
 impl DBusConnection {
     /// Connects to the session or system bus.
     pub fn connect(kind: BusKind) -> Result<Self, HookError> {
@@ -90,8 +91,7 @@ impl DBusConnection {
         &self,
         rule: zbus::MatchRule<'_>,
     ) -> Result<zbus::blocking::MessageIterator, HookError> {
-        zbus::blocking::MessageIterator::for_match_rule(rule, &self.inner, None)
-            .map_err(dbus_error)
+        zbus::blocking::MessageIterator::for_match_rule(rule, &self.inner, None).map_err(dbus_error)
     }
 
     /// Claims `name` on this bus, answering whether this process now owns it.
@@ -114,6 +114,7 @@ impl DBusConnection {
     ///
     /// The third power serving needs: an object that registered something has to
     /// be able to say it went away.
+    #[builder]
     pub fn emit_signal<B>(
         &self,
         path: &str,
@@ -159,9 +160,7 @@ impl DBusConnection {
             "org.freedesktop.DBus",
         )
         .map_err(dbus_error)?;
-        let names: Vec<String> = dbus
-            .call("ListNames", &())
-            .map_err(dbus_error)?;
+        let names: Vec<String> = dbus.call("ListNames", &()).map_err(dbus_error)?;
         Ok(names.iter().any(|owned| owned == name))
     }
 
@@ -191,8 +190,7 @@ impl DBusConnection {
             .add_arg(name)
             .expect("valid arg")
             .build();
-        let Ok(stream) = self.message_iter(rule)
-        else {
+        let Ok(stream) = self.message_iter(rule) else {
             return false;
         };
         // Subscribe first, then probe. If ownership changes between the probe
@@ -202,9 +200,7 @@ impl DBusConnection {
         }
         for message in stream {
             let Ok(message) = message else { continue };
-            let Ok((_, _, new_owner)) = message
-                .body()
-                .deserialize::<(String, String, String)>()
+            let Ok((_, _, new_owner)) = message.body().deserialize::<(String, String, String)>()
             else {
                 continue;
             };
@@ -221,7 +217,6 @@ fn dbus_error(e: zbus::Error) -> HookError {
     let _ = e; // every DBus failure degrades the same way: Backend detail
     HookError::Backend(format!("dbus: {e}"))
 }
-
 
 /// Reads one property through `org.freedesktop.DBus.Properties.Get`.
 pub(crate) fn fetch_one(
@@ -256,15 +251,39 @@ pub(crate) fn blocking_proxy(
 }
 
 /// Reads one property through `org.freedesktop.DBus.Properties.Get`.
-pub(crate) fn fetch_property(conn: &DBusConnection, destination: &str, path: &str, interface: &str, name: &str) -> Option<OwnedValue> {
+pub(crate) fn fetch_property(
+    conn: &DBusConnection,
+    destination: &str,
+    path: &str,
+    interface: &str,
+    name: &str,
+) -> Option<OwnedValue> {
     let properties = "org.freedesktop.DBus.Properties".to_string();
-    let proxy = zbus::blocking::Proxy::new_owned(conn.connection().clone(), destination.to_string(), path.to_string(), properties).ok()?;
-    proxy.call::<_, _, OwnedValue>("Get", &(interface, name)).ok()
+    let proxy = zbus::blocking::Proxy::new_owned(
+        conn.connection().clone(),
+        destination.to_string(),
+        path.to_string(),
+        properties,
+    )
+    .ok()?;
+    proxy
+        .call::<_, _, OwnedValue>("Get", &(interface, name))
+        .ok()
 }
 
-pub(crate) fn manager_proxy(conn: &DBusConnection, destination: &str, path: &str) -> Result<zbus::blocking::Proxy<'static>, HookError> {
+pub(crate) fn manager_proxy(
+    conn: &DBusConnection,
+    destination: &str,
+    path: &str,
+) -> Result<zbus::blocking::Proxy<'static>, HookError> {
     let manager = "org.freedesktop.DBus.ObjectManager".to_string();
-    zbus::blocking::Proxy::new_owned(conn.connection().clone(), destination.to_string(), path.to_string(), manager).map_err(|e| {
+    zbus::blocking::Proxy::new_owned(
+        conn.connection().clone(),
+        destination.to_string(),
+        path.to_string(),
+        manager,
+    )
+    .map_err(|e| {
         tracing::warn!(target: "riode::toolkit", "object manager proxy: {e}");
         HookError::Backend(format!("object manager proxy: {e}"))
     })
@@ -280,7 +299,9 @@ mod live_tests {
     #[ignore = "needs a real session bus"]
     fn the_session_bus_lists_itself() {
         let conn = DBusConnection::connect(BusKind::Session).expect("session bus");
-        assert!(conn.name_available("org.freedesktop.DBus").expect("ListNames"));
+        assert!(conn
+            .name_available("org.freedesktop.DBus")
+            .expect("ListNames"));
     }
 
     #[test]
@@ -288,6 +309,8 @@ mod live_tests {
     fn the_system_bus_answers_list_names() {
         let conn = DBusConnection::connect(BusKind::System).expect("system bus");
         // The bus itself is always listed; UPower only when installed.
-        assert!(conn.name_available("org.freedesktop.DBus").expect("ListNames"));
+        assert!(conn
+            .name_available("org.freedesktop.DBus")
+            .expect("ListNames"));
     }
 }

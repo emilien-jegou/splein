@@ -9,12 +9,14 @@
 //! The paint half is not observable from pixels — the box is grown before the engine sees the
 //! scene — so it is pinned in `pass_lists.rs`, against `LayerPaint::outsets`.
 
-use riode::foundation::{Chain, Color, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect};
+use riode::foundation::{
+    Chain, Color, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect,
+};
+use riode::paint::Fill;
 use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
-use riode::paint::Fill;
 
 const W: u32 = 400;
 const H: u32 = 300;
@@ -82,23 +84,42 @@ impl Pass for LookAside {
 
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
-    damage.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
+    damage.push(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+    );
     damage
 }
 
 fn scene(inset: f32, mode: f32) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
-        ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
         Point::ZERO,
     );
-    for (x, width, color) in [
-        (0.0, W as f32, 0xFFFFFFu32),
-        (STRIP_X, STRIP_W, 0x000000),
-    ] {
+    for (x, width, color) in [(0.0, W as f32, 0xFFFFFFu32), (STRIP_X, STRIP_W, 0x000000)] {
         chunk.push(SceneCommand::DrawSurface {
-            rect: ResolvedRect::new(x, 0.0, width, H as f32),
-            extent: ResolvedRect::new(x, 0.0, width, H as f32),
+            rect: ResolvedRect::builder()
+                .x(x)
+                .y(0.0)
+                .width(width)
+                .height(H as f32)
+                .build(),
+            extent: ResolvedRect::builder()
+                .x(x)
+                .y(0.0)
+                .width(width)
+                .height(H as f32)
+                .build(),
             paint: LayerPaint {
                 surface: Some(Fill::solid(color).into()),
                 ..LayerPaint::default()
@@ -107,16 +128,36 @@ fn scene(inset: f32, mode: f32) -> Scene {
     }
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
-        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
-        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        rect: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
         paint: LayerPaint {
             composite: Some(Chain::from_boxes(vec![Box::new(LookAside { inset, mode })])),
             ..LayerPaint::default()
         },
     });
     chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
-        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        rect: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
+        extent: ResolvedRect::builder()
+            .x(CARD.0)
+            .y(CARD.1)
+            .width(CARD.2)
+            .height(CARD.3)
+            .build(),
         paint: LayerPaint {
             surface: Some(Fill::solid(Color::hex_alpha(0xFFFFFF, 0.0)).into()),
             ..LayerPaint::default()
@@ -134,7 +175,9 @@ fn pixel(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {
 
 fn render(inset: f32, mode: f32) -> Vec<u8> {
     pollster::block_on(async {
-        let gpu = WgpuContext::init_headless(W, H).await.expect("headless gpu");
+        let gpu = WgpuContext::init_headless(W, H)
+            .await
+            .expect("headless gpu");
         let mut renderer = WgpuRenderer::new(gpu);
         renderer
             .render_scene_offscreen(&scene(inset, mode), Color::hex(0xFFFFFF), &full_damage())

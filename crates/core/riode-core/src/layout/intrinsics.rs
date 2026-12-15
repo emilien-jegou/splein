@@ -113,7 +113,13 @@ pub(crate) fn spread(
 ) -> Measured {
     let mut measured = Measured {
         min: None,
-        preferred: spread_one(expanded, places, offers.preferred, Intrinsic::Preferred, gap),
+        preferred: spread_one(
+            expanded,
+            places,
+            offers.preferred,
+            Intrinsic::Preferred,
+            gap,
+        ),
         max: None,
     };
     // The two ends are read only when a track names one, so a container that states `fit` and `fill`

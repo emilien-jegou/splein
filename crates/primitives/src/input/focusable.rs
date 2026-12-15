@@ -5,13 +5,13 @@ use super::controller::InputController;
 use super::focus::{Entry, FocusMode, TabIndex};
 use super::keymap::ScopeId;
 use super::ring::ring_material;
-use riode_primitives_macros::view;
 use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::{Element, IntoElement};
 use riode_core::input::event::PointerEvent;
 use riode_core::reactive::hooks::use_effect;
 use riode_core::reactive::prop::Prop;
 use riode_macros::component;
+use riode_primitives_macros::view;
 use std::rc::Rc;
 
 /// Wraps content as one keyboard-reachable control.
@@ -42,11 +42,9 @@ pub fn Focusable(
     // What Enter and Space do while this control owns focus (omitted = nothing).
     on_activate: Option<Rc<dyn Fn()>>,
     // Scroll views wrapping this control, nearest first: Tab reveals the stop through them.
-    #[prop(default = Vec::new())]
-    scrollers: Vec<super::super::scroll::ScrollHandle>,
+    #[prop(default = Vec::new())] scrollers: Vec<super::super::scroll::ScrollHandle>,
     // The control's corner radius, so the ring follows a rounded box instead of squaring it off.
-    #[prop(default = 0.0)]
-    ring_radius: f32,
+    #[prop(default = 0.0)] ring_radius: f32,
     // The focus scope this control belongs to, if any. Declared rather than inherited, because a
     // riode component builds before its parent, so there is no ambient scope to inherit.
     scope: Option<ScopeId>,
@@ -104,12 +102,12 @@ pub fn Focusable(
         >{children}</g>
     }
     .after_children(Prop::dynamic(move || {
-        ring_material(
-            &ring_input.theme(),
-            ring_input.is_focused(key),
-            ring_input.mode(),
-            ring_input.window_active(),
-            ring_radius,
-        )
+        ring_material()
+            .theme(&ring_input.theme())
+            .focused(ring_input.is_focused(key))
+            .mode(ring_input.mode())
+            .window_active(ring_input.window_active())
+            .radius(ring_radius)
+            .call()
     }))
 }

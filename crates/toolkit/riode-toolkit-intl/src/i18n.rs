@@ -48,7 +48,7 @@ impl I18n {
         let locale = inner.locale;
         let zone = inner.zone;
         let tick = inner.tick;
-        let direction = Computed::new(locale.runtime(), move || locale.get().direction());
+        let direction = Computed::new(locale.runtime(), move || locale().direction());
         Self {
             inner,
             locale,
@@ -113,7 +113,7 @@ impl I18n {
         let this = self.clone();
         Computed::new(at.runtime(), move || {
             let _tick = this.tick.get();
-            this.relative_at(at.get())
+            this.relative_at(at())
         })
     }
 
@@ -137,12 +137,26 @@ impl I18n {
         locale: &Locale,
         key: &str,
         attribute: Option<&str>,
-        args: Option<&FluentArgs>,
+        args: Option<&FluentArgs<'_>>,
     ) -> Option<String> {
         self.inner
             .catalog
-            .format(locale, key, attribute, args)
-            .or_else(|| self.inner.defaults.format(locale, key, attribute, args))
+            .format()
+            .locale(locale)
+            .key(key)
+            .maybe_attribute(attribute)
+            .maybe_args(args)
+            .call()
+            .or_else(|| {
+                self.inner
+                    .defaults
+                    .format()
+                    .locale(locale)
+                    .key(key)
+                    .maybe_attribute(attribute)
+                    .maybe_args(args)
+                    .call()
+            })
     }
 
     /// The catalog used when an app declares no messages, exposed so a test can

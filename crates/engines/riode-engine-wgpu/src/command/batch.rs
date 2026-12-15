@@ -11,6 +11,7 @@ mod plan;
 
 #[path = "batch/motion.rs"]
 mod motion;
+use motion::TextMotion;
 
 /// Emission context: batched verts + ordered ops.
 pub(crate) struct Batch {
@@ -47,45 +48,6 @@ pub(crate) struct Batch {
     pub(super) chunk_layer_id: Option<riode_core::scene::command::LayerId>,
     /// How many layers this chunk has opened so far: the ordinal a nested layer is keyed by.
     pub(super) layer_ordinal: u32,
-}
-
-/// One text run's motion state: where it was last drawn, on which frame, and the run itself.
-///
-/// The run is *held* because its address is the map's key. Without the handle, a run dropped at
-/// the end of one frame hands its allocation to the next frame's run at the same address, and the
-/// tracker reads that as "the same run moved" — which changes every glyph's Y quantization (4x4
-/// phases instead of snapped) for a frame. Same invariant the image cache keeps with `_source`.
-pub(super) struct TextMotion {
-    /// Held for its address, never read: see the type's own note.
-    _run: Arc<riode_core::scene::GlyphRun>,
-    pub(crate) last_y: f32,
-    pub(crate) frame: u64,
-    /// The verdict this entry reached on `frame`, kept so every emission of the run in that
-    /// frame reads the same answer.
-    ///
-    /// A chunk is emitted more than once per frame (a repack mid-stream rolls the batch back and
-    /// re-emits it). Re-deriving the verdict from `last_y` on the second emission compares this
-    /// frame's position against this frame's position, so the run reads as stationary and its Y
-    /// quantization — and with it the atlas slot family — changes between two emissions of the
-    /// same text in one frame.
-    pub(crate) moving: bool,
-}
-
-impl TextMotion {
-    /// Tracks `run` at `last_y` on `frame`, holding the run for the entry's lifetime.
-    pub(crate) fn tracking(
-        run: &Arc<riode_core::scene::GlyphRun>,
-        last_y: f32,
-        frame: u64,
-        moving: bool,
-    ) -> Self {
-        Self {
-            _run: Arc::clone(run),
-            last_y,
-            frame,
-            moving,
-        }
-    }
 }
 
 /// One contiguous same-page stretch of glyph vertices, for the blur stage to
@@ -125,7 +87,12 @@ impl Batch {
             scale: 1.0,
             barrier: false,
             layer_stack: Vec::new(),
-            viewport: ResolvedRect::new(0.0, 0.0, 1.0, 1.0),
+            viewport: ResolvedRect::builder()
+                .x(0.0)
+                .y(0.0)
+                .width(1.0)
+                .height(1.0)
+                .build(),
             text_motion: FxHashMap::default(),
             frame: 0,
             current_chunk_fresh: false,
@@ -159,7 +126,12 @@ impl Batch {
     }
 
     pub(crate) fn set_viewport(&mut self, width: u32, height: u32) {
-        self.viewport = ResolvedRect::new(0.0, 0.0, width as f32, height as f32);
+        self.viewport = ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(width as f32)
+            .height(height as f32)
+            .build();
     }
 
     pub(crate) fn reset(&mut self) {
@@ -225,7 +197,12 @@ impl Batch {
     pub(crate) fn push_clip_device(&mut self, rect: &ResolvedRect) {
         let s = self.scale;
         self.clip.push(
-            &ResolvedRect::new(rect.x * s, rect.y * s, rect.width * s, rect.height * s),
+            &ResolvedRect::builder()
+                .x(rect.x * s)
+                .y(rect.y * s)
+                .width(rect.width * s)
+                .height(rect.height * s)
+                .build(),
             riode_core::foundation::ClipAxes::BOTH,
         );
     }
@@ -253,7 +230,14 @@ impl Batch {
             y1 = y1.max(p.y);
         }
         self.clip.push(
-            &riode_core::scene::integerize_damage(&ResolvedRect::new(x0, y0, x1 - x0, y1 - y0)),
+            &riode_core::scene::integerize_damage(
+                &ResolvedRect::builder()
+                    .x(x0)
+                    .y(y0)
+                    .width(x1 - x0)
+                    .height(y1 - y0)
+                    .build(),
+            ),
             axes,
         );
     }
@@ -272,7 +256,11 @@ impl Batch {
         self.path_verts.extend_from_slice(tris);
         let scissor = self.clip.current();
         let extend = match self.ops.last_mut() {
-            Some(Op::Path { count: c, scissor: s, .. }) if *s == scissor => Some(c),
+            Some(Op::Path {
+                count: c,
+                scissor: s,
+                ..
+            }) if *s == scissor => Some(c),
             _ => None,
         };
         match extend {

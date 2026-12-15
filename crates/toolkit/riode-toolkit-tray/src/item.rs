@@ -2,7 +2,7 @@
 
 use crate::types::{TrayCategory, TrayPixmap, TrayStatus, TrayToolTip};
 use riode_core::reactive::{Computed, ReactiveRuntime};
-use riode_toolkit_dbus::{BusKind, DBusConnection, PropertyGroup};
+use riode_toolkit_dbus::{BusKind, DBusConnection, DBusObject, PropertyGroup};
 use std::cell::RefCell;
 use std::rc::Rc;
 use zbus::zvariant::OwnedValue;
@@ -58,9 +58,11 @@ impl Drop for ItemWatch {
     }
 }
 
+#[bon::bon]
 impl TrayItem {
     /// Builds the typed view over an already-subscribed property group
     /// (tests feed events through `group` directly).
+    #[builder]
     pub fn new(
         runtime: Rc<RefCell<ReactiveRuntime>>,
         group: PropertyGroup,
@@ -89,18 +91,28 @@ impl TrayItem {
         let group = PropertyGroup::subscribe_conn(
             Rc::clone(&runtime),
             conn,
-            &bus,
-            &path,
-            ITEM_INTERFACE,
+            DBusObject::new(&bus, &path).interface(ITEM_INTERFACE),
         );
-        Self::new(runtime, group, address.to_string(), bus, path)
+        Self::builder()
+            .runtime(runtime)
+            .group(group)
+            .address(address.to_string())
+            .bus(bus)
+            .path(path)
+            .build()
     }
 
     /// The degraded item for an address the bus cannot serve yet.
     pub fn degraded(runtime: Rc<RefCell<ReactiveRuntime>>, address: String) -> TrayItem {
         let (bus, path) = parse_address(&address);
         let group = PropertyGroup::detached(Rc::clone(&runtime));
-        Self::new(runtime, group, address, bus, path)
+        Self::builder()
+            .runtime(runtime)
+            .group(group)
+            .address(address)
+            .bus(bus)
+            .path(path)
+            .build()
     }
 
     /// The watcher address this item was registered under.
@@ -250,7 +262,9 @@ impl TrayItem {
         let path = self.path.clone();
         let method = method.to_string();
         std::thread::spawn(move || {
-            let Ok(conn) = DBusConnection::connect(BusKind::Session) else { return };
+            let Ok(conn) = DBusConnection::connect(BusKind::Session) else {
+                return;
+            };
             let Ok(proxy) = conn.proxy(&bus, &path, ITEM_INTERFACE) else {
                 return;
             };

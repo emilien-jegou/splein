@@ -122,7 +122,12 @@ fn a_top_band_keeps_the_rows_that_are_still_in_view() {
     let cx = Cx::new(Rc::clone(&runtime));
     let offset = Signal::new(Rc::clone(&runtime), 0.0);
     let root = cx.enter_keyed("root", || build_page(&offset));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 960, 540);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(960)
+        .height(540)
+        .call();
     runtime.borrow_mut().end_build_window(true);
 
     engine.advance(1.0 / 60.0);
@@ -190,9 +195,10 @@ fn a_top_band_keeps_the_rows_that_are_still_in_view() {
         let content_moved = -(band - previous);
         previous = band;
         let damage = engine.current_damage();
-        let whole_viewport = damage.rects().iter().any(|r| {
-            r.x <= 0.0 && r.y <= 0.0 && r.width >= 960.0 && r.height >= VIEW_H
-        });
+        let whole_viewport = damage
+            .rects()
+            .iter()
+            .any(|r| r.x <= 0.0 && r.y <= 0.0 && r.width >= 960.0 && r.height >= VIEW_H);
         let moved = damage
             .scroll_shifts()
             .iter()

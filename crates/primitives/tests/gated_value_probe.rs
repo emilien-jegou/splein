@@ -7,14 +7,14 @@
 //! type's own fallback, which is the same statement as "nothing wrote this", not a fabricated zero
 //! dressed as a value.
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
+use riode_core::dsl::IntoElement;
 use riode_core::reactive::prop::Prop;
-use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
+use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
+use riode_macros::{axes, component, expose};
 use riode_primitives::group::{group, GroupElement};
 use riode_primitives_macros::view;
-use riode_macros::{axes, component, expose};
 
 fn gated(
     condition: impl Fn() -> bool + 'static,
@@ -39,7 +39,10 @@ fn an_arm_wins_while_it_holds() {
             .into_def()
             .isolate_children
     );
-    assert_eq!(gated(always, |g| g.overscroll(40.0)).overscroll.peek(), 40.0);
+    assert_eq!(
+        gated(always, |g| g.overscroll(40.0)).overscroll.peek(),
+        40.0
+    );
 }
 
 #[test]
@@ -54,7 +57,10 @@ fn an_inactive_arm_leaves_the_base_standing() {
         .gated(never, |g| g.is_overlay(false))
         .gated(never, |g| g.isolate_children(false))
         .gated(never, |g| g.overscroll(40.0));
-    assert!(def.clone().into_def().is_overlay, "the base still raises the box");
+    assert!(
+        def.clone().into_def().is_overlay,
+        "the base still raises the box"
+    );
     assert!(
         def.clone().into_def().isolate_children,
         "the base still isolates"
@@ -124,18 +130,31 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(std::rc::Rc::clone(&runtime));
         let root: Element = cx.enter_keyed("sized", || SizedProps::props().build());
-        let mut engine = Engine::with_runtime(std::rc::Rc::clone(&runtime), root, 600, 200);
+        let mut engine = Engine::with_runtime()
+            .runtime(std::rc::Rc::clone(&runtime))
+            .root(root)
+            .width(600)
+            .height(200)
+            .call();
         runtime.borrow_mut().end_build_window(true);
         engine.advance(1.0 / 60.0);
         engine.frame();
         let width = |engine: &Engine| engine.rect("box").expect("the box is laid out").width;
-        assert_eq!(width(&engine), 100.0, "the box's own `w` while the arm is off");
+        assert_eq!(
+            width(&engine),
+            100.0,
+            "the box's own `w` while the arm is off"
+        );
 
         engine.queue_pointer_down(10.0, 10.0);
         engine.queue_pointer_up(10.0, 10.0);
         engine.advance(1.0 / 60.0);
         engine.frame();
-        assert_eq!(width(&engine), 320.0, "`if @wide {{ w=320 }}` reached the box");
+        assert_eq!(
+            width(&engine),
+            320.0,
+            "`if @wide {{ w=320 }}` reached the box"
+        );
 
         engine.queue_pointer_down(10.0, 10.0);
         engine.queue_pointer_up(10.0, 10.0);

@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 fn box_at(x: f32, y: f32, w: f32, h: f32) -> LayoutNode {
     let mut node = LayoutNode::new(NodeKind::Group);
-    node.resolved_rect = ResolvedRect::new(x, y, w, h);
+    node.resolved_rect = ResolvedRect::builder().x(x).y(y).width(w).height(h).build();
     node
 }
 
@@ -45,12 +45,7 @@ fn event(phase: PointerPhase, x: f32, y: f32) -> PointerEvent {
 }
 
 /// Installs a press handler on `id` that counts its calls and answers `verdict`.
-fn install_press(
-    arena: &mut TreeArena,
-    id: NodeId,
-    verdict: Propagation,
-    hits: Rc<RefCell<u32>>,
-) {
+fn install_press(arena: &mut TreeArena, id: NodeId, verdict: Propagation, hits: Rc<RefCell<u32>>) {
     arena.get_mut(id).state.input.handlers = NodeHandlers::from_store(HandlerSet {
         pointer_down: Handler::new(move |_: &PointerEvent| {
             *hits.borrow_mut() += 1;
@@ -70,7 +65,12 @@ fn a_control_that_stops_the_press_keeps_it_from_the_row() {
     let row_hits = Rc::new(RefCell::new(0));
     let control_hits = Rc::new(RefCell::new(0));
     install_press(&mut arena, row, Propagation::Bubble, Rc::clone(&row_hits));
-    install_press(&mut arena, control, Propagation::Stop, Rc::clone(&control_hits));
+    install_press(
+        &mut arena,
+        control,
+        Propagation::Stop,
+        Rc::clone(&control_hits),
+    );
 
     let mut router = PointerRouter::new();
     router.dispatch(&mut arena, root, &event(PointerPhase::Down, 320.0, 40.0));
@@ -91,13 +91,22 @@ fn a_control_that_bubbles_lets_the_row_start_its_grab() {
     let row_hits = Rc::new(RefCell::new(0));
     let control_hits = Rc::new(RefCell::new(0));
     install_press(&mut arena, row, Propagation::Bubble, Rc::clone(&row_hits));
-    install_press(&mut arena, control, Propagation::Bubble, Rc::clone(&control_hits));
+    install_press(
+        &mut arena,
+        control,
+        Propagation::Bubble,
+        Rc::clone(&control_hits),
+    );
 
     let mut router = PointerRouter::new();
     router.dispatch(&mut arena, root, &event(PointerPhase::Down, 320.0, 40.0));
 
     assert_eq!(*control_hits.borrow(), 1);
-    assert_eq!(*row_hits.borrow(), 1, "the row still knows a press landed on it");
+    assert_eq!(
+        *row_hits.borrow(),
+        1,
+        "the row still knows a press landed on it"
+    );
 }
 
 #[test]
@@ -108,12 +117,21 @@ fn a_press_beside_the_control_still_reaches_the_row() {
     let row_hits = Rc::new(RefCell::new(0));
     let control_hits = Rc::new(RefCell::new(0));
     install_press(&mut arena, row, Propagation::Bubble, Rc::clone(&row_hits));
-    install_press(&mut arena, control, Propagation::Stop, Rc::clone(&control_hits));
+    install_press(
+        &mut arena,
+        control,
+        Propagation::Stop,
+        Rc::clone(&control_hits),
+    );
 
     let mut router = PointerRouter::new();
     router.dispatch(&mut arena, root, &event(PointerPhase::Down, 20.0, 40.0));
 
-    assert_eq!(*control_hits.borrow(), 0, "the press was not on the control");
+    assert_eq!(
+        *control_hits.borrow(),
+        0,
+        "the press was not on the control"
+    );
     assert_eq!(*row_hits.borrow(), 1, "so the row grabs");
 }
 
@@ -177,7 +195,12 @@ fn a_capture_claim_keeps_the_press_from_every_descendant() {
     let capture_hits = Rc::new(RefCell::new(0));
     let control_hits = Rc::new(RefCell::new(0));
     install_capture(&mut arena, row, Propagation::Stop, Rc::clone(&capture_hits));
-    install_press(&mut arena, control, Propagation::Bubble, Rc::clone(&control_hits));
+    install_press(
+        &mut arena,
+        control,
+        Propagation::Bubble,
+        Rc::clone(&control_hits),
+    );
 
     let mut router = PointerRouter::new();
     router.dispatch(&mut arena, root, &event(PointerPhase::Down, 320.0, 40.0));
@@ -228,7 +251,12 @@ fn an_unclaimed_press_still_delivers_its_click() {
         }),
         ..Default::default()
     });
-    install_capture(&mut arena, row, Propagation::Bubble, Rc::new(RefCell::new(0)));
+    install_capture(
+        &mut arena,
+        row,
+        Propagation::Bubble,
+        Rc::new(RefCell::new(0)),
+    );
 
     let mut router = PointerRouter::new();
     router.dispatch(&mut arena, root, &event(PointerPhase::Down, 320.0, 40.0));

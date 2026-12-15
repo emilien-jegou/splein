@@ -3,7 +3,7 @@
 use super::imports::*;
 use super::portal::portal;
 use super::portal_ref::PortalRef;
-use super::{ChildSegment, Element, ExitDeclaration, ContainerDef};
+use super::{ChildSegment, ContainerDef, Element, ExitDeclaration};
 use std::rc::Rc;
 
 pub(super) fn group(key: &'static str, w: f32, h: f32) -> ContainerDef {
@@ -257,5 +257,4 @@ fn portaled_content_with_an_exit_is_kept_for_its_run() {
         engine.rect(Key::from("portaled")).is_none(),
         "the exit run must settle and purge"
     );
-
 }

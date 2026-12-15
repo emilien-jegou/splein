@@ -31,7 +31,7 @@ pub fn build_ui() -> impl IntoElement {
         >
             <text fs=15.0 color=Color::WHITE>"third-party <videoframe> tag — letterboxed by its own Primitive"</text>
             <videoframe
-                src={include_image!("../images-demo/assets/pexels-valentin-ivantsov-2154772556-39599882.jpg", 640, 427)}
+                src=include_image!("../images-demo/assets/pexels-valentin-ivantsov-2154772556-39599882.jpg", 640, 427)
                 w=400.0
                 h=225.0
             />

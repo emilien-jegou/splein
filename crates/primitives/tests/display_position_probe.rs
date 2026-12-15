@@ -40,16 +40,20 @@ fn layout(first: Element) -> (f32, riode_core::foundation::ResolvedRect) {
             )
             .into_element()
     });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 120);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(120)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
     let y = marker.rect().expect("the marker was laid out").y;
-    let first_rect = engine
-        .with_arena(|arena, root| {
-            let child = *arena.children(root).first().expect("the first box");
-            arena.get(child).resolved_rect
-        });
+    let first_rect = engine.with_arena(|arena, root| {
+        let child = *arena.children(root).first().expect("the first box");
+        arena.get(child).resolved_rect
+    });
     (y, first_rect)
 }
 

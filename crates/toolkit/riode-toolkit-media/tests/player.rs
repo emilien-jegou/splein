@@ -8,7 +8,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use zbus::zvariant::{OwnedValue, Value};
 
-fn player_with(entries: &[(&str, Value)]) -> (Rc<RefCell<ReactiveRuntime>>, impl Drop, MprisPlayer) {
+fn player_with(
+    entries: &[(&str, Value)],
+) -> (Rc<RefCell<ReactiveRuntime>>, impl Drop, MprisPlayer) {
     player_with_root(entries, &[])
 }
 
@@ -23,7 +25,12 @@ fn player_with_root(
     group.handle(&PropertyEvent::Sync(map(player_entries)));
     let root = PropertyGroup::detached(Rc::clone(&runtime));
     root.handle(&PropertyEvent::Sync(map(root_entries)));
-    let player = MprisPlayer::new(Rc::clone(&runtime), "org.mpris.test".into(), group, root);
+    let player = MprisPlayer::builder()
+        .runtime(Rc::clone(&runtime))
+        .name("org.mpris.test".into())
+        .group(group)
+        .root(root)
+        .build();
     (runtime, ambient, player)
 }
 
@@ -36,8 +43,10 @@ fn map(entries: &[(&str, Value)]) -> HashMap<String, OwnedValue> {
 
 #[test]
 fn playback_status_and_loop_status_map_from_wire() {
-    let (_rt, _ambient, player) =
-        player_with(&[("PlaybackStatus", Value::from("Playing")), ("LoopStatus", Value::from("Track"))]);
+    let (_rt, _ambient, player) = player_with(&[
+        ("PlaybackStatus", Value::from("Playing")),
+        ("LoopStatus", Value::from("Track")),
+    ]);
     assert_eq!(player.status().get(), PlaybackStatus::Playing);
     assert_eq!(player.loop_status().get(), LoopStatus::Track);
 }
@@ -77,8 +86,10 @@ fn volume_clamps_to_the_unit_range() {
 
 #[test]
 fn a_change_lands_through_the_views() {
-    let (_rt, _ambient, player) =
-        player_with(&[("PlaybackStatus", Value::from("Paused")), ("Volume", Value::from(0.2))]);
+    let (_rt, _ambient, player) = player_with(&[
+        ("PlaybackStatus", Value::from("Paused")),
+        ("Volume", Value::from(0.2)),
+    ]);
     player.group().handle(&PropertyEvent::Changed(map(&[
         ("PlaybackStatus", Value::from("Playing")),
         ("Volume", Value::from(0.4)),
@@ -137,7 +148,11 @@ fn a_volume_drag_submits_one_coalesced_job() {
         })
         .expect("the worker takes the gate");
     running.recv().expect("the worker is gated");
-    assert_eq!(executor.handle().pending(), 1, "only the gate is in the pool");
+    assert_eq!(
+        executor.handle().pending(),
+        1,
+        "only the gate is in the pool"
+    );
 
     // A hundred values during one gesture: last-write-wins, one job.
     for step in 0..100 {

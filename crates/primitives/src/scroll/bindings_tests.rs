@@ -4,7 +4,7 @@
 use super::*;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::{Direction, Point};
-use riode_core::input::{DragInfo, KeyCode, KeyEvent, GesturePhase, WheelInfo};
+use riode_core::input::{DragInfo, GesturePhase, KeyCode, KeyEvent, WheelInfo};
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -128,7 +128,10 @@ fn a_two_axis_wheel_uses_both_deltas() {
     // vertical viewport: a two-finger pan could only ever move one axis.
     let (b, x, y) = bindings(ScrollAxes::BOTH);
     assert_eq!(b.wheel(&wheel(-30.0, -60.0)), Propagation::Stop);
-    assert!(x.motion.borrow().target > 0.0, "the horizontal component lands");
+    assert!(
+        x.motion.borrow().target > 0.0,
+        "the horizontal component lands"
+    );
     assert!(y.motion.borrow().target > 0.0, "and the vertical one");
 }
 
@@ -156,7 +159,10 @@ fn the_arrows_are_per_channel() {
     assert_eq!(b.key(&press(KeyCode::Down)), Propagation::Stop);
     assert!(y.motion.borrow().target > 0.0);
     assert_eq!(b.key(&press(KeyCode::Right)), Propagation::Stop);
-    assert!(x.motion.borrow().target > 0.0, "Right moves the horizontal channel");
+    assert!(
+        x.motion.borrow().target > 0.0,
+        "Right moves the horizontal channel"
+    );
 }
 
 #[test]
@@ -283,7 +289,12 @@ mod bindings_keys_tests;
 /// only thing that can name the channel, and the corner belongs to the horizontal bar.
 #[test]
 fn the_band_a_click_lands_in_decides_the_channel() {
-    let rect = ResolvedRect::new(0.0, 0.0, 400.0, 300.0);
+    let rect = ResolvedRect::builder()
+        .x(0.0)
+        .y(0.0)
+        .width(400.0)
+        .height(300.0)
+        .build();
     let bottom = Point::new(200.0, 300.0 - TRACK_ZONE * 0.5);
     let right = Point::new(400.0 - TRACK_ZONE * 0.5, 150.0);
     let corner = Point::new(400.0 - TRACK_ZONE * 0.5, 300.0 - TRACK_ZONE * 0.5);
@@ -295,9 +306,21 @@ fn the_band_a_click_lands_in_decides_the_channel() {
             .clicked_channel(at, rect)
             .map(ScrollAxisChannel::is_horizontal)
     };
-    assert_eq!(horizontal(&both, bottom), Some(true), "the bottom bar is the x lane");
-    assert_eq!(horizontal(&both, right), Some(false), "the right bar is the y lane");
-    assert_eq!(horizontal(&both, corner), Some(true), "a corner belongs to one of them");
+    assert_eq!(
+        horizontal(&both, bottom),
+        Some(true),
+        "the bottom bar is the x lane"
+    );
+    assert_eq!(
+        horizontal(&both, right),
+        Some(false),
+        "the right bar is the y lane"
+    );
+    assert_eq!(
+        horizontal(&both, corner),
+        Some(true),
+        "a corner belongs to one of them"
+    );
     assert_eq!(horizontal(&both, content), None, "the content is not a bar");
 
     let (vertical, _, _) = bindings(ScrollAxes::Y);
@@ -341,7 +364,11 @@ fn a_claimed_gesture_stays_with_its_viewport() {
     // and the event still does not travel outward.
     y.scroll_to(400.0);
     assert_eq!(b.wheel(&wheel(0.0, -300.0)), Propagation::Stop);
-    assert_eq!(y.motion.borrow().x, 400.0, "a pinned channel does not overrun");
+    assert_eq!(
+        y.motion.borrow().x,
+        400.0,
+        "a pinned channel does not overrun"
+    );
 }
 
 /// A gesture ends, and the next one is the innermost viewport's to claim again — the claim is not a
@@ -354,7 +381,10 @@ fn a_new_gesture_is_claimed_again() {
     b.wheel(&wheel_with(0.0, 0.0, GesturePhase::Cancelled));
     y.scroll_to(400.0);
     assert_eq!(b.wheel(&wheel(0.0, -30.0)), Propagation::Bubble);
-    assert_eq!(b.wheel(&wheel_with(0.0, -30.0, GesturePhase::Started)), Propagation::Bubble);
+    assert_eq!(
+        b.wheel(&wheel_with(0.0, -30.0, GesturePhase::Started)),
+        Propagation::Bubble
+    );
 }
 
 /// A bouncing viewport keeps the gesture at its edge instead of handing it outward: the band that
@@ -378,9 +408,6 @@ fn the_claim_follows_the_channel_an_event_speaks_to() {
         "a strip answers a vertical wheel"
     );
 
-    let (horizontal, _, _) = bindings(ScrollAxes {
-        x: false,
-        y: false,
-    });
+    let (horizontal, _, _) = bindings(ScrollAxes { x: false, y: false });
     assert_eq!(horizontal.wheel(&wheel(0.0, -30.0)), Propagation::Bubble);
 }

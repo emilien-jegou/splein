@@ -12,7 +12,9 @@ use std::rc::Rc;
 use riode_core::dsl::axis::AxisBits;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
+use riode_core::scene::{
+    chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink,
+};
 use riode_primitives_macros::view;
 
 /// Counts the material stamps the compiled scene draws.
@@ -77,20 +79,31 @@ fn a_measure_class_condition_relayouts_on_hover() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
-    let root = cx.enter_keyed("root", || riode_core::dsl::IntoElement::into_element({
-        view! {
-            <col w=400.0 h=400.0>
-                <g w=200.0 h=50.0
-                    if @hovered { w=320.0 }
-                />
-            </col>
-        }
-    }));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 400);
+    let root = cx.enter_keyed("root", || {
+        riode_core::dsl::IntoElement::into_element({
+            view! {
+                <col w=400.0 h=400.0>
+                    <g w=200.0 h=50.0
+                        if @hovered { w=320.0 }
+                    />
+                </col>
+            }
+        })
+    });
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(400)
+        .height(400)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
-    assert_eq!(declared_width(&engine), 200.0, "the base width holds while unhovered");
+    assert_eq!(
+        declared_width(&engine),
+        200.0,
+        "the base width holds while unhovered"
+    );
 
     engine.queue_pointer_move(100.0, 20.0);
     engine.advance(1.0 / 60.0);
@@ -108,7 +121,11 @@ fn a_measure_class_condition_relayouts_on_hover() {
     engine.frame();
     engine.advance(1.0 / 60.0);
     engine.frame();
-    assert_eq!(declared_width(&engine), 200.0, "unhovering restores the base width");
+    assert_eq!(
+        declared_width(&engine),
+        200.0,
+        "unhovering restores the base width"
+    );
 }
 
 #[test]
@@ -116,14 +133,21 @@ fn hovering_the_box_resolves_its_axis_conditioned_fill() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
-    let root = cx.enter_keyed("root", || riode_core::dsl::IntoElement::into_element({
-        view! {
-            <g w=200.0 h=200.0
-                if @hovered { fill=0xFF0000 }
-            />
-        }
-    }));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+    let root = cx.enter_keyed("root", || {
+        riode_core::dsl::IntoElement::into_element({
+            view! {
+                <g w=200.0 h=200.0
+                    if @hovered { fill=0xFF0000 }
+                />
+            }
+        })
+    });
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -136,7 +160,10 @@ fn hovering_the_box_resolves_its_axis_conditioned_fill() {
     );
 
     let (handle, bits) = declared_handle(&engine);
-    assert!(bits.declares("hovered"), "a plain group publishes the engine five");
+    assert!(
+        bits.declares("hovered"),
+        "a plain group publishes the engine five"
+    );
 
     engine.queue_pointer_move(100.0, 100.0);
     engine.advance(1.0 / 60.0);
@@ -166,21 +193,34 @@ fn selected_latches_through_the_prop_and_resolves_the_arm() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
-    let root = cx.enter_keyed("root", || riode_core::dsl::IntoElement::into_element({
-        view! {
-            <g w=200.0 h=200.0 selected=true
-                if @selected { fill=0x6366F1 }
-            />
-        }
-    }));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+    let root = cx.enter_keyed("root", || {
+        riode_core::dsl::IntoElement::into_element({
+            view! {
+                <g w=200.0 h=200.0 selected=true
+                    if @selected { fill=0x6366F1 }
+                />
+            }
+        })
+    });
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
 
     let (handle, bits) = declared_handle(&engine);
-    assert!(bits.declares("selected"), "`@selected` resolves on a plain group");
-    assert!(handle.has("selected"), "the prop latched the selected axis at reconcile");
+    assert!(
+        bits.declares("selected"),
+        "`@selected` resolves on a plain group"
+    );
+    assert!(
+        handle.has("selected"),
+        "the prop latched the selected axis at reconcile"
+    );
     assert_eq!(
         compiled_materials(&engine),
         1,
@@ -191,14 +231,21 @@ fn selected_latches_through_the_prop_and_resolves_the_arm() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
-    let root = cx.enter_keyed("root", || riode_core::dsl::IntoElement::into_element({
-        view! {
-            <g w=200.0 h=200.0
-                if @selected { fill=0x6366F1 }
-            />
-        }
-    }));
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+    let root = cx.enter_keyed("root", || {
+        riode_core::dsl::IntoElement::into_element({
+            view! {
+                <g w=200.0 h=200.0
+                    if @selected { fill=0x6366F1 }
+                />
+            }
+        })
+    });
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(200)
+        .height(200)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -221,27 +268,5 @@ fn selected_latches_through_the_prop_and_resolves_the_arm() {
 /// names the axis*, the axis is the arm's rather than a second declaration, and
 /// `<g if @hovered { col }>` is accepted. It is the spelling `02Group.mdx` teaches, so it is
 /// pinned here rather than only in prose.
-#[test]
-fn a_condition_may_state_the_axis() {
-    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    runtime.borrow_mut().begin_build_window();
-    let cx = Cx::new(Rc::clone(&runtime));
-    let _root = cx.enter_keyed("root", || {
-        riode_core::dsl::IntoElement::into_element(view! {
-            <g w=200.0 h=200.0
-                if @hovered { col }
-            />
-        })
-    });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), _root, 200, 200);
-    runtime.borrow_mut().end_build_window(true);
-    engine.advance(1.0 / 60.0);
-    engine.frame();
-    // Building is the assertion: the arm is accepted, and the box it runs on declares the axis
-    // its condition reads.
-    let (_handle, bits) = declared_handle(&engine);
-    assert!(
-        bits.declares("hovered"),
-        "the axis the arm states is the tag's own"
-    );
-}
+#[path = "axes_condition_probe_tests/axis.rs"]
+mod axes_condition_probe_cases;

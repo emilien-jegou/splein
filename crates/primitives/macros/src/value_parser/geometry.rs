@@ -24,7 +24,7 @@ pub(super) fn parse_two_literal(
     })
 }
 
-/// `shape="rounded 4 8 16 8"` → `Shape::corners(4.0, 8.0, 16.0, 8.0)`.
+/// `shape="rounded 4 8 16 8"` → `Shape::corners().tl(4.0).tr(8.0).br(16.0).bl(8.0).call()`.
 ///
 /// The grammar is `riode-grammar::geometry`'s — one word per `Shape` constructor, the `px` suffix
 /// and the squircle exponent's default handled there — so the attribute and `Shape::from_str` cannot
@@ -67,7 +67,14 @@ pub(super) fn parse_shape(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStr
                     number(radii[2])?,
                     number(radii[3])?,
                 );
-                quote! { #shape::corners(#tl, #tr, #br, #bl) }
+                quote! {
+                    #shape::corners()
+                        .tl(#tl)
+                        .tr(#tr)
+                        .br(#br)
+                        .bl(#bl)
+                        .call()
+                }
             }
         }
         riode_grammar::geometry::Shape::Squircle { radius, exponent } => {

@@ -45,12 +45,25 @@ fn a_tuple_is_the_string_it_lowers_to() {
     }
     assert_eq!(
         view! { <g p=(10, 20, 30) /> }.into_def().padding,
-        setter(|g| g.p(Padding::sides(10.0, 20.0, 30.0, 20.0))).padding,
+        setter(|g| g.p(Padding::sides()
+            .top(10.0)
+            .right(20.0)
+            .bottom(30.0)
+            .left(20.0)
+            .call()))
+        .padding,
         "three values name the bottom and share the horizontal"
     );
     assert_eq!(
         view! { <g m=(1, 2, 3, 4) /> }.into_def().core.margin,
-        setter(|g| g.m(Margin::sides(1.0, 2.0, 3.0, 4.0))).core.margin,
+        setter(|g| g.m(Margin::sides()
+            .top(1.0)
+            .right(2.0)
+            .bottom(3.0)
+            .left(4.0)
+            .call()))
+        .core
+        .margin,
     );
 }
 
@@ -62,21 +75,35 @@ fn an_underscore_leaves_the_side_to_the_next_declaration() {
     let skipped = view! { <g p=(8, _, _, 36) /> }.into_def();
     assert_eq!(skipped.padding.top.points().get(), 8.0);
     assert_eq!(skipped.padding.left.points().get(), 36.0);
-    assert_eq!(skipped.padding.right.points().get(), 0.0, "nothing wrote the right");
+    assert_eq!(
+        skipped.padding.right.points().get(),
+        0.0,
+        "nothing wrote the right"
+    );
     assert_eq!(skipped.padding.bottom.points().get(), 0.0);
 
     // Now with a later, wider declaration: it fills exactly the two sides the tuple left open, and
     // cannot reach the two it stated (a named side outranks a pair).
     let filled = view! { <g p=(8, _, _, 36) py=2 px=4 /> }.into_def();
-    assert_eq!(filled.padding.top.points().get(), 8.0, "stated, and a pair cannot reach it");
+    assert_eq!(
+        filled.padding.top.points().get(),
+        8.0,
+        "stated, and a pair cannot reach it"
+    );
     assert_eq!(filled.padding.left.points().get(), 36.0);
-    assert_eq!(filled.padding.right.points().get(), 4.0, "the pair filled the right");
+    assert_eq!(
+        filled.padding.right.points().get(),
+        4.0,
+        "the pair filled the right"
+    );
     assert_eq!(filled.padding.bottom.points().get(), 2.0, "…and the bottom");
 
     // The string spelling of the same four positions is the same box.
     assert_eq!(
         filled.padding,
-        view! { <g p="8pt _ _ 36pt" py=2 px=4 /> }.into_def().padding
+        view! { <g p="8pt _ _ 36pt" py=2 px=4 /> }
+            .into_def()
+            .padding
     );
 }
 
@@ -86,8 +113,16 @@ fn the_form_decides_the_rank_whichever_way_it_was_written() {
     let tuple = view! { <g p=(8, 16) px=4 /> }.into_def();
     let text = view! { <g p="8pt 16pt" px=4 /> }.into_def();
     assert_eq!(tuple.padding, text.padding, "the two spellings disagree");
-    assert_eq!(tuple.padding.left.points().get(), 4.0, "a named axis beats a pair");
-    assert_eq!(tuple.padding.top.points().get(), 8.0, "…and cannot reach a stated vertical");
+    assert_eq!(
+        tuple.padding.left.points().get(),
+        4.0,
+        "a named axis beats a pair"
+    );
+    assert_eq!(
+        tuple.padding.top.points().get(),
+        8.0,
+        "…and cannot reach a stated vertical"
+    );
 }
 
 #[test]
@@ -113,7 +148,12 @@ fn a_gap_pair_is_the_string_pair() {
 /// else, so a spacing built in Rust keeps working and keeps its own type errors.
 #[test]
 fn a_value_that_is_not_a_tuple_is_untouched() {
-    let built = Padding::sides(1.0, 2.0, 3.0, 4.0);
+    let built = Padding::sides()
+        .top(1.0)
+        .right(2.0)
+        .bottom(3.0)
+        .left(4.0)
+        .call();
     assert_eq!(
         view! { <g p={built} /> }.into_def().padding,
         setter(|g| g.p(built)).padding

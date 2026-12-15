@@ -18,8 +18,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
+use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_macros::component;
@@ -93,7 +93,12 @@ fn laid_out(key: &'static str, props: fn() -> Element, w: u32, h: u32) -> Engine
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed(key, props);
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, w, h);
+    let mut engine = Engine::with_runtime()
+        .runtime(Rc::clone(&runtime))
+        .root(root)
+        .width(w)
+        .height(h)
+        .call();
     runtime.borrow_mut().end_build_window(true);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -106,19 +111,34 @@ fn inside(engine: &Engine, container: &str, child: &str) -> (f32, f32, f32, f32)
         .absolute_rect(container)
         .expect("the container is laid out");
     let box_ = engine.absolute_rect(child).expect("the child is laid out");
-    (box_.x - parent.x, box_.y - parent.y, box_.width, box_.height)
+    (
+        box_.x - parent.x,
+        box_.y - parent.y,
+        box_.width,
+        box_.height,
+    )
 }
 
 #[test]
 fn an_unquoted_number_is_a_count() {
-    let engine = laid_out("count-host", || probe::CountProps::props().build(), 600, 200);
+    let engine = laid_out(
+        "count-host",
+        || probe::CountProps::props().build(),
+        600,
+        200,
+    );
     assert_eq!(inside(&engine, "count", "a"), (0.0, 0.0, 200.0, 10.0));
     assert_eq!(inside(&engine, "count", "c"), (400.0, 0.0, 200.0, 10.0));
 }
 
 #[test]
 fn a_quoted_number_is_a_length() {
-    let engine = laid_out("width-host", || probe::WidthProps::props().build(), 600, 200);
+    let engine = laid_out(
+        "width-host",
+        || probe::WidthProps::props().build(),
+        600,
+        200,
+    );
     // One track of 200 px, and the second box has nowhere to go but the next line.
     assert_eq!(inside(&engine, "width", "a"), (0.0, 0.0, 200.0, 10.0));
     assert_eq!(inside(&engine, "width", "b"), (0.0, 10.0, 200.0, 10.0));
@@ -127,13 +147,23 @@ fn a_quoted_number_is_a_length() {
 /// The string that used to be the trap: `"3"` is a length like any other, and no count is implied.
 #[test]
 fn the_quoted_count_is_a_three_pixel_track() {
-    let engine = laid_out("quoted-host", || probe::QuotedProps::props().build(), 600, 200);
+    let engine = laid_out(
+        "quoted-host",
+        || probe::QuotedProps::props().build(),
+        600,
+        200,
+    );
     assert_eq!(inside(&engine, "quoted", "a"), (0.0, 0.0, 3.0, 10.0));
 }
 
 #[test]
 fn a_list_mixes_the_two_readings_without_ambiguity() {
-    let engine = laid_out("mixed-host", || probe::MixedProps::props().build(), 600, 200);
+    let engine = laid_out(
+        "mixed-host",
+        || probe::MixedProps::props().build(),
+        600,
+        200,
+    );
     assert_eq!(inside(&engine, "mixed", "a"), (0.0, 0.0, 200.0, 10.0));
     assert_eq!(
         inside(&engine, "mixed", "b"),
@@ -144,7 +174,12 @@ fn a_list_mixes_the_two_readings_without_ambiguity() {
 
 #[test]
 fn the_count_is_a_count_on_the_other_axis_too() {
-    let engine = laid_out("bands-host", || probe::BandsProps::props().build(), 200, 300);
+    let engine = laid_out(
+        "bands-host",
+        || probe::BandsProps::props().build(),
+        200,
+        300,
+    );
     assert_eq!(inside(&engine, "bands", "a"), (0.0, 0.0, 10.0, 100.0));
     assert_eq!(inside(&engine, "bands", "c"), (0.0, 200.0, 10.0, 100.0));
 }
