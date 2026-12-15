@@ -134,6 +134,7 @@ impl WgpuRenderer {
             acquire_cpu_ns: None,
             submit_cpu_ns: None,
             pre_encode_cpu_ns: None,
+            plan_cpu_ns: None,
             view_cpu_ns: None,
             present_call_cpu_ns: None,
             reference: gpu.reference,

@@ -114,6 +114,8 @@ pub struct WgpuRenderer {
     /// report wants is `pre_encode_ns - scene_build_ns - upload_cpu_ns`, and the plan is inside it
     /// too (timed separately, but only when the trace is on).
     pub(crate) pre_encode_cpu_ns: Option<u64>,
+    /// The batch decision alone, measured every frame (see `RendererCounters::plan_cpu_ns`).
+    pub(crate) plan_cpu_ns: Option<u64>,
     /// Time the frame spent creating the view over the acquired swapchain image.
     ///
     /// One `create_view` per frame, which should be nothing and is measured because "should be

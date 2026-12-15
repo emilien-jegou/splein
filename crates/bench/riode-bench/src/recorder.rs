@@ -83,6 +83,8 @@ pub struct FrameRecord {
     /// The backend's pre-recording span: everything between the render entry point and the first
     /// encoded command. A ceiling for `scene_build_ns` and `upload_cpu_ns`, never a sibling.
     pub renderer_pre_encode_cpu_ns: Option<u64>,
+    /// The batch plan's own CPU time, inside the pre-encode span (see `RendererCounters::plan_cpu_ns`).
+    pub renderer_plan_cpu_ns: Option<u64>,
     /// Creating the view over the acquired image, and the backend's own `present` call.
     pub renderer_view_cpu_ns: Option<u64>,
     pub renderer_present_call_cpu_ns: Option<u64>,
@@ -1715,6 +1717,7 @@ impl BenchExtension {
             renderer_submit_cpu_ns: diagnostics.renderer.submit_cpu_ns,
             renderer_acquire_cpu_ns: diagnostics.renderer.acquire_cpu_ns,
             renderer_pre_encode_cpu_ns: diagnostics.renderer.pre_encode_cpu_ns,
+            renderer_plan_cpu_ns: diagnostics.renderer.plan_cpu_ns,
             renderer_view_cpu_ns: diagnostics.renderer.view_cpu_ns,
             renderer_present_call_cpu_ns: diagnostics.renderer.present_call_cpu_ns,
             layout_nodes: layout.total_nodes as u64,
@@ -1854,6 +1857,7 @@ const FRAME_METRIC_NAMES: &[&str] = &[
     "renderer_submit_cpu_ns",
     "renderer_acquire_cpu_ns",
     "renderer_pre_encode_cpu_ns",
+    "renderer_plan_cpu_ns",
     "renderer_view_cpu_ns",
     "renderer_present_call_cpu_ns",
     "renderer_rect_vertices",
@@ -1889,6 +1893,7 @@ const FRAME_METRIC_ALIASES: &[(&str, &str)] = &[
     ("submit_cpu_ns", "renderer_submit_cpu_ns"),
     ("acquire_cpu_ns", "renderer_acquire_cpu_ns"),
     ("pre_encode_ns", "renderer_pre_encode_cpu_ns"),
+    ("plan_ns", "renderer_plan_cpu_ns"),
     ("view_ns", "renderer_view_cpu_ns"),
     ("present_call_ns", "renderer_present_call_cpu_ns"),
     ("passes", "renderer_passes"),
@@ -2519,6 +2524,7 @@ pub fn collect_frame_metrics(
             "renderer_pre_encode_cpu_ns",
             frame.renderer_pre_encode_cpu_ns,
         ),
+        ("renderer_plan_cpu_ns", frame.renderer_plan_cpu_ns),
         ("renderer_view_cpu_ns", frame.renderer_view_cpu_ns),
         (
             "renderer_present_call_cpu_ns",
@@ -2609,6 +2615,7 @@ const FRAME_METRIC_ARMS: &[FrameMetricArm] = &[
     // that renders offscreen is telling the truth when those two are absent. `pre_encode` is absent
     // only for a frame that never reached the batch.
     FrameMetricArm { id: "frame.pre_encode_ns", value: |frame| frame.renderer_pre_encode_cpu_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.plan_ns", value: |frame| frame.renderer_plan_cpu_ns.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.view_ns", value: |frame| frame.renderer_view_cpu_ns.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.present_call_ns", value: |frame| frame.renderer_present_call_cpu_ns.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.compose_cpu_ns", value: |frame| frame.compose_cpu_ns.map(|value| value as f64), optional: true },

@@ -73,6 +73,12 @@ pub struct RendererCounters {
     /// `frame.raster_ns` carried a fixed residual of ~0.37 ms on a 35-draw frame with no name inside
     /// it, and a report needs subtraction between named spans rather than a guess about wgpu.
     pub pre_encode_cpu_ns: Option<u64>,
+    /// Host CPU time spent planning the batch: one decision per op, before any encoding.
+    ///
+    /// Inside `pre_encode_cpu_ns`, and the reason that span had to be split: at 2 051 ops the plan is
+    /// **1.22 ms of a 4.7 ms frame**, so a batching change is judged on this number — it is what
+    /// deciding "these 2 051 ops are four draws" costs, against a GPU that draws them in 0.17 ms.
+    pub plan_cpu_ns: Option<u64>,
     /// Host CPU time spent creating the view over the acquired swapchain image.
     pub view_cpu_ns: Option<u64>,
     /// Host CPU time spent inside the backend's `present` call itself.

@@ -28,6 +28,11 @@
                 // cheapest rung is a frame that draws almost nothing, so it is where a per-frame
                 // cost that does not scale shows up as the whole number.
                 "frame.pre_encode_ns", "frame.view_ns", "frame.present_call_ns",
+                // The split the pre-encode span needed: at 2 051 ops the batch plan is the largest
+                // thing inside it, and deciding "these 2 051 ops are four draws" is what a batching
+                // change moves. `frame.upload_cpu_ns` and `frame.scene_build_ns` are the other two
+                // halves by subtraction.
+                "frame.plan_ns", "frame.upload_cpu_ns",
                 "frame.compositions", "frame.uploaded_bytes",
                 // The GPU half of the same frame. A rung that is GPU-bound and flat in count is
                 // fill rate; one that is draw-bound and rising is per-box overhead.
@@ -56,7 +61,7 @@
             scenarios: ["scenario.plain", "scenario.shader", "scenario.fading"],
             group_by: "scenario_parameters",
             frame_metrics: [
-                "frame.pre_encode_ns", "frame.view_ns", "frame.present_call_ns",
+                "frame.pre_encode_ns", "frame.plan_ns", "frame.view_ns", "frame.present_call_ns",
                 "frame.draw_calls", "frame.passes", "frame.merged_draws", "frame.scene_ops",
                 "frame.triangles", "frame.gpu_scene_ns", "frame.compile_ns", "frame.total_ns",
                 "frame.uploaded_bytes",

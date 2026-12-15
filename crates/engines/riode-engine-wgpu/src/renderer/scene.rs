@@ -125,12 +125,13 @@ impl WgpuRenderer {
             frame_px: coverage.frame_px,
             first_defect: coverage.first_defect,
         };
-        // Timed only when the trace is on: the plan is a per-op loop and a per-frame `Instant` pair
-        // is a rounding error on it, but the shipped path pays nothing for a number that exists to
-        // answer one question — how much of `frame.raster_ns` the plan is, once the draws it plans
-        // are four instead of two thousand.
-        let plan_started = riode_core::runtime::frame_trace::enabled().then(std::time::Instant::now);
+        // Measured every frame, like `acquire_cpu_ns` and `pre_encode_cpu_ns`: two `Instant::now`
+        // against a span that is 1.45 ms of a 4.8 ms frame at 2 048 boxes. It was trace-gated while
+        // the question was "how much of `frame.raster_ns` is this"; now that the answer is "most of
+        // what is left", the number is a metric a batching change is judged on.
+        let plan_started = std::time::Instant::now();
         let plan = self.batch.plan();
+        self.plan_cpu_ns = Some(counts::nanos(plan_started.elapsed().as_nanos()));
         // After the plan, not after the chunk loop: `plan` rebuilds the vertex arrays from the
         // ops that reference them, so a quad no op points at is discarded there. The overlay's
         // quads are exactly such a quad — they belong to the overlay pass, not to any op.
@@ -151,7 +152,7 @@ impl WgpuRenderer {
                 plan.merged,
                 plan.texture_blocked,
                 plan.instance_blocked,
-                plan_started.map_or(0, |started| started.elapsed().as_nanos() as u64),
+                self.plan_cpu_ns.unwrap_or(0),
             ),
         );
         let (upload_bytes, upload_cpu_ns) = self.flush_uploads(measure_renderer_timing);
@@ -231,6 +232,7 @@ impl WgpuRenderer {
             submit_cpu_ns: self.submit_cpu_ns,
             acquire_cpu_ns: self.acquire_cpu_ns,
             pre_encode_cpu_ns: self.pre_encode_cpu_ns,
+            plan_cpu_ns: self.plan_cpu_ns,
             view_cpu_ns: self.view_cpu_ns,
             present_call_cpu_ns: self.present_call_cpu_ns,
             uploaded_bytes: Some(costs.upload_bytes as u64),

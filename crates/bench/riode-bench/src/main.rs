@@ -3181,6 +3181,7 @@ fn comparison_metric_name(metric: &str) -> String {
         "frame.acquire_cpu_ns" => "Swapchain acquire wait".into(),
         // The backend's fixed floor, split: the three spans `frame.raster_ns` held with no name.
         "frame.pre_encode_ns" => "Renderer pre-encode CPU".into(),
+        "frame.plan_ns" => "Renderer batch plan CPU".into(),
         "frame.view_ns" => "Surface view creation CPU".into(),
         "frame.present_call_ns" => "Renderer present call CPU".into(),
         // The work counters: counted, not timed, and labelled as work for that reason.
@@ -3393,6 +3394,7 @@ fn frame_timing_ns(frame: &FrameRecord, metric: &str) -> Option<f64> {
         "frame.submit_cpu_ns" => frame.renderer_submit_cpu_ns? as f64,
         "frame.acquire_cpu_ns" => frame.renderer_acquire_cpu_ns? as f64,
         "frame.pre_encode_ns" => frame.renderer_pre_encode_cpu_ns? as f64,
+        "frame.plan_ns" => frame.renderer_plan_cpu_ns? as f64,
         "frame.view_ns" => frame.renderer_view_cpu_ns? as f64,
         "frame.present_call_ns" => frame.renderer_present_call_cpu_ns? as f64,
         "frame.compose_cpu_ns" => frame.compose_cpu_ns? as f64,

@@ -161,6 +161,8 @@ pub(crate) enum MetricId {
     // `upload_cpu_ns`), `view_ns` and `present_call_ns` are the two calls around it.
     #[serde(rename = "frame.pre_encode_ns")]
     FramePreEncodeNs,
+    #[serde(rename = "frame.plan_ns")]
+    FramePlanNs,
     #[serde(rename = "frame.view_ns")]
     FrameViewNs,
     #[serde(rename = "frame.present_call_ns")]
@@ -296,6 +298,7 @@ impl MetricId {
             "frame.submit_cpu_ns" => Self::FrameSubmitCpuNs,
             "frame.acquire_cpu_ns" => Self::FrameAcquireCpuNs,
             "frame.pre_encode_ns" => Self::FramePreEncodeNs,
+            "frame.plan_ns" => Self::FramePlanNs,
             "frame.view_ns" => Self::FrameViewNs,
             "frame.present_call_ns" => Self::FramePresentCallNs,
             "frame.gpu_scene_ns" => Self::FrameGpuSceneNs,
@@ -385,6 +388,7 @@ impl MetricId {
             Self::FrameSubmitCpuNs => "frame.submit_cpu_ns",
             Self::FrameAcquireCpuNs => "frame.acquire_cpu_ns",
             Self::FramePreEncodeNs => "frame.pre_encode_ns",
+            Self::FramePlanNs => "frame.plan_ns",
             Self::FrameViewNs => "frame.view_ns",
             Self::FramePresentCallNs => "frame.present_call_ns",
             Self::FrameGpuSceneNs => "frame.gpu_scene_ns",
@@ -1699,6 +1703,7 @@ pub(crate) fn classify(id: MetricId) -> (&'static str, &'static str, &'static st
         MetricId::FrameSubmitCpuNs
         | MetricId::FrameAcquireCpuNs
         | MetricId::FramePreEncodeNs
+        | MetricId::FramePlanNs
         | MetricId::FrameViewNs
         | MetricId::FramePresentCallNs => ("ns", "lower", "host_cpu"),
         // The traversal counters: how much of the tree a pass walked, in the unit the
@@ -1913,6 +1918,7 @@ fn all_metric_ids() -> Vec<MetricId> {
         FrameSubmitCpuNs,
         FrameAcquireCpuNs,
         FramePreEncodeNs,
+        FramePlanNs,
         FrameViewNs,
         FramePresentCallNs,
         FrameCulledDraws,
