@@ -150,37 +150,62 @@ fn a_box_that_overlaps_another_is_not_in_its_batch() {
     assert_eq!(stats.instance_blocked, 0);
 }
 
+/// One material surface of `paint`, at `x`, clipped to `clip` — what `material()` emits inside an
+/// ancestor clip that is narrower than the box.
+fn push_clipped(batch: &mut Batch, x: f32, paint: &LayerPaint, clip: ResolvedRect) {
+    let region = ResolvedRect::builder()
+        .x(x)
+        .y(10.0)
+        .width(20.0)
+        .height(20.0)
+        .build();
+    batch.ops.push(Op::SurfaceDirect {
+        region,
+        content: region,
+        paint: paint.clone(),
+        scissor: Some(clip),
+        instances: None,
+    });
+}
+
 #[test]
-fn a_tighter_ancestor_clip_is_not_an_instance_record() {
+fn a_box_straddling_its_clip_is_not_in_the_batch() {
+    // `material()` scissors a surface to `clip ∩ region`, and a scissor that *equals* the region is
+    // what says the clip does not cut this box. That equivalence is the lane's whole rule: a batch
+    // draws its members' whole quads under no scissor, which is what each member drew alone only
+    // when nothing clipped it. A box an ancestor clip cuts keeps a narrower scissor and stays its
+    // own draw — the minority case, since a box inside a clip is measured as fully visible.
     let mut batch = Batch::new();
-    let paint = solid();
     for x in [10.0f32, 50.0] {
-        let region = ResolvedRect::builder()
-            .x(x)
-            .y(10.0)
-            .width(20.0)
-            .height(20.0)
-            .build();
-        batch.ops.push(Op::SurfaceDirect {
-            region,
-            content: region,
-            paint: paint.clone(),
-            // Tighter than the box: real state one draw cannot hold for two of them.
-            scissor: Some(
-                ResolvedRect::builder()
-                    .x(x)
-                    .y(10.0)
-                    .width(10.0)
-                    .height(20.0)
-                    .build(),
-            ),
-            instances: None,
-        });
+        push_surface(&mut batch, x, &solid());
     }
+    push_clipped(
+        &mut batch,
+        230.0,
+        &solid(),
+        ResolvedRect::builder()
+            .x(230.0)
+            .y(10.0)
+            .width(10.0)
+            .height(20.0)
+            .build(),
+    );
     let stats = batch.plan();
     assert_eq!(
-        stats.instance_blocked, 0,
-        "a clip narrower than the box was charged to the missing lane"
+        stats.draws_after, 2,
+        "a cut box was folded into the batch of the boxes its clip does not cut"
+    );
+    assert_eq!(
+        stats.instance_blocked, 1,
+        "the two unclipped boxes were not the ones the lane folded"
+    );
+    let Op::SurfaceDirect { scissor, .. } = &batch.ops[0]
+    else {
+        panic!("a planned batch was not a surface op");
+    };
+    assert_eq!(
+        *scissor, None,
+        "the batch kept a scissor it had already proved was the region"
     );
 }
 

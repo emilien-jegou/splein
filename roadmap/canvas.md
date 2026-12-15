@@ -130,6 +130,14 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
     directions — alike paints plan to one op carrying both boxes, a pass whose body differs does not.
     The reading this item owes is still owed: `frame.draw_calls` on `material_density.plain`, which
     is `N + 3` in the table above.
+  - **Checked, and the scissor rule is right as it stands.** The lane admits a surface only when its
+    scissor is its own region or nothing, which reads like a rule that refuses clipped content. It
+    does not: `material()` scissors a surface to `clip ∩ region`, so a box the ancestor clip does not
+    cut has `scissor == region` exactly, and `scissor == region` is precisely the fact that says the
+    batch may draw the whole quad. Every row inside a clipped list is therefore admitted already; what
+    stays its own draw is the box an ancestor clip *straddles*, which is a minority at any moment and
+    would need a scissor per element to fold. Measured by
+    `instance_tests::a_box_straddling_its_clip_is_not_in_the_batch`, one probe in each direction.
   - **Measured, the other half**: `frame.gpu_scene_ns` never exceeds 0.33 ms on any rung of any arm
     while the frame reaches 7.7 ms, so at these counts the frame is CPU submission, not shading.
     A 64-iteration dependent fragment stage costs +0.06 ms of GPU at 32 boxes and +0.16 ms at 2 048,
