@@ -22,6 +22,11 @@ pub(super) struct InputQueue {
     pub(super) pastes: Vec<Option<String>>,
     /// Wheel scrolls waiting for the next frame.
     pub(super) wheels: Vec<WheelInfo>,
+    /// What the last dispatch drained, by kind. Read once by the frame's report.
+    ///
+    /// Kept here rather than threaded through the pass section: the queues empty before any pass
+    /// runs, and the frame that reports the cost is the frame that drained them.
+    dispatched: InputEventCounts,
 }
 
 impl InputQueue {
@@ -33,6 +38,7 @@ impl InputQueue {
             compositions: Vec::new(),
             pastes: Vec::new(),
             wheels: Vec::new(),
+            dispatched: InputEventCounts::default(),
         }
     }
 
@@ -43,6 +49,21 @@ impl InputQueue {
             || !self.compositions.is_empty()
             || !self.pastes.is_empty()
             || !self.wheels.is_empty()
+    }
+
+    /// What the next dispatch would drain, by kind: the queues as they stand.
+    pub(super) fn queued(&self) -> InputEventCounts {
+        InputEventCounts {
+            pointer: self.pointer.queued_len(),
+            keys: self.keys.len(),
+            wheels: self.wheels.len(),
+            text: self.compositions.len() + self.pastes.len(),
+        }
+    }
+
+    /// What the last dispatch drained, and a zeroed count for the next one.
+    pub(super) fn take_dispatched(&mut self) -> InputEventCounts {
+        std::mem::take(&mut self.dispatched)
     }
 }
 
@@ -127,6 +148,9 @@ impl Engine {
             .then(|| crate::runtime::semantic_probe(crate::runtime::Marker::EventDispatch));
         let last_delta = self.scheduler.clock.last_delta();
         let wall_delta = self.scheduler.clock.wall_delta();
+        // Counted before the drain: what is queued now is exactly what this frame dispatches.
+        let dispatched = self.input.queued();
+        self.input.dispatched = dispatched;
         let outcome = self
             .input
             .pointer

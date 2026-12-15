@@ -32,6 +32,14 @@ pub struct FrameDiagnostics {
     pub layout: LayoutDiagnostics,
     pub spatial: SpatialDiagnostics,
     pub compile: CompileDiagnostics,
+    /// What the frame took out of the platform's input queue, by kind.
+    ///
+    /// Every event here was dispatched to a handler on its own, because nothing coalesces: two
+    /// hundred pointer moves that arrived in the tenth of a second a frame took are two hundred
+    /// handler runs and two hundred chances to write a signal. That is the baseline a coalescing
+    /// policy would be measured against, and it is a count for the same reason the work counters
+    /// are — it does not move with the host.
+    pub input_events: InputEventCounts,
     /// Generic renderer counters reported by the active presentation backend.
     pub renderer: RendererCounters,
     /// Primitives the active backend sink declined to rasterize (stub
@@ -310,6 +318,29 @@ pub struct FrameTimings {
     pub present_interval: Option<Duration>,
 }
 
+/// Events the frame took out of the input queue, by kind.
+///
+/// The queues dispatch in a stated order — pointer, keys, text, wheels — and every event in each is
+/// dispatched on its own. `total` is the number that decides what input delivery cost: a frame that
+/// dispatched two hundred moves paid two hundred handler runs whatever its `input` span says, and a
+/// coalescing policy would be measured by it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InputEventCounts {
+    pub pointer: usize,
+    pub keys: usize,
+    pub wheels: usize,
+    /// IME steps and pastes: the two that both arrive by typing and both mutate an editable leaf.
+    pub text: usize,
+}
+
+impl InputEventCounts {
+    /// How many events the frame dispatched, of every kind.
+    #[must_use]
+    pub fn total(&self) -> usize {
+        self.pointer + self.keys + self.wheels + self.text
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct InvalidationDiagnostics {
     pub flags: DirtyFlags,
@@ -329,6 +360,13 @@ pub struct InvalidationDiagnostics {
     /// (recompute, cache hit or boundary, summed).
     pub damage_nodes: usize,
     pub layout_visits: usize,
+    /// The deepest the reconciler recursed this frame — levels on the stack, not nodes walked.
+    ///
+    /// `reconcile` and `reconcile_children` are mutually recursive, so this is the shape of a tree
+    /// the framework can survive as much as a cost: a page a thousand levels deep aborts the process
+    /// on the main thread's stack, and a frame time cannot say so. Zero is a real answer for a frame
+    /// that reconciled nothing.
+    pub reconcile_depth: usize,
 }
 
 #[derive(Clone, Debug, Default)]

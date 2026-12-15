@@ -170,8 +170,14 @@ impl Engine {
         &mut self,
         context: FrameContext,
         stats: FrameStats,
-        diagnostics: FrameDiagnostics,
+        mut diagnostics: FrameDiagnostics,
     ) -> FrameReport {
+        // The two gauges a pass section cannot see, read here because this is where the frame ends:
+        // the reconciler's stack (hot-reload rebuilt before any pass, and every drain rebuilds
+        // inside one) and the input queues, which drained before the first pass.
+        diagnostics.invalidation.reconcile_depth =
+            crate::dsl::reconcile_depth::take_peak_depth();
+        diagnostics.input_events = self.input.take_dispatched();
         crate::runtime::frame_trace::event(
             "frame.report",
             format_args!(

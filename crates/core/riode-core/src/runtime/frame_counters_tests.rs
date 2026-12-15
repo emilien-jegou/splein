@@ -175,3 +175,70 @@ fn the_named_stages_fit_inside_the_frame() {
     );
 }
 
+/// A tree nested `n` levels deep reports exactly that depth, and the frame after it reports none.
+///
+/// The number the depth item is written against: `reconcile` and `reconcile_children` are mutually
+/// recursive, four stack frames per level, and a subtree a thousand levels deep overran the main
+/// thread's stack. A frame time cannot say that, so the depth is pinned here in both directions — a
+/// mount reports the levels it entered, a settled frame reports zero — which is what lets a ladder
+/// report the depth of the rung below the one that never came back.
+#[test]
+#[ntest::timeout(30_000)]
+fn a_mount_reports_the_reconciler_depth_it_reached() {
+    let mut engine = Engine::headless(400, 300);
+    engine.mount(nested(4));
+    engine.advance(1.0 / 60.0);
+    let mounted = engine.frame().diagnostics;
+
+    assert_eq!(
+        mounted.invalidation.reconcile_depth, 4,
+        "one level per container of the chain, neither more nor less"
+    );
+
+    engine.advance(1.0 / 60.0);
+    let settled = engine.frame().diagnostics;
+    assert_eq!(
+        settled.invalidation.reconcile_depth, 0,
+        "a frame that reconciled nothing entered no level, and zero is its answer"
+    );
+}
+
+/// A chain of `depth` containers around one leaf: the shape the recursion runs down.
+fn nested(depth: usize) -> Element {
+    let mut node = boxed("leaf".to_owned(), 10.0, 10.0, Vec::new());
+    for level in 0..depth {
+        node = boxed(format!("level-{level}"), 100.0, 100.0, vec![node]);
+    }
+    node
+}
+/// A frame that dispatched input reports the events by kind, and an idle frame reports none.
+///
+/// Input delivery is a count rather than a duration because the cost is per event: a frame handed two
+/// hundred pointer samples paid two hundred handler runs whatever its `input` span says, and that is
+/// the number a coalescing policy would have to move.
+#[test]
+#[ntest::timeout(30_000)]
+fn a_frame_reports_the_input_it_dispatched_by_kind() {
+    let mut engine = Engine::headless(400, 300);
+    engine.mount(page(3));
+    engine.queue_pointer_move(10.0, 10.0);
+    engine.queue_pointer_move(20.0, 20.0);
+    engine.queue_pointer_move(30.0, 30.0);
+    engine.advance(1.0 / 60.0);
+    let busy = engine.frame().diagnostics;
+
+    assert_eq!(
+        busy.input_events.pointer, 3,
+        "three samples queued between two frames are three events dispatched"
+    );
+    assert_eq!(busy.input_events.wheels, 0);
+    assert_eq!(busy.input_events.total(), 3);
+
+    engine.advance(1.0 / 60.0);
+    let idle = engine.frame().diagnostics;
+    assert_eq!(
+        idle.input_events.total(),
+        0,
+        "an empty queue dispatches nothing, and the count does not carry over"
+    );
+}

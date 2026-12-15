@@ -381,6 +381,9 @@ pub(crate) fn reconcile_guarded(
     elem: Element,
 ) -> NodeId {
     let depth = runtime.borrow().observer_depth();
+    // Entered before the boundary so the level is counted even when the element panics on it: the
+    // stack this reports is the one an unwind has to cross.
+    let _level = super::reconcile_depth::DepthGuard::enter();
     match crate::runtime::panic::boundary("reconcile", || {
         let mut ctx = ReconcileCtx::new(runtime, arena, router);
         elem.reconcile(&mut ctx, existing)

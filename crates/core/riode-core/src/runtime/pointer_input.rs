@@ -130,6 +130,11 @@ impl PointerInput {
         !self.queued.is_empty()
     }
 
+    /// Events waiting for the next dispatch — the backlog a frame's input section drains whole.
+    pub(crate) fn queued_len(&self) -> usize {
+        self.queued.len()
+    }
+
     /// Read-only access to the underlying router, for callers that need the full surface.
     pub fn router(&self) -> &PointerRouter {
         &self.router

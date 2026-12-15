@@ -141,6 +141,7 @@ pub mod scroll_timeline;
 mod duplicate_key_tests;
 pub mod reconcile_children;
 pub mod reconcile_ctx;
+pub mod reconcile_depth;
 pub mod reconciler;
 pub mod reorder;
 pub mod splice;

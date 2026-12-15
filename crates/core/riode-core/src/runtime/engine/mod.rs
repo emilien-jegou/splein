@@ -26,7 +26,7 @@ mod imports {
     pub(super) use crate::runtime::node_query::NodeQuery;
     pub(super) use crate::runtime::pointer_input::PointerInput;
     pub(super) use crate::runtime::scheduler::{FrameScheduler, FrameStats};
-    pub(super) use crate::runtime::{FrameDiagnostics, FrameReport};
+    pub(super) use crate::runtime::{FrameDiagnostics, FrameReport, InputEventCounts};
     pub(super) use crate::scene::Scene;
     pub(super) use crate::tree::{DirtyFlags, NodeId, SubscriberRouter, TreeArena};
 }

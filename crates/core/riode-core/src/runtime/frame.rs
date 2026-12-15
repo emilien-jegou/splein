@@ -126,7 +126,14 @@ fn build_diagnostics(input: DiagnosticsInput<'_>) -> FrameDiagnostics {
             layout_visits: layout.recomputed_nodes.len()
                 + layout.cached_nodes.len()
                 + layout.boundary_nodes.len(),
+            // The reconciler's own gauge and the input queues' counts are filled by the engine's
+            // frame end: both are read once, after everything that writes them has run, and a
+            // reconcile the hot-reload rebuild performed before these passes is still this frame's.
+            reconcile_depth: 0,
         },
+        // Filled by the engine's frame end, for the same reason: the queues drain in the input
+        // section, outside every pass this payload describes.
+        input_events: crate::runtime::InputEventCounts::default(),
         layout: LayoutDiagnostics {
             recomputed_nodes: layout.recomputed_nodes.clone(),
             cached_nodes: layout.cached_nodes.clone(),

@@ -68,8 +68,8 @@ pub use component_metrics::{set_component_build_metrics_enabled, ComponentBuildM
 pub use deferred::DeferredNodes;
 pub use diagnostics::{
     renderer_timing_enabled, set_renderer_timing_enabled, CompileDiagnostics, EngineDiagnostics,
-    FrameDiagnostics, FrameTimings, GlyphCounters, GpuPassTimes, InvalidationDiagnostics,
-    LayoutDiagnostics, RendererCounters, SpatialDiagnostics, SubtreeTiming,
+    FrameDiagnostics, FrameTimings, GlyphCounters, GpuPassTimes, InputEventCounts,
+    InvalidationDiagnostics, LayoutDiagnostics, RendererCounters, SpatialDiagnostics, SubtreeTiming,
 };
 #[cfg(feature = "devtools")]
 pub use engine::DevAxis;
