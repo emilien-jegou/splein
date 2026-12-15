@@ -40,6 +40,30 @@ pub(crate) struct Partition {
     /// Which roots this frame's viewport can see, filled by [`Partition::cull`]. Empty means nobody
     /// asked, and every root is placed.
     visible: Vec<bool>,
+    /// The arrays one placement fills, kept with the partition.
+    ///
+    /// Placement is O(roots) and used to allocate six arrays per frame — one of them sized by every
+    /// root in the tree, filled before it is written. The partition outlives the frame; the shape of
+    /// its output does not change between frames of a page, so neither do the buffers. Nothing here is
+    /// state: each array is cleared before it is filled, so a frame cannot read what the last one left.
+    scratch: PlaceScratch,
+}
+
+/// The buffers [`Partition::place`] fills, in the order it fills them.
+#[derive(Default)]
+struct PlaceScratch {
+    /// Root slot to its place among the placed roots, or `u32::MAX` where it was culled.
+    position: Vec<u32>,
+    /// Placed-root children, by placed index.
+    children: Vec<SmallVec<[usize; 4]>>,
+    /// Whether each placed root paints below its siblings, on the same index as `children`.
+    below: Vec<bool>,
+    /// The placed roots that have no root parent, in placement order.
+    top: SmallVec<[usize; 8]>,
+    /// What each placed root hands its children: its own transform and the clips it imposes.
+    state: Vec<(Transform, InheritedClips)>,
+    /// Each placed root's context, before `assemble` links the tree together.
+    built: Vec<Option<Box<StackingContext>>>,
 }
 
 /// One chunk root, as the structure sees it.
@@ -166,7 +190,7 @@ impl Partition {
     /// its parent root plus the plain chain between them — never from a walk over the whole tree — so
     /// the frame pays for the roots, not for the nodes that surround them.
     pub(crate) fn place(
-        &self,
+        &mut self,
         arena: &TreeArena,
         root_ctx: &mut StackingContext,
         frame: StackFrame<'_>,
@@ -179,17 +203,38 @@ impl Partition {
         if self.roots.is_empty() {
             return;
         }
+        // Borrowed apart: the structure is read, the buffers are written, and the two are fields of the
+        // same retained value. Nothing below calls a method on `self`, which is what would make the
+        // split illegal — and keeping it a split is the point, since the buffers outlive the frame.
+        let Partition {
+            roots,
+            visible,
+            scratch,
+            ..
+        } = self;
+        let seen = |slot: usize| visible.get(slot).copied().unwrap_or(true);
+        let PlaceScratch {
+            position,
+            children,
+            below,
+            top,
+            state,
+            built,
+        } = scratch;
+        position.clear();
+        children.clear();
+        below.clear();
+        top.clear();
+        state.clear();
+        built.clear();
+
         // The per-root arrays are sized by the roots this frame *places*, not by the roots the tree
         // has. They used to carry a placeholder per culled root so that a root's index was its slot —
         // which at 8 000 rows meant writing 800 KB of zeroes a frame to place 40 roots. `position`
         // maps a slot to its place among the placed ones, and costs one u32 per root.
-        let mut position: Vec<u32> = vec![u32::MAX; self.roots.len()];
-        let mut children: Vec<SmallVec<[usize; 4]>> = Vec::new();
-        // `below` rides the same index as `children`: one entry per placed root, in placement order.
-        let mut below: Vec<bool> = Vec::new();
-        let mut top: SmallVec<[usize; 8]> = SmallVec::new();
-        for (slot, root) in self.roots.iter().enumerate() {
-            if !self.seen(slot) {
+        position.resize(roots.len(), u32::MAX);
+        for (slot, root) in roots.iter().enumerate() {
+            if !seen(slot) {
                 continue;
             }
             position[slot] = children.len() as u32;
@@ -200,14 +245,14 @@ impl Partition {
                 None => top.push(position[slot] as usize),
             }
         }
+        state.reserve(children.len());
+        built.reserve(children.len());
 
         // Per-placed-root state in pre-order: `roots` is stored pre-order, so a parent's entry is
         // always complete before a child asks for it — a placed root's parent is placed too, because
         // the cull never hides a child while showing its parent.
-        let mut state: Vec<(Transform, InheritedClips)> = Vec::with_capacity(children.len());
-        let mut built: Vec<Option<StackingContext>> = Vec::with_capacity(children.len());
-        for (slot, root) in self.roots.iter().enumerate() {
-            if !self.seen(slot) {
+        for (slot, root) in roots.iter().enumerate() {
+            if !seen(slot) {
                 continue;
             }
             let (mut tx, mut clips) = match root.parent {
@@ -237,7 +282,9 @@ impl Partition {
                     .build(),
             );
             *walk.count += 1;
-            let mut ctx = StackingContext::new(root.node, root.z, abs_origin);
+            // Boxed as it is built, not after: `assemble` below moves contexts between parents, and a
+            // context is over a hundred bytes. A box moves eight.
+            let mut ctx = Box::new(StackingContext::new(root.node, root.z, abs_origin));
             ctx.inherited_clips = clips.clone();
             built.push(Some(ctx));
 
@@ -247,11 +294,11 @@ impl Partition {
             state.push((self_tx, self_clips));
         }
 
-        for slot in top {
-            if let Some(ctx) = assemble(slot, &children, &below, &mut built) {
+        for &slot in top.iter() {
+            if let Some(ctx) = assemble(slot, children, below, built) {
                 match below[slot] {
-                    true => root_ctx.negative_z.push(Box::new(ctx)),
-                    false => root_ctx.positive_z.push(Box::new(ctx)),
+                    true => root_ctx.negative_z.push(ctx),
+                    false => root_ctx.positive_z.push(ctx),
                 }
             }
         }
@@ -338,14 +385,14 @@ fn assemble(
     slot: usize,
     children: &[SmallVec<[usize; 4]>],
     below: &[bool],
-    built: &mut Vec<Option<StackingContext>>,
-) -> Option<StackingContext> {
+    built: &mut [Option<Box<StackingContext>>],
+) -> Option<Box<StackingContext>> {
     let mut ctx = built[slot].take()?;
     for &child in &children[slot] {
         if let Some(child_ctx) = assemble(child, children, below, built) {
             match below[child] {
-                true => ctx.negative_z.push(Box::new(child_ctx)),
-                false => ctx.positive_z.push(Box::new(child_ctx)),
+                true => ctx.negative_z.push(child_ctx),
+                false => ctx.positive_z.push(child_ctx),
             }
         }
     }

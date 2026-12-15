@@ -375,3 +375,24 @@ fn a_culled_root_loses_its_chunk_only_if_it_changed() {
         "a hidden chunk from before the change must not survive to be replayed"
     );
 }
+
+/// A second placement on the same partition answers exactly what the first one did.
+///
+/// The buffers placement fills are retained with the partition now, which is only safe because every
+/// one of them is cleared before it is filled: a frame that read the last frame's roots would place a
+/// culled root from stale state, and this is the shape that would catch it — the same tree, place
+/// twice, compare.
+#[test]
+fn placing_twice_over_one_partition_answers_the_same_frame() {
+    let mut dice = Dice(0x5eed);
+    let (mut arena, root) = random_tree(&mut dice, 96);
+    let mut partition = Partition::default();
+    let (first, first_bounds, first_count) = placed(&mut partition, &mut arena, root);
+    let (second, second_bounds, second_count) = placed(&mut partition, &mut arena, root);
+    assert_eq!(first_count, second_count, "the roots placed, twice");
+    assert_eq!(first_bounds, second_bounds, "the bounds, twice");
+    assert!(
+        same_contexts(&first, &second, "second placement"),
+        "the second placement has to describe the same frame as the first"
+    );
+}
