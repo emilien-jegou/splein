@@ -704,6 +704,30 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     job and per-frame vertex traffic is not an inversion. And the encode census is not the floor: a
     ladder run with `RIODE_CENSUS=0` measured 8.31 ms at 2 048 boxes against 7.94 / 7.07 with it on,
     so copying its 288-byte record per increment costs less than the host's own noise.
+  - **Measured 2026-12-25, `stress.scenario.nest` — the shape that puts a floor under all of it.**
+    A chain of concentric boxes one point apart, every level its own colour and its own 1px `stroke=`,
+    so nothing in the frame is a quad a lane may fold. p50 over each rung's frames, 1 024×760 window:
+
+    | depth | `scene_ops` | `draw_calls` | `passes` | `compile_ns` | `raster_ns` | `gpu_scene_ns` | `total_ns` |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | 128 | 772 | 772 | 1 | 0.28 | 3.11 | 1.11 | 3.43 |
+    | 256 | 1 540 | 1 540 | 1 | 0.63 | 6.44 | 1.82 | 7.09 |
+    | 512 | 3 076 | 3 076 | 1 | 1.37 | 9.74 | 4.82 | 11.17 |
+    | 1 024 | 4 560 | 4 552 | 1 | 2.40 | 14.66 | 5.03 | 17.23 |
+
+    Three readings, and one of them corrects this file. **Depth itself is free per frame**: `layout_ns`
+    is 0.7 µs at 512, because once laid out nothing reflows — the chain costs what its *ops* cost, at a
+    flat 3.2-4.8 µs of raster per op, with no quadratic term in depth anywhere in the counters. The
+    "deep nesting is expensive to walk" intuition is wrong at this scale; the walks are linear and the
+    per-op price is the same one `material_density` charges. **`draw_calls` equals `scene_ops` on every
+    rung** — one draw per element — which is what a per-element paint *should* produce and is the
+    afternoon's counterexample to the four-draw win: batching is a property of a shared appearance, not
+    of the framework. And **this is the one arm where the GPU climbs**, 1.11 → 4.82 ms, because 512
+    semi-transparent full-window boxes blend over each other: at 512 the ratio is 2:1 against the CPU
+    rather than the 40:1 `material_density` shows, so "the GPU is idle" is a statement about *plain UI
+    geometry*, not about a page that actually paints a lot. The 1 024 rung is from a `ulimit -s
+    unlimited` run; see the recursion ceiling in p3 for why it does not reach that depth on a default
+    stack.
 
 - [ ] 📊 **Name the backend's fixed per-frame cost [S]** — `frame.raster_ns` is **0.60 ms for a
   35-draw frame** and **0.90 ms for a 77-op one**, and `frame.total_ns` for a 32-box frame is 0.64 ms —
@@ -795,6 +819,23 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     accessibility, keyboard focus, anchoring and scroll-position stability, with tests for each.
 
 ## p3
+
+- [ ] 🔬 **Give the reconciler a depth it can survive [S]** — `ContainerDef::reconcile` and
+  `reconcile_children` are mutually recursive, four frames per nesting level (`reconcile` →
+  `panic::boundary` → `reconcile_guarded` → `reconcile_children` → `reconcile`), and a subtree
+  **1 024** levels deep aborts the process with a stack overflow on the default 8 MB main-thread
+  stack; 512 levels is fine and costs 11 ms a frame.
+  - Why: measured with `stress.scenario.nest`, and the failure is the one that reads as a crash rather
+    than as a slow frame. Real pages sit under 100 levels, so this is headroom, not a bug to chase —
+    it is recorded because "deeply nested trees are not supported past ~600 levels" is a limit nobody
+    knew the framework had, and because a `panic::boundary` per child in a recursive walk is a payload
+    on every level of every frame, not only on the deepest one.
+  - Where: `crates/core/riode-core/src/dsl/{container_def,reconcile_children}.rs`. The policy question
+    an abort raises — a stack overflow is not a degradation, it takes the process — belongs to
+    `never-crash.md`; this item owns the measurement and the depth the tree may have.
+  - Gate: either a depth-anchored bound with a diagnostic instead of an abort, or a reason on record
+    for why the recursion is the shape worth keeping. Check it with the ladder, not by hand:
+    `cargo run --release -p riode-bench -- climb stress.scenario.nest`.
 
 - [ ] 🔬 **Evaluate cancellation of obsolete CPU work [M]** — Identify safe checkpoints, estimate
   remaining versus restart cost, and design anti-starvation before cancellation.

@@ -1,0 +1,213 @@
+// Stress: the four ways a frame gets expensive, at sizes chosen to hurt on purpose.
+//
+// Every other workload climbs one axis from a cheap default and finds the range where a frame starts
+// to bend. These start where those end. The point is to know what the machine does when it is asked
+// for far more than a product would ask for, because the answers that matter later — a damage walk,
+// a compile partition, a batch planner — are the ones that decide whether a frame degrades smoothly
+// or falls off a cliff.
+//
+// The defaults are not conservative and the ladders do not start at the cheap end of anything: the
+// cheapest rung of `overdraw` is eight full-window passes of a dependent fragment chain, and the
+// cheapest rung of `nested` is a thousand nodes. A failure here is information, not a flake.
+(
+    namespace: "stress",
+    markers: [RasterBatch, GpuUpload, PostLayout],
+    capture_profiles: [
+        (
+            id: "stress",
+            every_frames: 1,
+            frames: [
+                "frame.total_ns", "frame.compile_ns", "frame.scene_build_ns", "frame.raster_ns",
+                "frame.encode_submit_cpu_ns", "frame.compose_cpu_ns", "frame.layout_ns",
+                "frame.drain_ns", "frame.reactivity_ns", "frame.post_layout_ns", "frame.spatial_ns",
+                // The work counters: they do not move with the host, and at these sizes the counts
+                // are the only numbers worth reading. A frame that is slow with a small op count is
+                // GPU or fill; one that is slow with a huge count is a walk.
+                "frame.passes", "frame.draw_calls", "frame.scene_ops", "frame.triangles",
+                "frame.dirtied_nodes", "frame.damage_nodes", "frame.layout_visits",
+                "frame.reactive_bindings", "frame.replayed_vertices", "frame.uploaded_bytes",
+                "frame.merged_draws", "frame.instance_blocked", "frame.compositions",
+                "frame.gpu_scene_ns", "frame.present_interval_ns", "frame.unattributed_ns"],
+            markers: [RasterBatch, GpuUpload, PostLayout],
+            // The hardware counters stay stable when the host does not: retired instructions are
+            // what a stress frame actually asked for.
+            system: [
+                "system.process_cpu_user_ns", "system.gpu_utilization_pct",
+                "system.pmu_instructions_per_frame", "system.pmu_branches_per_frame",
+                "system.pmu_cycles_per_frame", "system.pmu_cache_misses_per_frame",
+            ],
+        ),
+    ],
+    reports: [
+        (
+            id: "stress",
+            title: "Where a frame breaks: fill, nesting, shaping, and all three at once",
+            scenarios: [
+                "scenario.overdraw", "scenario.swarm", "scenario.nest",
+                "scenario.reorder", "scenario.storm",
+            ],
+            group_by: "scenario",
+            frame_metrics: [
+                "frame.total_ns", "frame.raster_ns", "frame.compile_ns", "frame.gpu_scene_ns",
+                "frame.draw_calls", "frame.scene_ops", "frame.triangles", "frame.damage_nodes",
+            ],
+            counter_prefixes: ["marker."],
+            overview_metrics: ["frame.total_ns", "frame.gpu_scene_ns"],
+            overview_percentiles: [50, 95],
+            percentiles: [50, 90, 95, 99],
+        ),
+    ],
+    scenarios: [
+        (
+            id: "overdraw",
+            target: "stress-bench",
+            description: "full-window quads each running a 64-iteration dependent fragment chain, stacked through alpha",
+            tags: ["stress", "fill", "gpu"],
+            capture: "stress",
+            primary_metric: (metric: "frame.gpu_scene_ns", statistic: P50),
+            warmup_frames: 6,
+            sample_frames: 400,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 3,
+            timeout_seconds: 20,
+            required_metadata: [
+                "stress_arm", "stress_quads", "stress_count", "stress_depth",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "stress_quads",
+                // Eight full-window passes of the chain is already 6M dependent fragment calls.
+                start: 8,
+                factor: 2.0,
+                ceiling: 256,
+                budget: (metric: "frame.gpu_scene_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "nest",
+            target: "stress-bench",
+            description: "a thousand-deep chain of concentric boxes, a 1px border and its own colour per level",
+            tags: ["stress", "layout", "nesting"],
+            capture: "stress",
+            primary_metric: (metric: "frame.scene_ops", statistic: P50),
+            warmup_frames: 6,
+            sample_frames: 400,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 3,
+            timeout_seconds: 20,
+            required_metadata: [
+                "stress_arm", "stress_quads", "stress_count", "stress_depth",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "stress_depth",
+                // A chain, so a rung is ~3 nodes per level: 64 is 190 nodes, 4 096 is 12 000, and
+                // the interesting axis is not the count but the recursion depth — that is what a
+                // per-node ancestor walk multiplies against.
+                start: 64,
+                factor: 2.0,
+                ceiling: 4_096,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "swarm",
+            target: "stress-bench",
+            description: "hundreds of coloured boxes with a label each, every box resized by the frame step",
+            tags: ["stress", "layout", "paint", "text"],
+            capture: "stress",
+            primary_metric: (metric: "frame.layout_ns", statistic: P50),
+            warmup_frames: 6,
+            sample_frames: 400,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 3,
+            timeout_seconds: 20,
+            required_metadata: [
+                "stress_arm", "stress_quads", "stress_count", "stress_depth",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "stress_count",
+                // Two hundred boxes is already a frame a laptop notices; the top rung is a page no
+                // product would ship and a walk the engine has to survive.
+                start: 200,
+                factor: 2.0,
+                ceiling: 6_400,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "reorder",
+            target: "stress-bench",
+            description: "a keyed list of a thousand coloured rows, rotated one place every frame, so every row moves",
+            tags: ["stress", "reorder", "motion", "text"],
+            capture: "stress",
+            primary_metric: (metric: "frame.total_ns", statistic: P50),
+            warmup_frames: 6,
+            sample_frames: 400,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 3,
+            timeout_seconds: 20,
+            required_metadata: [
+                "stress_arm", "stress_quads", "stress_count", "stress_depth",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "stress_count",
+                start: 200,
+                factor: 2.0,
+                ceiling: 3_200,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+        (
+            id: "storm",
+            target: "stress-bench",
+            description: "a reordering list of nested coloured rows carrying text, under a root whose width changes every frame",
+            tags: ["stress", "reorder", "layout", "text", "reflow"],
+            capture: "stress",
+            primary_metric: (metric: "frame.total_ns", statistic: P50),
+            warmup_frames: 6,
+            sample_frames: 400,
+            sample_seconds: Some(1.5),
+            pacing_hz: 0,
+            repetitions: 3,
+            timeout_seconds: 20,
+            required_metadata: [
+                "stress_arm", "stress_quads", "stress_count", "stress_depth",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            climb: Some((
+                parameter: "stress_count",
+                // Twenty-five rows of a depth-4 tree is 6 400 boxes, reordered and reshaped every
+                // frame. Two hundred rows — a plausible table — is 51 200 boxes, and at that size a
+                // single rung did not finish its warmup inside twenty seconds. The ladder starts
+                // where a rung can complete so the cliff has a shape; it is not a claim that 25 is
+                // light.
+                start: 25,
+                factor: 2.0,
+                ceiling: 800,
+                budget: (metric: "frame.total_ns", statistic: P95, max: 16666667.0),
+            )),
+        ),
+    ],
+)
