@@ -223,10 +223,24 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     page used to be one), and the random-tree agreement test now also generates stated sizes and
     bands — without that it would only ever have exercised the window boundaries and the new rule
     would have gone uncovered.
-  - Reading owed, and it is the whole gate: `edit_latency.control` at 8 000 rows must report
-    `frame.compile_ns` under 0.5 ms with `frame.scene_ops` unchanged, and `frame.passes` /
-    `frame.draw_calls` must not rise — the split is compile-side and the renderer still plans over the
-    whole frame, but per-chunk replay and retention overhead is exactly what that counter pair catches.
+  - **Read 2026-12-25, and the gate is unmet: the rule does not fire on this shape.** `edit_latency`,
+    commit `d5a348dd`, one climb per arm, `frame.*` p50:
+
+    | rows | `frame.compile_ns` | `frame.total_ns` | `frame.damage_nodes` | `frame.spatial_ns` |
+    | --- | --- | --- | --- | --- |
+    | 1 000 | 1.62 | 2.04 | 0 | 0.05 |
+    | 2 000 | 4.32 | 4.98 | 0 | 0.14 |
+    | 4 000 | 10.90 | 11.92 | 2 | 0.45 |
+    | 8 000 | **28.41** | 30.07 | 2 | 0.95 |
+
+    The gate wanted `compile_ns` under 0.5 ms at 8 000 rows; it is **28.41 ms**, 94 % of the frame, and
+    it climbs ×2.7 for every doubling of the row count (1.62 → 4.32 → 10.90 → 28.41). That is not the rule failing at what it does — it is
+    the rule having nothing to name: this arm is a **flat list of 8 000 rows**, and every reason a
+    boundary can be taken (`compile/chunk_rule.rs`) is a property of a node's *own* size not reading
+    its content, which a `w="fill"` row inside a column does not state. So the page is one chunk, the
+    chunk is whole-tree, and the epoch's two damaged nodes compile a 8 000-node stream. The frontier
+    fell 8 000 → 4 000 with it: the walk is no longer what misses the budget, the compile is.
+
   - The damage side of the same frame is a separate item, below: pruning that walk needs a witness
     the tree does not keep yet, and the two changes must not be conflated — this one keeps a change
     from re-walking a chunk, that one keeps it from re-walking the tree.
@@ -269,11 +283,18 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     relayout that moved nothing stops at the root. The reading owed is therefore per-shape, not one
     number: `edit_latency.type_tail` at 8 000 rows (a flat list — expect the count to hold and
     `frame.spatial_ns` to fall), `stress.nest` (deep, so interiors dominate) and the control arm.
+  - **Read 2026-12-25: the witness works, and it is no longer the cost.** `edit_latency.control` at
+    8 000 rows now reports `frame.damage_nodes` **2** (it was 8 004) and `frame.spatial_ns` **0.948 ms**
+    (it was 3.21 ms) for a frame of 30.07 ms. At 4 000 rows: 2 nodes, 0.45 ms of 11.92 ms. Two nodes
+    visited for one keystroke is the floor — the row that changed and the container that had to grow —
+    so this item has no headroom left on its own frame.
   - What it opens, and why it is not in this item: with the witness in place, the laid-out path no
     longer has to start at the root at all — `arena` could keep the list of boxes the doors stamped
     this frame and walk from those, the way the paint-only fast path walks from `dirty_nodes`. That is
     the change that makes `damage_nodes` proportional in a *flat* list, and it needs the stamped list
-    coalesced (8 000 touched rows collapse to the page) or it pays a walk per entry.
+    coalesced (8 000 touched rows collapse to the page) or it pays a walk per entry. The reading above
+    says the case it was for no longer needs it: at 2 nodes and 0.95 ms, the walk is not where an 8 000
+    row frame goes. It stays open as a scaling guard, not as a win.
 
 - [ ] ⚡ **Emit the batch instead of one op per element [M]** — a page of one style emits an op
   per element and pays for it in four places at ~0.4-0.8 µs each: scene build 0.79 ms, plan 1.4,
@@ -384,10 +405,29 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     the group, a shaped box, a layer with a second phase, an overlapping placement inside a folded
     batch, and a folded member inheriting the layer's scissor. `riode-core` 971, `riode-engine-wgpu`
     227, `riode` 4, `riode-primitives` 481 pass; the workspace check is clean.
-  - Reading owed: `proportion`'s opacity arm at 64/128/256 — expect `frame.passes` to fall to the root
-    pass, `materials_ns` to go to ~0 and `frame.raster_ns` to follow it, with `frame.draw_calls` down by
-    two per folded box and the pixels *identical*. Also `material_density.scenario.shader`'s composite
-    arm, which was built for exactly this shape. Nothing here is measured yet.
+  - **Read 2026-12-25, on `proportion.scenario.opacity`.** `frame.*` p50, commit `d5a348dd`:
+
+    | rows | `frame.passes` | `frame.draw_calls` | `frame.scene_ops` | `frame.raster_ns` | `frame.compile_ns` | `frame.total_ns` |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 100 | **21** | 95 | 95 | 2.47 | 0.20 | 3.08 |
+    | 200 | **1** | 85 | 85 | — | — | 5.82 |
+    | 400 | **1** | 85 | 85 | 1.91 | 0.95 | 7.12 |
+    | 800 | **1** | 85 | 85 | 1.74 | 2.09 | 19.67 |
+
+    The frontier is 400, unchanged, and `frame.triangles` is 3 530 at every rung from 400 up, so the
+    frame's geometry is the viewport's and not the row count's — the arm is measuring per-box cost, as
+    designed. From 200 rows up the whole frame is **one pass**: no layer target, no layer pass, no
+    composite draw survives, which is this item's claim taken to the end. Against the number this item
+    was opened on (201 passes and 243 draws at 100 rows), that is 201 → 21 at the same rung and → 1
+    above it.
+  - **One anomaly, and it is why the cheapest rung is worth reading separately.** At 100 rows 21 passes
+    survive where 200 rows keeps none, so 20 boxes fail a predicate the next rung satisfies. The two
+    candidates are the arm's visibility (a 100-row page may render a different row set than a 200-row
+    one) and a fold refusal that the larger rung does not meet (a box whose padded bound touches its
+    neighbour at one row height but not two). Until that is separated, `proportion`'s cheapest rung is
+    not a clean reading of the fold — the rungs above it are.
+  - Still owed: `material_density.scenario.shader`'s composite arm, which was built for this shape and
+    **cannot be recorded today** — see the blocker on the fixed-cost item below.
   - The risk this item always carried is unchanged and is why the gate list above is long: group alpha
     is not per-leaf alpha wherever a subtree overlaps itself, so the fold's failure mode is a wrong
     picture rather than a slow frame.
@@ -428,6 +468,25 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     the backend's own phases on a workload that draws nothing (`material_density` at its cheapest rung
     is already that frame). The instrument exists; **the reading is owed to a ladder run**, which is
     the only thing left in this item.
+  - **Blocked 2026-12-25: `material_density` cannot produce a valid run, so this item cannot be read.**
+    `riode-bench run material_density.scenario.plain` (and every rung of its climb) exits with
+    `run … is recorded but is invalid: run is missing demanded metric "frame.pre_encode_ns"` — the same
+    sentence names `frame.view_ns` or `frame.present_call_ns` on a rerun, so the missing set is exactly
+    the three spans this item added and validation is picking one of them per attempt. All four climb
+    attempts today stopped at the cheapest rung with `frontier none`.
+  - What is *not* the cause, each checked: the workload runs and records a **complete** run when
+    launched by hand with the same environment (same warmup, window, param, markers, 2 000-frame cap)
+    and when launched through `cargo run` under `direnv`, so it neither crashes nor hangs; the binary is
+    current (`cargo run` is a 0.3 s no-op); the report's `frame_metrics` is a subset of the capture
+    profile's frames, so nothing is demanded that the profile does not collect; and the ids are mapped
+    in the recorder (`FRAME_METRIC_ALIASES`, `renderer_pre_encode_cpu_ns` and its siblings in the
+    retained column list). `pre_encode_cpu_ns` is set on the windowed path — `render_frame` calls
+    `render_scene_offscreen_inner`, which is the only writer — so the remaining place a `Some` can
+    become a missing column is the recorder's write, which is where the next hour goes.
+  - Consequence for this file: items 3, 4 (the `shader` arm) and this one all read through
+    `material_density`, and every one of them is now gated on the same defect. It is a bench-tooling
+    bug, not an engine one, and it is older than today — the run that last recorded `material_density`
+    successfully predates these three spans in its demanded list.
 
 - [ ] 📊 **Audit work proportionality [M]** — Measure which stages and how many nodes run for opacity,
   color, translation, text, dimensions and handler changes, including fixed-size containment.
