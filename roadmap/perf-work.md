@@ -177,7 +177,7 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     subtree can be skipped by measurement, the static proof is a guess at the same fact and should
     retire with it, or the two will disagree about the same node.
 
-- [ ] ⚡ **Compare the bound field instead of cloning the style [S]** — `NodeBindings::update_layout`
+- [x] ⚡ **Compare the bound field instead of cloning the style [S]** — `NodeBindings::update_layout`
   deep-clones the whole `NodeStyle` **per bound dimension** (`tree/binding.rs:204`,
   `let before = style.clone()`) and then diffs the whole style to decide whether anything changed
   (`binding.rs:206`, `changed |= before != *style`). The answer is one field: `apply_sizing` can
@@ -191,9 +191,19 @@ modules, **L** cross-crate/ownership changes, **XL** new cross-platform architec
     false-negative hazard in the making — a per-field compare that forgets a field is a box that
     never moves — so `update_presence` and the primitive `update_bindings` paths want the same audit
     while the shape is fresh.
+  - [x] Landed: `apply_sizing` now answers whether any of the three fields it can reach moved, and
+    `update_layout` folds that answer instead of cloning and diffing. The comparison lives in
+    `apply_sizing` because that is the one place that knows a `Sizing` reaches the target axis's
+    size and its two bounds, and because a bound the sizing does not declare is not written at all —
+    so the honest test is not `sizing != before` either. The same audit found no other clone-to-diff
+    in the drain: `update_presence`, `update_content`, `update_paint`, `update_transform`,
+    `update_visible` and `update_z` all already compare the field they are about to write. The one
+    remaining whole-style clone, `surface.rs:265`, is a *reconcile-time* capture of the base a rule
+    is built from, not a per-frame diff, so it is not this item's shape.
   - Gate: `frame.drain_ns` at `proportion`'s top rung falls with `frame.reactive_bindings` unchanged,
     and the layout arms keep their frontiers (a missed field shows up as a stale box, not as a slow
-    frame).
+    frame). Unmeasured: the change landed after the last ladder run, so the delta is owed to the next
+    one.
   - Where: `tree/binding.rs` (`update_layout`, and the same clone-to-diff shape wherever it appears),
     `dsl/prop.rs` (`apply_sizing`).
 
