@@ -11,6 +11,7 @@ use crate::scene::SceneChunk;
 use crate::tree::binding::NodeBindings;
 use crate::tree::cache::LayoutCache;
 use crate::tree::flags::DirtyFlags;
+use crate::tree::id::NodeId;
 use crate::tree::rect_epoch::RectEpoch;
 use std::rc::Rc;
 
@@ -155,6 +156,16 @@ impl NodeState {
 pub struct SceneState {
     /// Retained Display List chunk for this node's stacking context (O(1) compile bypass).
     pub(crate) retained_chunk: Option<SceneChunk>,
+    /// The chunk root whose stream carries this node's own commands, as the last partition found it.
+    ///
+    /// A mark has to lift [`DirtyFlags::CONTENT_DIRTY`] to exactly that node and no further, and
+    /// answering "which chunk will emit me" from the tree at mark time means re-deriving the whole
+    /// boundary rule — with its sibling and band conditions — on the hottest path in the engine.
+    /// Stamped instead by `Partition::collect`, which decides it top-down already. Stale answers are
+    /// the one thing this cannot be allowed to give, so it is only read beside
+    /// `TreeArena::chunk_owner_epoch`: an unstamped tree, or a shape that moved since, answers "no
+    /// owner" and the mark falls back to the conservative lift that cannot be wrong.
+    pub(crate) chunk_owner: Option<NodeId>,
 }
 
 /// Committed paint bounds: owned by the pipeline domain.

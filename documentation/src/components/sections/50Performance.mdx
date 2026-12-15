@@ -111,6 +111,12 @@ switch; `WgpuRenderer::set_reference_mode` flips a single renderer mid-run. The 
 pass keeps the draw pass's rule: the half of its work that depends on the tree's *shape* is
 retained until that shape changes, so moving one element does not re-derive the tree.
 
+**And a change re-emits the part it lands in, not the page.** Elements are baked into *chunks*: a box
+whose own size is set (a `w="fill" h=260` card, one row of a list) can be kept on its own, and a
+change inside it rebuilds that chunk while its container replays untouched. So the cost of an edit
+tracks the box it edited, not the length of the document — a page of eight thousand rows compiles a
+keystroke in 0.2 ms, and a style that changes everything is what actually costs everything.
+
 ## The one that bites
 
 **The re-layout is per frame, not per write.** A signal that changes every frame under a

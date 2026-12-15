@@ -84,7 +84,12 @@ pub(crate) struct ShapeWatch {
     /// Kept because the epoch's own cost is proportional to it and nothing else: a `resolve` that
     /// takes 0.25 ms on a frame whose shape did not move is 8 000 writes that could not have moved it,
     /// and the number is the only way to see which walk is doing the writing.
-    touched_last_query: usize,
+    ///
+    /// Counted here rather than read off `touched` at query time, because the epoch is now folded by
+    /// whoever needs a trusted answer — a mark, mid-frame — so the set is already drained by the time
+    /// the partition asks. The count is what the partition's trace reports, so it has to survive those
+    /// folds and is only cleared by the partition's own query.
+    touched_since_query: usize,
     /// Whether any query has happened: the first one always moves, so no cache starts out fresh.
     queried: bool,
 }
@@ -97,6 +102,7 @@ impl ShapeWatch {
     /// the facts it had before the first of them, so a fact set and unset inside the frame agrees with
     /// the baseline again — correctly, because the partition it was built from is still right.
     pub(crate) fn note_touch(&mut self, id: NodeId, node: &LayoutNode) {
+        self.touched_since_query += 1;
         self.touched.entry(id).or_insert_with(|| shape_facts(node));
     }
 
@@ -107,7 +113,6 @@ impl ShapeWatch {
 
     /// The current epoch, after folding in everything the doors reported since the last call.
     pub(crate) fn epoch(&mut self, arena: &super::TreeArena) -> u64 {
-        self.touched_last_query = self.touched.len();
         let mut moved = !self.queried || self.structural;
         self.queried = true;
         if !moved {
@@ -128,9 +133,9 @@ impl ShapeWatch {
         self.epoch
     }
 
-    /// How many nodes the doors handed out since the last query.
-    pub(crate) fn touched_last_query(&self) -> usize {
-        self.touched_last_query
+    /// How many nodes the doors handed out since the last query, and clears the tally.
+    pub(crate) fn take_query_tally(&mut self) -> usize {
+        std::mem::take(&mut self.touched_since_query)
     }
 }
 

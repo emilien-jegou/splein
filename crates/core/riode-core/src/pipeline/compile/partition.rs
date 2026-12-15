@@ -84,14 +84,21 @@ impl Partition {
             return;
         }
         self.roots.clear();
+        // The compile root owns the top chunk: it is a stacking context, and the walk below only ever
+        // decides about its *children*.
+        arena.state_mut(root).scene.chunk_owner = Some(root);
         collect(
             arena,
             root,
             None,
+            root,
             &mut SmallVec::new(),
             &mut self.roots,
             false,
         );
+        // Every node's owner was just written against this epoch, which is what makes a mark's
+        // question ("which chunk will emit me?") answerable in O(1) until the shape moves again.
+        arena.stamp_chunk_owners(epoch);
         // Debug only: nothing in a release build reads it, and it is a hash over every node in the
         // tree — so computing it there charged a full-tree pass to every frame whose shape moved.
         #[cfg(debug_assertions)]
@@ -261,10 +268,17 @@ impl Partition {
 /// this chunk* paints a stage over the subtree, which forbids a boundary beneath it. A fake descent
 /// into a root of its own starts the flag over — that root's chunk is emitted after its parent's, so a
 /// band in the parent cannot sit above anything inside it.
+///
+/// `owner` is the chunk root whose stream the children being walked are emitted into, and each child
+/// is stamped with the answer for itself: itself where it opens a chunk, and the enclosing root where
+/// it stays inline. That stamp is the whole of what `tree/invalidation.rs` reads to decide which chunk
+/// a change has to reach, so it is written here — the one walk that already knows.
+#[allow(clippy::too_many_arguments)]
 fn collect(
-    arena: &TreeArena,
+    arena: &mut TreeArena,
     parent: NodeId,
     parent_root: Option<usize>,
+    owner: NodeId,
     chain: &mut SmallVec<[NodeId; 4]>,
     out: &mut Vec<Root>,
     band: bool,
@@ -273,14 +287,15 @@ fn collect(
     let children: SmallVec<[NodeId; 8]> = arena.each_child(parent).collect();
     let content_chunks = chunk_rule::content_chunk_children(arena, parent, &children, band);
     for (index, &child) in children.iter().enumerate() {
-        let node = arena.get(child);
-        let own_window = node.owns_paint_window();
-        if node.creates_stacking_context()
-            || isolate
-            || own_window
-            || content_chunks.is_boundary(index)
-        {
-            let layer = node.paint_layer();
+        let opens_chunk = {
+            let node = arena.get(child);
+            node.creates_stacking_context()
+                || isolate
+                || node.owns_paint_window()
+                || content_chunks.is_boundary(index)
+        };
+        if opens_chunk {
+            let layer = arena.get(child).paint_layer();
             let slot = out.len();
             out.push(Root {
                 node: child,
@@ -289,23 +304,29 @@ fn collect(
                 below: matches!(layer, PaintLayer::Below(_)),
                 chain: chain.clone(),
             });
+            arena.state_mut(child).scene.chunk_owner = Some(child);
+            let child_band = chunk_rule::band_into_root(arena, child);
             collect(
                 arena,
                 child,
                 Some(slot),
+                child,
                 &mut SmallVec::new(),
                 out,
-                chunk_rule::band_into_root(arena, child),
+                child_band,
             );
         } else {
+            arena.state_mut(child).scene.chunk_owner = Some(owner);
             chain.push(child);
+            let child_band = chunk_rule::band_into_inline(arena, band, child);
             collect(
                 arena,
                 child,
                 parent_root,
+                owner,
                 chain,
                 out,
-                chunk_rule::band_into_inline(arena, band, child),
+                child_band,
             );
             chain.pop();
         }

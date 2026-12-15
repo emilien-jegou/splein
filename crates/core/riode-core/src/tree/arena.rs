@@ -94,6 +94,13 @@ pub struct TreeArena {
     /// Separate from `tx_frame` on purpose — that one is bumped by every geometry mark, so it moves
     /// on any animated frame and would tell the partition nothing. See `tree/shape_watch.rs`.
     shape: crate::tree::shape_watch::ShapeWatch,
+    /// The shape epoch at which every node's `chunk_owner` was written; zero if never.
+    ///
+    /// The staleness answer for the owner map, and it has to be exact: an owner read on a tree
+    /// whose shape moved since describes a boundary that may no longer exist, and a mark that
+    /// trusted it would stop short of the chunk that really emits the node. Zero is not a valid
+    /// stamp, so a tree nobody has partitioned answers "no owner" rather than "owner is the root".
+    chunk_owner_epoch: u64,
     /// Set when compile observed unfinished content glide; gates the idle
     /// settle walk so idle frames do not scan the whole arena.
     has_unsettled_content: bool,
@@ -152,6 +159,7 @@ impl TreeArena {
             offer_changed: SmallVec::new(),
             tx_frame: 1,
             shape: crate::tree::shape_watch::ShapeWatch::default(),
+            chunk_owner_epoch: 0,
             has_unsettled_content: false,
             has_scroll_timeline: false,
             resize_window: 0,
@@ -632,8 +640,8 @@ impl TreeArena {
     ///
     /// The epoch's cost is proportional to this and to nothing else, so a frame that reports a large
     /// one is a frame where some walk wrote through a door it did not need.
-    pub(crate) fn shape_touched(&self) -> usize {
-        self.shape.touched_last_query()
+    pub(crate) fn shape_touched(&mut self) -> usize {
+        self.shape.take_query_tally()
     }
 
     pub(crate) fn shape_epoch(&mut self) -> u64 {
@@ -641,6 +649,33 @@ impl TreeArena {
         let epoch = shape.epoch(self);
         self.shape = shape;
         epoch
+    }
+
+    /// Declares every node's `chunk_owner` current as of `epoch`, once a partition has stamped them.
+    pub(crate) fn stamp_chunk_owners(&mut self, epoch: u64) {
+        self.chunk_owner_epoch = epoch;
+    }
+
+    /// The chunk root whose stream carries `node`'s own commands, when that answer can be trusted.
+    ///
+    /// Two ways it cannot be, and both answer `None` rather than a guess: nobody has stamped the
+    /// tree yet, or its shape moved after they did — a boundary that appeared or vanished means the
+    /// node that used to own it may not open a chunk at all any more. The caller's fallback (lift the
+    /// content mark to the root) is the conservative one, so `None` costs a re-bake and never pixels.
+    ///
+    /// Takes the arena mutably because trusting the stamps means folding the shape doors first, and
+    /// that fold is the whole check: it is one comparison per written node, and empty on a frame that
+    /// wrote nothing.
+    pub(crate) fn chunk_owner(&mut self, node: NodeId) -> Option<NodeId> {
+        let epoch = self.shape_epoch();
+        if epoch == 0 || epoch != self.chunk_owner_epoch {
+            return None;
+        }
+        self.get(node)
+            .state
+            .scene
+            .chunk_owner
+            .filter(|owner| self.is_valid(*owner))
     }
 
     /// Advances the absolute-transform cache epoch, invalidating every cached

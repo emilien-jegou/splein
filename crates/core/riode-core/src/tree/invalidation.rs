@@ -14,7 +14,7 @@ pub fn mark_node_dirty(arena: &mut TreeArena, node_id: NodeId, flags: DirtyFlags
         .state
         .core
         .dirty
-        .insert(flags | DirtyFlags::SUBTREE_DIRTY);
+        .insert(flags | DirtyFlags::SUBTREE_DIRTY | DirtyFlags::CONTENT_DIRTY);
     // Every mark feeds the frame commit, not just subscriber-driven ones:
     // input and engine writes bypass the reactive drains, and without this
     // their nodes would never reach the damage plan. `commit_frame` dedups.
@@ -35,6 +35,52 @@ pub fn mark_node_dirty(arena: &mut TreeArena, node_id: NodeId, flags: DirtyFlags
         propagate_upward(arena, node_id);
     } else if flags.contains(DirtyFlags::LAYOUT) {
         arena.get_mut(node_id).state.core.cache.clear_layout();
+    }
+
+    lift_content_dirty(arena, node_id);
+}
+
+/// Lifts the content mark to the one chunk root whose stream the change reaches.
+///
+/// The walk above answers damage's question and cannot answer compile's. `SUBTREE_DIRTY` means
+/// "something in this subtree changed", so every ancestor carries it; a chunk's stream, though, is
+/// closed against its child chunks — a change inside one moves no command of the parent's — so the
+/// only node that has to re-emit is the chunk root that carries the changed node's own commands.
+///
+/// That node is `SceneState::chunk_owner`, stamped by the partition because the boundary rule (with
+/// its sibling and band conditions) is not something a mark can re-derive on the hottest path in the
+/// engine. When the map cannot be trusted — a tree nobody has partitioned yet, or a shape that moved
+/// since it was stamped — the mark lifts to the root instead, which is what every mark did before
+/// this flag existed: a whole page re-baking is the conservative answer, and never a wrong one.
+fn lift_content_dirty(arena: &mut TreeArena, node_id: NodeId) {
+    match arena.chunk_owner(node_id) {
+        Some(owner) => {
+            arena
+                .state_mut(owner)
+                .core
+                .dirty
+                .insert(DirtyFlags::CONTENT_DIRTY);
+        }
+        None => {
+            let mut current = node_id;
+            while let Some(parent) = arena.parent(current) {
+                if arena
+                    .get(parent)
+                    .state
+                    .core
+                    .dirty
+                    .contains(DirtyFlags::CONTENT_DIRTY)
+                {
+                    break;
+                }
+                arena
+                    .state_mut(parent)
+                    .core
+                    .dirty
+                    .insert(DirtyFlags::CONTENT_DIRTY);
+                current = parent;
+            }
+        }
     }
 }
 

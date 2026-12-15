@@ -46,7 +46,9 @@ impl ReplayState {
 
 fn resolve_replay(arena: &TreeArena, ctx: &StackingContext, viewport: ResolvedRect) -> ReplayState {
     let node_state = &arena.get(ctx.node_id).state;
-    let clean = !node_state.core.dirty.contains(DirtyFlags::SUBTREE_DIRTY);
+    // The chunk's own stream, not its subtree: a change inside a child chunk moves no command of
+    // this one, and the child re-bakes on its own gate (`DirtyFlags::CONTENT_DIRTY`).
+    let clean = !node_state.core.dirty.contains(DirtyFlags::CONTENT_DIRTY);
     let clips_match = node_state
         .scene
         .retained_chunk

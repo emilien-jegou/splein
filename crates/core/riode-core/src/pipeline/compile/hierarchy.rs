@@ -264,5 +264,10 @@ pub(crate) fn compile_node_hierarchy(
         .state
         .core
         .dirty
-        .remove(DirtyFlags::PAINT | DirtyFlags::SCROLL | DirtyFlags::SUBTREE_DIRTY);
+        .remove(
+            DirtyFlags::PAINT
+                | DirtyFlags::SCROLL
+                | DirtyFlags::SUBTREE_DIRTY
+                | DirtyFlags::CONTENT_DIRTY,
+        );
 }

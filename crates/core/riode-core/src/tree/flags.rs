@@ -18,6 +18,14 @@ impl DirtyFlags {
     pub const SCROLL: Self = Self(1 << 5);
     /// Indicates that at least one descendant within this subtree has dirty flags.
     pub const SUBTREE_DIRTY: Self = Self(1 << 4);
+    /// The stream of the chunk that carries this node's own commands no longer describes it.
+    ///
+    /// The second question a mark has to answer, and not the one above it. `SUBTREE_DIRTY` says
+    /// "something in this subtree changed", which is what damage walks on; a chunk only re-bakes
+    /// when the change is *in the part it emits itself*, because a change inside a child chunk
+    /// cannot move a single command of the parent's stream. Set on the changed node and lifted to
+    /// the one chunk root whose stream carries it (`tree/invalidation.rs`), never past it.
+    pub const CONTENT_DIRTY: Self = Self(1 << 6);
 
     #[inline(always)]
     pub fn is_empty(self) -> bool {

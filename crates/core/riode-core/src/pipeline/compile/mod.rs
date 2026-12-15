@@ -296,6 +296,10 @@ fn fill_scene(
 mod retention;
 
 #[cfg(test)]
+#[path = "content_dirty_tests.rs"]
+mod content_dirty_tests;
+
+#[cfg(test)]
 #[path = "fixed_tests.rs"]
 mod fixed_tests;
 
