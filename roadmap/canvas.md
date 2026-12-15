@@ -142,8 +142,22 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
     the slot, and neither array could use a dynamic offset at all, so the base slot travels in a
     header. All four were unreachable while no batch had ever been drawn.
   - **And what the batching left behind**: with four draws the frame is still O(*elements*) in four
-    places at ~0.4-0.8 µs each — scene build, plan, encode, and the ring reservation. The plan alone
-    was 1.6 ms of a 4.5 ms frame at 2 048 boxes, proving that 2 048 ops are four draws. Two of those
+    places at ~0.4-0.8 µs each — scene build, plan, encode, and the ring reservation. **Split and
+    measured 2026-12-24** (`material_density.scenario.plain`, 2 048 boxes, p50 of a 4.71 ms frame, 4
+    draws, 4 planned ops, `frame.instance_blocked` 2 047): `frame.pre_encode_ns` **2.16 ms** — of
+    which `frame.scene_build_ns` 0.82 and `frame.plan_ns` **1.22** (a traced run splits that again:
+    the per-op loop 1.06, the run flush 0.21; `frame.upload_cpu_ns` is 0.001) — then
+    `frame.encode_submit_cpu_ns` 1.06, `frame.compile_ns` 1.14, `frame.gpu_scene_ns` 0.17 and
+    `frame.view_ns` 0.004. So the *plan* is the
+    largest single term, at **0.5 µs per op**, and it is the one that has to stop being per-op: the
+    measurement says the 2 051-op loop costs 1.06 ms to decide it cannot merge anything, against a
+    GPU that draws the four survivors in 0.17 ms. `frame.plan_ns` is a real metric now, measured every
+    frame in `renderer/scene.rs`, so a batching change is judged on it rather than on a trace.
+    - Read with it, on the other axis: **placement**. The same page is 2 050 chunk roots (every box
+      clips), so `Partition::place` costs **0.42 ms a frame** — 207 ns per root — and `cull` 0.025.
+      That is the retained partition's floor for a page of self-contained boxes, and the reason the
+      material arm's compile (1.16 ms) is not the whole story: `compile.split` reports
+      `place_ns=424 499` against `fresh_ns=18 520` with 2 049 chunks replayed. Two of those
     costs were copies of work already done and are fixed (a `compose` per *placement* to size a ring,
     and sorting 140-byte items to order 16-byte keys); the rest is the op count itself, which
     `perf-work.md` now carries as "one op per element". This is the number that decides whether

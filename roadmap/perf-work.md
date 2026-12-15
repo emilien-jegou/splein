@@ -18,47 +18,20 @@ the two calls `wgpu` cannot avoid (`create_view` + `present`) are 0.086 ms — 1
 off the CPU half is cheaper *here* than work saved on the GPU side, and a per-node or per-op cost is
 the shape to suspect before a fill-rate one.
 
-- [ ] 🧱 **Split `SUBTREE_DIRTY`, so a child chunk stops dirtying its parent's [L]** — The chunk work is
-  done except this, and this is the whole of what is left. `edit_latency.control` at 8 000 rows is
-  **1.08 ms of `frame.compile_ns` in a 1.89 ms frame** (p95 3.31), against 28.41 of 30.07 before this
-  pass and 2.23 of 3.47 before the chunk rule existed — 16× off the regression, 1.8× better than never
-  having chunked. The gate wants 0.5 ms and the remaining 0.58 is **one** chunk: the page root's own,
-  which re-emits every frame because `SUBTREE_DIRTY` reaches it from any change anywhere, and whose bake
-  walks 8 001 children to skip them. Measured per chunk in the trace: **0.72-0.99 ms** for that one
-  against 2-3 µs for a leaf chunk, and it emits two commands. Every other term is now noise — `resolve`
-  0.006 ms, `place` 0.04, `cull` 0.25 (one bounds test per root, which is the floor until something
-  indexes the roots by position).
-  - Why a *flag* split and not a smarter walk: the walk is not the problem, its existence is. A chunk's
-    stream carries only what it emits inline, so a change inside a **child chunk** cannot change the
-    parent's stream — and the parent re-emits anyway, because the one flag it can consult answers a
-    different question ("did anything in this subtree change", which damage needs).
-  - The design, written down because it is a correctness change and a stale chunk is wrong pixels, not a
-    slow frame: a second flag set on a changed node and propagated **up to and including** the nearest
-    chunk root, where "is a chunk root" is a per-node bit stamped with the shape epoch by
-    `Partition::resolve` (an epoch-stamped bit needs no clearing, and a stale stamp reads as "not a
-    root", which over-marks rather than under-marks). `resolve_replay` then gates on the new flag instead
-    of `SUBTREE_DIRTY`, `compile_node_hierarchy` clears it where it already clears the others, and
-    `SUBTREE_DIRTY` keeps every meaning it has for damage.
-  - The one hazard to close with it: a mark that lands in the same frame as a shape change would consult
-    the previous shape's stamps, and a chunk root that has *stopped* being one would stop the propagation
-    too early — so the frame whose epoch moved must treat every chunk as content-dirty. One full re-bake
-    per shape change is what every frame costs today.
-  - Not done here on purpose: this changes invalidation for every page, and its failure mode is visual,
-    which makes it a change to land with someone looking at the pages.
-  - Gate (unchanged): `edit_latency.control` at 8 000 rows reports `frame.compile_ns` under 0.5 ms with
-    `frame.scene_ops` unchanged, and `edit_latency.type_tail` keeps its frontier.
-
-- [ ] 🧱 **Cut the binding drain's per-evaluation cost [L]** — `frame.drain_ns` is **2.29 ms for 1 000
-  bound rows**, 2.3 µs per binding, and every row in the arm reads `use_frame_steps()`, so all 1 000
-  re-evaluate every frame and the count is the document. The unit has not moved since the style clone
-  left the path (`apply_sizing` diffs in place instead of cloning the whole `NodeStyle` per dimension),
-  which says the remaining cost is not the write: it is the read.
-  - What is measured, and what that rules out. The drain is 2.3 µs per binding while the frame it sits
-    in is 29.4 ms, so this is **not** the arm's dominant term any more — the old reading of 12.1 ms of
-    20.0 ms at 4 000 rows was taken before the emitter and composite folds, and it no longer
-    reproduces. 23 ms of that 29.4 ms frame belongs to no demanded metric at all (see the benchmark
-    item: `proportion` does not demand `frame.present_ns`), so this item's number is real but its
-    ranking has to be re-derived once that frame names its stages.
+- [ ] 🧱 **Cut the binding drain's per-evaluation cost [L]** — Measured 2026-12-24, and this is now the
+  **biggest stage of a frame that changes everything**: `frame.drain_ns` is **2.23 ms at 1 000 bound
+  rows, 6.31 at 2 000 and 17.02 at 4 000** — of frames of 4.98, 10.35 and 23.37 ms. Every row of that
+  arm reads `use_frame_steps()`, so the count is the document and the unit is the only lever: **2.2 µs
+  per binding, then 3.2, then 4.3**. The unit grows with the number of bindings, which no per-read
+  optimisation explains, so the first job here is to find which shared structure the reads contend on
+  before touching the read path again.
+  - What is measured, and what that rules out. The style clone left this path already (`apply_sizing`
+    diffs in place instead of cloning the whole `NodeStyle` per dimension), and the ordinal walk inside
+    `Computed::get` left it in the last pass — 6.5 % of the unit, which is the finding that the drain is
+    not allocation-bound. What is left is per-read hash traffic (`track_read` takes a `subscribers` entry
+    per read) and the write half (`edit_style` owes the shape watch a `touch` for every value it lands).
+    Neither of those has a reason to grow with the binding count, so the superlinearity is the item's
+    first question, not its optimisation.
   - Candidate one, landed and **worth 6.5 %, which is the finding**: the ordered walk in `ensure_fresh`
     built a visited set, a stack and an order list per dirty read, and `Computed::get` took four
     `RefCell` borrows where one would do. Both are gone (a one-source derivation has one step, and the
@@ -184,11 +157,14 @@ the shape to suspect before a fill-rate one.
     one arm is now the question and a delta *between* arms was the only one the old three could
     answer. **Measured 2026-12-23:** `frame.dirtied_nodes` is **32 at 500, 1 000, 2 000, 4 000 and
     8 000 rows**, `frame.scene_ops` and `frame.draw_calls` are flat at 66, and the frame grows from
-    2.52 to 12.49 ms. So the frontier is **8 000 rows** for a 32-row change, and everything it pays for
-    above the change itself is one term: `frame.compile_ns` 0.12 → 2.54 ms over that sweep, i.e.
-    **~0.3 µs per node, per frame, whatever changed** — 20 % of the frame at 8 000 rows and structurally
-    O(document). That is the chunk item's number, measured apart from the probe's shape for the first
-    time, and it says the item is worth its [L].
+    2.52 to 12.49 ms. So the frontier is **8 000 rows** for a 32-row change, and at that reading
+    everything it paid for above the change itself was one term: `frame.compile_ns` 0.12 → 2.54 ms over
+    that sweep, i.e. **~0.3 µs per node, per frame, whatever changed**. Content-level invalidation has
+    since taken that term apart (2026-12-24: 0.038 → 0.193 ms over 1 000 → 8 000 rows, **24 ns per row**,
+    frames 0.54 → 0.80 ms), so what the audit still owes is not the compile walk but the two stages with
+    no unit price (*Still owed*, below) and the damage walk's own price, which the colour arm now
+    reports: **0.42 µs per visited node** — 0.031 ms at 1 000 rows and 0.273 at 8 000 in the control
+    arm, 3.36 ms at 4 000 rows in the colour arm.
   - Still owed before the audit can be called answered, and these are the two stages with **no unit
     price anywhere in the suite**. First, the same counts for shaping and paint at the command level
     (a row whose text is re-shaped is not a binding evaluation): no `defs.ron` under `bench/` demands
@@ -293,16 +269,17 @@ the shape to suspect before a fill-rate one.
     decision, frame pacing — and this item keeps only what the suite still owes: a `climb.start`
     under 1 000 rows for proportion and both ladders, so they can produce a frontier instead of
     failing on their cheapest rung; a `pacing` statistic that is not one frame; the rungs above the
-    current failures; `frame.present_ns` and `frame.spatial_ns` in `proportion`'s capture profile,
-    which today leave ~4.7 ms of the colour arm's 9.56 ms frame with no named stage in a report even
-    though `frame.unattributed_ns` says the instrument has it attributed (demanding them failed a
-    recorder/validator count race and the edit was reverted, so the demand needs that race fixed
-    first); and work counters that are arithmetic about the scene, which `frame.triangles` is not.
-    **Re-measured with the arm at its next rung, and the hole is now most of the frame**: at 1 000 rows
-    `frame.total_ns` is 29.4 ms while every stage the profile does demand sums to 6.0 — drain 2.29,
-    raster 1.87, scene_build 0.99, compile 0.37 — and `frame.unattributed_ns` reports 8.6 µs, so the
-    partition believes it has attributed the rest. Until `proportion` demands `frame.present_ns`, a
-    ladder's failure on that arm cannot say whether it failed in our work or in the wait after it.
+    current failures; and work counters that are arithmetic about the scene, which `frame.triangles` is
+    not.
+    `[x]` **The unnamed-stage hole in `proportion` is closed, and it was neither the recorder nor the
+    compositor.** The profile demands `frame.spatial_ns`, the demand validates, and the 21.1 ms of a
+    25.7 ms colour-arm frame at 1 000 rows that belonged to no named stage was **the damage pass** — a
+    quadratic ancestor refresh (`pipeline/damage.rs`, `refresh_ancestor_bounds`: one 1 000-child union
+    per dirty row). Fixed and re-measured at 0.686 ms on the same rung; that arm's frontier went
+    **500 → 2 000 rows** and its 1 000-row p95 26.24 → 5.41 ms. `frame.present_ns` is deliberately
+    **not** demanded: the wgpu backend answers `Duration::ZERO` and bills its whole GPU path to `raster`
+    (`riode-engine-wgpu/src/backend.rs:244`), so it is a column that cannot be anything but zero and the
+    23 ms that read as presentation was never presentation.
     Draw-call cost rising 44 k → 142 k instructions per draw is `canvas.md`'s batching audit with a
     number on it, and belongs there.
   - [x] Every ladder now starts at a rung this build can frame: proportion 500 / 100 / 500 by arm,
