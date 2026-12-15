@@ -291,27 +291,50 @@ fn absolute_box(arena: &TreeArena, id: NodeId) -> ResolvedRect {
 /// spatial index. Growth past the old memo would be culled from the viewport
 /// and clipped out of the repaint.
 fn refresh_ancestor_bounds(arena: &mut TreeArena, dirty_nodes: &[NodeId]) {
+    // One pass per *ancestor*, not per dirty node, and that distinction is the whole of this
+    // function's cost. Ancestor by ancestor it is O(dirty × ancestors × siblings): a page whose
+    // 1 000 rows all change re-unioned the same column's 1 000 children once per row — two million
+    // unions for two ancestors, which measured **21.1 ms of a 25.7 ms frame** on
+    // `proportion.scenario.colour` at 1 000 rows (`frame.spatial_ns`, the damage pass). Deduplicated
+    // it is two unions of a thousand children, and the value is identical: every dirty subtree is
+    // already rebuilt by the walk above, so the union a parent sees does not depend on which child
+    // asked for it.
+    let mut pending: Vec<(u32, NodeId)> = Vec::new();
     for &id in dirty_nodes {
+        // Steps up from the dirty node, so the *nearest* ancestor has the smallest distance — and the
+        // nearest ancestor is the deepest one, the one whose bound has to be written first.
+        let mut distance = 0;
         let mut current = arena.parent(id);
         while let Some(parent) = current {
             if !arena.is_valid(parent) {
                 break;
             }
-            let tx = arena.node_absolute_transform(parent);
-            let own = arena.get(parent).compute_paint_bounds(&tx, None);
-            let mut bounds = own;
-            let kids = arena.children(parent);
-            for child in kids {
-                bounds = bounds.union(&arena.get(child).state.paint.subtree_bounds);
-            }
-            let node = arena.get_mut(parent);
-            node.state.paint.subtree_bounds = bounds;
-            // The union above is what this ancestor will paint from, and the aggregate the repair
-            // is a consequence of was already lifted here by the door that moved the box: the memos
-            // under it are current, which is the fact the prune reads.
-            node.state.core.rect_epoch.commit();
+            distance += 1;
+            pending.push((distance, parent));
             current = arena.parent(parent);
         }
+    }
+    // Sorted by id to collapse the repeats, then nearest first: a bound lifts, so a parent's value has
+    // to be current before the grandparent unions it. Getting this backwards costs one frame of stale
+    // ancestor bounds — pixels, not milliseconds — which is why a test pins the order.
+    pending.sort_unstable_by_key(|entry| entry.1.packed());
+    pending.dedup_by_key(|entry| entry.1.packed());
+    pending.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+
+    for (_, parent) in pending {
+        let tx = arena.node_absolute_transform(parent);
+        let own = arena.get(parent).compute_paint_bounds(&tx, None);
+        let mut bounds = own;
+        let kids = arena.children(parent);
+        for child in kids {
+            bounds = bounds.union(&arena.get(child).state.paint.subtree_bounds);
+        }
+        let node = arena.get_mut(parent);
+        node.state.paint.subtree_bounds = bounds;
+        // The union above is what this ancestor will paint from, and the aggregate the repair is a
+        // consequence of was already lifted here by the door that moved the box: the memos under it
+        // are current, which is the fact the prune reads.
+        node.state.core.rect_epoch.commit();
     }
 }
 
@@ -743,3 +766,6 @@ mod damage_tests;
 #[cfg(test)]
 #[path = "damage_prune_tests.rs"]
 mod damage_prune_tests;
+#[cfg(test)]
+#[path = "damage_refresh_tests.rs"]
+mod damage_refresh_tests;
