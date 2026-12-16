@@ -283,6 +283,43 @@ the shape to suspect before a fill-rate one.
     is not counted as presented, the retry presents exactly once, and the debt is the whole
     viewport), so a run that reports a frame as displayed while the surface had no formats would be
     the branch's own bug.
+  - **Recorded 2026-12-16, from the canvas, as the report this item exists for.** The owner reports
+    that `examples/draw` "takes more than 1 second to register the click sometimes" while dragging
+    one rectangle and zooming, and that the lag feels wrong *because* the work should be on the GPU.
+    What was measured, with a throwaway headless probe driving the real `draw::Page` (debug build,
+    1200 × 800, exactly one rectangle placed; not a harness arm, so nothing here is a bench number):
+
+    | gesture | frame p50 | p95 | max | drain | repaint | commands / surfaces |
+    | :-- | --: | --: | --: | --: | --: | :-- |
+    | idle | 0.07 ms | — | 0.2 ms | 0 | 0 % | 0 / 0 |
+    | pan, one pointer move a frame | 0.50 ms | 1.3 ms | 2.2 ms | 0.10 | 98 % | 1 / 1 |
+    | drag the rectangle | 3.74 ms | 8.2 ms | 10.1 ms | 2.52 | 6 % | 11 / 6 |
+    | wheel zoom | 4.22 ms | 12.5 ms | 25.2 ms | 1.93 (17.9 in the spike) | 49 % | 18 / 11 |
+    | 8 pointer events a frame | — | — | — | input alone 0.7–2.9 ms | | |
+
+    Two facts follow and neither is a guess. **The CPU frame is not a second:** nothing in the table
+    produces a one-second click, and the GPU cannot be the leak either — this page opens **zero
+    layers** and 1–18 draws, and the file's own baseline (`:16`) puts the GPU at 0.19–0.35 ms of a
+    4.9–5.4 ms frame. So the second is spent **between** the platform callback and the frame, or
+    after the present, and neither interval had a counter before this pass.
+  - **The counter this pass added:** `FrameDiagnostics::input_wait` — the age, at dispatch, of the
+    *oldest* queued input. `timings.input` cannot see it: that span starts when the queue is already
+    full, so an event that waited for a frame to exist costs zero inside it. Four tests pin it
+    (`runtime/engine/input_wait_tests.rs`): a queued press reports its wait, a burst reports its
+    oldest arrival rather than its newest, a settled frame reports `None` rather than zero, and the
+    stamp is spent by the dispatch so one late click cannot become a permanent claim. `stats.rs`
+    prints it as `input wait X ms` (the window's maximum), and `examples/draw/main.rs` now installs
+    `fps::Fps` + `stats::Stats` — the demo that reported the lag had **no readout at all** before
+    this, while `mask_lab` and `demo_liquid_glass` had both.
+  - **Two candidates, each a measurement away — do not treat either as the cause.** (a) A click that
+    leaves a frame owed while `redraw_pending` stays false waits for the loop's idle poll
+    (`app/runner/slot.rs:26`, 500 ms) and the idle branch only asks for a redraw when an extension's
+    `on_idle` answers yes (`app/runner/lifecycle.rs:199`), which a demo with no extensions never
+    does. Note the trap in testing this: installing `fps` (as this pass did) gives the loop an
+    extension that wants idle frames, so the demo may get *faster* for a reason unrelated to the fix.
+    (b) The first interaction after an idle stretch compiles materials inline; `:289`'s synchronous
+    fallback count is still owed, and the zoom row above has a 17.9 ms drain inside a 25.2 ms max
+    frame that nothing yet attributes.
 
 ## p2
 

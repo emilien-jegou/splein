@@ -37,6 +37,18 @@ event, and without it a pinch remounts continuously.
     `dirtied_nodes`, `layout_visits`, `scene_ops`, `compile_ns`, `plan_ns`, `draw_calls`, `layers`,
     `raster_level` — not frame time, which this host cannot be trusted with.
   - Needs: `<plane>` — the arms need a camera to move.
+  - **Recorded 2026-12-16: the shape the arms have to reproduce.** A throwaway headless probe drove
+    the real `examples/draw` page (debug build, 1200 × 800, one rectangle; not a harness arm) and
+    read, per frame: **pan** 0.50 ms p50 / 98 % repaint / 1 command / 0 layers; **drag one shape**
+    3.74 ms p50, 8.2 p95, 10.1 max / **6 % repaint** / **11 commands and 6 surface draws**;
+    **wheel zoom** 4.22 p50 / 12.5 p95 / **25.2 max with 17.9 ms of drain in that frame**. Three
+    things for the `edit` and `zoom` arms to answer, none of them answered here: why a 6 %-damage
+    drag re-emits eleven commands (the page owns the dragged value, so every rebuild re-emits the
+    chrome — `perf-work.md`'s value-identity and no-op-rebuild items are its framework half), why
+    `dirtied_nodes` is ten for one moved rectangle while `reactive_bindings` is three, and what the
+    zoom frame spends 17.9 ms of drain on. The arms must also print `input_wait`
+    (`runtime/diagnostics.rs`), because the owner's report is a click that takes a second and the
+    frame table above cannot produce one.
 
 - [ ] 📊 **`frame.raster_level`** — the effective scale bucket a frame was rasterized at, printed by the
   encode census beside the pass split it already reports.

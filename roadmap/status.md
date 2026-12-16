@@ -208,6 +208,16 @@ lattice a lattice, and `naga_suites::mask::a_lattice_validates_and_composes_with
 against a rounded box. So the ledger is **39 rows — 167 open, 8 unverified, 42 deferred**, the row reads
 1 open, and what remains in it is the composer's one-lane-per-argument limitation.
 
+Re-counted 2026-12-16 with nothing moved, which is the point of the entry: the owner reported that
+`examples/draw` "takes more than 1 second to register the click sometimes", the canvas frame was
+measured for the first time (pan 0.50 ms, drag one rectangle 3.74 ms with 11 commands for 6 % damage,
+zoom 4.22 ms with a 25.2 ms max — a throwaway probe, recorded in `perf-work.md`'s latency item and in
+`canvas-window.md`'s `canvas_plane` item), and **no item was added, deleted or re-ranked**, because a
+measurement that rules the obvious causes out is not work. What landed with it is the counter the
+report needs: `FrameDiagnostics::input_wait`, four tests, `stats.rs` printing it as `input wait X ms`,
+and `examples/draw/main.rs` installing `fps::Fps` + `stats::Stats` — that demo had no readout at all
+while `mask_lab` had both. Totals are unchanged: **39 rows — 167 open, 8 unverified, 42 deferred**.
+
 ## Tags
 
 Every item carries one tag, written directly after its flag and before the bold title:
