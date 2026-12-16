@@ -1,0 +1,18 @@
+[package]
+name = "riode-icons-hugeicons-macros"
+version = "0.2.0"
+edition = "2021"
+publish = true
+description = "Internal — The Hugeicons shorthand: an icon name resolved to its SVG at expansion time, with the nearest names in the error"
+license.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = "2"
+
+[lints]
+workspace = true

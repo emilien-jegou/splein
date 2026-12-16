@@ -97,6 +97,15 @@ written rather than queued.
     screen-space chrome is a sibling. `<plane>` and `use_camera` ship today, so the page can be written
     from the tree; the world-unit half of it waits on `<node>`. It also owes the sentence that says
     what a reader should *not* expect to configure (no raster ladder, no settle).
+  - [ ] The icons page, from `svg.md`: `<Icon i="minus-sign" />` and the shorthand that is checked while
+    compiling — the name is a literal the macro resolves during expansion against 4 497 stems vendored
+    from `@hugeicons/static` 0.1.5 (MIT, © Hugeicons), so a typo is a build error printing the four
+    nearest names (`mniuss` → `minus-sign`, …) instead of a blank box. `size` is the square the mark is
+    drawn in and defaults to the set's own 24, so the 1.5 stroke lands where the designer put it; `tint`
+    is what the document's `currentColor` resolves to; and a caller needs `IconProps` and `Icon_attr` in
+    scope for the tag, which the generated component table cannot say.
+    - Gate: `icon_probe::the_tag_resolves_the_name_at_build_and_mounts` is the test the page names, and
+      its fences compile through `documentation_page_snippets`.
 
 ## The anchors page teaches placement, and the ref page stops lying, 2026-12-19
 

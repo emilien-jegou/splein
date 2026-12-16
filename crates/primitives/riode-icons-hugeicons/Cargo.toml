@@ -1,0 +1,19 @@
+[package]
+name = "riode-icons-hugeicons"
+version = "0.2.0"
+edition = "2021"
+publish = true
+description = "Internal — The Hugeicons icon set as a component, named by a shorthand the compiler checks"
+license.workspace = true
+
+[dependencies]
+# The `<svg>` element this component draws through, and the box it lands in.
+riode-primitives = { path = "..", version = "0.2.0" }
+riode-primitives-macros = { path = "../macros", version = "0.2.0" }
+riode-core = { path = "../../core/riode-core", version = "0.2.0" }
+riode-macros = { path = "../../core/riode-core/macros", version = "0.2.0" }
+# The shorthand and the set it resolves against.
+riode-icons-hugeicons-macros = { path = "../riode-icons-hugeicons-macros", version = "0.2.0" }
+
+[lints]
+workspace = true

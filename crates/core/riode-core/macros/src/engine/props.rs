@@ -965,6 +965,37 @@ fn attr_dispatch(
     }
 }
 
+/// How a string literal reaches one argument's setter.
+#[derive(Clone)]
+enum Lowering {
+    /// The literal is the value, as written.
+    Plain,
+    /// The literal goes through the argument's declared grammar, which lowers to the argument's type.
+    Value(TokenStream2),
+    /// A framework grammar on a plain argument: it lowers to the optional form, so there is nothing
+    /// it can hand a `&'static str` or a `f32`. The path is carried so the refusal can name it.
+    Refuse(String),
+}
+
+/// The grammar an argument declares, read as the lowering its literal takes.
+///
+/// A framework grammar (a single ident) names a module whose `__prop!` answers the *optional* form —
+/// that is how a framework grammar spells "not stated" — so it serves `Option<_>` and nothing else.
+/// Any path with a `::` is a macro the argument's author wrote, and lowers to whatever that argument
+/// holds.
+fn lowering(field: &Field) -> Lowering {
+    let Some(grammar) = &field.grammar else {
+        return Lowering::Plain;
+    };
+    if grammar.segments.len() > 1 {
+        return Lowering::Value(quote! { #grammar!($v) });
+    }
+    if field.optional {
+        return Lowering::Value(quote! { $syntax::#grammar::__prop!($v) });
+    }
+    Lowering::Refuse(grammar.to_token_stream().to_string())
+}
+
 fn append_declared_field_arms(
     arms: &mut Vec<TokenStream2>,
     fields: &[Field],
@@ -1008,19 +1039,25 @@ fn append_declared_field_arms(
             });
             continue;
         }
-        if let (true, Some(grammar)) = (field.optional, &field.grammar) {
-            if grammar.segments.len() == 1 {
-                // A framework grammar, resolved through the caller's syntax base.
+        let lowered = lowering(field);
+        match &lowered {
+            Lowering::Plain => {}
+            Lowering::Value(value) => {
                 arms.push(quote! {
                     (#f = $v:literal, syntax = $syntax:path, core = $core:ident) => {
-                        |__b| __b.#f($syntax::#grammar::__prop!($v))
+                        |__b| __b.#f(#value)
                     };
                 });
-            } else {
-                // A custom grammar macro, addressed as its author wrote it.
+            }
+            Lowering::Refuse(grammar) => {
+                let f_lit = riode_grammar::spelling::kebab(&f.to_string());
                 arms.push(quote! {
                     (#f = $v:literal, syntax = $syntax:path, core = $core:ident) => {
-                        |__b| __b.#f(#grammar!($v))
+                        ::core::compile_error!(::core::concat!(
+                            "view!: `", #f_lit, "` parses through the framework grammar `", #grammar,
+                            "`, which lowers to the optional form — declare the argument `Option<_>`, \
+                             or name a macro of your own"
+                        ))
                     };
                 });
             }
@@ -1037,20 +1074,16 @@ fn append_declared_field_arms(
             continue;
         }
         let when = format_ident!("__when_{}", f);
-        if let (true, Some(grammar)) = (field.optional, &field.grammar) {
-            if grammar.segments.len() == 1 {
+        match &lowered {
+            Lowering::Plain => {}
+            Lowering::Value(value) => {
                 arms.push(quote! {
                     (#f = $v:literal, when = $c:expr, marker = $marker:ty, syntax = $syntax:path, core = $core:ident) => {
-                        |__b| __b.#when($c, $syntax::#grammar::__prop!($v))
-                    };
-                });
-            } else {
-                arms.push(quote! {
-                    (#f = $v:literal, when = $c:expr, marker = $marker:ty, syntax = $syntax:path, core = $core:ident) => {
-                        |__b| __b.#when($c, #grammar!($v))
+                        |__b| __b.#when($c, #value)
                     };
                 });
             }
+            Lowering::Refuse(_) => {}
         }
         arms.push(quote! {
             (#f = $v:expr, when = $c:expr, marker = $marker:ty, syntax = $syntax:path, core = $core:ident) => {

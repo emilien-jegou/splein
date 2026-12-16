@@ -1283,6 +1283,7 @@ version = "0.2.0"
 dependencies = [
  "riode-devkit",
  "riode-engine-wgpu",
+ "riode-icons-hugeicons",
 ]
 
 [[package]]
@@ -4668,6 +4669,26 @@ dependencies = [
  "proc-macro2",
  "quote",
  "riode-grammar",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "riode-icons-hugeicons"
+version = "0.2.0"
+dependencies = [
+ "riode-core",
+ "riode-icons-hugeicons-macros",
+ "riode-macros",
+ "riode-primitives",
+ "riode-primitives-macros",
+]
+
+[[package]]
+name = "riode-icons-hugeicons-macros"
+version = "0.2.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
  "syn 2.0.119",
 ]
 

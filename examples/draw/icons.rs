@@ -1,22 +1,23 @@
-// Responsibility: The demo's icon set — five files exactly as Hugeicons ships them.
+// Responsibility: The demo's five marks — the Hugeicons set's own documents, named while compiling.
 
-//! A mark is a **document**, not a path: the file's own bytes, handed to `<svg src=…>`, which parses
-//! them once and paints the curves.
+//! A mark is a **document the engine draws**, not a path this crate re-types: `<Icon i="plus-sign" />`
+//! resolves the name during expansion, reads the vendor's file, and hands the markup to the `<svg>`
+//! element, which parses it once and paints the curves.
 //!
-//! **The bytes are the vendor's, unmodified** (`assets/hugeicons/README.md` says which package, and how
-//! to refresh them). Nothing is re-typed, re-expressed or re-scaled, so a difference between what the
-//! bench paints and what the file says is an engine defect — which is what makes the bench worth
-//! looking at.
+//! **The bytes are Hugeicons'**, from `@hugeicons/static` 0.1.5 (MIT, © Hugeicons) — vendored inside
+//! `riode-icons-hugeicons`, not copied here. Nothing is re-typed, re-expressed or re-scaled, so a
+//! difference between what the bench paints and what the vendor's file says is an engine defect,
+//! which is what makes the bench worth looking at.
 //!
-//! Two consequences of that choice:
-//!
-//! - **The ink is the file's.** These documents state `stroke="#141B34"` rather than `currentColor`, so
-//!   no `tint` reaches them; a mark that should follow the theme is a file that says `currentColor`,
-//!   and the element resolves it. The chrome therefore takes no tint for its icons at all.
-//! - **The geometry is the file's.** A 24-unit `viewBox` in a 24-point box is one unit per point, and
-//!   the same file in a 48-point box would be the same drawing at twice the size, pen included.
+//! **The ink is the theme's.** The vendor writes `#141B34` and its own component data writes
+//! `currentColor` for the same mark, so the shorthand states `currentColor` and the element resolves
+//! it — the default `tint` is that same `#141B34`, so the chrome looks exactly as the file says.
 
 use riode::prelude::*;
+// A tag is lowered through two names: its props record and its attribute dispatch. So `<HugeIcon>` is
+// `HugeIconProps` and `HugeIcon_attr` here, and `Icon` stays the chrome's own vocabulary — one word
+// per button — instead of being shadowed by the engine's.
+use riode_icons_hugeicons::{IconProps as HugeIconProps, Icon_attr as HugeIcon_attr};
 
 /// The box a mark is authored in, in points — Hugeicons draws every icon in a 24-unit `viewBox`.
 pub const UNIT: f32 = 24.0;
@@ -47,27 +48,20 @@ impl Icon {
             Self::Trash => "Clear the board",
         }
     }
-
-    /// The mark's file, exactly as it ships — read and validated while compiling.
-    ///
-    /// `include_svg!` parses the document at expansion time with the same parser the element runs, so a
-    /// broken or missing asset is a build error here rather than a blank button on first paint.
-    pub fn markup(self) -> &'static str {
-        match self {
-            Self::Shapes => include_svg!("assets/hugeicons/shapes.svg"),
-            Self::Plus => include_svg!("assets/hugeicons/plus-sign.svg"),
-            Self::Minus => include_svg!("assets/hugeicons/minus-sign.svg"),
-            Self::Focus => include_svg!("assets/hugeicons/center-focus.svg"),
-            Self::Trash => include_svg!("assets/hugeicons/delete-02.svg"),
-        }
-    }
 }
 
 /// One mark in its box, at the size the chrome gives it.
 ///
-/// No tint: the file states its ink, and a `tint` on a document that does not say `currentColor` would
-/// be a prop that silently does nothing.
+/// Each name is a **literal at the call site**, so every one of them is resolved and read while this
+/// crate compiles: a misspelt mark is a build error naming the nearest icons, not a blank button
+/// found on screen.
 #[component]
 pub fn Glyph(icon: Icon) -> impl IntoElement {
-    view! { <svg src={icon.markup()} w=UNIT h=UNIT /> }
+    match icon {
+        Icon::Shapes => view! { <HugeIcon i="shapes" size=UNIT /> }.into_element(),
+        Icon::Plus => view! { <HugeIcon i="plus-sign" size=UNIT /> }.into_element(),
+        Icon::Minus => view! { <HugeIcon i="minus-sign" size=UNIT /> }.into_element(),
+        Icon::Focus => view! { <HugeIcon i="center-focus" size=UNIT /> }.into_element(),
+        Icon::Trash => view! { <HugeIcon i="delete-02" size=UNIT /> }.into_element(),
+    }
 }

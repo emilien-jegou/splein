@@ -11,6 +11,8 @@ members = [
   "crates/primitives/vocabulary",
   "crates/primitives/macros",
   "crates/primitives/image-task",
+  "crates/primitives/riode-icons-hugeicons",
+  "crates/primitives/riode-icons-hugeicons-macros",
   "crates/riode",
   "crates/primitives",
   "crates/core/riode-core/macros",
