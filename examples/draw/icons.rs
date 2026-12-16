@@ -16,8 +16,10 @@
 //! `paths.rs` is the gate: it parses every mark and the whole shape catalogue and exits non-zero on
 //! the first one the parser refuses, which is the check that would have caught the arcs.
 
-use riode::foundation::path::Cap;
+use riode::foundation::path::{Cap, PathData};
 use riode::prelude::*;
+
+use super::art;
 
 /// One mark in the chrome.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,7 +51,7 @@ impl Icon {
     /// The mark, as one path in a 24 × 24 unit box.
     pub fn path(self) -> &'static str {
         match self {
-            Self::Shapes => "M4 8C6.20914 8 8 6.20914 8 4C8 3.2722 8 2.90829 8.02385 2.80107C8.13266 2.31172 8.28121 2.16103 8.76894 2.0452C8.87582 2.01982 9.08666 2.01679 9.50835 2.01074C10.2571 2 11.084 2 12 2C13.3714 2 14.5433 2 15.5518 2.03606C15.9598 2.05065 16.1639 2.05794 16.2867 2.09469C16.7096 2.22123 16.8563 2.37333 16.9677 2.80046C17 2.92452 17 3.28301 17 4C17 6.20914 18.7909 8 21 8C21.4931 8 21.963 8.34313 21.9759 8.83609C22 9.75428 22 10.8009 22 12C22 12.916 22 13.7429 21.9893 14.4916C21.9832 14.9133 21.9802 15.1242 21.9548 15.2311C21.839 15.7188 21.6883 15.8673 21.1989 15.9762C21.0917 16 20.7278 16 20 16C17.7909 16 16 17.7909 16 20C16 20.7278 16 21.0917 15.9762 21.1989C15.8673 21.6883 15.7188 21.839 15.2311 21.9548C15.1242 21.9802 14.9133 21.9832 14.4917 21.9893C13.7429 22 12.916 22 12 22C11.084 22 10.2571 22 9.50835 21.9893C9.08666 21.9832 8.87582 21.9802 8.76894 21.9548C8.28121 21.839 8.13266 21.6883 8.02385 21.1989C8 21.0917 8 20.7278 8 20C8 17.7909 6.20914 16 4 16C3.27219 16 2.90829 16 2.80106 15.9762C2.31172 15.8673 2.16103 15.7188 2.0452 15.2311C2.01982 15.1242 2.01679 14.9133 2.01074 14.4916C2 13.7429 2 12.916 2 12C2 11.084 2 10.2571 2.01074 9.50835C2.01679 9.08666 2.01982 8.87582 2.0452 8.76894C2.16103 8.28121 2.31172 8.13266 2.80107 8.02385C2.90829 8 3.2722 8 4 8Z",
+            Self::Shapes => "M2.5 12C2.5 7.522 2.5 5.282 3.891 3.891C5.282 2.5 7.521 2.5 12 2.5C16.478 2.5 18.718 2.5 20.109 3.891C21.5 5.282 21.5 7.521 21.5 12C21.5 16.478 21.5 18.718 20.109 20.109C18.718 21.5 16.479 21.5 12 21.5C7.522 21.5 5.282 21.5 3.891 20.109C2.5 18.718 2.5 16.479 2.5 12Z",
             Self::Plus => "M12 4V20M20 12H4",
             Self::Minus => "M20 12L4 12",
             Self::Focus => "M21 7.73735C20.9133 5.98847 20.654 4.89808 19.8783 4.12242C19.1026 3.34675 18.0121 3.08746 16.2632 3.00079M3 7.73656C3.08668 5.98769 3.34598 4.8973 4.1217 4.12163C4.89741 3.34596 5.98786 3.08667 7.73684 3M21 16.2627C20.9133 18.0115 20.654 19.1019 19.8783 19.8776C19.1026 20.6533 18.0121 20.9125 16.2632 20.9992M3 16.2634C3.08668 18.0123 3.34598 19.1027 4.1217 19.8784C4.89741 20.654 5.98786 20.9133 7.73684 21 M11.9922 9V15M15 11.9941L9 11.9941",
@@ -64,11 +66,17 @@ fn stroke(size: f32, weight: f32) -> f32 {
 }
 
 /// One icon, drawn at `size` points in `tint`.
+///
+/// The mark is authored in a 24-unit box and scaled into the box the caller asked for: a `<vec>` has
+/// no stretch of its own, so without [`art::fit`] every icon would paint at 24 points whatever `size`
+/// says — the 12-point marks in the chrome came out 24 points wide, twice their box.
 #[component]
 pub fn Glyph(icon: Icon, size: f32, tint: Color, weight: f32) -> impl IntoElement {
-    let d = icon.path();
+    let path = PathData::parse(icon.path()).expect("icons parse; `draw_paths` is the gate");
     let stroke = PathStroke::new(stroke(size, weight), tint).capped(Cap::Round);
     view! {
-        <vec w=size h=size d=d stroke=stroke />
+        <g w=size h=size transform={art::fit(&path, size, size)}>
+            <vec w=size h=size d={icon.path()} stroke=stroke />
+        </g>
     }
 }

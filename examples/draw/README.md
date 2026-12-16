@@ -46,12 +46,13 @@ rebuilt when the camera moves.
 | `controls.rs` | the zoom bar and the button that opens the picker |
 | `picker.rs` | the card of marks |
 | `shapes.rs` | the fifteen-mark catalogue |
+| `art.rs` | how a path lands in a box: the fit transform, and its tests |
 | `icons.rs` | five Hugeicons paths, drawn by one glyph leaf |
 | `chrome.rs` | the palette, the icon button, the pill, the card shadow |
-| `probe.rs` | headless smoke test: mounts, creates, moves, resizes, zooms, hovers, clears |
+| `probe.rs` | headless smoke test: mounts, creates, moves, resizes, zooms, hovers, clears, reloads |
 | `paths.rs` | the parse gate: every icon and every mark is accepted by the path parser |
 
-## Three rules this demo learned the hard way
+## Four rules this demo learned the hard way
 
 - **Icons and marks are cubics.** The path parser refuses arcs (`A`), so the Hugeicons sources are
   vendored and their `circle`/`rect`/`line` primitives are converted to cubics — a `circle` is four
@@ -60,8 +61,14 @@ rebuilt when the camera moves.
   children is a flow node, and its subtree is rebuilt without re-creating what is already painted; a
   `use_signal` owned inside the card is a slot disposed while its cells still read the handle
   (`stale SignalId`). The page owns the hover index, and the card is a pure function of it.
+- **A `<vec>` paints in its own units; the box only sizes its ink.** The wgpu sink tessellates the
+  path in path coordinates and applies the node's transform — it never stretches the path onto the
+  element's `rect`, whatever the leaf's header says. So a path that must fill an arbitrary box needs
+  a `fit` transform (on a wrapper `<g>`, since a leaf has none), which `art.rs` builds and tests. This
+  is why shapes did not resize with their box, why the picker's marks overflowed their cells, and why
+  every icon painted at 24 points whatever size was asked for.
 - **A group's linear transform is applied about its box centre** (`LayoutNode::effective_transform`),
-  not its origin. The world carrier is therefore zero-sized: with no extent its centre is the origin,
-  so `projection` can stay a function of the camera alone — world `p` lands at `(p − origin) · zoom`
-  with no viewport-size term to thread. A full-bleed carrier scales about the middle of the board
-  instead, and every conversion in the UI would have to subtract that.
+  not its origin: a `scale` on a full-bleed `w × h` carrier is `T(c)·S·T(−c)` with `c = (w/2, h/2)`,
+  so a plain projection lands everything `c·(1 − zoom)` off — invisible at 100 %, drifting further the
+  more you zoom. `projection(camera, size)` cancels it in the translate, and the carrier has to be
+  full-bleed: a zero-sized carrier is culled before it emits a path at all.

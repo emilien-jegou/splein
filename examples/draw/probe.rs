@@ -143,9 +143,23 @@ fn main() {
         engine.absolute_rect("shape-0").is_none(),
         "the clear button empties the board"
     );
-    println!(
-        "probe done: the page mounts, creates, selects, moves, resizes, zooms, hovers and clears"
-    );
+    // Hot reload: the root factory re-runs under the same stable scope, so the page's state is
+    // recalled and the reconciler patches what changed. The state must survive *and* the chrome must
+    // still work afterwards — a component rebuilt over stale handles reads a disposed slot.
+    let factory_runtime = Rc::clone(&runtime);
+    engine.set_root_factory(Rc::new(move || {
+        let cx = Cx::new(Rc::clone(&factory_runtime));
+        cx.enter_keyed("root", draw::Page)
+    }));
+    engine.queue_full_reload();
+    settle(&mut engine);
+    click(&mut engine, "add-shape");
+    let card = engine
+        .absolute_rect("picker")
+        .expect("the picker still opens after a reload");
+    println!("after reload: picker at {:?}", (card.x, card.y));
+    click(&mut engine, "add-shape");
+    println!("probe done: the page mounts, creates, selects, moves, resizes, zooms, hovers, clears and reloads");
 }
 
 /// Runs frames until the tree has settled.

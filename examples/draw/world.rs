@@ -19,28 +19,30 @@ use super::shapes::*;
 
 /// The world → viewport projection, as the transform the world group carries.
 ///
+/// Wanted: world `p` on viewport pixel `(p − origin) · zoom`. Written over `size`, because the engine
+/// applies a node's linear transform about its **box centre** (`LayoutNode::effective_transform`):
+/// a `scale` on a `w × h` carrier is `T(c)·S·T(−c)` with `c = (w/2, h/2)`, so a matrix that is the
+/// plain projection lands everything `c·(1 − zoom)` off, drifting further the more you zoom and
+/// invisible at 100 %. The translate below cancels it, which is the whole correction:
+/// `tx = (zoom − 1)·w/2 − origin.x·zoom`.
+///
 /// The multiply runs in `f64` and the cast comes last: that ordering is the rebase, and it is why a
 /// shape a hundred million units out would still land on the right pixel.
-///
-/// The linear part is applied about the carrier's **box centre** (`LayoutNode::effective_transform`),
-/// which is why [`World`]'s group is zero-sized: a box of no extent has its centre on the origin, so
-/// the matrix below means what it says — world `p` lands at `(p - origin) · zoom`, with no
-/// viewport-size term to thread and nothing to know about the board's width. A full-bleed carrier
-/// would scale about the middle of the board instead, and every conversion in the UI would have to
-/// subtract that.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "a viewport coordinate is a pixel; the world magnitude was multiplied in f64 first"
 )]
-pub fn projection(camera: Camera) -> Transform {
+pub fn projection(camera: Camera, size: (f32, f32)) -> Transform {
     let zoom = f64::from(camera.zoom);
+    let half_w = f64::from(size.0) * 0.5;
+    let half_h = f64::from(size.1) * 0.5;
     Transform {
         a: camera.zoom,
         b: 0.0,
         c: 0.0,
         d: camera.zoom,
-        tx: (-camera.origin.x * zoom) as f32,
-        ty: (-camera.origin.y * zoom) as f32,
+        tx: ((zoom - 1.0) * half_w - camera.origin.x * zoom) as f32,
+        ty: ((zoom - 1.0) * half_h - camera.origin.y * zoom) as f32,
     }
 }
 
@@ -98,6 +100,10 @@ pub fn World(
     selected: Signal<Option<usize>>,
     move_from: Signal<Option<(f64, f64)>>,
 ) -> impl IntoElement {
+    // The carrier's own box, which the projection has to know about: the transform is applied about
+    // its centre, and the board fills the window. Read inside the memo, so a resize re-derives the
+    // matrix on the paint drain instead of rebuilding this component.
+    let size = use_window_size();
     let segment = ChildSegment::Dynamic(Rc::new(move || {
         shapes
             .get()
@@ -157,9 +163,12 @@ pub fn World(
             absolute
             left=0.0
             top=0.0
-            w=0.0
-            h=0.0
-            transform={use_memo(move || projection(camera.get()))}
+            w="fill"
+            h="fill"
+            transform={use_memo(move || {
+                let view = size.get();
+                projection(camera.get(), (view.w, view.h))
+            })}
         />
     }
     .child_segments(vec![segment])

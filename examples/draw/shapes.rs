@@ -1,6 +1,12 @@
 // Responsibility: The shape catalogue — the fifteen marks the picker offers and the board stores.
 
+use riode::foundation::path::{Cap, PathData};
 use riode::prelude::*;
+
+use super::art;
+
+/// A stroked mark's weight, in world units — constant as the box is dragged, like a pen.
+const LINE_WEIGHT: f32 = 3.0;
 
 /// One shape the demo can place.
 ///
@@ -64,32 +70,32 @@ impl ShapeKind {
     /// The mark, drawn in a 100 × 100 unit box.
     pub fn path(self) -> &'static str {
         match self {
-            Self::Line => "M 14 86 L 86 14",
-            Self::Arrow => "M 16 84 L 84 16 L 52 16 M 84 16 L 84 48",
-            Self::Curve => "M 16 84 C 16 30 60 16 84 16",
-            Self::Square => "M 8 8 L 92 8 L 92 92 L 8 92 Z",
+            Self::Line => "M 0 100 L 100 0",
+            Self::Arrow => "M 0 100 L 100 0 M 58 0 L 100 0 L 100 42",
+            Self::Curve => "M 0 100 C 0 26 100 74 100 0",
+            Self::Square => "M 0 0 L 100 0 L 100 100 L 0 100 Z",
             Self::RoundSquare => {
-                "M 34 8 L 66 8 Q 92 8 92 34 L 92 66 Q 92 92 66 92 L 34 92 Q 8 92 8 66 L 8 34 Q 8 8 34 8 Z"
+                "M 30 0 L 70 0 Q 100 0 100 30 L 100 70 Q 100 100 70 100 L 30 100 Q 0 100 0 70 L 0 30 Q 0 0 30 0 Z"
             }
             // Four cubics, not two arcs: the parser refuses `A` by name, and the 0.5523 factor is
             // the standard circle-to-cubic approximation. `draw_paths` is the gate that caught this.
             Self::Circle => {
-                "M 94 50 C 94 74.3 74.3 94 50 94 C 25.7 94 6 74.3 6 50 C 6 25.7 25.7 6 50 6 C 74.3 6 94 25.7 94 50 Z"
+                "M 100 50 C 100 77.6 77.6 100 50 100 C 22.4 100 0 77.6 0 50 C 0 22.4 22.4 0 50 0 C 77.6 0 100 22.4 100 50 Z"
             }
-            Self::Triangle => "M 50 8 L 94 92 L 6 92 Z",
-            Self::RightTriangle => "M 10 8 L 10 92 L 92 92 Z",
-            Self::ArrowRight => "M 8 38 L 58 38 L 58 16 L 92 50 L 58 84 L 58 62 L 8 62 Z",
+            Self::Triangle => "M 50 0 L 100 100 L 0 100 Z",
+            Self::RightTriangle => "M 0 0 L 0 100 L 100 100 Z",
+            Self::ArrowRight => "M 0 34 L 56 34 L 56 0 L 100 50 L 56 100 L 56 66 L 0 66 Z",
             Self::DoubleArrow => {
-                "M 6 50 L 30 22 L 30 40 L 70 40 L 70 22 L 94 50 L 70 78 L 70 60 L 30 60 L 30 78 Z"
+                "M 0 50 L 28 12 L 28 34 L 72 34 L 72 12 L 100 50 L 72 88 L 72 66 L 28 66 L 28 88 Z"
             }
-            Self::Diamond => "M 50 6 L 94 50 L 50 94 L 6 50 Z",
+            Self::Diamond => "M 50 0 L 100 50 L 50 100 L 0 50 Z",
             Self::Bubble => {
-                "M 16 10 L 84 10 Q 94 10 94 22 L 94 62 Q 94 74 84 74 L 46 74 L 26 92 L 26 74 L 16 74 Q 6 74 6 62 L 6 22 Q 6 10 16 10 Z"
+                "M 14 0 L 86 0 Q 100 0 100 16 L 100 66 Q 100 82 86 82 L 50 82 L 24 100 L 24 82 L 14 82 Q 0 82 0 66 L 0 16 Q 0 0 14 0 Z"
             }
-            Self::Document => "M 18 8 L 62 8 L 82 30 L 82 92 L 18 92 Z M 62 8 L 62 30 L 82 30",
-            Self::Pentagon => "M 50 6 L 94 40 L 78 92 L 22 92 L 6 40 Z",
+            Self::Document => "M 12 0 L 68 0 L 100 34 L 100 100 L 12 100 Z M 68 0 L 68 34 L 100 34",
+            Self::Pentagon => "M 50 0 L 100 38 L 81 100 L 19 100 L 0 38 Z",
             Self::Star => {
-                "M 50 6 L 62 38 L 96 40 L 70 62 L 78 96 L 50 76 L 22 96 L 30 62 L 4 40 L 38 38 Z"
+                "M 50 0 L 64 35 L 100 38 L 72 62 L 80 100 L 50 78 L 20 100 L 28 62 L 0 38 L 36 35 Z"
             }
         }
     }
@@ -140,16 +146,31 @@ impl ShapeKind {
 }
 
 /// One mark at one size, in the shared shape blue.
+///
+/// The path is authored in a 100-unit box and *scaled* into the box it is given: a `<vec>` paints in
+/// its own units, so without [`fit`] a shape would stay the size it was drawn while its box grew —
+/// which is exactly what a canvas cannot have. A stroked mark states its weight in box units and
+/// divides by the scale, so a line stays a line when the box is dragged wide.
 #[component]
 pub fn ShapeMark(kind: ShapeKind, w: f32, h: f32, tint: Color) -> impl IntoElement {
-    let d = kind.path();
+    let path =
+        PathData::parse(kind.path()).expect("the catalogue parses; `draw_paths` is the gate");
+    let transform = art::fit(&path, w, h);
+    // The scale rides on a wrapper: a `<vec>` is a leaf and has no transform of its own. The wrapper's
+    // box is the vec's box, which is what `art::fit` corrects the engine's centre-based scale for.
     if kind.stroked() {
+        let weight = art::stroke_width(art::fit_scale(&path, w), LINE_WEIGHT);
+        let ink = PathStroke::new(weight, tint).capped(Cap::Round);
         view! {
-            <vec w=w h=h d=d stroke=(w.min(h) * 0.028, tint) />
+            <g w=w h=h transform=transform>
+                <vec w=w h=h d={kind.path()} stroke=ink />
+            </g>
         }
     } else {
         view! {
-            <vec w=w h=h d=d fill=tint />
+            <g w=w h=h transform=transform>
+                <vec w=w h=h d={kind.path()} fill=tint />
+            </g>
         }
     }
 }
