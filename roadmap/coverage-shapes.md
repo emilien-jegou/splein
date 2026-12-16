@@ -36,14 +36,31 @@ Constraints that still bind, so the items stay decidable:
   - Why: this is the spelling the canvas needs for a clip container — a shape whose children are nested
     inside it — and it is the one thing the coverage vocabulary cannot do yet. Nothing warns: the mask
     is present, the shader runs, and the picture is wrong exactly where a child is.
-  - Where: `foundation/layer_paint.rs::requires_isolation` does not look at `mask`; the decision that
-    consumes it is `pipeline/compile/hierarchy.rs::layer_decision`. The rule to add is "a mask on a node
-    with children isolates", decided by the tree, not by a flag on the prop.
-  - Gate: a probe over the compiled scene — a `<g mask>` with a child emits an isolated layer and its
-    cut lands in the composite phase; the same mask on a childless `<g fill=>` stays in-pass and emits
-    no layer at all, which is the zero-cost half the canvas depends on.
-  - Leaves: whether a mask *also* cuts a group's own fill when it isolates. Both answers are defensible
-    and the picture differs; the item lands the isolation and names the answer it chose.
+  - Where: two places, and the second is why this is not a one-liner. `layer_decision`
+    (`pipeline/compile/hierarchy.rs`) gains `paint.mask.is_some() && has_children` as a reason to
+    isolate — it already takes `node_has_layer` and `has_context_child`, so the child count is the one
+    fact to thread. The cut then has to move with it: `compose/composition/masks::phase` picks the
+    phase by asking whether `paint.composite` is non-empty, because a composite chain was the only way
+    a bundle could reach a layer. A mask-caused layer has no such chain, so the mask would open a layer
+    and then cut the *surface* inside it — children still unclipped, which is the same bug one layer
+    deeper. The phase fact has to come from the tree, not be inferred from the chain.
+  - Decision: the mask cuts **the last thing the node produces**. A node that paints only a surface
+    produces a surface, so it is cut in-pass and costs no target — the zero-cost half the canvas
+    depends on. A node with children produces a layer, so it is cut at the composite, over the whole
+    content, children included. Exactly one phase, never both: cutting twice squares the coverage and
+    a partially transparent mask then shows.
+  - Options for the phase fact, cheapest first: **(a)** `BeginLayer` already carries the `LayerPaint`
+    (`scene/command.rs`), so the command can carry the answer the tree computed, and the engine's
+    composer reads it instead of asking the chain; **(b)** a fact on `LayerPaint` — honest, but every
+    struct literal in the tree breaks for a flag the tree computes; **(c)** synthesise an identity
+    composite pass so the existing "chain non-empty" test answers right — refused, it is a pass that
+    exists to tell the composer something the command should say.
+  - Gate: a probe over the compiled scene — a `<g mask>` with a child emits `BeginLayer` and the
+    composite program contains `mask_cov` while its surface program does not; the same mask on a
+    childless `<g fill=>` emits no layer and cuts at the surface. A naga test pins both phase answers
+    for one paint, which is the pair that must never disagree.
+  - Neighbour: `PushClip` cuts a rect on the axes it states, so there is no *shaped* container clip to
+    reach for instead — a masked group is the only form that can clip children to an outline.
 
 - [ ] ⚡ **The catalogue paints as coverage** — nine of `examples/draw`'s fifteen marks are now one masked
   surface each (`ShapeMark` hands a silhouette to `MaskedMark`; `draw_probe` still passes its geometry
