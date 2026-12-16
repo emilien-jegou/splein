@@ -29,11 +29,13 @@ Text on the canvas, a sidebar, a titlebar, layers, grouping, undo, filtering, mi
 that is not a shape. The canvas implementation is not finished, so the demo is the *core*: if a
 feature is missing it is because the engine does not have it yet, not because the demo left it out.
 
-The camera is threaded by hand. `Camera` is the real `foundation::Camera` (f64 origin, `f32` zoom,
-`zoom_at` taking the camera it replaces so notches compose), but the tree has no `<plane>` yet, so
-`world.rs` writes `transform={camera.map(projection)}` itself and derives the grid and the selection
-from the camera in child segments. Nothing is virtualised: every shape is mounted, and the dot grid is
-rebuilt when the camera moves.
+The board is a `<plane camera=camera>`. `Camera` is the real `foundation::Camera` (f64 origin, `f32`
+zoom, `zoom_at` taking the camera it replaces so notches compose) and the plane projects the subtree
+with it, so `world.rs` states *what* space its children are in rather than writing a matrix. The grid
+and the selection still derive from the camera in child segments, and shapes are still placed with
+`f32` `left`/`top` — world-unit placement on `<node>`, and the view that answers "where on screen", are
+not engine surface yet. Nothing is virtualised: every shape is mounted, and the dot grid is rebuilt
+when the camera moves.
 
 ## Where the pieces are
 
@@ -96,6 +98,8 @@ rebuilt when the camera moves.
   every icon painted at 24 points whatever size was asked for.
 - **A group's linear transform is applied about its box centre** (`LayoutNode::effective_transform`),
   not its origin: a `scale` on a full-bleed `w × h` carrier is `T(c)·S·T(−c)` with `c = (w/2, h/2)`,
-  so a plain projection lands everything `c·(1 − zoom)` off — invisible at 100 %, drifting further the
-  more you zoom. `projection(camera, size)` cancels it in the translate, and the carrier has to be
-  full-bleed: a zero-sized carrier is culled before it emits a path at all.
+  so a matrix written by hand lands everything `c·(1 − zoom)` off — invisible at 100 %, drifting
+  further the more you zoom. The demo cancelled it itself until `Camera::plane_transform` took the
+  arithmetic over, and that is the whole reason a plane carries a camera instead of a `transform`: the
+  correction needs the box, which only layout knows. The projection carrier also has to be full-bleed
+  either way — a zero-sized carrier is culled before it emits a path at all.

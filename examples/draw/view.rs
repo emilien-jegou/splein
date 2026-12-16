@@ -20,7 +20,7 @@ use super::chrome::*;
 
 #[component]
 pub fn Page() -> impl IntoElement {
-    let camera = use_signal(Camera::IDENTITY);
+    let camera = use_camera(Camera::IDENTITY);
     let shapes = use_signal(Vec::new());
     let selected = use_signal(None::<usize>);
     let picker = use_signal(false);

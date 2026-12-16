@@ -2,10 +2,10 @@
 // composition of the three layers it holds.
 
 //! The board is the canvas tester, so it is built the way the crate is heading: a `Camera` value, a
-//! transform written from it once (`world::projection`), and children placed in **world** units inside
-//! the group that carries it. Nothing here is a special container yet — that is what `<plane>` will
-//! become — so the camera is threaded by hand and the conversions are the demo's own. The shapes of
-//! the calls are the ones the spec freezes: a camera operation takes the camera it replaces
+//! `<plane camera=camera>` that projects what is inside it, and children placed in **world** units
+//! under that plane. The conversions are still the demo's own — there is no view that answers "where
+//! on screen", and no `<node>` to take a world position — but the projection is not. The shapes of the
+//! calls are the ones the spec freezes: a camera operation takes the camera it replaces
 //! (`camera.set(c.zoom_at(point, factor))`), so consecutive wheel notches compose.
 //!
 //! Six interactions, and nothing else: create, select, move, resize, pan/zoom, and reset. A drag on

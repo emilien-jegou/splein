@@ -4,8 +4,9 @@
 //! Nothing here owns the document. The camera and the shapes are the page's signals, and every layer
 //! derives what it draws from them: a `use_memo` over the signals a layer reads *is* its subscription,
 //! so panning redraws the grid and moving a shape redraws that shape, without either layer asking
-//! anyone. The day `<plane>` lands, this file is what it absorbs — a projected subtree, a
-//! viewport-space grid and a screen-space selection are the three things a plane has to compose.
+//! anyone. The plane absorbs the first of the three things this file composes — a projected subtree,
+//! a viewport-space grid and a screen-space selection; the other two are still derived here, from the
+//! camera, because no view publishes a plane's projection yet.
 //!
 //! Lists are the DSL's keyed `for`, never a hand-assembled `ChildSegment`: the loop keys each row by
 //! its own identity, so adding a shape builds one row and leaves the others' nodes, layout and hook
@@ -16,39 +17,15 @@ use riode::prelude::*;
 use super::chrome::*;
 use super::shapes::*;
 
-/// The world → viewport projection, as the transform the world group carries.
-///
-/// Wanted: world `p` on viewport pixel `(p − origin) · zoom`. Written over `size`, because the engine
-/// applies a node's linear transform about its **box centre** (`LayoutNode::effective_transform`):
-/// a `scale` on a `w × h` carrier is `T(c)·S·T(−c)` with `c = (w/2, h/2)`, so a matrix that is the
-/// plain projection lands everything `c·(1 − zoom)` off, drifting further the more you zoom and
-/// invisible at 100 %. The translate below cancels it, which is the whole correction:
-/// `tx = (zoom − 1)·w/2 − origin.x·zoom`.
-///
-/// The multiply runs in `f64` and the cast comes last: that ordering is the rebase, and it is why a
-/// shape a hundred million units out would still land on the right pixel.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a viewport coordinate is a pixel; the world magnitude was multiplied in f64 first"
-)]
-pub fn projection(camera: Camera, size: (f32, f32)) -> Transform {
-    let zoom = f64::from(camera.zoom);
-    let half_w = f64::from(size.0) * 0.5;
-    let half_h = f64::from(size.1) * 0.5;
-    Transform {
-        a: camera.zoom,
-        b: 0.0,
-        c: 0.0,
-        d: camera.zoom,
-        tx: ((zoom - 1.0) * half_w - camera.origin.x * zoom) as f32,
-        ty: ((zoom - 1.0) * half_h - camera.origin.y * zoom) as f32,
-    }
-}
-
-/// The world group: one transform, and every shape placed in world units inside it.
+/// The plane: every shape, placed in world units, projected through the page's camera.
 ///
 /// A shape answers two gestures and nothing else — a press selects it, a drag moves it. Resizing is
 /// the handles' business (`Selection`), because a handle is a screen-space target and a shape is not.
+///
+/// The projection is the engine's now: `<plane camera=camera>` states *what* space the children are
+/// in, and the matrix is resolved where the box is known. The demo used to derive it in a memo —
+/// `(p − origin)·zoom`, corrected for the centre the engine scales about — which is work no app should
+/// have to redo, and the thing to look at when a canvas drifts as it zooms.
 #[component]
 pub fn World(
     camera: Signal<Camera>,
@@ -56,16 +33,8 @@ pub fn World(
     selected: Signal<Option<usize>>,
     move_from: Signal<Option<(f64, f64)>>,
 ) -> impl IntoElement {
-    // The carrier's own box, which the projection has to know about: the transform is applied about
-    // its centre, and the board fills the window. Read inside the memo, so a resize re-derives the
-    // matrix on the paint drain instead of rebuilding this component.
-    let view = use_window_size();
-    let transform = use_memo(move || {
-        let view = view.get();
-        projection(camera.get(), (view.w, view.h))
-    });
     view! {
-        <g key="world" absolute left=0.0 top=0.0 w="fill" h="fill" transform=transform>
+        <plane key="world" absolute left=0.0 top=0.0 w="fill" h="fill" camera=camera>
             for (index, shape) in shapes key={|shape: &Placed| shape.id} {
                 <g
                     key="mark"
@@ -86,7 +55,7 @@ pub fn World(
                     />
                 </g>
             }
-        </g>
+        </plane>
     }
 }
 
