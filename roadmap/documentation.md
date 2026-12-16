@@ -83,6 +83,11 @@ written rather than queued.
     split one story.
   - [!] If files ever join the clipboard, the payload section stops saying "text or a picture" in three
     places on that page.
+  - [ ] The SVG page, from `svg.md`: `<svg viewBox=…>` with inline markup or `include_svg!`, the one
+    rule a reader needs — a document SVG is painted as curves, so it is sharp at any size and takes the
+    app's tint through `currentColor` — and the list of what is *not* in it (gradients, clip paths,
+    filters, `<text>`, in-document animation), each with the one-line reason. Waits on `<svg>` landing,
+    because half of the page is currently a behaviour the tree does not have.
   - [ ] The plane page, from `canvas.md`, and now the first item in this queue because its feature has
     landed: `<plane camera=…>` with `navigation=`, `<node x= y=>` in world units, and the one rule a
     reader needs — everything inside is projected, everything outside is ordinary layout, so
