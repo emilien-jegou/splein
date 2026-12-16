@@ -966,7 +966,7 @@ impl ReactiveRuntime {
             .map(|(id, _)| *id)
             .collect();
         for id in stale_signals {
-            self.dispose_signal(id);
+            self.release_signal(id);
         }
     }
 
@@ -1048,7 +1048,7 @@ impl ReactiveRuntime {
             .map(|(id, _)| *id)
             .collect();
         for id in stale_signals {
-            self.dispose_signal(id);
+            self.release_signal(id);
         }
         for instance in dropped_unstable {
             self.hook_states.remove(&instance);
@@ -1728,6 +1728,23 @@ impl ReactiveRuntime {
             slot.value = None;
             slot.generation = slot.generation.wrapping_add(1);
             self.free_slots.push(id.index);
+        }
+    }
+
+    /// Sweeps one registration collected from `signal_owners`, tolerating a slot that has moved on.
+    ///
+    /// The strict [`Self::dispose_signal`] validates the generation first, and that is right for a
+    /// caller holding a handle. A sweep holds *map keys* instead: an owner entry can name a slot the
+    /// rebuild has already recycled — a fresh allocation takes a free index and bumps its generation,
+    /// while the old entry, whose owner was replaced rather than disposed, is still in the map. That
+    /// entry is dead print, not a live handle, so the sweep drops its bookkeeping and leaves the slot
+    /// to the owner that has it now. Panicking here took a whole hot reload down with it
+    /// (`stale SignalId: slot 9 is at generation 1, handle names 0`, from `end_build_window`).
+    fn release_signal(&mut self, id: SignalId) {
+        if self.is_live(id) {
+            self.dispose_signal(id);
+        } else {
+            self.signal_owners.remove(&id);
         }
     }
 
