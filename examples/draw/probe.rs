@@ -144,22 +144,40 @@ fn main() {
         "the clear button empties the board"
     );
     // Hot reload: the root factory re-runs under the same stable scope, so the page's state is
-    // recalled and the reconciler patches what changed. The state must survive *and* the chrome must
-    // still work afterwards — a component rebuilt over stale handles reads a disposed slot.
-    let factory_runtime = Rc::clone(&runtime);
-    engine.set_root_factory(Rc::new(move || {
-        let cx = Cx::new(Rc::clone(&factory_runtime));
-        cx.enter_keyed("root", draw::Page)
-    }));
-    engine.queue_full_reload();
-    settle(&mut engine);
-    click(&mut engine, "add-shape");
-    let card = engine
-        .absolute_rect("picker")
-        .expect("the picker still opens after a reload");
-    println!("after reload: picker at {:?}", (card.x, card.y));
-    click(&mut engine, "add-shape");
-    println!("probe done: the page mounts, creates, selects, moves, resizes, zooms, hovers, clears and reloads");
+    // recalled and the reconciler patches what changed. Twice, because the second is the one that
+    // reconciles the page's component node against itself — the first is replacing the mount beneath
+    // it — and that hand-over is what dropped the state the page's props still read.
+    for round in 1..=2 {
+        let factory_runtime = Rc::clone(&runtime);
+        engine.set_root_factory(Rc::new(move || {
+            let cx = Cx::new(Rc::clone(&factory_runtime));
+            cx.enter_keyed("root", draw::Page)
+        }));
+        engine.queue_full_reload();
+        settle(&mut engine);
+        click(&mut engine, "add-shape");
+        assert!(
+            engine.absolute_rect("picker").is_some(),
+            "the picker still opens after reload {round}"
+        );
+        click(&mut engine, "cell-0");
+        // State, not merely survival: every earlier round's shape is a value in the page's own
+        // signal, so a reload that lost the signal shows up here as an empty board. The board was
+        // cleared before the first round, so the marks are `shape-0` upward by creation order.
+        for earlier in 0..round {
+            assert!(
+                engine.absolute_rect(&format!("shape-{earlier}")).is_some(),
+                "reload {round} kept shape-{earlier}, which round {} placed",
+                earlier + 1
+            );
+        }
+    }
+    click(&mut engine, "clear");
+    assert!(
+        engine.absolute_rect("shape-0").is_none(),
+        "the controls still drive the page after two reloads"
+    );
+    println!("probe done: the page mounts, creates, selects, moves, resizes, zooms, hovers, clears and reloads twice");
 }
 
 /// Runs frames until the tree has settled.
