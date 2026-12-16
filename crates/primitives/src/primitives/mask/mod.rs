@@ -4,6 +4,9 @@ mod imports {
     pub(super) use crate::foundation::uniform::write_lanes;
 }
 
+mod polygon;
+pub use polygon::{MaskPolygon, MASK_POLYGON_WGSL};
+
 use imports::write_lanes;
 use riode_core::foundation::{Approximation, Geo, Pass};
 
@@ -246,6 +249,9 @@ fn open(term: riode_primitives_grammar::mask::Term) -> riode_core::foundation::M
             width,
             feather,
         } => riode_core::foundation::Mask::new(band_stage(angle, width, feather)),
+        Term::Polygon { points } => {
+            riode_core::foundation::Mask::new(polygon_stage(&points))
+        }
     }
 }
 
@@ -264,6 +270,7 @@ fn fold(
             width,
             feather,
         } => combine(mask, op, band_stage(angle, width, feather)),
+        Term::Polygon { points } => combine(mask, op, polygon_stage(&points)),
     }
 }
 
@@ -300,6 +307,10 @@ fn band_stage(angle: f32, width: f32, feather: Option<f32>) -> MaskBand {
         Some(feather) => MaskBand::new(angle, width).feather(feather),
         None => MaskBand::new(angle, width),
     }
+}
+
+fn polygon_stage(points: &[riode_primitives_grammar::mask::Point]) -> MaskPolygon {
+    MaskPolygon::new(points.iter().map(|point| (point.x, point.y)))
 }
 
 #[cfg(test)]

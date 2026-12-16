@@ -1,4 +1,4 @@
-// Responsibility: The mask grammars' tests — the three shapes and their arities, the optional
+// Responsibility: The mask grammars' tests — the four shapes and their arities, the optional
 // feathers, the three combinators, and the refusals that name the word to write.
 
 use super::{parse, Op, Spec, Term};
@@ -81,9 +81,49 @@ fn a_shape_refuses_an_arity_it_does_not_have() {
 }
 
 #[test]
+fn a_polygon_reads_its_corners_as_percentages() {
+    // CSS's own spelling, commas between points and whitespace inside one.
+    assert_eq!(
+        term("polygon(50% 0%, 100% 38%, 19% 100%)"),
+        Term::Polygon {
+            points: vec![
+                super::Point { x: 50.0, y: 0.0 },
+                super::Point { x: 100.0, y: 38.0 },
+                super::Point { x: 19.0, y: 100.0 },
+            ]
+        }
+    );
+    // A bare number is a percentage: a mask corner has nothing else to be relative to.
+    assert_eq!(
+        term("polygon(0 0, 100 0, 100 100)"),
+        term("polygon(0% 0%, 100% 0%, 100% 100%)")
+    );
+    // And a polygon folds into a chain like any other term.
+    let spec = chain("ellipse minus polygon(0 0, 100 0, 50 100)");
+    assert!(matches!(spec.rest[0].1, Term::Polygon { .. }));
+}
+
+#[test]
+fn a_polygon_refuses_what_is_not_an_outline() {
+    let error = parse("polygon(0 0, 100 0)").expect_err("two points are not an area");
+    assert!(error.message().contains("3 to 24 points"), "{error}");
+    let error = parse("polygon(0 0 0, 100 0, 50 100)").expect_err("three numbers in a point");
+    assert!(error.message().contains("pair `x y`"), "{error}");
+    let error = parse("polygon(0 0, 100 0, 50 wide)").expect_err("not a number");
+    assert!(error.message().contains("`wide` is not a percentage"), "{error}");
+    let error = parse("polygon(0 0, 100 0, 50 100").expect_err("unclosed list");
+    assert!(error.message().contains("not closed"), "{error}");
+}
+
+#[test]
 fn a_refusal_names_the_word_to_write() {
     let error = parse("blob(4)").expect_err("not a shape");
-    assert!(error.message().contains("`box`, `ellipse`, or `band`"), "{error}");
+    assert!(
+        error
+            .message()
+            .contains("`box`, `ellipse`, `band`, or `polygon`"),
+        "{error}"
+    );
     let error = parse("box(4) xor ellipse").expect_err("not a combinator");
     assert!(error.message().contains("`plus`, `minus`, or `and`"), "{error}");
     let error = parse("box(4").expect_err("unclosed list");

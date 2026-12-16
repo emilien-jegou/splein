@@ -1,4 +1,4 @@
-// Responsibility: Renders the mask-expression grammar's `Spec` — terms over box/ellipse/band
+// Responsibility: Renders the mask-expression grammar's `Spec` — terms over box/ellipse/band/polygon
 // composed by words — into `Mask` calls, at macro time.
 
 use super::scalar::finite_number;
@@ -92,6 +92,18 @@ fn render_term(
                 }
                 None => quote! { #band::new(#a, #w) },
             }
+        }
+        riode_primitives_grammar::mask::Term::Polygon { points } => {
+            let polygon = quote! { ::riode_primitives::primitives::MaskPolygon };
+            let corners = points
+                .iter()
+                .map(|point| {
+                    let x = number(point.x)?;
+                    let y = number(point.y)?;
+                    Ok(quote! { (#x, #y) })
+                })
+                .collect::<syn::Result<Vec<_>>>()?;
+            quote! { #polygon::new([#(#corners),*]) }
         }
     })
 }

@@ -164,6 +164,22 @@ on a plain argument was silently never invoked — `crates/core/riode-core/macro
 case instead of lowering it there. The icons page is queued in `documentation.md`, which reads 3 open, so
 the ledger is **37 rows — 164 open, 8 unverified, 38 deferred**.
 
+Re-counted 2026-12-31 when a silhouette became a coverage field: `coverage-shapes.md` is a new row,
+because the canvas's cost had been filed as a rendering defect and the answer turned out to be a
+vocabulary rather than a faster tessellator. What landed in this commit is the stage the mask
+vocabulary was missing: `mask="polygon(50% 0%, 100% 38%, 19% 100%)"` — corners in percent of the box,
+CSS's own spelling with the `%` optional, and **one shader module for any corner count** because the
+corners are uniform lanes with a ceiling of 24 rather than a generated body per shape. A concave
+outline is inside where its edge crossings say so, so a star's arms and a bubble's tail are the same
+stage as a triangle. Three gates: the grammar's refusals
+(`mask_tests::a_polygon_refuses_what_is_not_an_outline`), the lane packing the shader reads back
+(`polygon_tests::a_corner_lands_in_the_lane_the_shader_reads`), and naga compiling the emitted module
+for a star unioned with a triangle
+(`naga_suites::mask::a_polygon_stage_validates_in_the_phase_it_lands_in`). The count was taken from the
+table, not from the paragraph above it, which had drifted: the rows summed to 166 open, 8 unverified and
+42 deferred before this one. The new row reads 5 open, so the ledger is **39 rows — 171 open, 8
+unverified, 42 deferred**.
+
 ## Tags
 
 Every item carries one tag, written directly after its flag and before the bold title:
@@ -400,6 +416,7 @@ memory and seams to speed up the term that is not the cost). The architectural b
 not dismissed by this pass: decoupling, latest-state queues, coalescing, snapshot sharing, deadline
 scheduling, cancellation, late latches and independent composition all rest on a premise nothing has
 measured yet, which makes them unproven rather than irrelevant |
+| P2 | `coverage-shapes.md` | silhouettes as coverage | 5 | 0 | 0 | what a canvas shape should be: a masked surface rather than a tessellated path. The stage the vocabulary was missing landed — `polygon(…), corners in percent of the box, one module for any corner count — so a silhouette no longer has to be geometry. Left: a mask on a group with children has to isolate before the container form exists (it cuts only the group's own surface today), then the demo's fifteen marks move off `<vec>` (which tessellates in device space, so a camera move retessellates everything), a stroked mark's coverage stage, `box(30%)` so a rounded silhouette follows its box, and the lattice's shader quad. |
 | P2 | `canvas.md` | the plane — a projected coordinate space | 9 | 0 | 0 | the coordinate-space half: the `x`/`y` diagnostic first (it is the trap `<node>` created beside itself), then `PlaneView`/`ViewRef`, then `Navigation`, then clamping. `<plane>` and `<node>` landed: the board is a plane, a shape is `<node x= y=>` in `f64` world units, and a plane's rebase (`Camera::rebase`, `REBASE_QUANTUM`) is what keeps the 10⁸ gate — the projection alone could not, because a plane's local coordinate *is* a world coordinate. The demo is still the visual gate for every item left. Nothing open in the value layer (`foundation/{camera,world}.rs`, 14 tests + `layout/world_placement_tests`, 3). |
 | P2 | `canvas-window.md` | mounting what is visible — `WorldWindow`, `ItemSet`, its instruments | 5 | 0 | 2 | the window half: the `canvas_plane` workload and `frame.raster_level` first, because the window's own gates are counters, then `WorldWindow`+`ItemSet`, then a11y under windowing. Two deferrals carry their numbers: the batching audit's residue is `perf-work.md`'s "one op per element", and GPU-driven rendering is dismissed at four draws and 0.17-0.33 ms of GPU against a 4.7-8 ms frame. |
 | P1 | `glass-renderer.md` | the effect execution model — capture, the ordered pass chain, damage | 28 | 4 | 5 | the plan and the executor still disagree in a dozen places, and the picture is the only witness; plus the atlas and ring paths |

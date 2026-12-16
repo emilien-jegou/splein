@@ -1,5 +1,5 @@
-// Responsibility: The mask-expression grammar — terms over box/ellipse/band combined by words —
-// parsed once into a `Spec` the proc macro renders and the mask primitives build.
+// Responsibility: The mask-expression grammar — terms over box/ellipse/band/polygon combined by
+// words — parsed once into a `Spec` the proc macro renders and the mask primitives build.
 
 //! The mask expression: a first term, then any number of `<combinator> <term>` pairs.
 //!
@@ -7,6 +7,7 @@
 //! mask="box(24)"
 //! mask="box(24, 8) minus band(45, 40)"
 //! mask="ellipse and box(4)"
+//! mask="polygon(50% 0%, 100% 38%, 81% 100%, 19% 100%, 0% 38%)"
 //! ```
 //!
 //! The combinators are **words** — `plus` (union), `and` (intersect), `minus` (subtract) — because
@@ -14,9 +15,15 @@
 //! exists to avoid. `union`/`intersect`/`subtract` are accepted as the long spellings.
 //!
 //! The terms follow CSS `clip-path`'s shapes where it has one: `box(radius[, feather])`,
-//! `ellipse([feather])`, and `band(angle, width[, feather])` — a rotated stripe, which CSS spells
-//! with an inset polygon. The feather is the edge's softness and is optional everywhere; `None` means
-//! the stage's own default (one device pixel), which is why it is not filled in here.
+//! `ellipse([feather])`, `band(angle, width[, feather])` — a rotated stripe, which CSS spells with
+//! an inset polygon — and `polygon(x y, …)`, which is CSS's own spelling with the `%` optional. The
+//! feather is the edge's softness and is optional everywhere; `None` means the stage's own default
+//! (one device pixel), which is why it is not filled in here.
+//!
+//! A polygon's points are percentages of the box, never lengths: a mask has no size of its own, so
+//! a corner stated in px would not follow a resize. That is also why a polygon carries no feather —
+//! its edge is the coverage ramp's one device pixel, and an outline that wants a wider edge is
+//! asking for a different shape rather than a softer one.
 //!
 //! Composition is left to right: each pair folds into what came before, so
 //! `box(4) minus band(…, …) and ellipse` subtracts the band from the box and then intersects the
@@ -27,8 +34,28 @@ use riode_grammar::error::{Error, Result};
 use riode_grammar::text;
 use riode_grammar::Finite;
 
-/// One mask shape, as written.
+/// The most points a polygon mask carries.
+///
+/// A stage's parameters are uniform lanes, so the count is fixed by the shader that reads them, not
+/// by the author: twenty-four points is twelve lanes of corners plus one for the count itself.
+/// Twenty-four is what a rounded silhouette costs when its corners are approximated by hand (five
+/// points each), and it is more than any mark the vocabulary ships needs.
+pub const MAX_POINTS: usize = 24;
+
+/// One corner of a polygon mask, in percent of the node's box.
+///
+/// Percent, not px, for the reason a mask has no size of its own: the box it cuts is the only thing
+/// that knows how big the shape is, so a corner stated in px would not follow a resize or a zoom.
 #[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Point {
+    /// Across the box, `0` at its left edge and `100` at its right.
+    pub x: f32,
+    /// Down the box, `0` at its top edge and `100` at its bottom.
+    pub y: f32,
+}
+
+/// One mask shape, as written.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Term {
     /// `box(radius[, feather])` — a rounded rectangle.
     Box {
@@ -50,6 +77,14 @@ pub enum Term {
         width: f32,
         /// Edge softness, when one was written.
         feather: Option<f32>,
+    },
+    /// `polygon(x y, x y, …)` — a closed outline through its corners, in percent of the box.
+    ///
+    /// The one term with no feather: its edge is soft by exactly the one device pixel the coverage
+    /// ramp gives it, and a polygon that wants a wider edge is asking for a different shape.
+    Polygon {
+        /// The corners, in the order they are joined, the last one closing back to the first.
+        points: Vec<Point>,
     },
 }
 
@@ -80,7 +115,7 @@ pub fn parse(input: &str) -> Result<Spec> {
     if found.is_empty() {
         return Err(Error::new(
             0,
-            "expected a mask: terms over `box`, `ellipse`, `band`",
+            "expected a mask: terms over `box`, `ellipse`, `band`, `polygon`",
         ));
     }
     let mut cursor = Cursor {
@@ -154,10 +189,15 @@ fn term(cursor: &mut Cursor<'_>) -> Result<Term> {
     let (at, word) = cursor.next().ok_or_else(|| {
         Error::new(
             0,
-            "expected a mask term: `box(…)`, `ellipse(…)`, or `band(…)`",
+            "expected a mask term: `box(…)`, `ellipse(…)`, `band(…)`, or `polygon(…)`",
         )
     })?;
     let shape = term_kind(word);
+    // A polygon is the one term whose arguments are points rather than a list of numbers, so its
+    // commas group and cannot be discarded the way `arguments` discards them.
+    if shape == Some("polygon") {
+        return polygon(at, points(cursor, at)?);
+    }
     // `ellipse` is the one shape whose parentheses are optional: `ellipse` alone is the whole term.
     let omitted = shape == Some("ellipse") && cursor.peek().map(|(_, token)| token) != Some("(");
     let args = match omitted {
@@ -173,8 +213,51 @@ fn term_kind(word: &str) -> Option<&'static str> {
         "box" => Some("box"),
         "ellipse" => Some("ellipse"),
         "band" => Some("band"),
+        "polygon" => Some("polygon"),
         _ => None,
     }
+}
+
+/// A polygon term from its comma-separated point groups.
+fn polygon(at: usize, groups: Vec<Vec<(usize, &str)>>) -> Result<Term> {
+    if groups.len() < 3 || groups.len() > MAX_POINTS {
+        return Err(Error::new(
+            at,
+            format!(
+                "`polygon` takes 3 to {MAX_POINTS} points and got {}",
+                groups.len()
+            ),
+        ));
+    }
+    let mut found = Vec::with_capacity(groups.len());
+    for group in groups {
+        if group.len() != 2 {
+            return Err(Error::new(
+                at,
+                format!(
+                    "each `polygon` point is a pair `x y` and this one has {} numbers",
+                    group.len()
+                ),
+            ));
+        }
+        found.push(Point {
+            x: percent(group[0])?,
+            y: percent(group[1])?,
+        });
+    }
+    Ok(Term::Polygon { points: found })
+}
+
+/// A polygon coordinate: percent of the box, the sign optional.
+///
+/// A bare number is a percentage, because a corner of a mask has nothing else to be relative to —
+/// `polygon(50 0, …)` and `polygon(50% 0%, …)` are the same outline, and CSS's own spelling is the
+/// one with the sign.
+fn percent((at, token): (usize, &str)) -> Result<f32> {
+    let bare = token.strip_suffix('%').unwrap_or(token);
+    text::number(bare)
+        .map(Finite::get)
+        .ok_or_else(|| Error::new(at, format!("`{token}` is not a percentage")))
 }
 
 /// A term from its shape word and arguments, with that shape's arity applied.
@@ -193,7 +276,7 @@ fn build(shape: Option<&str>, word: &str, at: usize, args: Vec<(usize, &str)>) -
                 feather: numbers.pop(),
             })
         }
-        Some(_) => {
+        Some("band") => {
             let mut numbers = numbers(&args, at, "band", 2, 3)?;
             let angle = numbers.remove(0);
             let width = numbers.remove(0);
@@ -203,10 +286,45 @@ fn build(shape: Option<&str>, word: &str, at: usize, args: Vec<(usize, &str)>) -
                 feather: numbers.pop(),
             })
         }
+        Some(_) => Err(Error::new(
+            at,
+            "`polygon` takes points, not a number list: `polygon(50 0, 100 38, 0 38)`",
+        )),
         None => Err(Error::new(
             at,
-            format!("`{word}` is not a mask shape: write `box`, `ellipse`, or `band`"),
+            format!("`{word}` is not a mask shape: write `box`, `ellipse`, `band`, or `polygon`"),
         )),
+    }
+}
+
+/// Reads `(a b, c d, …)` as one group of numbers per comma.
+///
+/// [`arguments`] flattens the commas away, which is right for a number list and destroys the only
+/// thing that says where one point ends and the next begins.
+fn points<'a>(cursor: &mut Cursor<'a>, at: usize) -> Result<Vec<Vec<(usize, &'a str)>>> {
+    if cursor.next().map(|(_, token)| token) != Some("(") {
+        return Err(Error::new(at, "expected `(` after the shape word"));
+    }
+    let mut groups = Vec::new();
+    let mut group = Vec::new();
+    loop {
+        let Some((token_at, token)) = cursor.next() else {
+            return Err(Error::new(at, "expected `)` — the argument list is not closed"));
+        };
+        match token {
+            ")" => {
+                if !group.is_empty() {
+                    groups.push(group);
+                }
+                return Ok(groups);
+            }
+            "," => {
+                if !group.is_empty() {
+                    groups.push(std::mem::take(&mut group));
+                }
+            }
+            _ => group.push((token_at, token)),
+        }
     }
 }
 

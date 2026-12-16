@@ -67,6 +67,55 @@ fn a_masked_paint_validates_in_the_phase_it_lands_in() {
     );
 }
 
+/// A polygon stage compiles, and takes its own lane block.
+///
+/// Two corners per lane is the packing the stage writes and the shader reads back with `i / 2`, and
+/// a concave outline — the star — is the case a winding test gets wrong and a crossing count does
+/// not. Neither is visible to the type system, so the body has to be compiled here: naga is what
+/// catches a lane read out of a `vec4`'s bounds or a loop bound the uniform cannot express.
+#[test]
+fn a_polygon_stage_validates_in_the_phase_it_lands_in() {
+    let mut paint = card();
+    paint.mask = Some(
+        Mask::new(MaskPolygon::new([
+            (50.0, 0.0),
+            (64.0, 35.0),
+            (100.0, 38.0),
+            (72.0, 62.0),
+            (80.0, 100.0),
+            (50.0, 78.0),
+            (20.0, 100.0),
+            (28.0, 62.0),
+            (0.0, 38.0),
+            (36.0, 35.0),
+        ]))
+        .union(MaskPolygon::new([(0.0, 0.0), (100.0, 0.0), (50.0, 100.0)])),
+    );
+    test_support::validate(
+        "masked polygon surface",
+        &compose_group()
+            .paint(&paint)
+            .phase(GroupPhase::Surface)
+            .group(0)
+            .fusion(Fusion::Fused)
+            .call()
+            .wgsl,
+    );
+    // Each stage's struct is numbered after the phase's passes and after the stage before it, so a
+    // mask carrying a polygon twice declares it twice rather than redefining one.
+    let group = compose_group()
+        .paint(&paint)
+        .phase(GroupPhase::Surface)
+        .group(0)
+        .fusion(Fusion::Fused)
+        .call();
+    assert_eq!(
+        group.wgsl.matches("struct PolygonUniforms_").count(),
+        2,
+        "two polygon stages, two numbered structs"
+    );
+}
+
 /// The mask's stage uniforms start where the phase's own passes stop.
 ///
 /// Both sides are position-derived: [`compose_group`] numbers the lanes from the group's total
