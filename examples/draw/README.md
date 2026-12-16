@@ -55,12 +55,11 @@ when the camera moves.
 | `edit.rs` | the editing arithmetic — a corner, the corner that anchors it, the box between them |
 | `controls.rs` | the zoom bar and the button that opens the picker |
 | `picker.rs` | the card of marks |
-| `shapes.rs` | the fifteen-mark catalogue |
-| `art.rs` | how a path lands in a box: the fit transform, and its tests |
+| `shapes.rs` | the fifteen-mark catalogue, each mark one coverage chain |
 | `icons.rs` | the five chrome marks, named while compiling and drawn through `<Icon>` |
 | `chrome.rs` | the palette, the icon button, the pill, the card shadow |
 | `probe.rs` | headless smoke test: mounts, creates, moves, resizes, zooms, hovers, clears, reloads |
-| `paths.rs` | the parse gate: every mark in the shape catalogue is accepted by the path parser (an icon is a compile error instead) |
+| `paths.rs` | the silhouette gate: every mark in the catalogue builds its stage chain (an icon is a compile error instead) |
 
 ## Seven rules this demo learned the hard way
 
@@ -99,12 +98,17 @@ when the camera moves.
   children is a flow node, and its subtree is rebuilt without re-creating what is already painted; a
   `use_signal` owned inside the card is a slot disposed while its cells still read the handle
   (`stale SignalId`). The page owns the hover index, and the card is a pure function of it.
-- **A `<vec>` paints in its own units; the box only sizes its ink.** The wgpu sink tessellates the
-  path in path coordinates and applies the node's transform — it never stretches the path onto the
-  element's `rect`, whatever the leaf's header says. So a path that must fill an arbitrary box needs
-  a `fit` transform (on a wrapper `<g>`, since a leaf has none), which `art.rs` builds and tests. This
-  is why shapes did not resize with their box, why the picker's marks overflowed their cells, and why
-  every icon painted at 24 points whatever size was asked for.
+- **A silhouette is coverage, not geometry.** A shape is one quad whose fragment shader holds its
+  outline: a mask stage measures distance to an edge and the engine turns that into area, at exactly
+  one device pixel of ramp at any zoom. Nothing about a shape is on the CPU, so a camera move uploads
+  nothing, and a corner written in percent is already relative to the box the shape is being dragged
+  to. This is what the `fit` transform, the 100-unit `d` strings and the per-frame retessellation used
+  to do — and the fifteen marks cost fifteen quads, not fifteen polylines.
+- **A `<vec>` still paints in its own units; the box only sizes its ink.** The wgpu sink tessellates a
+  path in path coordinates and applies the node's transform, whatever the leaf's header says — which is
+  right for a document that has an author's own coordinates (an icon's 24-unit box) and wrong for a
+  shape that must fill a box the user drags. That is why the catalogue left the path pipeline, and why
+  every icon is still drawn in the box its author drew it in.
 - **A group's linear transform is applied about its box centre** (`LayoutNode::effective_transform`),
   not its origin: a `scale` on a full-bleed `w × h` carrier is `T(c)·S·T(−c)` with `c = (w/2, h/2)`,
   so a matrix written by hand lands everything `c·(1 − zoom)` off — invisible at 100 %, drifting

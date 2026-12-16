@@ -1,6 +1,5 @@
 // Responsibility: The draw demo's module graph and hot-reload root.
 
-pub mod art;
 pub mod board;
 pub mod chrome;
 pub mod controls;

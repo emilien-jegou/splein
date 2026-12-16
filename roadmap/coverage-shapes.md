@@ -8,7 +8,9 @@ the derivative of the distance field. That makes a masked box the cheapest way t
 *and* the sharpest: analytic coverage instead of tessellated triangles, resolution independent, and
 nothing on the CPU when the camera moves.
 
-This file is what is left of moving the canvas onto that vocabulary. The owner's call fixed the
+This file is what is left of moving the canvas onto that vocabulary — and the vocabulary itself is
+complete: `box(30%)`, `ellipse`, `polygon(…)`, `stroke(…)` and `inset(…)` cover every silhouette the
+catalogue has, and a mark that needs two shapes says so with `plus`. The owner's call fixed the
 spelling: **`mask=` for every silhouette**, even where `rounded=` or `squircle=` could express the same
 shape, because one vocabulary an author has to learn beats three that overlap. Both unit questions that
 call raised are answered: a corner is a percentage, in `polygon(…)`'s points and in `box(30%)`'s radius,
@@ -18,6 +20,9 @@ in percent needs a term for it, and a mask on a group with children needs the gr
 
 Constraints that still bind, so the items stay decidable:
 
+- A silhouette that is two shapes is a **union**, not a new stage: the speech bubble is an
+  `inset(…)` body plus a triangular tail, and a stroke is a capsule per segment rather than a body per
+  join. Stages answer "what is the distance to this shape"; composition answers everything else.
 - A mask is **code, not values**. Its stages are emitted into the module and hashed into the pipeline
   signature (`material_pipeline::hash_mask`), so a shape that varies per instance varies through its
   *uniform lanes*, never through a generated body. That is why `polygon(…)` is one module with the
@@ -34,43 +39,10 @@ Constraints that still bind, so the items stay decidable:
 
 ## p1
 
-- [ ] ⚡ **The catalogue paints as coverage** — ten of `examples/draw`'s fifteen marks are now one masked
-  surface each (`ShapeMark` hands a silhouette to `MaskedMark`; `draw_probe` still passes its geometry
-  end to end). The five left are the ones a mask cannot state yet: the three stroked marks, `Bubble`
-  (a rounded box with a tail, which is a union rather than an outline), and `Document`, whose fold is a
-  line rather than an edge.
-  - Why: `sink::path` tessellates in *device* space (`flatten(positions, &t)`), so the camera is baked
-    into the triangles and the cheapest possible move invalidates all geometry. A shape drawn as a
-    masked surface is one quad and a uniform: nothing to retessellate, nothing to upload, and its edge
-    gets sharper rather than falling apart.
-  - Where: `examples/draw/shapes.rs` (`ShapeMark` builds a `PathData` from a 100-unit path string and
-    fits it), `board.rs`, `picker.rs`; the marks that stay paths are the ones a path is the right
-    answer for.
-  - Gate: `draw_probe` counts the board's path ops as well as the chrome's — it does not today, which is
-    why the nine that moved are pinned by the probe's geometry rather than by an op count. The other
-    half is a pan script's frame cost on `canvas_plane`, which does not exist either (`canvas-window.md`
-    owes it). The developer judges the picture; the probe counts the ops.
-  - Needs: the polygon stage (landed — `mask="polygon(50% 0%, 100% 38%, …)"`); the container form is
-    the item above.
-
-## p2
-
-- [ ] 🧭 **A stroke a mask can cut: `line`, `arrow`, `curve`** — three of the catalogue's fifteen marks
-  are stroked, and no coverage stage can express a stroke.
-  - Why: a stroke has a capsule's distance, not a polygon's, and tessellating a 1.5 px ribbon is exactly
-    the case where point-sampling fails (the measurement is in `vector-coverage.md`'s row: 143.7% of the
-    area, worst pixel 0.47). A capsule/polyline distance stage answers both the cost and the quality,
-    and a cubic stroke is the same stage over a subdivision.
-  - Where: `primitives/mask/` gains a stage beside `polygon.rs`; the grammar gains a `stroke(…)` term.
-  - Gate: a naga test compiles it; a coverage test holds a 1.5 px stroked line to the ink the vector
-    coverage suite demands (100% ±0.5, worst pixel ≤ 0.34), which the tessellated arm does not meet.
-  - Needs: the same lane ceiling as `polygon` — a polyline's points are lanes, so a curve's subdivision
-    is bounded by the shader, not by the author.
-
 - [ ] ⚡ **The lattice as one shader quad** — `grid.rs::lattice` builds ~1 400 subpaths of `PathData` in
   Rust on every camera change and the fill tessellator eats all of them.
-  - Why: after the shapes leave the path pipeline this is the whole remaining pan cost, and it is also
-    the one thing that makes the grid sub-pixel stable at any zoom, which a tessellated lattice is not.
+  - Why: with the shapes off the path pipeline this is the whole remaining pan cost, and it is also the
+    one thing that makes the grid sub-pixel stable at any zoom, which a tessellated lattice is not.
   - Where: `examples/draw/grid.rs` builds the lattice; the quad belongs to the plane's own paint, one
     full-bleed surface whose shader draws lines from pitch and offset in the uniform.
   - Gate: the pan script's frame cost on `canvas_plane` falls again, and `draw_probe`'s path-op count
