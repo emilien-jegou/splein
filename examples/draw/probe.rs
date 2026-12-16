@@ -48,22 +48,37 @@ fn main() {
     // The chrome's five marks are *files*, drawn by `<svg>` — one `DrawPath` per path in the document,
     // which is how a vendor file becomes ink. Counted rather than eyeballed: a document that failed to
     // parse paints nothing, and every other check here would pass over a blank toolbar.
+    //
+    // These are now the *only* paths on the screen, which is what the number is worth checking
+    // against. The grid used to be the tenth — one `PathData` of two-point squares, re-tessellated
+    // whenever the camera moved — and it is a `dots(…)` mask over one quad instead. A count above the
+    // documents' means geometry came back somewhere it does not belong.
     let marks = path_ops(&engine);
-    println!("chrome marks: {marks} path ops for five documents");
+    println!("board and chrome: {marks} path ops, all of them documents");
     assert!(
         marks >= 5,
         "the five marks drew {marks} path ops; a document that does not parse draws none"
+    );
+    assert!(
+        marks <= 10,
+        "{marks} path ops: the five documents are 9 paths, and nothing else on this page is geometry"
     );
 
     // The grid is the one layer nothing else would notice: it is derived from the camera and the
     // window size, so the version that read the board's resolved box instead subscribed to nothing,
     // found the box empty on the first build and stayed empty for the life of the window. It is also
-    // *one* node — a path of subpaths, not a node per dot — and `lattice` has the test that says so.
+    // *one* node with no children at all — a quad whose shader holds the dots — where a node per dot
+    // would be 1 400 of them, and `lattice` has the tests that say the pitch and the phase are the
+    // camera's.
     let grid = children(&engine, "grid");
     println!("grid children={grid}");
+    assert!(
+        engine.absolute_rect("grid").is_some(),
+        "the grid did not mount"
+    );
     assert_eq!(
-        grid, 1,
-        "the grid mounted as {grid} nodes; it is one path over the viewport"
+        grid, 0,
+        "the grid mounted {grid} children; the lattice is coverage, not one node per dot"
     );
 
     // Create: the picker button opens the card, and a cell in it places a shape at the board's middle.

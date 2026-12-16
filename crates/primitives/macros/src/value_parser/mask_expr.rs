@@ -129,6 +129,22 @@ fn render_term(
                 .collect::<syn::Result<Vec<_>>>()?;
             quote! { #stroke::new(#width, [#(#points),*]) }
         }
+        riode_primitives_grammar::mask::Term::Dots {
+            pitch,
+            radius,
+            offset,
+        } => {
+            let dots = quote! { ::riode_primitives::primitives::MaskDots };
+            let p = number(pitch)?;
+            let r = number(radius)?;
+            match offset {
+                Some((x, y)) => {
+                    let (x, y) = (number(x)?, number(y)?);
+                    quote! { #dots::new(#p, #r).offset(#x, #y) }
+                }
+                None => quote! { #dots::new(#p, #r) },
+            }
+        }
         riode_primitives_grammar::mask::Term::Inset { edges, radius } => {
             let inset = quote! { ::riode_primitives::primitives::MaskInset };
             let [top, right, bottom, left] = edges.map(|edge| number(edge));
@@ -183,6 +199,15 @@ mod mask_tests {
         assert_eq!(
             mask("inset(0 0 18 0, 15)").expect("an inset"),
             "::riode::foundation::Mask::new(::riode_primitives::primitives::MaskInset::new([0.0,0.0,18.0,0.0]).radius(15.0))"
+        );
+        // The lattice is the one term whose phase is optional, so the two spellings are two calls.
+        assert_eq!(
+            mask("dots(8, 1)").expect("a lattice"),
+            "::riode::foundation::Mask::new(::riode_primitives::primitives::MaskDots::new(8.0,1.0))"
+        );
+        assert_eq!(
+            mask("dots(8, 1, -13, 7.5)").expect("a phase"),
+            "::riode::foundation::Mask::new(::riode_primitives::primitives::MaskDots::new(8.0,1.0).offset(-13.0,7.5))"
         );
     }
 

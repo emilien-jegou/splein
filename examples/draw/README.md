@@ -40,8 +40,8 @@ zoom, `zoom_at` taking the camera it replaces so notches compose) and the plane 
 with it, so `world.rs` states *what* space its children are in rather than writing a matrix. The grid
 and the selection still derive from the camera in child segments, and shapes are still placed with
 `f32` `left`/`top` — world-unit placement on `<node>`, and the view that answers "where on screen", are
-not engine surface yet. Nothing is virtualised: every shape is mounted, and the dot grid is rebuilt
-when the camera moves.
+not engine surface yet. Nothing is virtualised: every shape is mounted, and the dot grid is a new
+mask value whenever the camera moves (two uniform lanes of it, not a thousand subpaths).
 
 ## Where the pieces are
 
@@ -50,7 +50,7 @@ when the camera moves.
 | `view.rs` | the page and every signal the demo owns |
 | `board.rs` | the input that moves the camera, the shapes and the selection; the layer composition |
 | `world.rs` | the world transform and every shape placed in world units |
-| `grid.rs` | the dot lattice, as one path over the viewport |
+| `grid.rs` | the dot lattice, as one `dots(…)` surface over the viewport |
 | `selection.rs` | the ring and the four resize handles over the selected shape |
 | `edit.rs` | the editing arithmetic — a corner, the corner that anchors it, the box between them |
 | `controls.rs` | the zoom bar and the button that opens the picker |
@@ -79,10 +79,14 @@ when the camera moves.
   asked for the board's box on the first build, got `None` because layout had not run, and stayed
   empty for the life of the window. The grid reads the camera and `use_window_size()` instead, and is
   right on the first frame.
-- **A grid is one path, not one node per dot.** At a 26-point pitch a 1400 × 900 window holds ~1 400
-  dots. As nodes they sit in the same chunk as the shapes, so every shape change re-stamped all of
-  them — the hitch on `+`. `world::lattice` builds one `PathData` of two-point squares instead, and
-  the tessellator does not care how many subpaths it holds.
+- **A grid is coverage, not geometry.** At a 26-point pitch a 1400 × 900 window holds ~1 400 dots. As
+  nodes they sat in the same chunk as the shapes, so every shape change re-stamped all of them — the
+  hitch on `+`; as one `PathData` of two-point squares it was one drawing that still re-tessellated
+  on every camera move, and its dots had to be snapped onto whole pixels because a fractional square
+  antialiases into four grey corners. `grid::lattice` now hands `dots(pitch, radius, phase)` to a
+  masked surface: the pitch is the projected world step, the phase is the projected world origin, and
+  a pan writes two uniforms. The dots are round and sub-pixel-smooth, and the grid costs one quad at
+  any zoom.
 - **A 24-point mark is drawn in a 24-point box, or not at all.** Hugeicons authors every icon in a
   24-unit box with a 1.5 stroke, and a `<vec>` paints in path units: at one unit per point the stroke
   is exactly 1.5 and the geometry lands on integers. Handing a mark `size * 0.58` resamples it to 0.68
@@ -108,7 +112,8 @@ when the camera moves.
   path in path coordinates and applies the node's transform, whatever the leaf's header says — which is
   right for a document that has an author's own coordinates (an icon's 24-unit box) and wrong for a
   shape that must fill a box the user drags. That is why the catalogue left the path pipeline, and why
-  every icon is still drawn in the box its author drew it in.
+  every icon is still drawn in the box its author drew it in. The demo has no `<vec>` left: an icon is
+  a vendor document (`<Icon>`, `<svg>`), and everything the board itself draws is coverage.
 - **A group's linear transform is applied about its box centre** (`LayoutNode::effective_transform`),
   not its origin: a `scale` on a full-bleed `w × h` carrier is `T(c)·S·T(−c)` with `c = (w/2, h/2)`,
   so a matrix written by hand lands everything `c·(1 − zoom)` off — invisible at 100 %, drifting

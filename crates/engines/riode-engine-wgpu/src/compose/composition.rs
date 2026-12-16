@@ -6,7 +6,7 @@ mod imports {
     pub(super) use riode_primitives::props::{BlurProp, OutlineProp};
     #[cfg(test)]
     pub(super) use riode_primitives::{
-        Fill, Glass, GlassBackend, Gradient, MaskBand, MaskBox, MaskEllipse, MaskInset,
+        Fill, Glass, GlassBackend, Gradient, MaskBand, MaskBox, MaskDots, MaskEllipse, MaskInset,
         MaskPolygon, MaskStroke, OutsetStroke, Shadow, Shape, Squircle, Stroke,
     };
 }

@@ -184,6 +184,30 @@ fn a_stroke_and_an_inset_validate_together() {
     );
 }
 
+/// The lattice compiles, and it composes with a box the way a page would write one.
+///
+/// `dots` is the only stage whose body *rounds*: the nearest lattice point is one `round` per axis,
+/// which is a builtin naga has to accept in the phase's dialect. Wrapping it in a box is not
+/// decoration — a dot background is a card's fill cut to a lattice, and the pair is the only way to
+/// see that two different bodies share one uniform block layout.
+#[test]
+fn a_lattice_validates_and_composes_with_a_box() {
+    let mut paint = card();
+    paint.mask = Some(Mask::new(MaskBox::relative(12.0)).intersect(
+        MaskDots::new(8.0, 1.1).offset(-3.5, 2.25),
+    ));
+    test_support::validate(
+        "lattice",
+        &compose_group()
+            .paint(&paint)
+            .phase(GroupPhase::Surface)
+            .group(0)
+            .fusion(Fusion::Fused)
+            .call()
+            .wgsl,
+    );
+}
+
 /// The mask's stage uniforms start where the phase's own passes stop.
 ///
 /// Both sides are position-derived: [`compose_group`] numbers the lanes from the group's total

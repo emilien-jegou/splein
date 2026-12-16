@@ -9,8 +9,9 @@ the derivative of the distance field. That makes a masked box the cheapest way t
 nothing on the CPU when the camera moves.
 
 This file is what is left of moving the canvas onto that vocabulary — and the vocabulary itself is
-complete: `box(30%)`, `ellipse`, `polygon(…)`, `stroke(…)` and `inset(…)` cover every silhouette the
-catalogue has, and a mark that needs two shapes says so with `plus`. The owner's call fixed the
+complete: `box(30%)`, `ellipse`, `polygon(…)`, `stroke(…)`, `inset(…)` and `dots(…)` cover every
+silhouette the catalogue has and the board's dot lattice besides, and a mark that needs two shapes says
+so with `plus`. The owner's call fixed the
 spelling: **`mask=` for every silhouette**, even where `rounded=` or `squircle=` could express the same
 shape, because one vocabulary an author has to learn beats three that overlap. Both unit questions that
 call raised are answered: a corner is a percentage, in `polygon(…)`'s points and in `box(30%)`'s radius,
@@ -32,21 +33,13 @@ Constraints that still bind, so the items stay decidable:
   stage spells twelve fields for that reason.
 - A corner is a **percentage of the box**, because a mask cuts the box it is attached to and has no
   size of its own. A shape authored in px would keep its size through a resize and a zoom.
+- A **screen distance is a length**, and `dots(…)` is the one term made of them: a pitch and a phase
+  are what a camera projects, so `%` is refused by name there. The rule that decides it is whether the
+  number is relative to the box (corner, edge, pen width) or to the frame (a lattice spacing).
 - A mask cuts **what the node produced**, and the tree says which: a node that paints only a surface
   is cut in-pass (`MaskCut::Surface`), a node with children opens a layer and is cut over all of it
   (`MaskCut::Content`), and exactly one of the two happens. That answer travels on `BeginLayer`,
   because a mask that opened its own layer has no composite chain for the composer to infer it from.
-
-## p1
-
-- [ ] ⚡ **The lattice as one shader quad** — `grid.rs::lattice` builds ~1 400 subpaths of `PathData` in
-  Rust on every camera change and the fill tessellator eats all of them.
-  - Why: with the shapes off the path pipeline this is the whole remaining pan cost, and it is also the
-    one thing that makes the grid sub-pixel stable at any zoom, which a tessellated lattice is not.
-  - Where: `examples/draw/grid.rs` builds the lattice; the quad belongs to the plane's own paint, one
-    full-bleed surface whose shader draws lines from pitch and offset in the uniform.
-  - Gate: the pan script's frame cost on `canvas_plane` falls again, and `draw_probe`'s path-op count
-    loses the grid's own op.
 
 ## p3
 

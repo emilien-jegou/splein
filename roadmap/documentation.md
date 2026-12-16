@@ -878,13 +878,17 @@ facts were already in the tree.
 
 ## Queued from features
 
-- [ ] **Document a mask that is a silhouette** — `mask="polygon(…)"` belongs in the paint-props page:
-  corners in percent of the box (so an outline follows a resize and a zoom), a bare number read as a
-  percentage, `box(30%)` for a radius that follows its box, three to twenty-four corners, the three combinators folding left to right, and the one
-  sentence on why a masked surface is the cheap shape — a mask is coverage evaluated in the same fragment
+- [ ] **Document the mask vocabulary** — the paint-props page teaches `mask="…"` whole: corners and
+  edges in percent of the box (so an outline follows a resize and a zoom), a bare number read as a
+  percentage, `box(30%)` for a radius that follows its box, `polygon(…)` with three to twenty-four
+  corners, `stroke(width, …)` as the distance to a pen's segments, `inset(…)` for a body inside its own
+  box, and `dots(pitch, radius[, x, y])` — the one term whose numbers are logical px, because a lattice
+  spacing is what a camera projects. Plus the three combinators folding left to right, and the one
+  sentence on why a masked surface is the cheap shape: a mask is coverage evaluated in the same fragment
   as the paint, so it costs no target and no pass, and its edge is one device pixel wide at any zoom. The
-  page also states what `mask=` cuts *today*: the node's own surface, with children unclipped until
-  `coverage-shapes.md`'s isolation item lands, so the page does not teach the bug as a feature.
+  page has to state **both cuts** too — a node with no children is cut in its own surface stage, a node
+  with children isolates and is cut over everything it produced — and that a mask which isolates costs a
+  layer, which is why a silhouette is one leaf wherever it can be.
   **Source:** `coverage-shapes.md`, `primitives/grammar/src/mask.rs`.
 - [ ] **Document the `riode` CLI workflow** — explain project initialization, linting, benchmarks, dev and release runs, LSP setup, and Flatpak packaging once the command behavior and manifest schema land. **Source:** `cli.md`.
 

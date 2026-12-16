@@ -105,6 +105,20 @@ pub enum Term {
         /// The path's points, in the order the pen visits them. Two is a line; more is a polyline.
         points: Vec<Point>,
     },
+    /// `dots(pitch, radius[, x, y])` — a lattice of discs, in logical px.
+    ///
+    /// The one term whose numbers are screen distances rather than fractions of the box, and for the
+    /// reason a camera gives: a dot grid's pitch is the projection of a world step, and its phase is
+    /// the projection of a world point. Both are pixels before this grammar sees them, and a lattice
+    /// that scaled with its box would be a pattern rather than a grid.
+    Dots {
+        /// Spacing between dots, logical px.
+        pitch: f32,
+        /// Each dot's radius, logical px.
+        radius: f32,
+        /// Where the lattice's origin sits, logical px from the box's centre.
+        offset: Option<(f32, f32)>,
+    },
     /// `inset(top right bottom left[, radius])` — a rounded box inside a box, in percent.
     ///
     /// The one term that carries its own rect: a silhouette whose body is a fraction of the box it
@@ -145,7 +159,7 @@ pub fn parse(input: &str) -> Result<Spec> {
     if found.is_empty() {
         return Err(Error::new(
             0,
-            "expected a mask: terms over `box`, `ellipse`, `band`, `polygon`, `stroke`, `inset`",
+            "expected a mask: terms over `box`, `ellipse`, `band`, `polygon`, `stroke`, `inset`, `dots`",
         ));
     }
     let mut cursor = Cursor {
@@ -219,7 +233,7 @@ fn term(cursor: &mut Cursor<'_>) -> Result<Term> {
     let (at, word) = cursor.next().ok_or_else(|| {
         Error::new(
             0,
-            "expected a mask term: `box(…)`, `ellipse(…)`, `band(…)`, `polygon(…)`, `stroke(…)`, `inset(…)`",
+            "expected a mask term: `box(…)`, `ellipse(…)`, `band(…)`, `polygon(…)`, `stroke(…)`, `inset(…)`, `dots(…)`",
         )
     })?;
     let shape = term_kind(word);
@@ -250,6 +264,7 @@ fn term_kind(word: &str) -> Option<&'static str> {
         "polygon" => Some("polygon"),
         "stroke" => Some("stroke"),
         "inset" => Some("inset"),
+        "dots" => Some("dots"),
         _ => None,
     }
 }
@@ -289,6 +304,20 @@ fn length((at, token): (usize, &str)) -> Result<(f32, bool)> {
     let relative = token.ends_with('%');
     let value = percent(at, token)?;
     Ok((value, relative))
+}
+
+/// A length in logical px, refusing a percentage by name.
+///
+/// The refusal is the point: `dots(5%, 1)` would parse as a number and scatter the lattice as the box
+/// resized, which is a different thing wearing the same spelling.
+fn length_px((at, token): (usize, &str), what: &str) -> Result<f32> {
+    if token.ends_with('%') {
+        return Err(Error::new(
+            at,
+            format!("{what} is a screen distance: write logical px, not a percentage"),
+        ));
+    }
+    percent(at, token)
 }
 
 /// A stroke term: a width, then the path's points.
@@ -394,6 +423,33 @@ fn build(shape: Option<&str>, word: &str, at: usize, args: Vec<(usize, &str)>) -
                 feather: numbers.pop(),
             })
         }
+        Some("dots") => {
+            // Lengths, not percentages: a pitch and a phase are where a camera put them, and a
+            // fraction of the box would resample the lattice every time the box resized.
+            if args.len() != 2 && args.len() != 4 {
+                return Err(Error::new(
+                    at,
+                    format!(
+                        "`dots` takes a pitch and a radius, then an optional phase `x, y`, and got {} numbers",
+                        args.len()
+                    ),
+                ));
+            }
+            let pitch = length_px(args[0], "a `dots` pitch")?;
+            let radius = length_px(args[1], "a `dots` radius")?;
+            let offset = match args.len() {
+                4 => Some((
+                    length_px(args[2], "a `dots` phase")?,
+                    length_px(args[3], "a `dots` phase")?,
+                )),
+                _ => None,
+            };
+            Ok(Term::Dots {
+                pitch,
+                radius,
+                offset,
+            })
+        }
         Some("inset") => {
             // Percentages, like its CSS twin and like every other corner in this grammar: an edge
             // stated in px would not follow the box it insets.
@@ -423,7 +479,7 @@ fn build(shape: Option<&str>, word: &str, at: usize, args: Vec<(usize, &str)>) -
         None => Err(Error::new(
             at,
             format!(
-                "`{word}` is not a mask shape: write `box`, `ellipse`, `band`, `polygon`, `stroke`, or `inset`"
+                "`{word}` is not a mask shape: write `box`, `ellipse`, `band`, `polygon`, `stroke`, `inset`, or `dots`"
             ),
         )),
     }

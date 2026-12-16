@@ -194,13 +194,48 @@ fn a_stroke_and_an_inset_refuse_what_they_cannot_draw() {
     assert!(error.message().contains("`inset` takes 4 or 5 numbers"), "{error}");
 }
 
+/// A lattice is a pitch and a radius, and a phase when one is written: the only term in px.
+///
+/// Every other number in this grammar is a fraction of the box. These three are not, because a dot
+/// grid is what a camera projects, so the test pins both the parse and the refusal of a `%` on it.
+#[test]
+fn a_lattice_takes_a_pitch_and_a_radius() {
+    assert_eq!(
+        term("dots(8, 1)"),
+        Term::Dots {
+            pitch: 8.0,
+            radius: 1.0,
+            offset: None
+        }
+    );
+    assert_eq!(
+        term("dots(26, 1.1, -13, 7.5)"),
+        Term::Dots {
+            pitch: 26.0,
+            radius: 1.1,
+            offset: Some((-13.0, 7.5))
+        }
+    );
+    // A grid is the fill of a board's first layer, so it composes with everything else.
+    let board = chain("dots(26, 1.1) plus box(40%)");
+    assert!(matches!(board.first, Term::Dots { .. }));
+    assert!(matches!(board.rest[0].1, Term::Box { .. }));
+
+    let error = parse("dots(8%, 1)").expect_err("a pitch is not a fraction of the box");
+    assert!(error.message().contains("screen distance"), "{error}");
+    let error = parse("dots(8)").expect_err("no radius");
+    assert!(error.message().contains("a pitch and a radius"), "{error}");
+    let error = parse("dots(8, 1, 2)").expect_err("half a phase");
+    assert!(error.message().contains("a pitch and a radius"), "{error}");
+}
+
 #[test]
 fn a_refusal_names_the_word_to_write() {
     let error = parse("blob(4)").expect_err("not a shape");
     assert!(
         error
             .message()
-            .contains("`box`, `ellipse`, `band`, `polygon`, `stroke`, or `inset`"),
+            .contains("`box`, `ellipse`, `band`, `polygon`, `stroke`, `inset`, or `dots`"),
         "{error}"
     );
     let error = parse("box(4) xor ellipse").expect_err("not a combinator");

@@ -195,6 +195,19 @@ the pan moves the world by exactly the drag). The five that stayed are the ones 
 three stroked, `Bubble` (a rounded box plus a tail) and `Document`'s folded edge — and no probe counts the board's path ops yet, so what the nine bought is asserted as geometry
 and left to the developer's eye.
 
+Re-counted when `coverage-shapes.md` finished. The last five marks left the path pipeline — `stroke(…)`
+for the three the pen draws, `inset(…)` for the bubble's body, and the container form for nothing in the
+catalogue but every page that has one — and the grid followed them: `dots(…)` is a lattice stage, so
+`grid.rs` hands it a pitch (the projected world step), a radius and a phase (the projected world
+origin), and `draw_probe` reads 9 path ops where it read 10, all of them a document's. The row's last
+item was written as "the quad belongs to the plane's own paint"; a mask stage was the better answer
+because it needs no new leaf and composes with everything the vocabulary already does — a card's dot
+background is the same term cut by a `box(30%)`. Three gates: `dots_tests` pins the four lanes the body
+reads back, `mask_tests::a_lattice_takes_a_pitch_and_a_radius` pins the px-only refusal that keeps a
+lattice a lattice, and `naga_suites::mask::a_lattice_validates_and_composes_with_a_box` compiles it
+against a rounded box. So the ledger is **39 rows — 167 open, 8 unverified, 42 deferred**, the row reads
+1 open, and what remains in it is the composer's one-lane-per-argument limitation.
+
 ## Tags
 
 Every item carries one tag, written directly after its flag and before the bold title:
@@ -431,7 +444,7 @@ memory and seams to speed up the term that is not the cost). The architectural b
 not dismissed by this pass: decoupling, latest-state queues, coalescing, snapshot sharing, deadline
 scheduling, cancellation, late latches and independent composition all rest on a premise nothing has
 measured yet, which makes them unproven rather than irrelevant |
-| P2 | `coverage-shapes.md` | silhouettes as coverage | 2 | 0 | 0 | a shape is one masked surface rather than a tessellated path, and the vocabulary is complete: `box(30%)`, `ellipse`, `polygon(…)`, `stroke(…)` and `inset(…)` cover all fifteen catalogue marks, a mask cuts the node's surface or the layer it produced depending on whether it has children, and the demo draws every mark as coverage with nothing left on the CPU per frame. Left: the lattice's shader quad, which is the plane's remaining per-frame cost, and the composer's one-lane-per-argument limitation that makes a variable-length stage spell its lanes out. |
+| P2 | `coverage-shapes.md` | silhouettes as coverage | 1 | 0 | 0 | a shape is one masked surface rather than a tessellated path, and the vocabulary is complete: `box(30%)`, `ellipse`, `polygon(…)`, `stroke(…)`, `inset(…)` and `dots(…)` cover all fifteen catalogue marks *and* the board's dot lattice, a mask cuts the node's surface or the layer it produced depending on whether it has children, and the demo draws every mark and the grid as coverage with nothing left on the CPU per frame. Left: the composer's one-lane-per-argument limitation that makes a variable-length stage spell its lanes out. |
 | P2 | `canvas.md` | the plane — a projected coordinate space | 9 | 0 | 0 | the coordinate-space half: the `x`/`y` diagnostic first (it is the trap `<node>` created beside itself), then `PlaneView`/`ViewRef`, then `Navigation`, then clamping. `<plane>` and `<node>` landed: the board is a plane, a shape is `<node x= y=>` in `f64` world units, and a plane's rebase (`Camera::rebase`, `REBASE_QUANTUM`) is what keeps the 10⁸ gate — the projection alone could not, because a plane's local coordinate *is* a world coordinate. The demo is still the visual gate for every item left. Nothing open in the value layer (`foundation/{camera,world}.rs`, 14 tests + `layout/world_placement_tests`, 3). |
 | P2 | `canvas-window.md` | mounting what is visible — `WorldWindow`, `ItemSet`, its instruments | 5 | 0 | 2 | the window half: the `canvas_plane` workload and `frame.raster_level` first, because the window's own gates are counters, then `WorldWindow`+`ItemSet`, then a11y under windowing. Two deferrals carry their numbers: the batching audit's residue is `perf-work.md`'s "one op per element", and GPU-driven rendering is dismissed at four draws and 0.17-0.33 ms of GPU against a 4.7-8 ms frame. |
 | P1 | `glass-renderer.md` | the effect execution model — capture, the ordered pass chain, damage | 28 | 4 | 5 | the plan and the executor still disagree in a dozen places, and the picture is the only witness; plus the atlas and ring paths |

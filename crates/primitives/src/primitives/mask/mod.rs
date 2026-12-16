@@ -4,6 +4,8 @@ mod imports {
     pub(super) use crate::foundation::uniform::write_lanes;
 }
 
+mod dots;
+pub use dots::{MaskDots, MASK_DOTS_WGSL};
 mod inset;
 pub use inset::{MaskInset, MASK_INSET_WGSL};
 mod polygon;
@@ -290,6 +292,11 @@ fn open(term: riode_primitives_grammar::mask::Term) -> riode_core::foundation::M
         Term::Inset { edges, radius } => {
             riode_core::foundation::Mask::new(inset_stage(edges, radius))
         }
+        Term::Dots {
+            pitch,
+            radius,
+            offset,
+        } => riode_core::foundation::Mask::new(dots_stage(pitch, radius, offset)),
     }
 }
 
@@ -315,6 +322,11 @@ fn fold(
         Term::Polygon { points } => combine(mask, op, polygon_stage(&points)),
         Term::Stroke { width, points } => combine(mask, op, stroke_stage(width, &points)),
         Term::Inset { edges, radius } => combine(mask, op, inset_stage(edges, radius)),
+        Term::Dots {
+            pitch,
+            radius,
+            offset,
+        } => combine(mask, op, dots_stage(pitch, radius, offset)),
     }
 }
 
@@ -364,6 +376,14 @@ fn polygon_stage(points: &[riode_primitives_grammar::mask::Point]) -> MaskPolygo
 
 fn stroke_stage(width: f32, points: &[riode_primitives_grammar::mask::Point]) -> MaskStroke {
     MaskStroke::new(width, points.iter().map(|point| (point.x, point.y)))
+}
+
+fn dots_stage(pitch: f32, radius: f32, offset: Option<(f32, f32)>) -> MaskDots {
+    let dots = MaskDots::new(pitch, radius);
+    match offset {
+        Some((x, y)) => dots.offset(x, y),
+        None => dots,
+    }
 }
 
 fn inset_stage(edges: [f32; 4], radius: Option<f32>) -> MaskInset {
