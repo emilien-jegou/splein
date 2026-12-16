@@ -599,6 +599,33 @@ the shape to suspect before a fill-rate one.
 
 ## p2
 
+- [ ] ⚡ **Warm a subtree's materials before the frame that draws it [M]** — A node that is mounted
+  but not painted has its paints composed and its pipelines handed to the compile pool, so a
+  popover's first frame does not pay for six pipeline builds.
+  - Why: measured — a first open costs **21-24 ms** and the same open with those materials resident
+    costs **1-2 ms** (`bench/draw_canvas`'s `scenario.reopen`, warm cache; both arms in
+    `perf-work.md`'s latency item). The frame that draws the card is 2.2 ms, so the whole remaining
+    click is the builds. Today they cannot be paid earlier: composition happens inside the compile
+    walk, and that walk culls any subtree that does not contribute paint
+    (`pipeline/compile/hierarchy.rs:98`, `Node::contributes_paint` at `tree/node.rs:239`), so a
+    material's first build cannot precede the frame that draws it. Hover — where a real press trails
+    the pointer by a hundred milliseconds — is unusable as lead time until this exists.
+  - Where: the opt-in on `Style` (`foundation/style.rs`, `tree/node.rs`); the walk
+    (`pipeline/compile/hierarchy.rs`) collects a hidden node's paints instead of skipping them; the
+    list travels on `Scene` (`scene/scene.rs`); the engine composes and dispatches it
+    (`renderer/scene/encode.rs`, `material_pipeline/lookup.rs`) **without** drawing, damaging or
+    deferring on it.
+  - Rejected alternative: a `Warm` variant in the engine's op stream. The op list is the structure
+    the planner, the folder, the damage walk and the partial-frame contract all read
+    (`command/mod.rs:95`), and an op that draws nothing has to be excluded from every one of them.
+    The paints are all this needs, so they travel beside the ops rather than inside them.
+  - Gate: `bench/draw_canvas` gains an arm whose card is mounted warm from boot; its `open` reports
+    the `reopen` number (1-2 ms) while `idle` does not regress, and a frame that warms but never
+    shows the card emits no op for it (`frame.scene_ops` and `frame.draw_calls` unchanged).
+  - Needs: the word an author writes — `warm` on an element, or `visible` gaining a third state.
+    That is a DSL decision, and the spelling has to be settled before the code, because the page
+    work is queued from it.
+
 - [ ] 📊 **Instrument CPU frame operations [M]** — Measure swapchain acquisition wait, pipeline compile
   duration and synchronous fallback count/reason, command encoding and CPU queue submission time.
   - Why: total frame time cannot distinguish computation from driver waiting. Repriced by the
