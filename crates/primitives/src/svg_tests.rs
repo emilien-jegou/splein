@@ -25,7 +25,7 @@ const DOC: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24
     </svg>"##;
 
 /// One painted op: its fill, its pen, and how wide the geometry came out.
-type Op = (Color, Option<PathStroke>, f32);
+type Op = (Option<Color>, Option<PathStroke>, f32);
 
 /// The pen's width, for the tests that only care about the line.
 fn pen(op: &Op) -> Option<f32> {
@@ -90,6 +90,7 @@ fn a_document_paints_one_op_per_shape_in_the_boxs_own_units() {
     // resolution-independence claim — the geometry is scaled, not a baked bitmap of it.
     let ops = painted(DOC, ImageFit::Fill, Color::WHITE, boxed(48.0, 24.0));
     assert_eq!(ops.len(), 2, "two shapes, two ops: {ops:?}");
+    assert_eq!(ops[0].0, Some(Color::hex(0x3366FF)), "the filled rect keeps its colour");
     assert!(
         (ops[0].2 - 48.0).abs() < 0.01,
         "the filled rect is {} wide in a 48-point box",
@@ -103,9 +104,8 @@ fn a_stroke_only_shape_keeps_its_stroke_and_no_fill() {
     let stroke_only = &ops[1];
     assert_eq!(pen(stroke_only), Some(1.5), "the file's stroke width survives");
     assert_eq!(
-        stroke_only.0,
-        Color::TRANSPARENT,
-        "`fill=\"none\"` painted a colour"
+        stroke_only.0, None,
+        "`fill=\"none\"` is an absence, not a transparent paint that still tessellates"
     );
 }
 

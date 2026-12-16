@@ -39,7 +39,7 @@ fn a_filled_path_reaches_nothing() {
                 PathData::parse("M 0 0 L 100 0 L 100 50 Z")
                     .expect("path"),
             ),
-            fill: Color::BLACK,
+            fill: Some(Color::BLACK),
             stroke: None,
         },
     );
@@ -54,7 +54,7 @@ fn config_with_stroke(width: f32) -> VectorConfig {
         path: Arc::new(
             PathData::parse("M 0 0 L 100 0 L 100 50 Z").expect("path"),
         ),
-        fill: Color::BLACK,
+        fill: Some(Color::BLACK),
         stroke: Some(PathStroke::new(
             width,
             Color::WHITE,

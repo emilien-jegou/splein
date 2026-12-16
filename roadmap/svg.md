@@ -91,18 +91,6 @@ Four things are already true and this plan is built on them:
   - Gate: an icon whose path rides its own edge paints the same pixels after a partial repaint as
     after a full one — the damage rect covers the painted extent, measured on the scene, not the eye.
 
-- [PENDING] 🧭 **`fill=none` as an absence** — `SceneCommand::DrawPath.fill` is a `Color`, so a shape
-  the file leaves unfilled paints a *transparent* fill: it tessellates, it costs an op, and it is a
-  paint that covers nothing.
-  - Why: an icon set is mostly strokes; today each of those shapes pays for a fill pass that draws
-    nothing. The type says `Color`, so the leaf cannot say "no fill" even though the parse can.
-  - Where: `scene/command.rs` (`fill: Option<Color>`), every sink that reads it, `primitives/src/svg.rs`
-    (the `unwrap_or(TRANSPARENT)` goes away), and `<vec>`, whose `fill` is a paint on a box.
-  - Gate: a stroke-only document emits **zero** fill rasterizations and paints the same pixels; a
-    path with both keeps both.
-  - Needs: the owner's sign-off — it changes a scene command every sink reads, which is a shared
-    surface rather than this feature's own.
-
 - [ ] 🧭 **A pen that is not round** — a stroke width is one number, so a non-uniform `scale` or a skew
   (which turns a round pen into an ellipse) is approximated by the square root of the area scale.
   - Why: `<g transform="scale(4 1)">` around a stroked path is legal SVG, and the approximation is

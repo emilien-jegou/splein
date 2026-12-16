@@ -142,7 +142,7 @@ fn scene_with_paths(x: f32, paths: usize) -> Scene {
                     Segment::Close,
                 ],
             }),
-            fill: riode_core::foundation::Color::hex(0xFFFFFF),
+            fill: Some(riode_core::foundation::Color::hex(0xFFFFFF)),
             stroke: None,
         });
     }

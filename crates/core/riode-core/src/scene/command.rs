@@ -93,14 +93,19 @@ pub enum SceneCommand {
         paint: LayerPaint,
     },
     /// A vector path, in the node's local coordinates, painted as a fill
-    /// and an optional stroke. The path rides behind an `Arc` like a glyph
-    /// run: immutable, shared by identity. The engines rasterize it; one
+    /// and an optional stroke — either of which may be absent. The path rides behind an `Arc` like a
+    /// glyph run: immutable, shared by identity. The engines rasterize it; one
     /// that has no path stage yet falls back to the sink's
     /// ignore-with-warning default, like glyphs.
     DrawPath {
         rect: ResolvedRect,
         path: Arc<crate::foundation::path::PathData>,
-        fill: Color,
+        /// The fill, or `None` for a shape the document leaves unfilled.
+        ///
+        /// `fill="none"` is an *absence*, not a transparent paint: a transparent fill still
+        /// tessellates and still costs a draw for a surface nothing can see, and an icon set is
+        /// mostly strokes. The same rule holds for the stroke on the line below.
+        fill: Option<Color>,
         stroke: Option<crate::foundation::path::PathStroke>,
     },
     /// `after_children` overlay stamped directly after inline children.
@@ -265,7 +270,7 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 // Allocation identity, exactly like the run: a changed path
                 // is always a new allocation.
                 (Arc::as_ptr(path) as usize).hash(&mut h);
-                color_bits(fill).hash(&mut h);
+                fill.as_ref().map(color_bits).hash(&mut h);
                 stroke
                     .as_ref()
                     .map(|s| (s.width.to_bits(), color_bits(&s.color), s.dash.map(f32::to_bits)))

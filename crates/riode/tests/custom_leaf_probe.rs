@@ -54,7 +54,7 @@ mod spark {
         /// The bar's weight in the chart, `0.0..=1.0` of the intrinsic height.
         pub share: f32,
         /// What it is painted with.
-        pub fill: Color,
+        pub fill: Option<Color>,
     }
 
     /// What the leaf keeps between frames.
@@ -234,15 +234,15 @@ fn bars() -> Vec<Bar> {
     vec![
         Bar {
             share: 0.5,
-            fill: Color::hex(0x8AB4F8),
+            fill: Some(Color::hex(0x8AB4F8)),
         },
         Bar {
             share: 1.0,
-            fill: Color::hex(0x81C995),
+            fill: Some(Color::hex(0x81C995)),
         },
         Bar {
             share: 0.75,
-            fill: Color::hex(0xFDD663),
+            fill: Some(Color::hex(0xFDD663)),
         },
     ]
 }

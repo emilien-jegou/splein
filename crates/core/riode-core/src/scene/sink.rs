@@ -115,7 +115,8 @@ fn placed_scene_image<'a>(
 pub struct PlacedPath<'a> {
     pub rect: ResolvedRect,
     pub path: &'a Arc<crate::foundation::path::PathData>,
-    pub fill: Color,
+    /// The fill, or `None` when the shape is drawn as an outline only.
+    pub fill: Option<Color>,
     pub stroke: Option<&'a crate::foundation::path::PathStroke>,
     pub transform: Transform,
 }

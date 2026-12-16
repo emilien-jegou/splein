@@ -241,8 +241,12 @@ impl SceneSink for WgpuSink<'_> {
         // and the transform scales it to device — half a device pixel is the
         // flattening nobody can see.
         let tolerance = 0.5 / self.batch.scale.max(f32::EPSILON);
-        for v in fill_triangles(p.path.as_ref(), tolerance, FillRule::NonZero) {
-            tris.push(to_vertex(v, p.fill));
+        // A shape the document left unfilled is not tessellated at all: the fill pass is what an
+        // `Option` here buys, and an icon set is mostly strokes.
+        if let Some(fill) = p.fill {
+            for v in fill_triangles(p.path.as_ref(), tolerance, FillRule::NonZero) {
+                tris.push(to_vertex(v, fill));
+            }
         }
         if let Some(stroke) = p.stroke {
             // A dash pattern cuts the ribbon by length; a solid stroke is the

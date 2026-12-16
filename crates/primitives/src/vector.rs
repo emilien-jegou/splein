@@ -1,11 +1,10 @@
 // Responsibility: The `<vec>` leaf — a runtime vector path painted as a fill
 // and an optional stroke.
 //
-// SVGs ship as build-time rasterized pixels (`<svg>`/`include_svg!`); this is
-// the runtime half — a parsed `foundation::path::PathData` stamped into the
-// scene as one `DrawPath` command, under the node's own box. The engines
-// rasterize it; one without a path stage falls back to the sink's
-// ignore-with-warning default, like a glyph run on a headless sink.
+// The one-shot half of the vector story: a parsed `foundation::path::PathData` stamped into the scene
+// as one `DrawPath` command, under the node's own box. The engines rasterize it; one without a path
+// stage falls back to the sink's ignore-with-warning default, like a glyph run on a headless sink.
+// (`<svg>` draws a whole document, `svg.rs`; both fill the same command.)
 //
 // Fit: the path's local units land on the node's box by *stretch* — the
 // element's `w`/`h` is the box, and the path's own bounds are its intrinsic
@@ -30,7 +29,8 @@ use riode_primitives_macros::LeafElement;
 #[derive(Clone, Debug, PartialEq)]
 pub struct VectorConfig {
     pub path: Arc<PathData>,
-    pub fill: Color,
+    /// The fill, or `None` for an outline — the command's own absence, carried rather than faked.
+    pub fill: Option<Color>,
     pub stroke: Option<PathStroke>,
 }
 
@@ -102,6 +102,15 @@ struct VectorWrite {
     apply: Rc<dyn Fn(&mut VectorConfig)>,
 }
 
+/// The command's fill, from the colour the element states.
+///
+/// A fully transparent fill is the absence it looks like: the picture is identical either way, and
+/// stating `Some` would tessellate a surface nothing can see — which is most of this element's uses,
+/// since an icon is a stroke. One rule, read by the build and by the live write.
+fn as_fill(fill: Color) -> Option<Color> {
+    (fill.a > 0.0).then_some(fill)
+}
+
 /// The `<vec>` element: a runtime vector path.
 #[derive(Clone, LeafElement)]
 #[leaf_element(core = riode_core, tag)]
@@ -151,7 +160,7 @@ impl VectorElement {
             Prop::Static(fill) => self.fill = fill,
             live => {
                 let write: Rc<dyn Fn(&mut VectorConfig)> =
-                    Rc::new(move |config| config.fill = live.evaluate());
+                    Rc::new(move |config| config.fill = as_fill(live.evaluate()));
                 self.writes.push(VectorWrite { apply: write });
             }
         }
@@ -257,7 +266,7 @@ impl VectorElement {
                 .path
                 .clone()
                 .unwrap_or_else(|| Arc::new(PathData::default())),
-            fill: self.fill,
+            fill: as_fill(self.fill),
             stroke: self.stroke,
         }
     }
@@ -285,7 +294,7 @@ mod vector_tests {
     fn a_leaf_measures_its_path_bounds() {
         let config = VectorConfig {
             path: Arc::new(PathData::parse("M 0 0 L 100 0 L 100 50 Z").expect("parses")),
-            fill: Color::RED,
+            fill: Some(Color::RED),
             stroke: None,
         };
         let size = config.measure(Constraints::UNCONSTRAINED);
@@ -297,7 +306,7 @@ mod vector_tests {
     fn an_empty_leaf_measures_zero() {
         let config = VectorConfig {
             path: Arc::new(PathData::default()),
-            fill: Color::RED,
+            fill: Some(Color::RED),
             stroke: None,
         };
         let size = config.measure(Constraints::UNCONSTRAINED);
@@ -309,7 +318,7 @@ mod vector_tests {
     fn a_painted_leaf_stamps_one_draw_path() {
         let config = VectorConfig {
             path: Arc::new(PathData::parse("M 0 0 L 10 10").expect("parses")),
-            fill: Color::RED,
+            fill: Some(Color::RED),
             stroke: Some(PathStroke::new(2.0, Color::BLACK)),
         };
         let mut chunk = SceneChunk::new(Default::default(), Point::ZERO);
@@ -324,7 +333,7 @@ mod vector_tests {
             SceneCommand::DrawPath { rect, path, fill, stroke } => {
                 assert_eq!(rect.width, 10.0);
                 assert_eq!(path.segments.len(), 2);
-                assert_eq!(*fill, Color::RED);
+                assert_eq!(*fill, Some(Color::RED));
                 assert_eq!(stroke.map(|s| s.width), Some(2.0));
             }
             other => panic!("expected DrawPath, got {other:?}"),

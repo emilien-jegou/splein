@@ -180,9 +180,9 @@ impl SvgConfig {
             ctx.command(SceneCommand::DrawPath {
                 rect: bounds,
                 path: Arc::new(transformed(&shape.path, transform)),
-                // A missing fill is stated as transparent rather than skipped: the command's fill is a
-                // colour, not an option, so "no fill" is the sink's business until it takes one.
-                fill: shape.fill.unwrap_or(Color::TRANSPARENT),
+                // `fill="none"` is the command's `None`: the shape tessellates its stroke only, which
+                // is what an icon set mostly is.
+                fill: shape.fill,
                 stroke: shape.stroke.map(|stroke| stroke.scaled(pen)),
             });
         }

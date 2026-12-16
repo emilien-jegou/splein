@@ -45,10 +45,43 @@ fn path_scene(triangles: usize) -> Scene {
                 ))
                 .expect("triangle path"),
             ),
-            fill: Color::hex(0xFF0000),
+            fill: Some(Color::hex(0xFF0000)),
             stroke: None,
         });
     }
+    scene.push_chunk(chunk);
+    scene
+}
+
+/// The same triangle twice — the first painted, the second left with no fill and no stroke.
+///
+/// The unpainted one is the whole point of the `Option`: `fill="none"` arrives as an absence, and an
+/// absent paint tessellates nothing. Stated as a transparent colour it would upload a second
+/// triangle's worth of vertices for a surface nothing could see.
+fn half_painted_scene() -> Scene {
+    let mut scene = path_scene(1);
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(W as f32)
+            .height(H as f32)
+            .build(),
+        Point::ZERO,
+    );
+    chunk.push(SceneCommand::DrawPath {
+        rect: ResolvedRect::builder()
+            .x(120.0)
+            .y(0.0)
+            .width(30.0)
+            .height(30.0)
+            .build(),
+        path: Arc::new(
+            riode_core::foundation::PathData::parse("M 122 2 L 148 2 L 122 28 Z").expect("triangle"),
+        ),
+        fill: None,
+        stroke: None,
+    });
     scene.push_chunk(chunk);
     scene
 }
@@ -98,5 +131,26 @@ fn a_path_frame_uploads_its_vertices_once() {
         // (A per-frame upload census beyond the base quad is not asserted:
         // the counters' accounting for a changed path is the engine's to
         // evolve; this file pins only the unchanged-frame shape above.)
+    });
+}
+
+/// A shape with no paint generates no geometry: the upload is the one painted triangle's, exactly.
+#[test]
+fn a_shape_with_no_paint_uploads_nothing() {
+    pollster::block_on(async {
+        let gpu = WgpuContext::init_headless(W, H)
+            .await
+            .expect("headless WGPU context");
+        let mut renderer = WgpuRenderer::new(gpu);
+        let _readback = ReadbackBuffer::new();
+
+        let counters = renderer
+            .render_scene_offscreen_counted(&half_painted_scene(), Color::hex(0x000000), &full_damage())
+            .expect("render");
+        assert_eq!(
+            counters.uploaded_bytes.expect("the frame reports uploads"),
+            72,
+            "the unpainted path tessellated a fill it does not have"
+        );
     });
 }

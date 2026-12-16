@@ -20,8 +20,9 @@ use riode_core::scene::SceneCommand;
 use riode_primitives::vector as vec;
 use riode_primitives_macros::view;
 
-/// The fill of every path the compiled scene draws, in draw order.
-fn path_fills(engine: &Engine) -> Vec<Color> {
+/// The fill of every path the compiled scene draws, in draw order — `None` for a shape the leaf
+/// states no fill for, which is what `<vec>` without a colour is.
+fn path_fills(engine: &Engine) -> Vec<Option<Color>> {
     let mut fills = Vec::new();
     for chunk in engine.scene().iter() {
         for command in chunk.commands.iter() {
@@ -94,7 +95,7 @@ fn a_vec_colour_follows_a_signal() {
     let mut rig = rig(false);
     assert_eq!(
         path_fills(&rig.engine),
-        vec![Color::RED],
+        vec![Some(Color::RED)],
         "the path painted the colour it was built with"
     );
 
@@ -103,7 +104,7 @@ fn a_vec_colour_follows_a_signal() {
     rig.engine.frame();
     assert_eq!(
         path_fills(&rig.engine),
-        vec![Color::BLUE],
+        vec![Some(Color::BLUE)],
         "the write reached the path without a rebuild"
     );
 }

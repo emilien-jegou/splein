@@ -77,7 +77,7 @@ fn the_config_round_trips_through_the_shape() {
     let revealed = element().reveal(0.5);
     let config = VectorConfig {
         path: revealed.path.clone().expect("path"),
-        fill: revealed.fill,
+        fill: Some(revealed.fill),
         stroke: revealed.stroke,
     };
     assert_eq!(config.stroke.expect("stroke").pattern(), &[50.0, 100.0]);
