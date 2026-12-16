@@ -15,9 +15,9 @@
 //!   the app is settled and the line says so instead of quoting stale costs.
 //! - `frame` / `p95` / `max` — cost of a rebuilding frame, the number a change has to move.
 //! - `ceiling` — `1 / mean rebuilding cost`: what the frame build would allow if presentation were
-//!   not paced. CPU-side only (GPU execution is asynchronous and not measured here), so it is an
-//!   upper bound, never a promise. With `--uncapped`, `presented` becomes the measured throughput
-//!   and that is the honest "potential fps", GPU included.
+//!   not paced. CPU-side only (GPU execution is asynchronous; `passes max` is the GPU's number), so
+//!   it is an upper bound, never a promise. With `--uncapped`, `presented` becomes the measured
+//!   throughput and that is the honest "potential fps", GPU included.
 //! - `budget` — rebuilding cost as a share of the presented period: how much of each display
 //!   interval the engine spends building a frame.
 //! - `late` — frames that overran 1.5 presented periods. The only counter that sees a hitch: one
@@ -25,6 +25,14 @@
 //! - `repaint` — damaged area over the viewport. A partial frame is the point of this engine, so a
 //!   scene that changes everywhere should not read 100 %; when it does for a static frame, the
 //!   damage plan is not doing its job (`RIODE_SHOW_DAMAGE=1` shows where it went).
+//! - `passes max` — the largest total GPU time of any frame's render passes in the window, from the
+//!   timestamp queries (`RIODE_GPU_TIME`). The only number here that is the GPU's rather than the
+//!   CPU's, and it is sampled on frames that never present as well: a frame held by the compile
+//!   thread is exactly one of those.
+//! - `compiled` — material compositions built in the window, i.e. pipelines created mid-frame
+//!   because a group of that signature had never been drawn. A UI that stutters once on first
+//!   mount and never again reads as a compile here.
+//! - `gpu` — live GPU bytes, not time: it says what the process holds, not what a frame cost.
 //!
 //! Set `RIODE_STATS=1` to turn it on. Nothing here draws, so a demo's pixels are untouched.
 
@@ -82,6 +90,15 @@ pub(crate) struct Stats {
     /// The one number `frame`/`p95` cannot show: an event queued while nothing asked for a frame
     /// costs *no* frame time and still makes the app feel late. `None` when nothing waited.
     input_wait: Option<f64>,
+    /// The largest total GPU time any frame's passes reported in this window, in ns.
+    ///
+    /// The number that separates our work from the display's: `acquire` covers the driver's wait
+    /// for the *previous* submission to finish (`vkAcquireNextImageKHR` is preceded by a fence
+    /// wait), so a second in `acquire` is either a second of our GPU work or a second of a
+    /// presentation engine sitting on the image, and only this tells the two apart.
+    gpu_ns_max: Option<u64>,
+    /// Material compositions built in this window — pipelines created mid-frame.
+    compiled: u64,
     phases: Phases,
     last: Counts,
     /// When the previous presented frame reached this hook, for backends that do not report a
@@ -103,6 +120,8 @@ impl Stats {
             repaint: 0.0,
             repaint_rects: 0,
             input_wait: None,
+            gpu_ns_max: None,
+            compiled: 0,
             phases: Phases::default(),
             last: Counts::default(),
             last_frame_at: None,
@@ -200,7 +219,18 @@ impl AppExtension for Stats {
     }
 
     fn on_frame(&mut self, diagnostics: &FrameDiagnostics) {
-        if !enabled() || !diagnostics.presented {
+        if !enabled() {
+            return;
+        }
+        // Sampled before the presented gate, on purpose: the frame that costs a second is the one
+        // the compile thread or the driver holds, and a frame that deferred its present never
+        // reaches the code below.
+        if let Some(gpu) = diagnostics.renderer.gpu_ns {
+            let total = gpu.total_ns();
+            self.gpu_ns_max = Some(self.gpu_ns_max.map_or(total, |held| held.max(total)));
+        }
+        self.compiled += diagnostics.renderer.compositions.unwrap_or(0);
+        if !diagnostics.presented {
             return;
         }
         // The cadence is the presented interval when the backend measures one, and otherwise the
@@ -265,6 +295,8 @@ impl AppExtension for Stats {
         self.late = 0;
         self.window_ms = 0.0;
         self.input_wait = None;
+        self.gpu_ns_max = None;
+        self.compiled = 0;
         self.phases = Phases::default();
     }
 }
@@ -277,9 +309,14 @@ impl Stats {
             Some(bytes) => format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0)),
             None => "n/a".to_string(),
         };
+        let passes = match self.gpu_ns_max {
+            Some(total) => format!("{:.2} ms", total as f64 / 1_000_000.0),
+            None => "n/a".to_string(),
+        };
         let counts = format!(
-            "chunks {} ({} cached, {} layers, {} draws) · gpu {gpu}",
-            self.last.chunks, self.last.cached, self.last.layers, self.last.draws,
+            "chunks {} ({} cached, {} layers, {} draws) · gpu {gpu} · passes max {passes} · \
+             compiled {}",
+            self.last.chunks, self.last.cached, self.last.layers, self.last.draws, self.compiled,
         );
         let repaint = format!("{:.0}% ({} rects)", self.repaint, self.repaint_rects);
         let waited = match self.input_wait {

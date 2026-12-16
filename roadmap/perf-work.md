@@ -349,8 +349,14 @@ the shape to suspect before a fill-rate one.
       repaint 100% (1 rects) · input wait 3.1 ms · chunks 10 (10 cached, 0 layers, 0 draws)
       ```
 
-      **`acquire` is the second**, and it is not ours: our `acquire`
-      (`renderer/presenting.rs:135`) calls `Surface::get_current_texture`, which calls
+      **`acquire` is the second** — and the first reading of it was wrong. It is not purely the
+      compositor's: `wgpu-hal`'s Vulkan `acquire` (30.0.2, `vulkan/swapchain/native.rs:418`) opens
+      with `wait_for_fence(fence, previously_used_submission_index, timeout_ns)` — a wait for **the
+      previous submission that drew on this image to finish on the GPU** — and only then calls
+      `vkAcquireNextImageKHR`. So a second in this column is either a second of *our* GPU work, or a
+      second of a presentation engine sitting on the image; the column alone cannot tell them apart.
+      What follows is still exact about the mechanism: our `acquire` (`renderer/presenting.rs:135`)
+      calls `Surface::get_current_texture`, which calls
       `acquire_texture(Some(Duration::from_millis(1000)), …)` — `wgpu-core-30.0.2/src/present.rs:32`
       (`FRAME_TIMEOUT_MS = 1000`) and `:178` — so a starved Vulkan swapchain blocks for **exactly one
       second** and answers `Status::Timeout` (`present.rs:264`), surfaced to us as
@@ -424,6 +430,33 @@ the shape to suspect before a fill-rate one.
           survives a compositor sitting on three images, which is the mechanism the candidate above
           predicts. It costs one image and one frame of input latency, so it is a dial and not a new
           default: `RIODE_FRAME_LATENCY=4` is the run that tells us whether the mechanism is real.
+      - **Three of those candidates are now refuted by running them.** `RIODE_FRAME_LATENCY=4` with
+        the app left idle **5 s before the click** still froze, which kills the depth theory and the
+        window-open-animation theory together: five seconds in, Hyprland's open animation is long
+        over and the swapchain has all the images it will ever have. The `hyprctl keyword
+        animations:enabled false` run could not be made on this setup (the keyword is refused), so
+        the compositor side is not *excluded* — but it no longer has a mechanism that survives the
+        idle-then-click shape. Hot reload is excluded too, by the owner: the bug appears before and
+        after a reload, not with one.
+      - **The shape of the repro is now the owner's, and it is sharper than any of the above: the
+        stall is on *first mount of the picker card*, and a zoom or recentre click is clean.** The
+        card is fifteen `Cell`s, each a rounded box with a hover wash, a `<svg>` mark and a label,
+        inside one floating `col` with `stroke`, `shadow` and `clip` (`examples/draw/picker.rs`) —
+        i.e. on first mount the frame sees material compositions that nothing on the page has drawn
+        before. That is the difference between the click that stutters and the clicks that do not.
+      - **What is still missing is the one number that splits our GPU work from the display's**, and
+        it is now in the readout: `stats` prints `passes max X.XX ms` (largest `GpuPassTimes`
+        total in the window, sampled on frames that never present too) and `compiled N` (material
+        compositions built in the window). A frozen window reading `passes max ~1000 ms` is our
+        submission; a frozen window reading `compiled 1` with `passes max` in the micro/millisecond
+        range is a pipeline created at first mount; a frozen window with neither is the presentation
+        engine holding the image after all. One `RIODE_STATS=1` run with a picker click decides
+        between the three, and the answer picks the fix rather than the other way round.
+        - Owed with it: `RendererCounters::compositions` counts a composition *built mid-frame*, not
+          a compile that was deferred to the prewarm thread (`material_pipeline/lookup.rs:96`), so
+          the number names the inline arm only. If the click shows `compiled 0` and still stalls, the
+          next instrument is the deferral itself: how long the compile thread held the driver lock,
+          and whether the frame that draws the new pipeline is the one that stalls.
     - **Also visible, and independently wrong:** the app presents **287 frames a second** while
       settled (`0/s rebuilding`, `budget 29612 %`). `FpsLimit::Auto` is documented as "locks
       presentation to display refresh rate" but resolves to `surface.refresh_rate_millihertz()` **or
