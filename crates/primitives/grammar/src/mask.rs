@@ -93,6 +93,29 @@ pub enum Term {
         /// The corners, in the order they are joined, the last one closing back to the first.
         points: Vec<Point>,
     },
+    /// `stroke(width, x y, x y, …)` — a pen drawn along an open path, in percent of the box.
+    ///
+    /// A stroke is not a polygon with a hole in it: its distance is to a *segment*, not to an area,
+    /// and that is also why its caps and joins are round without being asked for — a capsule per
+    /// segment covers both. The width is a percentage for the same reason a corner is: a pen that
+    /// kept its points through a resize would draw a thinner mark on a bigger box.
+    Stroke {
+        /// Pen width, percent of the box's short side.
+        width: f32,
+        /// The path's points, in the order the pen visits them. Two is a line; more is a polyline.
+        points: Vec<Point>,
+    },
+    /// `inset(top right bottom left[, radius])` — a rounded box inside a box, in percent.
+    ///
+    /// The one term that carries its own rect: a silhouette whose body is a fraction of the box it
+    /// paints in (a speech bubble above its tail) has no other way to say so, and the percentages
+    /// are CSS `inset()`'s. The radius is a percentage of the box's short side, like `box(30%)`.
+    Inset {
+        /// How far in from each edge, clockwise from the top.
+        edges: [f32; 4],
+        /// Corner radius, when one was written.
+        radius: Option<f32>,
+    },
 }
 
 /// How a term combines with everything before it.
@@ -122,7 +145,7 @@ pub fn parse(input: &str) -> Result<Spec> {
     if found.is_empty() {
         return Err(Error::new(
             0,
-            "expected a mask: terms over `box`, `ellipse`, `band`, `polygon`",
+            "expected a mask: terms over `box`, `ellipse`, `band`, `polygon`, `stroke`, `inset`",
         ));
     }
     let mut cursor = Cursor {
@@ -196,7 +219,7 @@ fn term(cursor: &mut Cursor<'_>) -> Result<Term> {
     let (at, word) = cursor.next().ok_or_else(|| {
         Error::new(
             0,
-            "expected a mask term: `box(…)`, `ellipse(…)`, `band(…)`, or `polygon(…)`",
+            "expected a mask term: `box(…)`, `ellipse(…)`, `band(…)`, `polygon(…)`, `stroke(…)`, `inset(…)`",
         )
     })?;
     let shape = term_kind(word);
@@ -204,6 +227,10 @@ fn term(cursor: &mut Cursor<'_>) -> Result<Term> {
     // commas group and cannot be discarded the way `arguments` discards them.
     if shape == Some("polygon") {
         return polygon(at, points(cursor, at)?);
+    }
+    // A stroke is points with a width in front of them, so its commas group like a polygon's.
+    if shape == Some("stroke") {
+        return stroke(at, points(cursor, at)?);
     }
     // `ellipse` is the one shape whose parentheses are optional: `ellipse` alone is the whole term.
     let omitted = shape == Some("ellipse") && cursor.peek().map(|(_, token)| token) != Some("(");
@@ -221,6 +248,8 @@ fn term_kind(word: &str) -> Option<&'static str> {
         "ellipse" => Some("ellipse"),
         "band" => Some("band"),
         "polygon" => Some("polygon"),
+        "stroke" => Some("stroke"),
+        "inset" => Some("inset"),
         _ => None,
     }
 }
@@ -260,6 +289,48 @@ fn length((at, token): (usize, &str)) -> Result<(f32, bool)> {
     let relative = token.ends_with('%');
     let value = percent(at, token)?;
     Ok((value, relative))
+}
+
+/// A stroke term: a width, then the path's points.
+fn stroke(at: usize, groups: Vec<Vec<(usize, &str)>>) -> Result<Term> {
+    let (width, points) = groups
+        .split_first()
+        .ok_or_else(|| Error::new(at, "`stroke` takes a width and at least two points"))?;
+    if width.len() != 1 {
+        return Err(Error::new(
+            at,
+            format!("`stroke` takes one width and got {} numbers", width.len()),
+        ));
+    }
+    if points.len() < 2 || points.len() > MAX_POINTS {
+        return Err(Error::new(
+            at,
+            format!(
+                "`stroke` takes 2 to {MAX_POINTS} points and got {}",
+                points.len()
+            ),
+        ));
+    }
+    let mut found = Vec::with_capacity(points.len());
+    for group in points {
+        if group.len() != 2 {
+            return Err(Error::new(
+                at,
+                format!(
+                    "each `stroke` point is a pair `x y` and this one has {} numbers",
+                    group.len()
+                ),
+            ));
+        }
+        found.push(Point {
+            x: percent(group[0].0, group[0].1)?,
+            y: percent(group[1].0, group[1].1)?,
+        });
+    }
+    Ok(Term::Stroke {
+        width: percent(width[0].0, width[0].1)?,
+        points: found,
+    })
 }
 
 /// A number, with a `%` allowed on it.
@@ -323,13 +394,37 @@ fn build(shape: Option<&str>, word: &str, at: usize, args: Vec<(usize, &str)>) -
                 feather: numbers.pop(),
             })
         }
+        Some("inset") => {
+            // Percentages, like its CSS twin and like every other corner in this grammar: an edge
+            // stated in px would not follow the box it insets.
+            if args.len() < 4 || args.len() > 5 {
+                return Err(Error::new(
+                    at,
+                    format!(
+                        "`inset` takes 4 or 5 numbers and got {}",
+                        args.len()
+                    ),
+                ));
+            }
+            let mut edges = [0.0; 4];
+            for (slot, (token_at, token)) in edges.iter_mut().zip(&args[..4]) {
+                *slot = percent(*token_at, token)?;
+            }
+            let radius = match args.get(4) {
+                Some((token_at, token)) => Some(percent(*token_at, token)?),
+                None => None,
+            };
+            Ok(Term::Inset { edges, radius })
+        }
         Some(_) => Err(Error::new(
             at,
-            "`polygon` takes points, not a number list: `polygon(50 0, 100 38, 0 38)`",
+            "`polygon` and `stroke` take points, not a number list: `polygon(50 0, 100 38)`",
         )),
         None => Err(Error::new(
             at,
-            format!("`{word}` is not a mask shape: write `box`, `ellipse`, `band`, or `polygon`"),
+            format!(
+                "`{word}` is not a mask shape: write `box`, `ellipse`, `band`, `polygon`, `stroke`, or `inset`"
+            ),
         )),
     }
 }

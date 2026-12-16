@@ -19,8 +19,8 @@ pub use crate::GroupPaintProps;
 // and `riode::paint::Paint` are one name. `Shape` stays in `riode::paint` — it shares its name with
 // the `shape=` slot's builder and a glob would put two `Shape`s in every file.
 pub use crate::paint::{
-    ColorMatrix, Fill, Gradient, LightEnvironment, MaskBand, MaskBox, MaskEllipse, MaskPolygon,
-    Paint, Shadow,
+    ColorMatrix, Fill, Gradient, LightEnvironment, MaskBand, MaskBox, MaskEllipse, MaskInset,
+    MaskPolygon, MaskStroke, Paint, Shadow,
     SideStroke, Sides, Stroke, LIGHT,
 };
 // A length with the unit it was written in. `stroke!` answers a `(Measure, Color)` pair and a

@@ -158,6 +158,32 @@ fn a_content_cut_lands_in_the_composite_only() {
     assert!(in_pass.contains("mask_cov"), "an in-pass node cuts its surface");
 }
 
+/// A stroke and an inset compile, and compose with the stages around them.
+///
+/// A stroke measures distance to a *segment* and an inset to a rect it synthesises from four
+/// percentages; both are new bodies rather than new values, so naga is the only thing that can say
+/// they resolve. Combining them with a polygon is the case a silhouette actually uses: a bubble is
+/// an inset body plus a triangular tail.
+#[test]
+fn a_stroke_and_an_inset_validate_together() {
+    let mut paint = card();
+    paint.mask = Some(
+        Mask::new(MaskInset::new([0.0, 0.0, 18.0, 0.0]).radius(15.0))
+            .union(MaskPolygon::new([(50.0, 82.0), (24.0, 100.0), (24.0, 82.0)]))
+            .intersect(MaskStroke::new(1.5, [(0.0, 100.0), (100.0, 0.0)])),
+    );
+    test_support::validate(
+        "stroke and inset",
+        &compose_group()
+            .paint(&paint)
+            .phase(GroupPhase::Surface)
+            .group(0)
+            .fusion(Fusion::Fused)
+            .call()
+            .wgsl,
+    );
+}
+
 /// The mask's stage uniforms start where the phase's own passes stop.
 ///
 /// Both sides are position-derived: [`compose_group`] numbers the lanes from the group's total

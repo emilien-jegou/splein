@@ -4,8 +4,12 @@ mod imports {
     pub(super) use crate::foundation::uniform::write_lanes;
 }
 
+mod inset;
+pub use inset::{MaskInset, MASK_INSET_WGSL};
 mod polygon;
 pub use polygon::{MaskPolygon, MASK_POLYGON_WGSL};
+mod stroke;
+pub use stroke::{MaskStroke, MASK_STROKE_WGSL};
 
 use imports::write_lanes;
 use riode_core::foundation::{Approximation, Geo, Pass};
@@ -280,6 +284,12 @@ fn open(term: riode_primitives_grammar::mask::Term) -> riode_core::foundation::M
         Term::Polygon { points } => {
             riode_core::foundation::Mask::new(polygon_stage(&points))
         }
+        Term::Stroke { width, points } => {
+            riode_core::foundation::Mask::new(stroke_stage(width, &points))
+        }
+        Term::Inset { edges, radius } => {
+            riode_core::foundation::Mask::new(inset_stage(edges, radius))
+        }
     }
 }
 
@@ -303,6 +313,8 @@ fn fold(
             feather,
         } => combine(mask, op, band_stage(angle, width, feather)),
         Term::Polygon { points } => combine(mask, op, polygon_stage(&points)),
+        Term::Stroke { width, points } => combine(mask, op, stroke_stage(width, &points)),
+        Term::Inset { edges, radius } => combine(mask, op, inset_stage(edges, radius)),
     }
 }
 
@@ -348,6 +360,18 @@ fn band_stage(angle: f32, width: f32, feather: Option<f32>) -> MaskBand {
 
 fn polygon_stage(points: &[riode_primitives_grammar::mask::Point]) -> MaskPolygon {
     MaskPolygon::new(points.iter().map(|point| (point.x, point.y)))
+}
+
+fn stroke_stage(width: f32, points: &[riode_primitives_grammar::mask::Point]) -> MaskStroke {
+    MaskStroke::new(width, points.iter().map(|point| (point.x, point.y)))
+}
+
+fn inset_stage(edges: [f32; 4], radius: Option<f32>) -> MaskInset {
+    let inset = MaskInset::new(edges);
+    match radius {
+        Some(radius) => inset.radius(radius),
+        None => inset,
+    }
 }
 
 #[cfg(test)]

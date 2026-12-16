@@ -79,7 +79,9 @@ pub use riode_primitives::primitives::stroke::{SideStroke, Sides};
 /// name both.
 pub use riode_primitives::primitives::{parse_mask, try_parse_mask};
 /// The `mask` terms — what `mask="box(8)"` and `mask={MaskBox::new(8.0)}` both build.
-pub use riode_primitives::primitives::{MaskBand, MaskBox, MaskEllipse, MaskPolygon};
+pub use riode_primitives::primitives::{
+    MaskBand, MaskBox, MaskEllipse, MaskInset, MaskPolygon, MaskStroke,
+};
 
 /// The prop markers `view!` names when it lowers a primitive-owned attribute.
 ///

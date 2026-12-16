@@ -143,12 +143,64 @@ fn a_polygon_refuses_what_is_not_an_outline() {
 }
 
 #[test]
+fn a_stroke_is_a_width_then_its_points() {
+    assert_eq!(
+        term("stroke(1.5%, 0% 100%, 100% 0%)"),
+        Term::Stroke {
+            width: 1.5,
+            points: vec![
+                super::Point { x: 0.0, y: 100.0 },
+                super::Point { x: 100.0, y: 0.0 },
+            ]
+        }
+    );
+    // A pen can turn: more points are a polyline, and the width is still the first group.
+    let turned = chain("stroke(2, 0 0, 100 0, 100 100)");
+    assert!(matches!(turned.first, Term::Stroke { ref points, .. } if points.len() == 3));
+}
+
+#[test]
+fn an_inset_is_four_edges_and_an_optional_radius() {
+    assert_eq!(
+        term("inset(0% 0% 18% 0%)"),
+        Term::Inset {
+            edges: [0.0, 0.0, 18.0, 0.0],
+            radius: None
+        }
+    );
+    assert_eq!(
+        term("inset(0 0 18 0, 15)"),
+        Term::Inset {
+            edges: [0.0, 0.0, 18.0, 0.0],
+            radius: Some(15.0)
+        }
+    );
+    // A silhouette uses it as one shape among others: a body, then a tail hung from it.
+    let bubble = chain("inset(0 0 18 0, 15) plus polygon(50 82, 24 100, 24 82)");
+    assert!(matches!(bubble.first, Term::Inset { .. }));
+    assert!(matches!(bubble.rest[0].1, Term::Polygon { .. }));
+}
+
+#[test]
+fn a_stroke_and_an_inset_refuse_what_they_cannot_draw() {
+    let error = parse("stroke(1.5%, 0 0)").expect_err("one point is not a path");
+    assert!(error.message().contains("2 to 24 points"), "{error}");
+    let error = parse("stroke(0 0, 100 0)").expect_err("no width");
+    assert!(error.message().contains("one width"), "{error}");
+    let error = parse("stroke(1, 0 0, 100 0 0)").expect_err("three numbers in a point");
+    assert!(error.message().contains("pair `x y`"), "{error}");
+
+    let error = parse("inset(0 0 18)").expect_err("three edges");
+    assert!(error.message().contains("`inset` takes 4 or 5 numbers"), "{error}");
+}
+
+#[test]
 fn a_refusal_names_the_word_to_write() {
     let error = parse("blob(4)").expect_err("not a shape");
     assert!(
         error
             .message()
-            .contains("`box`, `ellipse`, `band`, or `polygon`"),
+            .contains("`box`, `ellipse`, `band`, `polygon`, `stroke`, or `inset`"),
         "{error}"
     );
     let error = parse("box(4) xor ellipse").expect_err("not a combinator");

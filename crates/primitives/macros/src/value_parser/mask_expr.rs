@@ -116,6 +116,31 @@ fn render_term(
                 .collect::<syn::Result<Vec<_>>>()?;
             quote! { #polygon::new([#(#corners),*]) }
         }
+        riode_primitives_grammar::mask::Term::Stroke { width, points } => {
+            let stroke = quote! { ::riode_primitives::primitives::MaskStroke };
+            let width = number(width)?;
+            let points = points
+                .iter()
+                .map(|point| {
+                    let x = number(point.x)?;
+                    let y = number(point.y)?;
+                    Ok(quote! { (#x, #y) })
+                })
+                .collect::<syn::Result<Vec<_>>>()?;
+            quote! { #stroke::new(#width, [#(#points),*]) }
+        }
+        riode_primitives_grammar::mask::Term::Inset { edges, radius } => {
+            let inset = quote! { ::riode_primitives::primitives::MaskInset };
+            let [top, right, bottom, left] = edges.map(|edge| number(edge));
+            let [top, right, bottom, left] = [top?, right?, bottom?, left?];
+            match radius {
+                Some(radius) => {
+                    let radius = number(radius)?;
+                    quote! { #inset::new([#top, #right, #bottom, #left]).radius(#radius) }
+                }
+                None => quote! { #inset::new([#top, #right, #bottom, #left]) },
+            }
+        }
     })
 }
 
@@ -148,6 +173,16 @@ mod mask_tests {
         assert_eq!(
             mask("ellipse").expect("an ellipse"),
             "::riode::foundation::Mask::new(::riode_primitives::primitives::MaskEllipse::new())"
+        );
+        // The two stages that carry a list: the rendering is a literal array, so the count is
+        // whatever the author wrote rather than a lane budget.
+        assert_eq!(
+            mask("stroke(1.5%, 0% 100%, 100% 0%)").expect("a stroke"),
+            "::riode::foundation::Mask::new(::riode_primitives::primitives::MaskStroke::new(1.5,[(0.0,100.0),(100.0,0.0)]))"
+        );
+        assert_eq!(
+            mask("inset(0 0 18 0, 15)").expect("an inset"),
+            "::riode::foundation::Mask::new(::riode_primitives::primitives::MaskInset::new([0.0,0.0,18.0,0.0]).radius(15.0))"
         );
     }
 
