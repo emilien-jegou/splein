@@ -1,6 +1,9 @@
 // Responsibility: The shape catalogue — the fifteen marks the picker offers and the board stores.
 
 use riode::foundation::path::{Cap, PathData};
+use riode::foundation::Mask;
+use riode::paint::props::{fill, mask};
+use riode::paint::{MaskEllipse, MaskPolygon};
 use riode::prelude::*;
 
 use super::art;
@@ -130,6 +133,75 @@ impl ShapeKind {
         }
     }
 
+    /// The mark's silhouette as coverage, for the marks whose outline a mask can state.
+    ///
+    /// The corners are the same numbers as the path's, in percent of the box, and that equality is
+    /// exact rather than approximate: [`art::fit`] maps an authored path's bounds corner to corner,
+    /// and a percent corner is that same mapping with the box as the unit. So the mask draws the mark
+    /// the path drew, and it draws it for one quad and a uniform — nothing to tessellate, nothing to
+    /// upload when the camera moves, and an edge that is analytic coverage instead of a triangle's.
+    ///
+    /// `None` is not a gap in the catalogue: a stroked mark needs a capsule's distance rather than a
+    /// polygon's, and a mark whose corners the artwork rounds (`RoundSquare`, `Bubble`, `Document`'s
+    /// fold) would have its curves squared by a polygon. A proportional corner radius — `box(30%)` —
+    /// is what makes the rounded ones expressible, and it is not in the vocabulary yet.
+    pub fn silhouette(self) -> Option<Mask> {
+        let corners = |points: &[(f32, f32)]| Mask::new(MaskPolygon::new(points.iter().copied()));
+        Some(match self {
+            Self::Square => corners(&[(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0)]),
+            Self::Circle => Mask::new(MaskEllipse::new()),
+            Self::Triangle => corners(&[(50.0, 0.0), (100.0, 100.0), (0.0, 100.0)]),
+            Self::RightTriangle => corners(&[(0.0, 0.0), (0.0, 100.0), (100.0, 100.0)]),
+            Self::ArrowRight => corners(&[
+                (0.0, 34.0),
+                (56.0, 34.0),
+                (56.0, 0.0),
+                (100.0, 50.0),
+                (56.0, 100.0),
+                (56.0, 66.0),
+                (0.0, 66.0),
+            ]),
+            Self::DoubleArrow => corners(&[
+                (0.0, 50.0),
+                (28.0, 12.0),
+                (28.0, 34.0),
+                (72.0, 34.0),
+                (72.0, 12.0),
+                (100.0, 50.0),
+                (72.0, 88.0),
+                (72.0, 66.0),
+                (28.0, 66.0),
+                (28.0, 88.0),
+            ]),
+            Self::Diamond => corners(&[(50.0, 0.0), (100.0, 50.0), (50.0, 100.0), (0.0, 50.0)]),
+            Self::Pentagon => corners(&[
+                (50.0, 0.0),
+                (100.0, 38.0),
+                (81.0, 100.0),
+                (19.0, 100.0),
+                (0.0, 38.0),
+            ]),
+            Self::Star => corners(&[
+                (50.0, 0.0),
+                (64.0, 35.0),
+                (100.0, 38.0),
+                (72.0, 62.0),
+                (80.0, 100.0),
+                (50.0, 78.0),
+                (20.0, 100.0),
+                (28.0, 62.0),
+                (0.0, 38.0),
+                (36.0, 35.0),
+            ]),
+            Self::Line
+            | Self::Arrow
+            | Self::Curve
+            | Self::RoundSquare
+            | Self::Bubble
+            | Self::Document => return None,
+        })
+    }
+
     /// A placed shape's default extent, in world units.
     ///
     /// Stated per kind because a line wants to be wider than it is tall and a circle wants to stay
@@ -153,11 +225,34 @@ impl ShapeKind {
 /// divides by the scale, so a line stays a line when the box is dragged wide.
 #[component]
 pub fn ShapeMark(kind: ShapeKind, w: f32, h: f32, tint: Color) -> impl IntoElement {
-    let path =
-        PathData::parse(kind.path()).expect("the catalogue parses; `draw_paths` is the gate");
+    // A silhouette is a coverage field rather than geometry: one quad whose shader holds the outline,
+    // with no transform to state because a percent corner is already relative to the box the mark is
+    // in — which is the whole point, since the box is the size the user drags it to. The marks a mask
+    // cannot state keep their path: a stroke is a capsule's distance rather than a polygon's, and a
+    // rounded corner would be squared by straight edges. What those cost is on
+    // `roadmap/coverage-shapes.md`'s second item.
+    match kind.silhouette() {
+        Some(cut) => MaskedMark(w, h, tint, cut),
+        None => PathMark(kind, w, h, tint),
+    }
+}
+
+/// A silhouette, as one masked surface.
+#[component]
+fn MaskedMark(w: f32, h: f32, ink: Color, cut: Mask) -> impl IntoElement {
+    view! {
+        <g w=w h=h fill=ink mask=cut />
+    }
+}
+
+/// The marks a mask cannot state, drawn as paths.
+#[component]
+fn PathMark(kind: ShapeKind, w: f32, h: f32, tint: Color) -> impl IntoElement {
+    let path = PathData::parse(kind.path()).expect("the catalogue parses; `draw_paths` is the gate");
     let transform = art::fit(&path, w, h);
-    // The scale rides on a wrapper: a `<vec>` is a leaf and has no transform of its own. The wrapper's
-    // box is the vec's box, which is what `art::fit` corrects the engine's centre-based scale for.
+    // The scale rides on a wrapper: a `<vec>` is a leaf and has no transform of its own. The
+    // wrapper's box is the vec's box, which is what `art::fit` corrects the engine's centre-based
+    // scale for.
     if kind.stroked() {
         let weight = art::stroke_width(art::fit_scale(&path, w), LINE_WEIGHT);
         let ink = PathStroke::new(weight, tint).capped(Cap::Round);

@@ -74,11 +74,12 @@ pub use riode_primitives::primitives::stroke::{SideStroke, Sides};
 /// instead, for a live `{hole}` whose text a user typed.
 ///
 /// Two functions rather than a `FromStr` on `Mask`, because `Mask` is `riode-core`'s type and the
-/// mask terms — `MaskBox`, `MaskEllipse`, `MaskBand` — are the primitives'; only that crate can
+/// mask terms — `MaskBox`, `MaskEllipse`, `MaskBand`, `MaskPolygon` — are the primitives'; only that
+/// crate can
 /// name both.
 pub use riode_primitives::primitives::{parse_mask, try_parse_mask};
 /// The `mask` terms — what `mask="box(8)"` and `mask={MaskBox::new(8.0)}` both build.
-pub use riode_primitives::primitives::{MaskBand, MaskBox, MaskEllipse};
+pub use riode_primitives::primitives::{MaskBand, MaskBox, MaskEllipse, MaskPolygon};
 
 /// The prop markers `view!` names when it lowers a primitive-owned attribute.
 ///

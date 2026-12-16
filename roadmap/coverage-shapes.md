@@ -45,8 +45,11 @@ Constraints that still bind, so the items stay decidable:
   - Leaves: whether a mask *also* cuts a group's own fill when it isolates. Both answers are defensible
     and the picture differs; the item lands the isolation and names the answer it chose.
 
-- [ ] ⚡ **The catalogue paints as coverage** — `examples/draw`'s fifteen marks are `<vec>` leaves, so a
-  camera move retessellates and re-uploads every one of them on every frame, which is the pan's cost.
+- [ ] ⚡ **The catalogue paints as coverage** — nine of `examples/draw`'s fifteen marks are now one masked
+  surface each (`ShapeMark` hands a silhouette to `MaskedMark`; `draw_probe` still passes its geometry
+  end to end). The six left are the ones a mask cannot state yet: the three stroked marks, `Bubble` and
+  `RoundSquare` (their corners are rounded by the artwork), and `Document` (its fold is a line, not an
+  edge).
   - Why: `sink::path` tessellates in *device* space (`flatten(positions, &t)`), so the camera is baked
     into the triangles and the cheapest possible move invalidates all geometry. A shape drawn as a
     masked surface is one quad and a uniform: nothing to retessellate, nothing to upload, and its edge
@@ -54,9 +57,10 @@ Constraints that still bind, so the items stay decidable:
   - Where: `examples/draw/shapes.rs` (`ShapeMark` builds a `PathData` from a 100-unit path string and
     fits it), `board.rs`, `picker.rs`; the marks that stay paths are the ones a path is the right
     answer for.
-  - Gate: `draw_probe`'s path-op count for the board drops to the chrome's own, and a pan script's
-    frame cost on the `canvas_plane` workload falls — the developer judges the picture, the probe
-    counts the ops.
+  - Gate: `draw_probe` counts the board's path ops as well as the chrome's — it does not today, which is
+    why the nine that moved are pinned by the probe's geometry rather than by an op count. The other
+    half is a pan script's frame cost on `canvas_plane`, which does not exist either (`canvas-window.md`
+    owes it). The developer judges the picture; the probe counts the ops.
   - Needs: the polygon stage (landed — `mask="polygon(50% 0%, 100% 38%, …)"`); the container form is
     the item above.
 
