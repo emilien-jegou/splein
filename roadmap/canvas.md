@@ -19,6 +19,57 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
 
 ## p1
 
+- [ ] 🧭 **Project a subtree: `<plane>`, `<node>`, `PlaneView` [L]** — The settled design, freed
+  2026-12-16 (working note: `canvas-research.md`, untracked by this repo — the decisions below are the
+  durable half): a `plane` container whose camera is a prop over
+  a writable `Signal<Camera>` or a derived `Computed<Camera>` (owned when absent), a `node` whose
+  placement is `f64` world coordinates, and a `PlaneView` published post-layout to a `ViewRef`
+  attached with `bind_view=`. Everything inside the plane is projected; everything outside keeps
+  ordinary DSL semantics, so screen-space chrome is a sibling and there is no escape attribute.
+  - Why: nothing can be projected without it, and the alternative — a `<canvas>` that owns items,
+    mounting and picking — is a second widget toolkit and a second scene graph: its `items` prop is
+    either a flattened duplicate of the app's tree or a tree beside `TreeArena`, and a `cell`
+    callback is laid out in the parent's flow, in screen units, so nested frames land in the wrong
+    space.
+  - Settled, so it is not re-litigated: the camera's `origin` is the **viewport corner**, which is
+    what makes `Camera::IDENTITY` the identity and a static plane agree with ordinary layout;
+    clamping is per-plane and never written back, so two planes may share one camera with different
+    bounds (the camera is intent, the view is resolved); a camera op takes the camera it replaces, so
+    consecutive input events compose instead of each reading a resolved snapshot; and `x`/`y` mean
+    world placement on `<node>` while they remain pose on `<g>`, which needs a build-time diagnostic
+    because the two are indistinguishable by type.
+  - Where: `crates/primitives/src/group/` (tag and props), the vocabulary table,
+    `dsl/{container_def,placement}.rs`, `reactive/hooks.rs` (`use_camera`), and the transform the
+    camera writes in `pipeline/compile/`.
+  - Likely files: `crates/core/riode-core/src/{foundation/{camera.rs,world.rs},dsl/{placement.rs,container_def.rs,surface.rs},pipeline/compile/{emit.rs,hierarchy.rs},reactive/hooks.rs}`; `crates/primitives/src/group/{mod.rs,props.rs,syntax/*.rs}`; `crates/primitives/vocabulary/src/props/table.rs`.
+  - Gate: a headless probe reads world→viewport through layout with the camera's origin at 1e8 and
+    gets sub-pixel agreement; a static `<plane>` places a child where ordinary layout would; a
+    `ViewRef` reads `None` before the first layout and its publication never re-enters layout.
+  - Needs: landed — `foundation/{camera,world}.rs` hold `Camera`, `WorldPoint` and `WorldRect` with
+    12 tests pinning identity, cursor-anchored zoom, composed zooms and `f64` precision.
+
+- [ ] 🧭 **`WorldWindow`: mount what is visible, and nothing else [L]** — A child segment, not a
+  container, derived from `PlaneView` and an app-owned `ItemSet` (`revision`, `for_each_inside`,
+  `extent` — allocation-free and object-safe). Overscan and hysteresis in screen px; `keep_mounted`
+  for the selection and the item being edited; `reach` for prefetch.
+  - Why: at the measured 0.29 µs per node of compile and 0.4-0.8 µs per op of scene build, plan and
+    encode, a document is unmountable and only a window is: 1 000 items is ~1.5 ms, 10 000 is a
+    missed frame.
+  - Contract, and the reason there is no `preserve_ancestors`: an item must be a subtree whose
+    placement is authoritative and whose layout does not depend on siblings outside it — in practice
+    a `node`. Stitching a flowed container back together from the visible subset re-arranges its
+    children (a `row` with one child mounted lays that child out first), and the same defect reaches
+    intrinsic sizing, text wrapping, group opacity and masks. Hierarchical virtualization is
+    therefore composition: the set returns independently mountable frames, and a frame too large to
+    mount whole gives its own children to its own window.
+  - Where: `crates/primitives/src/scroll/window/` (the derivation, `Span`, `Reach` and scope
+    discipline are already there), the plane's context.
+  - Likely files: `crates/primitives/src/scroll/window/{mod.rs,derived.rs,segment.rs,reach.rs}`; new `crates/primitives/src/plane/{window.rs,item_set.rs}`; `crates/bench/riode-bench/` for the arms.
+  - Gate: `frame.dirtied_nodes` across a zoom sweep remounts at boundary crossings and not per event;
+    `frame.scene_ops` stays proportional to the window rather than to the document; an insertion
+    inside the viewport mounts without a pan (the `revision` read).
+  - Needs: `<plane>`/`PlaneView`.
+
 - [ ] 📊 **Establish large-scene scaling baselines [M]** — Benchmark 1k/10k/100k/1M logical items
   with constant viewport and vary sparse visibility, overlap, primitive mix, zoom/pan, edits and
   interaction. Separate layout visits, compile traversal, visibility tests, hit-test candidates,
@@ -33,23 +84,6 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
   - Needs: extend `perf-work.md`'s scenario and report infrastructure; do not build a parallel harness.
 
 ## p2
-
-- [ ] 🔬 **Specify the canvas capability boundary [M]** — Compare a shipped canvas container against
-  composition from `Arranger`, `ScrollWindow`, and custom primitives. Decide what the framework owns
-  (world bounds, camera, queries, pointer/accessibility integration) versus what apps provide
-  (items, semantic detail, data loading). Distinguish data virtualization (load), tree virtualization
-  (mount) and render virtualization (represent); experimentally compare an app-owned spatial item
-  provider with framework-owned collections, without settling public API before ownership, focus and
-  accessibility contracts. Do not duplicate existing two-axis track windowing.
-  - Why: the demo's `TileCanvas` is app-composed from scroll/window primitives, while a custom leaf
-    cannot lay out accessible interactive children; a general-purpose capability needs to close that
-    gap without becoming a second widget toolkit.
-  - Where: `crates/core/riode-core/src/foundation/arranger.rs`, `tree/`, `input/`,
-    `crates/primitives/src/scroll/window/`, `examples/scroll_demo/windowed.rs`,
-    `crates/riode/tests/custom_leaf_probe.rs`.
-  - Likely files: `crates/core/riode-core/src/{foundation/arranger.rs,tree/kind.rs,input/hit.rs,a11y/tree.rs}`; `crates/primitives/src/scroll/window/{mod.rs,segment.rs}`; `examples/scroll_demo/{windowed.rs,tiles.rs}`; `crates/riode/tests/custom_leaf_probe.rs`.
-  - Gate: a written contract covers item identity/lifetime, world coordinates, child layout, hit
-    order, clipping, accessibility, virtualization and app ownership; prototype against the baseline.
 
 - [ ] 🔬 **Measure scene traversal and spatial-query limits [L]** — Trace the current tree walk,
   viewport culling, chunk selection and pointer hit testing on large canvas-shaped trees. Evaluate a
@@ -82,17 +116,21 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
     invalidation rules and error bounds before adopting LOD.
   - Needs: canvas contract and baseline.
 
-- [ ] 🔬 **Bound world-coordinate precision [M]** — Set coordinate magnitude, zoom and subpixel
-  accuracy requirements before choosing `f32`/`f64` world bounds or index keys. Compare camera-relative
-  coordinates, origin rebasing and hierarchical local spaces, including conversion to GPU `f32`.
-  - Why: `f32` spacing grows with coordinate magnitude; large world coordinates can no longer express
-    adjacent positions at the desired screen-space precision.
-  - Where: `foundation/geometry.rs`, `tree/pose.rs`, canvas bounds/index, `scene/chunk.rs`,
-    `scene/snap.rs` and wgpu transform uniforms.
-  - Likely files: `crates/core/riode-core/src/{foundation/{geometry.rs,transform.rs},tree/{pose.rs,bounds.rs},scene/{chunk.rs,snap.rs}}`; `crates/engines/riode-engine-wgpu/src/renderer/buffers/uniforms.rs`; numeric tests beside `geometry.rs`/`transform.rs`.
-  - Gate: numeric tests span specified world extents, zoom and DPR and bound world-to-screen error,
-    stable indexing and camera movement without mass reindexing.
-  - Needs: canvas coordinate contract and camera study.
+- [ ] 📊 **Assert world-coordinate precision instead of bounding it [S]** — Decided 2026-12-16: the
+  camera's origin is the only unbounded coordinate in the system, so it is `f64` and every downstream
+  conversion subtracts it before casting to `f32`; a `<node>`'s placement is `f64` for the same reason.
+  Layout already keeps a box's position parent-relative (`dsl/placement.rs`), so no other value needs
+  the wider type. What is left is the assertion.
+  - Why: `f32` spacing at world 1e8 is 8 units, so a document there cannot express adjacent positions
+    if any coordinate outside the camera carries the magnitude. That is a fact to pin, not to study.
+  - Where: `foundation/{camera.rs,world.rs}` (the rebase), `foundation/transform.rs` and the wgpu
+    uniform path for the final cast.
+  - Likely files: `crates/core/riode-core/src/foundation/{camera_tests.rs,world_tests.rs,transform.rs}`;
+    `crates/engines/riode-engine-wgpu/src/renderer/buffers/uniforms.rs`.
+  - Gate: numeric tests sweep world extents to 1e9, zoom and DPR, bound world-to-screen error, and
+    prove a camera move of a million units costs no reindexing.
+  - Needs: landed — `Camera::to_viewport`/`to_world` are the rebase, and
+    `camera_tests::the_world_origin_keeps_f32_output_at_pixel_precision` pins it.
 
 - [ ] 🔬 **Audit batching and GPU-resident scene data [M]** — Measure existing compatible draw
   merging, instanced material lanes, persistent buffer rings, upload volume and painter-order barriers
@@ -196,6 +234,32 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
   - Gate: before/after candidate counts, actual draw/pass counts, upload bytes and CPU/GPU timings on
     disjoint, overlapping and mixed-material scenes; retain image-equivalent painter order.
 
+- [ ] 🔬 **Answer accessibility for an unmounted item [M]** — A windowed document exposes only what
+  is mounted, so a screen reader sees "3 items" of a 412-item document. Choose between an
+  app-supplied collection description read at the plane, an accessibility-only mount of a bounded
+  neighbourhood, or declaring windowed collections out of scope; then state it in the contract.
+  - Why: it is a correctness gap created by the performance work, not a missing nicety, and a `label`
+    on the plane is not an answer to "3 of 412".
+  - Where: `a11y/tree.rs`, the plane's context, `crates/riode/tests/` probes.
+  - Likely files: `crates/core/riode-core/src/a11y/{tree.rs,mod.rs}`; new probes beside
+    `crates/riode/tests/a11y_*`.
+  - Gate: a probe walks the accessibility tree of a windowed document and reports the declared
+    collection size, the mounted subset and the focus behaviour when the selection leaves the window.
+  - Needs: `WorldWindow`.
+
+- [ ] 🔬 **Project world rects for the three readers that assume window rects [M]** — A `node`'s
+  absolute rect becomes a *world* rect. Paint and hit compose the camera already
+  (`input/hit.rs:118,269-278`), but the accessibility rect projection (`a11y/tree.rs`), `popup`
+  anchoring through `anchor=`/`within={Boundary}` (`dsl/popup.rs`) and the drag ghost under
+  `use_drag_out` all read absolute rects as window rects.
+  - Why: today a tooltip on a node inside a 200 % plane is wrong by the zoom factor, and it is the
+    most likely user-visible defect this design creates.
+  - Where: `a11y/tree.rs`, `dsl/popup.rs`, `dsl/element_ref.rs`, `input/selection.rs`.
+  - Likely files: `crates/core/riode-core/src/{a11y/tree.rs,dsl/popup.rs,dsl/element_ref.rs,input/{selection.rs,hit.rs}}`.
+  - Gate: a headless probe places a node at world 1e8 under a 2x camera and reads the popup anchor,
+    the a11y rect and the drag ghost rect back in window coordinates, each within half a pixel.
+  - Needs: `<plane>`.
+
 ## p3
 
 - [ ] 🔬 **Evaluate hierarchical and semantic LOD [L]** — Compare per-item geometric simplification,
@@ -226,13 +290,12 @@ existing seams across modules, **L** cross-crate/index or API work, **XL** new r
   - Needs: canvas contract, `render-architecture.md` resource budgets, cache/backpressure measurements
     and camera study.
 
-- [ ] 🔬 **Gate occlusion and GPU-driven rendering on measured need [XL]** — Determine whether
-  front-to-back coverage, compute visibility/LOD, persistent GPU scene buffers or indirect draws
-  address a measured bottleneck that CPU spatial queries and existing batching cannot.
-  - Why: blending, painter order, clip/effect dependencies and GPU synchronization can make these
-    approaches more expensive or less correct than the current renderer.
-  - Where: wgpu renderer, scene representation and backend capability negotiation.
-  - Likely files: `crates/engines/riode-engine-wgpu/src/{context.rs,options.rs,renderer/scene.rs,renderer/scene/encode.rs,renderer/scene_build.rs}`; `crates/core/riode-core/src/scene/{command.rs,chunk.rs}`; adapter-specific probe/tests.
-  - Gate: a device-capability spike compares CPU/GPU cost, synchronization, memory, ordering and
-    fallback behavior on target adapters; do not adopt without a repeatable win over simpler paths.
-  - Needs: baselines and spatial/batching evaluations.
+- [!] 🔬 **Occlusion and GPU-driven rendering [XL] — dismissed 2026-12-16, the measurement answered
+  it.** Deferred rather than deleted so the next reader does not propose it again: at 2 048 boxes the
+  frame submits **four** draws and the scene pass is **0.17-0.33 ms** against a 4.7-8 ms frame, so a
+  draw costs 0.19 ms of GPU on this adapter and the frame is CPU submission. Front-to-back coverage,
+  compute visibility, persistent GPU scene buffers and indirect draws buy a component with thirty times
+  the headroom. It becomes worth re-opening only if a workload shows `frame.gpu_scene_ns` approaching
+  the frame budget — which no arm in the suite does.
+  - Why it stays written down: it is the most plausible-sounding wrong answer for a large canvas, and a
+    dismissed item with its number is cheaper than the argument.
