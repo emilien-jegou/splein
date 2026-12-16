@@ -45,6 +45,15 @@ const CLICK_AT: usize = 30;
 /// zero would test a burst no device sends.
 const RELEASE_AFTER: usize = 1;
 
+/// How many clicks the `burst` arm makes, and how far apart the events that make them land.
+///
+/// One *event* per millisecond, alternating press and release: a press that is queued with its own
+/// release in the same drain never becomes a click (measured — the card does not mount), because a
+/// click is a press the page has seen and a release after it. So a hundred clicks span two hundred
+/// milliseconds, and that is the closest this engine can be driven to a click per millisecond.
+const BURST_CLICKS: usize = 100;
+const BURST_EVENT_INTERVAL: std::time::Duration = std::time::Duration::from_millis(1);
+
 /// What the scripted pointer does in one run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Arm {
@@ -55,6 +64,20 @@ enum Arm {
     /// The press above, then a press on the card's first cell: the shape mounts, the card closes and
     /// the selection ring appears together.
     Place,
+    /// A hundred presses on the shape button, one per millisecond.
+    ///
+    /// No device sends this and no person clicks it. The arm exists because the page can be *told*
+    /// to do it: it asks whether the input queue backs up under a burst, whether a mount still
+    /// waiting on a compile is re-entered, and whether anything on the first-mount path is
+    /// quadratic in the number of mounts.
+    Burst,
+    /// The shape button pressed twice, thirty frames apart.
+    ///
+    /// The second press mounts a card whose compositions and pipelines this process has already
+    /// built, so `reopen - open` is **the pipeline build and nothing else** — the one subtraction
+    /// that separates "this frame is slow" from "this frame is the first to need this material".
+    /// It is the arm that answers whether a mount costs anything once the material is resident.
+    Reopen,
 }
 
 impl Arm {
@@ -63,6 +86,8 @@ impl Arm {
         match scenario.rsplit('.').next() {
             Some("open") => Self::Open,
             Some("place") => Self::Place,
+            Some("reopen") => Self::Reopen,
+            Some("burst") => Self::Burst,
             _ => Self::Idle,
         }
     }
@@ -73,6 +98,8 @@ impl Arm {
             Self::Idle => "idle",
             Self::Open => "open",
             Self::Place => "place",
+            Self::Reopen => "reopen",
+            Self::Burst => "burst",
         }
     }
 
@@ -80,8 +107,16 @@ impl Arm {
     fn opens_at(self) -> Option<usize> {
         match self {
             Self::Idle => None,
-            Self::Open | Self::Place => Some(click_at()),
+            Self::Open | Self::Place | Self::Reopen | Self::Burst => Some(click_at()),
         }
+    }
+
+    /// The frame the same button is pressed again, when this arm presses it twice.
+    ///
+    /// Spaced so the first mount has finished another way: the card is closed by a press on the
+    /// same button, and thirty frames is longer than the eleven a first mount was measured at.
+    fn reopens_at(self) -> Option<usize> {
+        matches!(self, Self::Reopen).then(|| click_at() + 30)
     }
 
     /// The frame a cell is picked on, when this arm picks one.
@@ -90,6 +125,17 @@ impl Arm {
         // would be one frame of two first mounts, and neither would be attributable.
         matches!(self, Self::Place).then(|| click_at() + 8)
     }
+}
+
+/// A press the script makes: which box it lands on, and the action name it is recorded under.
+///
+/// The name is part of the press rather than derived from the box because two presses on the same
+/// box are different measurements — `open-picker` and `reopen-picker` are a first mount and a
+/// repeat, and the store keeps their latencies apart only if they are named apart.
+#[derive(Clone, Copy)]
+struct Press {
+    node: &'static str,
+    action: &'static str,
 }
 
 /// The press frame, from the scenario's parameters when it has one.
@@ -106,6 +152,15 @@ struct Script {
     held: Option<(f32, f32)>,
     /// What the pointer's work left on the page, read once the frames after it have settled.
     outcome: Option<&'static str>,
+    /// When the `burst` arm's first frame ran, and how many of its events have been queued.
+    burst_started: Option<std::time::Instant>,
+    burst_queued: usize,
+    /// Where the burst presses, resolved once.
+    ///
+    /// Once, because the button is not always resolvable while the page is rebuilding, and a
+    /// burst that gave up on those frames would be a burst of fewer clicks under a load it chose
+    /// by accident.
+    burst_point: Option<(f32, f32)>,
 }
 
 impl Script {
@@ -130,22 +185,59 @@ impl Script {
 
 impl Script {
     /// Whether this frame is a frame the script lifts the button on.
-    fn lifting(&self, open_at: Option<usize>, pick_at: Option<usize>) -> bool {
-        [open_at, pick_at]
+    ///
+    /// Taken before anything else in the frame: a release is owed before the next press can land,
+    /// so a frame that owes one does not also press.
+    fn lifting(&self, arm: Arm) -> bool {
+        if matches!(arm, Arm::Burst) {
+            return false;
+        }
+        let click_at = click_at();
+        [arm.opens_at(), arm.reopens_at(), arm.picks_at()]
             .into_iter()
             .flatten()
             .any(|at| self.frame == at + RELEASE_AFTER)
+            || (self.frame == click_at + RELEASE_AFTER && arm.opens_at().is_some())
     }
 
-    /// The node this frame presses, if any.
-    fn pressing(&self, open_at: Option<usize>, pick_at: Option<usize>) -> Option<&'static str> {
-        if open_at == Some(self.frame) {
-            Some("add-shape")
-        } else if pick_at == Some(self.frame) {
-            Some("cell-0")
-        } else {
-            None
+    /// Queues every burst event this frame owes by the clock.
+    ///
+    /// Owed, not one-per-frame: the frame clock and the input clock are different clocks, and a
+    /// burst drained at the frame's rate would be a different load — a different measurement with
+    /// the same name. An even slot presses and an odd one releases, so each click is one slot of
+    /// press and one of release.
+    fn burst_due(&mut self) -> usize {
+        let started = *self.burst_started.get_or_insert_with(std::time::Instant::now);
+        let elapsed = started.elapsed();
+        let slots = 2 * BURST_CLICKS;
+        let due = ((elapsed.as_nanos() / BURST_EVENT_INTERVAL.as_nanos()) as usize).min(slots);
+        let owed = due.saturating_sub(self.burst_queued);
+        self.burst_queued = due;
+        owed
+    }
+
+    /// The press this frame makes, if any.
+    fn pressing(&self, arm: Arm) -> Option<Press> {
+        let shape = Press {
+            node: "add-shape",
+            action: "open-picker",
+        };
+        if arm.opens_at() == Some(self.frame) {
+            return Some(shape);
         }
+        if arm.reopens_at() == Some(self.frame) {
+            return Some(Press {
+                node: "add-shape",
+                action: "reopen-picker",
+            });
+        }
+        if arm.picks_at() == Some(self.frame) {
+            return Some(Press {
+                node: "cell-0",
+                action: "place-shape",
+            });
+        }
+        None
     }
 }
 
@@ -154,6 +246,36 @@ fn centre(engine: &Engine, key: &str) -> Option<(f32, f32)> {
     engine
         .absolute_rect(key)
         .map(|rect| (rect.x + rect.width * 0.5, rect.y + rect.height * 0.5))
+}
+
+/// A per-frame readout, off unless `RIODE_DIAG` is set: the splits the store keeps aggregated,
+/// printed frame by frame, without the frame trace's per-op overhead.
+struct Cost;
+
+impl riode::app::AppExtension for Cost {
+    fn on_frame(&mut self, d: &riode::runtime::FrameDiagnostics) {
+        if std::env::var_os("RIODE_DIAG").is_none() {
+            return;
+        }
+        let ms = |nanos: Option<u64>| nanos.map_or(0.0, |n| n as f64 / 1e6);
+        let t = &d.timings;
+        let r = &d.renderer;
+        eprintln!(
+            "cost frame={} presented={} total={:.2} pre_encode={:.2} encode={:.2} acquire={:.2} present_call={:.2} ops={} passes={} draws={} events={} wait={:.2}",
+            d.frame_index,
+            d.presented,
+            ms(Some(t.total.as_nanos() as u64)),
+            ms(r.pre_encode_cpu_ns),
+            ms(r.encode_submit_cpu_ns),
+            ms(r.acquire_cpu_ns),
+            ms(r.present_call_cpu_ns),
+            r.scene_ops.unwrap_or(0),
+            r.passes.unwrap_or(0),
+            r.draw_calls.unwrap_or(0),
+            d.input_events.total(),
+            ms(d.input_wait.map(|wait| wait.as_nanos() as u64)),
+        );
+    }
 }
 
 fn main() {
@@ -180,35 +302,63 @@ fn main() {
     // pair the click with the present that showed it: `action_to_present` is click-to-pixels latency,
     // measured at the boundary that queues the event rather than at the frame that dispatches it.
     let handle = run.handle.clone();
-    let (open_at, pick_at) = (arm.opens_at(), arm.picks_at());
     let mut script = Script::default();
-    let observe_at = pick_at.or(open_at).map_or(0, |at| at + 4);
+    let burst = arm == Arm::Burst;
+    let observe_at = arm
+        .picks_at()
+        .or(arm.reopens_at())
+        .or(arm.opens_at())
+        .map_or(0, |at| at + 4);
     run.extension.drive_with(move |engine| {
         script.frame += 1;
+        if burst {
+            // The burst owns the pointer once it starts: its presses are paced by the wall clock,
+            // and a frame that owes none queues none.
+            if script.burst_point.is_none() {
+                script.burst_point = centre(engine, "add-shape");
+            }
+            let owed = script.burst_due();
+            if owed > 0 {
+                let Some((x, y)) = script.burst_point else {
+                    return;
+                };
+                for _ in 0..owed {
+                    let slot = script.burst_queued - owed + 1;
+                    if slot % 2 == 1 {
+                        let _action = handle.action("burst-picker");
+                        engine.queue_pointer_move(x, y);
+                        engine.queue_pointer_down(x, y);
+                    } else {
+                        engine.queue_pointer_up(x, y);
+                    }
+                }
+            }
+            if let Some(outcome) = script.observe(engine, observe_at) {
+                script.outcome = Some(outcome);
+                drop(handle.set_metadata("canvas_outcome", outcome));
+            }
+            return;
+        }
         if let Some(outcome) = script.observe(engine, observe_at) {
             script.outcome = Some(outcome);
             drop(handle.set_metadata("canvas_outcome", outcome));
         }
         // A release is owed before anything else can be pressed, so it is taken first. The frame that
         // lifts the button is the frame the click handler fires on.
-        if script.lifting(open_at, pick_at) {
+        if script.lifting(arm) {
             if let Some((x, y)) = script.held.take() {
                 engine.queue_pointer_up(x, y);
             }
             return;
         }
-        let Some(key) = script.pressing(open_at, pick_at) else {
+        let Some(press) = script.pressing(arm) else {
             return;
         };
-        let Some((x, y)) = centre(engine, key) else {
+        let Some((x, y)) = centre(engine, press.node) else {
             return;
         };
         {
-            let _action = handle.action(if key == "add-shape" {
-                "open-picker"
-            } else {
-                "place-shape"
-            });
+            let _action = handle.action(press.action);
             // A device sends the move before the press, and hit-testing is what the move settles.
             engine.queue_pointer_move(x, y);
             engine.queue_pointer_down(x, y);
@@ -230,6 +380,7 @@ fn main() {
             FpsLimit::Custom(run.pacing_hz)
         })
         .extension(run.extension)
+        .extension(Cost)
         .run(|| view::Page().into_element());
     run.handle.finish();
 }

@@ -253,9 +253,24 @@ impl Backend for WgpuBackend {
             .last_present_completed
             .map(|previous| completed.duration_since(previous));
         self.last_present_completed = Some(completed);
+        // The whole span, then the parts of it that are ours versus the driver's: the same split
+        // `examples/common/stats.rs` prints, kept beside the total it belongs to so a frame that
+        // was slow in `acquire` cannot be read as a frame that was slow to encode.
+        let ms = |nanos: Option<u64>| nanos.map_or(0.0, |nanos| nanos as f64 / 1_000_000.0);
         riode_core::runtime::frame_trace::event(
             "present.end",
-            format_args!("elapsed_ms={:.2}", t.elapsed().as_secs_f64() * 1000.0),
+            format_args!(
+                "elapsed_ms={:.2} pre_encode={:.2} plan={:.2} upload={:.2} encode={:.2} acquire={:.2} view={:.2} submit={:.2} present_call={:.2}",
+                t.elapsed().as_secs_f64() * 1000.0,
+                ms(counters.pre_encode_cpu_ns),
+                ms(counters.plan_cpu_ns),
+                ms(counters.upload_cpu_ns),
+                ms(counters.encode_submit_cpu_ns),
+                ms(counters.acquire_cpu_ns),
+                ms(counters.view_cpu_ns),
+                ms(counters.submit_cpu_ns),
+                ms(counters.present_call_cpu_ns),
+            ),
         );
         self.needs_present = false;
         Ok(PresentReport {

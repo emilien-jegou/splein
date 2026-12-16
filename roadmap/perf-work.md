@@ -543,13 +543,51 @@ the shape to suspect before a fill-rate one.
           this): 140-157 ms with one thread and 138-152 with four, against 151-164 deferred — a wash,
           and the pool buys nothing there because the frame thread still compiles the six one at a
           time. Deferral plus a pool is the combination; neither half alone moves it.
-        - **What is left is the shape of the first mount, and only part of it is measured.** A cold
-          click is still ~55 ms and its floor is now the single longest pipeline (41 ms): fewer or
-          smaller composed modules for one card is the lever, and the card currently needs six. The
-          presenting frame's 13.1 ms is the second floor. Neither is a policy change, and the one
-          candidate that would hide the rest — prewarming on hover, where a real press trails the
-          pointer's arrival by a hundred milliseconds — cannot be measured in this workload at all,
-          because the scripted pointer moves and presses on the same frame.
+        - **What is left is the first mount measured against a repeat, and it is the build and
+          nothing else.** `bench/draw_canvas` gained `scenario.reopen`: the same button pressed
+          twice, thirty frames apart, the second recorded as `reopen-picker`. The subtraction
+          `open - reopen` is therefore the pipeline build with the page, the damage, the encoder and
+          the swapchain held constant. Warm disk cache, three runs an arm: **first open 21-24 ms,
+          reopen 1-2 ms.**
+        - **The frame that draws it, with those materials resident, is 2.2 ms** — trace-free, from the
+          engine's own spans on the presenting frame: `total 2.20 · pre_encode 1.50` (of which
+          `scene_build 1.43`) `· encode 0.56 · acquire 0.03 · submit 0.09 · present_call 0.13`, with
+          51 ops, 9 passes and 396 draws. Everything a person waits for on a click is a material
+          this process has not built before.
+        - **Not the masks, and this card has none.** Neither `bench/draw_canvas/picker.rs` nor
+          `examples/draw/picker.rs` uses `mask=`. The frame *declares* 47 nodes, 76 passes, 44
+          groups and 22.5 MB of transients, and *executes* 9 passes and 0.56 ms of encoding, because
+          the plan's groups fuse. A masked card would add capture passes and read as
+          `raster.capture`/`composite_passes`; this one has zero, and the frames that draw it are the
+          cheap ones. The six compositions it does need are six distinct paint chains (background,
+          stroke, shadow, wash, mark, label), not six masks.
+        - **More threads do not help past four, and the ceiling is inside the driver.** Warm cache,
+          first open by pool size, three runs each: one thread **31/31/32 ms**, two 23/24/30, four
+          **18/18/28**, eight 19/27/31. Wall time stops tracking the pool and starts tracking the
+          compile call itself — the same thing that made the single longest pipeline the cold arm's
+          floor.
+        - **A hit is still 3-6 ms a pipeline**, and it splits two ways: `prewarm.split` puts 1.0-1.7 ms
+          in `create_shader_module` (our own naga front-end, once per process, which no cache can
+          remove) and 2-6 ms in `create_render_pipeline` against a warm cache (10-40 ms cold).
+        - **A burst of clicks does not make the page slow, but it makes every click late.**
+          `scenario.burst` presses a hundred times at a one-millisecond cadence. Frames stay 1-4 ms
+          (worst 12.5), while `action_to_present` goes to p50 18-38 ms and p95 **78 ms**, and
+          `frame.input_wait_ns` — the queue's own age — peaks at **7-9 ms**. Two structural facts fell
+          out of driving it, and both are about the engine rather than the load: a press **and its
+          release queued into the same drain never become a click** (the card does not mount at all;
+          `canvas_outcome` reads `missed` on every run), so a page cannot see more than one click per
+          frame; and once the card is open it covers the button's own centre, so a burst aimed there
+          stops toggling and the arm measures a soak rather than a fixed load. It needs a target that
+          does not move before its tail is quotable.
+        - **What that leaves, in order.** (1) Nothing on the click path costs more than the builds, so
+          the only structural win left is *not building them on the click*: hover prewarmed on the
+          button — where a real press trails the pointer by a hundred milliseconds — or a mount that
+          composes its subtree's materials into the compile pool without drawing it. Neither is
+          measurable in this workload yet: the scripted pointer moves and presses on the same frame,
+          and the `burst`/`reopen` arms both press without hovering. (2) Fewer or smaller composed
+          modules for one card — six is what one popover needs today, and each is 13-17.5 KB of
+          WGSL. (3) The 2 ms frame, once the builds are gone, is already at the floor this engine
+          offers a 316x416 card.
     - **Also visible, and independently wrong:** the app presents **287 frames a second** while
       settled (`0/s rebuilding`, `budget 29612 %`). `FpsLimit::Auto` is documented as "locks
       presentation to display refresh rate" but resolves to `surface.refresh_rate_millihertz()` **or
