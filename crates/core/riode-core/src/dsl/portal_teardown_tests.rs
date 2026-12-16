@@ -42,6 +42,7 @@ pub(super) fn group(key: &'static str, w: f32, h: f32) -> ContainerDef {
         presence: Default::default(),
         visible: true,
         hit_test: Default::default(),
+        activation: Default::default(),
         cursor: None,
         accessibility: Accessibility::default(),
         handlers: Default::default(),

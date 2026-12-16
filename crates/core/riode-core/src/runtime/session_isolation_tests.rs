@@ -146,6 +146,7 @@ fn boxed(
         presence: Default::default(),
         visible: true,
         hit_test: Default::default(),
+        activation: Default::default(),
         cursor: None,
         accessibility: Default::default(),
         handlers: Default::default(),

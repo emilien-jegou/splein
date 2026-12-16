@@ -26,7 +26,7 @@ pub use crate::foundation::authoring::*;
 // prelude is the app author's namespace; the names are reached through
 // `hot_reload::` when a dev tool needs them.
 pub use crate::input::{
-    Callback, CancelInfo, ClickInfo, ClipboardPayload, ContextInfo, CursorIcon, DragInfo,
+    Activation, Callback, CancelInfo, ClickInfo, ClipboardPayload, ContextInfo, CursorIcon, DragInfo,
     DragPayload, FileDrop, FocusInfo,
     GesturePhase, Handler, HitTest, HoverInfo, InputInfo, KeyCode,
     KeyEvent, LongPressInfo, Mods,

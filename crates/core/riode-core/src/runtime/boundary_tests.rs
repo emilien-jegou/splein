@@ -49,6 +49,7 @@ fn boxed(key: &str, width: Option<Sizing>, height: Option<Sizing>, children: Vec
         presence: Default::default(),
         visible: true,
         hit_test: Default::default(),
+        activation: Default::default(),
         cursor: None,
         accessibility: Accessibility::default(),
         handlers: Default::default(),

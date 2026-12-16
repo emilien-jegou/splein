@@ -188,6 +188,11 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("gap", BUILTIN | LITERAL | FLOW | GATED | TUPLE, Distance),
     property!("gap_x", BUILTIN | LITERAL | FLOW | GATED, Distance),
     property!("gap_y", BUILTIN | LITERAL | FLOW | GATED, Distance),
+    // When this box's click fires: `auto` (the default, derived from whether the press chain can
+    // take the press back), `up` (the release) or `down` (the press). A pointer policy rather than a
+    // handler, so it sits beside `hit_test` — both are how the box answers the pointer, both outlive
+    // the closures reconciliation swaps.
+    property!("activate", BUILTIN | LITERAL),
     property!("hit_test", BUILTIN | LITERAL),
     property!("is_overlay", BUILTIN | LITERAL | GATED),
     property!("mask", LITERAL),

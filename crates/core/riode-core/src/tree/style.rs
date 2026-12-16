@@ -3,7 +3,7 @@
 use crate::foundation::{
     Anchor, ClipAxes, Flex, LayerPaint, LayoutConfig, Margin, Padding, Position, Size, ZIndex,
 };
-use crate::input::{CursorIcon, HitTest};
+use crate::input::{Activation, CursorIcon, HitTest};
 use std::cell::Cell;
 
 /// Declared styling specification and layout constraints on a tree node.
@@ -101,6 +101,14 @@ pub struct NodeStyle {
     pub aspect_ratio: Option<f32>,
     /// Hit-test participation; retained so hit testing mirrors paint order.
     pub hit_test: HitTest,
+    /// Whether this box's `click` fires at the press or at the release (`activate="down"`).
+    ///
+    /// A style fact and not a handler one, for the same reason `hit_test` is: it is how the box
+    /// answers the pointer, it outlives the closures reconciliation swaps in and out, and the group
+    /// that declares it may not be the node that carries the handler. Read by the router on the
+    /// press, and only there — a node that says nothing keeps the release, which is every node that
+    /// existed before this field did.
+    pub activation: Activation,
     /// The cursor this node asks for, or `None` to inherit from its nearest ancestor that declares
     /// one (falling back to the I-beam over selectable content, then the arrow).
     ///
@@ -182,6 +190,7 @@ impl Default for NodeStyle {
             visible: true,
             aspect_ratio: None,
             hit_test: HitTest::Auto,
+            activation: Activation::default(),
             cursor: None,
             layout_id: None,
             layout_motion: false,

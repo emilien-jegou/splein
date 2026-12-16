@@ -607,12 +607,14 @@ impl_identity_prop!(
     crate::foundation::Measure,
     crate::foundation::Span,
     crate::foundation::At,
-    // The three vocabulary values a prop slot takes whole: `role=Role::Button`,
-    // `cursor=CursorIcon::Pointer`, `hit_test=HitTest::Auto`. Identity doors, because the author
-    // writes the value itself and the live form is the `Signal` the blanket already covers.
+    // The vocabulary values a prop slot takes whole: `role=Role::Button`,
+    // `cursor=CursorIcon::Pointer`, `hit_test=HitTest::Auto`, `activate=Activation::Down`. Identity
+    // doors, because the author writes the value itself and the live form is the `Signal` the
+    // blanket already covers.
     crate::a11y::Role,
     crate::input::CursorIcon,
     crate::input::HitTest,
+    crate::input::Activation,
     // The object-fit of a replacement leaf: `fit=ImageFit::Contain` from code, and the value every
     // `fit="contain"` grammar already resolves to.
     crate::foundation::ImageFit

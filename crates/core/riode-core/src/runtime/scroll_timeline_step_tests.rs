@@ -45,6 +45,7 @@ fn boxed(key: &str, width: f32, height: f32, timeline: Option<ScrollTimeline>) -
         presence: Default::default(),
         visible: true,
         hit_test: Default::default(),
+        activation: Default::default(),
         cursor: None,
         accessibility: crate::a11y::Accessibility::default(),
         handlers: Default::default(),

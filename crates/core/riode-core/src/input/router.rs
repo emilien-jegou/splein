@@ -7,7 +7,7 @@ use crate::input::clipboard_payload::ClipboardPayload;
 use crate::input::event::TrackerChange;
 use crate::input::event::{
     CancelInfo, ClickInfo, ContextInfo, CursorIcon, GesturePhase, HoverInfo, LongPressInfo,
-    PinchInfo, PointerButton, PointerEvent, PointerPhase, WheelInfo,
+    PinchInfo, PointerButton, PointerEvent, PointerKind, PointerPhase, WheelInfo,
 };
 use crate::input::handler::Handler;
 use crate::input::handlers::Propagation;
@@ -36,6 +36,12 @@ pub struct PointerRouter {
     /// this is that point.
     hover_position: Option<Point>,
     pub(crate) press_chain: Vec<NodeId>,
+    /// The chain nodes a live press already handed their click to, at the press.
+    ///
+    /// Recorded rather than re-derived at the release: `Activation::Auto` asks the chain, and a
+    /// handler that ran at the press can change which handlers that chain carries. A click already
+    /// delivered is a fact, not an opinion to recompute.
+    activated: Vec<NodeId>,
     /// Whether an ancestor claimed the live press through the capture pass.
     ///
     /// A claimed press is not a press as far as anything downstream is concerned: the release that
@@ -99,6 +105,7 @@ impl PointerRouter {
             hovered: None,
             hover_position: None,
             press_chain: Vec::new(),
+            activated: Vec::new(),
             press_claimed: false,
             pressed_axes: Vec::new(),
             gesture_target: None,
@@ -698,6 +705,7 @@ impl PointerRouter {
         }
         self.press_chain.clear();
         self.pressed_axes.clear();
+        self.activated.clear();
         handled
     }
 
@@ -772,18 +780,76 @@ impl PointerRouter {
             // A listener claimed the press: no `on_pointer_down` runs, but focus and the selection
             // ladder still do — a prevented-down widget is still clickable, as in the DOM.
             handled = true;
-        } else if has_pointer_down {
-            for &id in &self.press_chain {
-                let (fired, stopped) = fire(&*arena, id, |h| h.fire_pointer_down(event));
-                handled |= fired;
-                if stopped {
-                    break;
-                }
-            }
         } else {
-            handled |= absorbed;
+            let mut taken = false;
+            if has_pointer_down {
+                for &id in &self.press_chain {
+                    let (fired, stopped) = fire(&*arena, id, |h| h.fire_pointer_down(event));
+                    handled |= fired;
+                    if stopped {
+                        taken = true;
+                        break;
+                    }
+                }
+            } else {
+                handled |= absorbed;
+            }
+            if !taken {
+                handled |= self.activate_press(&*arena, event);
+            }
         }
         self.press_selection(arena, event);
+        handled
+    }
+
+    /// Fires the `click` of every press-activated box in the press chain, now.
+    ///
+    /// The click half of [`Self::handle_release`] at the other end of the same press, and
+    /// deliberately the same walk: content handlers before the node's own set, innermost first, and
+    /// a box that answers [`Propagation::Stop`] ends it. So activating at the press moves the *moment*
+    /// of a click and changes nothing else about it — the payload is the release's, with the count
+    /// this press will land as, and the press is otherwise an ordinary press (the `pressed` axis,
+    /// focus, the selection ladder and every `on:pointer-down` handler all still run).
+    ///
+    /// Which boxes these are is [`Activation`]'s answer, and for the default it is the chain's: a
+    /// press nothing can take back is a click already, so it is fired rather than held.
+    fn activate_press(&mut self, arena: &TreeArena, event: &PointerEvent) -> bool {
+        // The release only delivers a click for a press the tracker armed — the primary button, no
+        // gesture in progress. The moment moves; what *qualifies* as a click does not, or a
+        // right-click would open the panel that a left-click opens.
+        if !self.tracker.click_armed() {
+            return false;
+        }
+        let cancellable = press_cancellable(arena, &self.press_chain, event);
+        self.activated = self
+            .press_chain
+            .iter()
+            .copied()
+            .filter(|id| arena.is_valid(*id) && activates_now(arena, *id, cancellable))
+            .collect();
+        if self.activated.is_empty() {
+            return false;
+        }
+        let info = ClickInfo {
+            position: event.position,
+            click_count: self.tracker.pending_click(),
+            // One contact: a box answered on the way down is answered by the first finger that
+            // touched it, and a second finger that lands while one is held is not a new press.
+            contacts: 1,
+            alt: event.alt,
+            shift: event.shift,
+            ctrl: event.ctrl,
+            meta: event.meta,
+        };
+        let mut handled = false;
+        for &id in &self.activated {
+            handled |= content_click(arena, id, &info);
+            let (fired, stopped) = fire(arena, id, |h| h.fire_click(&info));
+            handled |= fired;
+            if stopped {
+                break;
+            }
+        }
         handled
     }
 
@@ -826,7 +892,14 @@ impl PointerRouter {
             if stopped_up {
                 break;
             }
-            if click > 0 && self.chain.iter().any(|hit| hit.id == id) && !clicked {
+            // A box that already received its click at the press is not asked again: `activated`
+            // is the record of that, so a handler that changed the chain's handlers at the press
+            // cannot make the release disagree with what was delivered.
+            if click > 0
+                && !clicked
+                && self.chain.iter().any(|hit| hit.id == id)
+                && !self.activated.contains(&id)
+            {
                 let info = ClickInfo {
                     position: event.position,
                     click_count: click,
@@ -1424,6 +1497,55 @@ impl Default for PointerRouter {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Whether this box's click fires at the press, given what the chain said about taking it back.
+///
+/// A style read rather than handler state: the declaration outlives the closures, and a group that
+/// declares it may not be the node carrying the handler.
+#[inline]
+fn activates_now(arena: &TreeArena, id: NodeId, cancellable: bool) -> bool {
+    arena.get(id).style.activation.activates_on_down(cancellable)
+}
+
+/// Whether anything in the press chain could still turn this press into something other than a
+/// click, which is the one fact [`Activation::Auto`] derives from.
+///
+/// Every term is a way the press can be taken back: a drag or swipe that starts once the pointer
+/// travels, a selectable run that starts a selection instead, clickable content whose span is
+/// hit-tested at the click's position, `on:long-press` turning a hold into its own event, and
+/// `on:pointer-up`, which reads the release and must be handed it before a click that follows.
+///
+/// The last term is the device: a contact that can be joined by a second one makes a press that may
+/// still become a gesture, and a click fired at it could not be taken back — a two-finger tap would
+/// land as a click from whichever finger went down first. A mouse press cannot be joined.
+///
+/// A term missing here is a click that fires when the user meant to drag, so each one is tested in
+/// `input/activation_tests.rs` rather than trusted.
+fn press_cancellable(arena: &TreeArena, chain: &[NodeId], event: &PointerEvent) -> bool {
+    if event.kind != PointerKind::Mouse {
+        return true;
+    }
+    chain.iter().any(|id| {
+        if !arena.is_valid(*id) {
+            return false;
+        }
+        let node = arena.get(*id);
+        if node
+            .kind
+            .primitive()
+            .is_some_and(|primitive| primitive.has_clickable_content())
+        {
+            return true;
+        }
+        let handlers = &node.state.input.handlers;
+        handlers.handles_drag()
+            || handlers.handles_swipe()
+            || selectable(arena, *id)
+            || handlers
+                .get()
+                .is_some_and(|set| set.long_press.is_some() || set.pointer_up.is_some())
+    })
 }
 
 #[inline]

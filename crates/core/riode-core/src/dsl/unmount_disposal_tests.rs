@@ -30,8 +30,6 @@ pub(super) fn boxed(key: &'static str) -> ContainerDef {
         self_justify: None,
         sharing: Default::default(),
         slot: Default::default(),
-        #[cfg(feature = "devtools")]
-        props: Vec::new(),
         key: Some(Key::from(key)),
         providers: Vec::new(),
         core: Default::default(),
@@ -66,6 +64,7 @@ pub(super) fn boxed(key: &'static str) -> ContainerDef {
         bindings: Default::default(),
         child_segments: Vec::new(),
         axes: None,
+        ..ContainerDef::default()
     };
     def.width = Some(Sizing::of(Size::Fixed(80.0)));
     def

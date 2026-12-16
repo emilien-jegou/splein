@@ -54,6 +54,7 @@ fn boxed(key: String, w: f32, h: f32, children: Vec<Element>) -> Element {
         presence: Default::default(),
         visible: true,
         hit_test: Default::default(),
+        activation: Default::default(),
         cursor: None,
         accessibility: Accessibility::default(),
         handlers: Default::default(),

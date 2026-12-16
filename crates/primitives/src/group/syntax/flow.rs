@@ -200,6 +200,22 @@ enum_prop!(
     }
 );
 
+// When this box's `click` fires. `auto` is the default and reads the press chain: the press when
+// nothing in it can take the press back, the release when something can. The two words are the
+// escape hatches — `up` for a box that would rather be cancellable, `down` for a trigger that is
+// fire-and-forget inside a surface that does own a gesture.
+enum_prop!(
+    activate,
+    __riode_group_activate_prop,
+    "activate",
+    "Use `auto` (the default), `up`, or `down`.",
+    {
+        "auto" => ::riode::prelude::Activation::Auto,
+        "up" => ::riode::prelude::Activation::Up,
+        "down" => ::riode::prelude::Activation::Down,
+    }
+);
+
 enum_prop!(
     hit_test,
     __riode_group_hit_test_prop,

@@ -118,6 +118,16 @@ impl PointerTracker {
         self.burst.count()
     }
 
+    /// The click the live press would land as, before it lands.
+    ///
+    /// The count a release will report for the press in flight, so a box that activates at the
+    /// press (`activate="down"`) hands its handler the same run position a release-time click
+    /// would have. Meaningless when no press is held; the router only reads it on one.
+    #[inline]
+    pub fn pending_click(&self) -> u32 {
+        self.burst.pending()
+    }
+
     /// Drops the current burst, so the next press counts as a first click.
     ///
     /// The router calls this when a press lands on a different target than

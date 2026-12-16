@@ -28,7 +28,7 @@ use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::container_def::ContainerDef;
 use riode_core::dsl::{apply_arms, PaintSlot, PaintArm};
 use riode_core::foundation::*;
-use riode_core::input::{HandlerSet, HitTest};
+use riode_core::input::{Activation, HandlerSet, HitTest};
 use riode_core::reactive::prop::{IntoLength, IntoProp, Prop};
 use riode_core::tree::binding::{DynamicBindings, DynamicGroupLayout};
 use riode_core::tree::pose::PoseBindings;
@@ -245,6 +245,9 @@ pub struct GroupElement {
     pub handlers: HandlerSet,
     /// The hit-test policy, live: `None` is the default policy the def states when nothing was written.
     pub hit_test: Option<Prop<HitTest>>,
+    /// When this box's click fires, live: `None` is the release, which is what every box that says
+    /// nothing keeps.
+    pub activation: Option<Prop<Activation>>,
     pub child_segments: Vec<ChildSegment>,
     /// The context grant this box publishes to everything inside it, if any.
     provider: Option<riode_core::reactive::context::Data>,
@@ -1381,6 +1384,17 @@ impl GroupElement {
         self.hit_test = Some(policy.into_prop());
         self
     }
+    /// `activate=` — when this box's `click` fires: `auto` (default), `up`, or `down`.
+    ///
+    /// `auto` derives it from the press chain, which is right almost everywhere: a press nothing can
+    /// take back is a click already, so a fire-and-forget trigger answers while the finger is still
+    /// down instead of after it lifts. `up` is for a box that would rather stay cancellable inside a
+    /// surface that owns no gesture, and `down` for the reverse — a fire-and-forget trigger inside
+    /// one that does.
+    pub fn activate(mut self, when: impl IntoProp<Activation>) -> Self {
+        self.activation = Some(when.into_prop());
+        self
+    }
     pub fn attach<B: Behavior>(self, behavior: B) -> Self {
         behavior.attach(self)
     }
@@ -1589,6 +1603,10 @@ impl GroupElement {
                 .hit_test
                 .as_ref()
                 .map_or_else(HitTest::default, Prop::evaluate),
+            activation: self
+                .activation
+                .as_ref()
+                .map_or_else(Activation::default, Prop::evaluate),
             handlers: self.handlers,
             axes: {
                 let mut bits = riode_core::dsl::axis::AxisBits::from_specs(

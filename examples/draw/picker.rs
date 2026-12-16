@@ -50,6 +50,9 @@ fn Cell(
             label={kind.name()}
             on:pointer-enter=enter
             on:pointer-leave=leave
+            // A pick is fire-and-forget — the cell holds no gesture and is about to be gone — so
+            // the default fires it at the press. Hover handlers do not change that: a hover is not a
+            // way to take a press back.
             on:click={move |_| on_pick(kind)}
         >
             <ShapeMark kind=kind w=40.0 h=40.0 tint=SHAPE />

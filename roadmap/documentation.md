@@ -97,6 +97,16 @@ written rather than queued.
     screen-space chrome is a sibling. `<plane>` and `use_camera` ship today, so the page can be written
     from the tree; the world-unit half of it waits on `<node>`. It also owes the sentence that says
     what a reader should *not* expect to configure (no raster ladder, no settle).
+  - [ ] The activation note, from `perf-work.md`: one prop on the attribute reference and one paragraph
+    on the events page. What a reader needs is the default and why it is what it is — a `click` fires at
+    the press unless something in the press chain can take the press back, and the list of what that
+    means is the whole teachable part: a drag or swipe handler, a selectable run, clickable content,
+    `on:long-press`, `on:pointer-up`, a touch contact. Never either: the primary button only, an
+    unclaimed press only. `activate="up"`/`"down"` are the two words for a box the rule gets wrong, and
+    the note owes the sentence that it buys *no* frame — a click is painted by the frame that dispatches
+    it, so what the press moment removes is the reader's own hold.
+    - Gate: `input::activation_tests` is the set the page names, and its fences compile through
+      `documentation_page_snippets`.
   - [ ] The icons page, from `svg.md`: `<Icon i="minus-sign" />` and the shorthand that is checked while
     compiling — the name is a literal the macro resolves during expansion against 4 497 stems vendored
     from `@hugeicons/static` 0.1.5 (MIT, © Hugeicons), so a typo is a build error printing the four

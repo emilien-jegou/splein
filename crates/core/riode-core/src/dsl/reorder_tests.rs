@@ -20,8 +20,6 @@ mod reorder_tests {
             self_justify: None,
             sharing: Default::default(),
             slot: Default::default(),
-            #[cfg(feature = "devtools")]
-            props: Vec::new(),
             key: Some(Key::from("list")),
             providers: Vec::new(),
             core: Default::default(),
@@ -60,6 +58,7 @@ mod reorder_tests {
             child_segments: vec![ChildSegment::Static(rows)],
             bindings: Default::default(),
             axes: None,
+            ..ContainerDef::default()
         })
     }
 
@@ -71,8 +70,6 @@ mod reorder_tests {
             self_justify: None,
             sharing: Default::default(),
             slot: Default::default(),
-            #[cfg(feature = "devtools")]
-            props: Vec::new(),
             key: Some(Key::from(label)),
             providers: Vec::new(),
             core: Default::default(),
@@ -107,6 +104,7 @@ mod reorder_tests {
             child_segments: Vec::new(),
             bindings: Default::default(),
             axes: None,
+            ..ContainerDef::default()
         })
     }
 

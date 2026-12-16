@@ -48,6 +48,7 @@ fn box_(key: Option<&str>, motion: Option<bool>, children: Vec<Element>) -> Elem
         presence: Default::default(),
         visible: true,
         hit_test: Default::default(),
+        activation: Default::default(),
         cursor: None,
         accessibility: crate::a11y::Accessibility::default(),
         handlers: Default::default(),

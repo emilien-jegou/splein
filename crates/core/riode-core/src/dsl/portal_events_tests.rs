@@ -49,6 +49,7 @@ mod portal_events_tests {
             presence: Default::default(),
             visible: true,
             hit_test: Default::default(),
+            activation: Default::default(),
             cursor: None,
             accessibility: Accessibility::default(),
             handlers: Default::default(),

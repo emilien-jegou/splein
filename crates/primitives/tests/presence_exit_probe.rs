@@ -94,6 +94,7 @@ fn box_def(key: Option<&str>, children: Vec<ChildSegment>) -> ContainerDef {
         presence: Default::default(),
         visible: true,
         hit_test: Default::default(),
+        activation: Default::default(),
         cursor: None,
         accessibility: riode_core::a11y::Accessibility::default(),
         handlers: Default::default(),

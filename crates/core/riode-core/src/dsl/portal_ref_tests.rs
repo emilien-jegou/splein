@@ -45,6 +45,7 @@ mod portal_ref_tests {
             presence: Default::default(),
             visible: true,
             hit_test: Default::default(),
+            activation: Default::default(),
             cursor: None,
             accessibility: crate::a11y::Accessibility::default(),
             handlers: Default::default(),

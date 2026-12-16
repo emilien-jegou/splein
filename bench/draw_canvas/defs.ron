@@ -5,9 +5,14 @@
 // much of the click a person made is the queue and how much is the frame.
 //
 // Three arms over one page. `idle` sends no input at all; `open` presses the shape button, which mounts
-// the picker card on the frame that lifts the press; `place` presses the card's first cell eight frames
+// the picker card on the frame that *presses* it; `place` presses the card's first cell eight frames
 // later, which mounts a shape, closes the card and shows the selection ring together. `open - idle` is
 // therefore the card's first mount with the page held constant, and `place - open` is a shape's.
+//
+// Both triggers declare `activate="down"`, so the arm measures a press-activated click: the press is the
+// whole gesture and the release that follows it is not part of the number. That is the shape a popover
+// trigger wants, and it is what makes `RELEASE_AFTER` below irrelevant to these two arms — a card that
+// mounts on the press cannot be waiting for a finger to lift.
 //
 // The press frame is a constant in the binary (`CLICK_AT`, 30) and the window is declared around it:
 // twenty warmup frames, then a hundred and twenty measured ones, so the press lands on the tenth

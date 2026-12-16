@@ -40,9 +40,11 @@ const CLICK_AT: usize = 30;
 
 /// How many frames after the press the pointer lifts, and after the card opens the shape is picked.
 ///
-/// Not zero: a click is a press and a release in two frames, and a card that mounts on the press is a
-/// different frame from one that mounts on the release. One frame apart is what a 60 Hz pointer does;
-/// zero would test a burst no device sends.
+/// Not zero: a release in the same frame as its press is a burst no device sends. The card opens on the
+/// press itself (`activate="down"` on both triggers), so this only spaces the gesture — and it is what
+/// any release-time measurement must not mistake for engine cost: a driver that holds for one frame
+/// makes a release click look one frame slower than a press click, on a path where the frame that
+/// dispatches an event is the frame that paints it (`runtime/engine/frame.rs`, `runner/frame_flow.rs`).
 const RELEASE_AFTER: usize = 1;
 
 /// How many clicks the `burst` arm makes, and how far apart the events that make them land.

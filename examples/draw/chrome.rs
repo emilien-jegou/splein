@@ -120,6 +120,9 @@ pub fn IconButton(
             cursor="pointer"
             role="button"
             label={icon.name()}
+            // No `activate=`: every icon in this chrome does one thing and holds no gesture, and the
+            // default derives the moment from exactly that — nothing in this chain can take the press
+            // back, so the click is fired at the press and the card starts mounting under the finger.
             on:click={move |_| on_press()}
         >
             <Glyph icon=icon />

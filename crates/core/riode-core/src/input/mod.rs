@@ -65,6 +65,7 @@
 //! | [`router`] | [`PointerRouter`]: dispatch, capture, hover, focus, keyboard routing |
 //! | [`selection`] | Readonly content selection: press/extend/release, word snap, cross-node ranges, clipboard reads |
 //! | [`handlers`] | [`HandlerSet`]/[`NodeHandlers`]: per-node closure storage + [`Propagation`] |
+//! | [`activation`] | [`Activation`]: whether a box's `click` fires at the press or at the release |
 //! | [`keyboard`] | [`KeyEvent`], [`KeyCode`], [`Mods`] |
 //! | [`text_input`] | [`Composition`]: platform text input (input-method steps, clipboard paste) routed to the focused editable leaf |
 //!
@@ -100,6 +101,7 @@ mod imports {
     };
 }
 
+pub mod activation;
 pub mod click_burst;
 pub mod clipboard;
 pub mod clipboard_payload;
@@ -128,6 +130,15 @@ mod selection_tests;
 mod focus_within_tests;
 
 #[cfg(test)]
+#[path = "activation_fixtures.rs"]
+mod activation_fixtures;
+#[cfg(test)]
+#[path = "activation_tests.rs"]
+mod activation_tests;
+#[cfg(test)]
+#[path = "activation_moment_tests.rs"]
+mod activation_moment_tests;
+#[cfg(test)]
 #[path = "router_propagation_tests.rs"]
 mod router_propagation_tests;
 #[cfg(test)]
@@ -153,6 +164,7 @@ mod gesture_route_tests;
 mod press_gesture_tests;
 pub mod tracker;
 
+pub use activation::Activation;
 pub use click_burst::{ClickBurst, CLICK_BURST_SECS};
 pub use clipboard::{join_parts, CutPayload};
 pub use clipboard_payload::ClipboardPayload;

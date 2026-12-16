@@ -9,7 +9,7 @@ use crate::dsl::reconcile_children::reconcile_children;
 use crate::dsl::reconcile_ctx::ReconcileCtx;
 use crate::foundation::*;
 use crate::input::handlers::NodeHandlers;
-use crate::input::{HandlerSet, HitTest};
+use crate::input::{Activation, HandlerSet, HitTest};
 use crate::reactive::context::{CtxId, Data, ProviderValue};
 use crate::reactive::{Observer, ReactiveRuntime};
 use crate::tree::binding::{ContainerLayoutTarget, DynamicBindings, NodeBindings};
@@ -94,6 +94,9 @@ pub struct ContainerDef {
     /// Whether this group is drawn. A paint fact: the box keeps its slot (see `VisibleProp`).
     pub visible: bool,
     pub hit_test: HitTest,
+    /// The moment this box's click fires — the press (`Activation::Down`, `activate="down"`) or the
+    /// release that ends it (the default).
+    pub activation: Activation,
     pub cursor: Option<crate::input::CursorIcon>,
     /// The accessibility declaration (T4.4) this box hands to the retained node.
     pub accessibility: crate::a11y::Accessibility,
@@ -152,6 +155,7 @@ impl Default for ContainerDef {
             presence: LayoutPresence::Present,
             visible: true,
             hit_test: HitTest::default(),
+            activation: Activation::default(),
             cursor: None,
             accessibility: crate::a11y::Accessibility::default(),
             handlers: HandlerSet::default(),
@@ -302,6 +306,7 @@ impl ContainerDef {
         moved |= settle(&mut node.style.isolate_children, &self.isolate_children);
         moved |= settle(&mut node.style.reserve, &self.placement.reserve);
         moved |= settle(&mut node.style.hit_test, &self.hit_test);
+        moved |= settle(&mut node.style.activation, &self.activation);
         moved |= settle(&mut node.style.cursor, &self.cursor);
         moved |= settle(&mut node.style.accessibility, &self.accessibility);
         moved |= settle(&mut node.style.exit, &self.exit);
@@ -629,6 +634,7 @@ mod tests {
                 presence: LayoutPresence::Present,
                 visible: true,
                 hit_test: Default::default(),
+                activation: Default::default(),
                 cursor: None,
                 accessibility: crate::a11y::Accessibility::default(),
                 handlers: Default::default(),
@@ -730,6 +736,7 @@ mod tests {
                 presence: LayoutPresence::Present,
                 visible: true,
                 hit_test: Default::default(),
+                activation: Default::default(),
                 cursor: None,
                 accessibility: crate::a11y::Accessibility::default(),
                 handlers: Default::default(),
@@ -816,6 +823,7 @@ mod tests {
                 presence: LayoutPresence::Present,
                 visible: true,
                 hit_test: Default::default(),
+                activation: Default::default(),
                 cursor: None,
                 accessibility: crate::a11y::Accessibility::default(),
                 handlers: Default::default(),

@@ -66,6 +66,15 @@ impl ClickBurst {
         self.clicks
     }
 
+    /// The click a press would land as, before it has landed.
+    ///
+    /// Read at the press by a box that activates there (`activate="down"`), so the number a handler
+    /// sees does not depend on which moment it was asked at: the release that ends the same press
+    /// counts this same click, and would report the same run position.
+    pub fn pending(&self) -> u32 {
+        self.clicks.saturating_add(1).min(MAX_CLICKS)
+    }
+
     /// Remembers the tap a gesture just ended as, or `None` when it moved.
     #[inline]
     pub fn hold_tap(&mut self, fingers: Option<u8>) {
