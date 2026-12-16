@@ -389,6 +389,41 @@ the shape to suspect before a fill-rate one.
         (`FpsLimit::Auto`'s doc claims it "locks presentation to display refresh rate"; it does not).
         With (B) alone a compositor hiccup costs one dropped frame; with neither, it costs the whole
         second.
+      - **`RIODE_PRESENT=fifo` does not remove it either.** The owner ran it and the freeze
+        remained, so the present mode is not the cause either: the presentation engine withholds an
+        image under both arms. That closes the three theories that were ours to test from the inside
+        — *we ask too often* (refuted by `--fps 60`), *we ask for the wrong arm* (refuted by `fifo`),
+        *our frame is slow* (refuted by the headless probe: the same `draw::Page` idles at 0.07 ms
+        and pans in 0.50 ms p50). What the two runs leave is a token the compositor stopped returning
+        for ~1 s.
+      - **Revision of fix (A) in light of that.** Skipping a timed-out present and retrying at the
+        next interval would, on this evidence, spin: every retry on the *same* swapchain times out
+        again, so the loop would pay a second per frame until the compositor released. The
+        reconfigure is not what costs the second, it is what *recovers* from it (the retry after
+        `pre 12.49` succeeded immediately). So (A) stays as-is, and what is worth changing is
+        *duration*: one second is `wgpu`'s own constant, not a dial we own
+        (`wgpu-core/src/present.rs:32`), and the public `Surface::get_current_texture` takes no
+        timeout (`wgpu-30.0.2/src/api/surface.rs:148`).
+      - **What the platform on this machine actually does with a new window** (read, not guessed):
+        Hyprland with `animations.enabled` on, `windows` (open) at `speed = 3` with a custom bezier,
+        `fade` at `speed = 3`, `blur` on, `allow_tearing = false`
+        (`~/.config/hypr/general.lua:15,44,66-69`). A window-open animation plus blur is the one
+        window in the run where a compositor legitimately holds the client's buffers while it
+        composites its own snapshot — and the stall lands there in every run: **once per session,
+        starting ~1.0 s after boot**, in the same window as the devkit's `Hot-reload ready` line
+        (`1.09 s` in the `--fps 60` run, `1 reloads`), never again afterwards. Labelled a candidate,
+        not a finding: nothing inside this process can observe a compositor's buffer bookkeeping.
+        - **Two discriminating runs, no rebuild needed.** (1) `hyprctl keyword animations:enabled
+          false` before launching — if the stall goes, it is window-open compositing. (2) Any other
+          Vulkan client for five seconds under the same compositor (a plain `vkcube`, if installed)
+          — if it stalls at ~1 s too, the process under test is the compositor and not `riode`.
+        - **Landed for the depth half of it:** `RIODE_FRAME_LATENCY=1..=8` (`options.rs`) sets
+          `desired_maximum_frame_latency`, i.e. how many images the swapchain is deep
+          (`context.rs:335`, threaded through `surface_configuration` and `surface_startup`, `wgpu`
+          clamping to what the adapter reports). Depth 2 is the default and unchanged; depth 4
+          survives a compositor sitting on three images, which is the mechanism the candidate above
+          predicts. It costs one image and one frame of input latency, so it is a dial and not a new
+          default: `RIODE_FRAME_LATENCY=4` is the run that tells us whether the mechanism is real.
     - **Also visible, and independently wrong:** the app presents **287 frames a second** while
       settled (`0/s rebuilding`, `budget 29612 %`). `FpsLimit::Auto` is documented as "locks
       presentation to display refresh rate" but resolves to `surface.refresh_rate_millihertz()` **or

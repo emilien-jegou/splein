@@ -108,6 +108,17 @@ pub struct RenderOptions {
     /// the presentation engine pace us instead of the other way round. `RIODE_PRESENT=fifo` exists so
     /// that question is answered by running it, not by reading the driver's release notes.
     pub present_mode: PresentChoice,
+    /// How many frames the presentation engine may hold before it must reuse one.
+    ///
+    /// A swapchain asks the driver for `latency + 1` images, so this is also the depth that
+    /// decides how many images a compositor can sit on before acquire has none left. Two is the
+    /// default every renderer of this shape uses: deep enough that a compositor holding the frame
+    /// it is about to draw does not starve us, shallow enough to keep a click's pixels on screen
+    /// in two frames. `RIODE_FRAME_LATENCY` exists because the other end of the trade is real
+    /// too — a compositor that holds *three* images while it animates a window open leaves a
+    /// two-deep swapchain with nothing to hand out, and acquire then waits out `wgpu`'s full
+    /// one-second timeout. Raising it costs one swapchain image and one frame of input latency.
+    pub frame_latency: u32,
 }
 
 /// Which present mode to ask the surface for.
@@ -154,9 +165,20 @@ impl Default for RenderOptions {
             full_clear: false,
             pipeline_cache: PipelineCache::Auto,
             present_mode: PresentChoice::Auto,
+            frame_latency: DEFAULT_FRAME_LATENCY,
         }
     }
 }
+
+/// The swapchain depth a renderer of this shape asks for when nothing says otherwise.
+const DEFAULT_FRAME_LATENCY: u32 = 2;
+
+/// The deepest latency worth accepting from the environment.
+///
+/// `wgpu` clamps to what the adapter reports, so this bound is about the request rather than the
+/// result: nine images is already a frame and a half of display latency, and a number larger than
+/// that is a typo rather than a dial.
+const MAX_FRAME_LATENCY: u32 = 8;
 
 impl RenderOptions {
     /// The dials as the environment states them — for a host bootstrap, not for the render path.
@@ -183,6 +205,7 @@ impl RenderOptions {
                 PipelineCache::Off
             },
             present_mode: PresentChoice::from_env(),
+            frame_latency: frame_latency_from_env(),
         }
     }
 
@@ -215,6 +238,21 @@ fn render_scale(reference: bool, raw: Option<&str>) -> f32 {
 /// A flag that is on unless the variable says off: `0`, `off` or `false`.
 fn not_off(value: Option<&str>) -> bool {
     !matches!(value, Some("0") | Some("off") | Some("false"))
+}
+
+/// `RIODE_FRAME_LATENCY` as a swapchain depth, in `1..=MAX_FRAME_LATENCY`, or the default.
+///
+/// A depth of zero is not a swapchain, so it is a typo rather than a request: it falls back with
+/// the rest of the unparsable values instead of being clamped to one image.
+fn frame_latency_from_env() -> u32 {
+    frame_latency(std::env::var("RIODE_FRAME_LATENCY").ok().as_deref())
+}
+
+/// The depth a raw `RIODE_FRAME_LATENCY` states, or the default.
+fn frame_latency(raw: Option<&str>) -> u32 {
+    raw.and_then(|raw| raw.trim().parse::<u32>().ok())
+        .filter(|depth| (1..=MAX_FRAME_LATENCY).contains(depth))
+        .unwrap_or(DEFAULT_FRAME_LATENCY)
 }
 
 #[cfg(test)]
@@ -250,6 +288,16 @@ mod tests {
         assert_eq!(render_scale(false, Some("0.01")), 0.25);
         assert_eq!(render_scale(false, Some("nah")), 1.0);
         assert_eq!(render_scale(true, Some("2")), 1.0, "reference mode is native by definition");
+    }
+
+    #[test]
+    fn the_swapchain_depth_is_two_unless_the_environment_asks_for_more() {
+        assert_eq!(frame_latency(None), 2);
+        assert_eq!(frame_latency(Some(" 4 ")), 4);
+        assert_eq!(frame_latency(Some("8")), 8);
+        assert_eq!(frame_latency(Some("9")), 2, "past the bound is a typo");
+        assert_eq!(frame_latency(Some("0")), 2, "zero images is a typo too");
+        assert_eq!(frame_latency(Some("deep")), 2);
     }
 
     #[test]

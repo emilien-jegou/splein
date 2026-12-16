@@ -302,6 +302,7 @@ fn surface_configuration(
     width: u32,
     height: u32,
     choice: crate::options::PresentChoice,
+    frame_latency: u32,
 ) -> (SurfaceConfiguration, bool) {
     let formats_ready = !caps.formats.is_empty();
     let format = if formats_ready {
@@ -331,7 +332,7 @@ fn surface_configuration(
             present_mode,
             alpha_mode,
             view_formats: vec![],
-            desired_maximum_frame_latency: 2,
+            desired_maximum_frame_latency: frame_latency,
             color_space: wgpu::SurfaceColorSpace::Srgb,
         },
         !formats_ready,
@@ -428,6 +429,7 @@ async fn surface_startup(
     target: impl SurfaceHandles,
     extent: Extent,
     choice: crate::options::PresentChoice,
+    frame_latency: u32,
 ) -> Result<SurfaceStartup, String> {
     let (width, height) = (extent.width, extent.height);
     use riode_core::app::runner::backend::{
@@ -465,7 +467,7 @@ async fn surface_startup(
     let phase_started = Instant::now();
     let caps = surface.get_capabilities(&adapter);
     let (config, needs_configure) =
-        surface_configuration(&caps, width, height, choice);
+        surface_configuration(&caps, width, height, choice, frame_latency);
     if !needs_configure {
         surface.configure(&device, &config);
     }
@@ -537,7 +539,7 @@ impl WgpuContext {
             config,
             needs_configure,
             phases: startup_phases,
-        } = surface_startup(target, extent, options.present_mode).await?;
+        } = surface_startup(target, extent, options.present_mode, options.frame_latency).await?;
 
         let reference = options.reference;
         let render_scale = options.render_scale;
