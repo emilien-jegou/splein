@@ -61,6 +61,18 @@ Two facts found on the way, both already fixed or filed:
   - Gate: `tests/geometry_coverage.rs` at **≤ 1.02× ink and ≤ 0.34 worst pixel** for the 1.5 px stroke,
     plus the same numbers for a filled shape and for a rounded rect corner.
   - Needs: a decision on the tile's size threshold (start at 128 device px per side — an icon is 24–64).
+  - **Half landed, 2026-12-31:** `command/path_tile.rs` bakes exact coverage from the triangles the sink
+    already tessellates, through the rasterizer text already goes through, and `path_tile_tests` measures
+    it: a grid-aligned square bakes 100.00 px with every texel at 255; a 1.5 px diagonal stroke bakes
+    **102.5%** of the ideal capsule and sits inside **3%** of its own triangles' supersampled union. Two
+    findings came out of building it, both measured rather than argued. The rasterizer *sums* contours,
+    which is right for a glyph's disjoint outlines and right for a triangulation — adjacent triangles'
+    partial coverages must add — so per-triangle `union_max` contradicts it and lands 88.4% of the same
+    stroke. And what a sum cannot see is an overlap: the tessellator has them (a cap's fan lands on the
+    quad it caps), and that residue is 2.6% of the pen — which is also why the frame measured 143.7% of
+    the stroke's area rather than the 133% pure aliasing would give, so part of the overweight was never
+    sampling's to fix. What is left is the wiring: the sink asks for a tile under `TILE_MAX`, the atlas
+    holds it as `Ink::Mask`, and the quad rides the glyph pipeline with the mark's tint.
 
 - [ ] 🧭 **The pen and the pixel grid** — `size` multiplies the pen (`24` → 1.5 px, `20` → 1.25 px) and no
   leaf rounds its device rect, so a mark in an odd-width button lands on half-pixels by construction.
