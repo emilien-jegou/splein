@@ -1,0 +1,147 @@
+// Draw-canvas benchmark definitions, imported by bench/benchmark.ron.
+//
+// The workload is the `draw` example's page driven by a scripted pointer, and the question is the one
+// the demo cannot answer on its own: what does the frame that **first mounts something** cost, and how
+// much of the click a person made is the queue and how much is the frame.
+//
+// Three arms over one page. `idle` sends no input at all; `open` presses the shape button, which mounts
+// the picker card on the frame that lifts the press; `place` presses the card's first cell eight frames
+// later, which mounts a shape, closes the card and shows the selection ring together. `open - idle` is
+// therefore the card's first mount with the page held constant, and `place - open` is a shape's.
+//
+// The press frame is a constant in the binary (`CLICK_AT`, 30) and the window is declared around it:
+// twenty warmup frames, then a hundred and twenty measured ones, so the press lands on the tenth
+// measured frame and the frames it costs are inside the window. The window is that long on purpose —
+// a first mount can hold the page for a hundred frames, and a shorter window closed before the pixels
+// arrived and left `action_to_present` with no sample at all. Read `canvas_click_at` and
+// `canvas_outcome` from the run's metadata before trusting that: a scenario edited to a shorter window
+// moves the press outside it and then measures an idle page.
+(
+    namespace: "draw_canvas",
+    markers: [LayoutResolve, RasterBatch, GpuUpload],
+    capture_profiles: [
+        (
+            id: "click",
+            every_frames: 1,
+            frames: [
+                // The whole frame and every stage it is partitioned into. A stall has to appear in
+                // one of these or the instrumentation has a hole in it.
+                "frame.total_ns", "frame.reactivity_ns", "frame.motion_ns", "frame.drain_ns",
+                "frame.layout_ns", "frame.post_layout_ns", "frame.spatial_ns", "frame.input_ns",
+                "frame.overlay_ns", "frame.unattributed_ns", "frame.compile_ns", "frame.raster_ns",
+                "frame.present_ns", "frame.present_interval_ns", "frame.missed_deadline",
+                // Input: how many events, how long the oldest had waited when the frame took it, and
+                // the wait plus the frame — the click-to-pixels number.
+                "frame.input_events", "frame.input_wait_ns", "frame.input_latency_ns",
+                // The backend's floor, split. `acquire_cpu_ns` is the one span that belongs to
+                // neither our work nor the GPU's, and a frame that is expensive only there is the
+                // shape a throttled swapchain has.
+                "frame.pre_encode_ns", "frame.plan_ns", "frame.scene_build_ns", "frame.upload_cpu_ns",
+                "frame.encode_submit_cpu_ns", "frame.submit_cpu_ns", "frame.acquire_cpu_ns",
+                "frame.view_ns", "frame.present_call_ns",
+                // Pipeline work, which is the other candidate for a first mount: a composition the
+                // page has never built.
+                "frame.compositions", "frame.compose_cpu_ns",
+                // What the frame submitted, and what it replayed instead of drawing.
+                "frame.passes", "frame.draw_calls", "frame.scene_ops", "frame.triangles",
+                "frame.layers", "frame.cached_chunks",
+                "frame.dirtied_nodes", "frame.damage_nodes",
+                // The device half: where the GPU time went, per kind of pass.
+                "frame.gpu_scene_ns", "frame.gpu_layer_ns", "frame.gpu_chain_ns",
+                "frame.gpu_composite_ns", "frame.gpu_restore_ns", "frame.gpu_backdrop_ns",
+                "frame.gpu_overlay_ns", "frame.gpu_blit_ns"],
+            markers: [LayoutResolve, RasterBatch, GpuUpload],
+            // The hardware counters: retired instructions and friends, per frame, from the kernel.
+            // They are the numbers that survive a loaded host.
+            system: [
+                "system.process_cpu_user_ns", "system.gpu_utilization_pct",
+                "system.pmu_instructions_per_frame", "system.pmu_branches_per_frame",
+                "system.pmu_cycles_per_frame", "system.pmu_cache_misses_per_frame",
+            ],
+        ),
+    ],
+    reports: [
+        (
+            id: "first_mount",
+            title: "The frame that first mounts what the page has never drawn",
+            scenarios: ["scenario.idle", "scenario.open", "scenario.place"],
+            group_by: "scenario",
+            frame_metrics: [
+                "frame.total_ns", "frame.input_latency_ns", "frame.input_wait_ns",
+                "frame.raster_ns", "frame.present_ns", "frame.acquire_cpu_ns",
+                "frame.pre_encode_ns", "frame.encode_submit_cpu_ns", "frame.compile_ns",
+                "frame.compositions", "frame.passes", "frame.draw_calls", "frame.scene_ops",
+                "frame.layers", "frame.gpu_scene_ns", "frame.gpu_layer_ns", "frame.gpu_composite_ns",
+            ],
+            counter_prefixes: ["marker."],
+            overview_metrics: ["frame.total_ns", "frame.input_latency_ns"],
+            overview_percentiles: [50, 95],
+            percentiles: [50, 90, 95, 99],
+        ),
+    ],
+    scenarios: [
+        (
+            id: "idle",
+            target: "draw-canvas-bench",
+            description: "The canvas page with no input at all: the arm the other two are read against",
+            tags: ["draw-canvas", "idle"],
+            capture: "click",
+            primary_metric: (metric: "frame.total_ns", statistic: P50),
+            warmup_frames: 20,
+            sample_frames: 120,
+            sample_seconds: Some(2.0),
+            pacing_hz: 0,
+            repetitions: 10,
+            timeout_seconds: 30,
+            required_metadata: [
+                "canvas_arm", "canvas_click_at", "canvas_outcome",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+        ),
+        (
+            id: "open",
+            target: "draw-canvas-bench",
+            description: "One press on the shape button: the picker card mounts for the first time",
+            tags: ["draw-canvas", "open", "first-mount"],
+            capture: "click",
+            primary_metric: (metric: "frame.input_latency_ns", statistic: Max),
+            warmup_frames: 20,
+            sample_frames: 120,
+            sample_seconds: Some(2.0),
+            pacing_hz: 0,
+            repetitions: 10,
+            timeout_seconds: 30,
+            required_metadata: [
+                "canvas_arm", "canvas_click_at", "canvas_outcome",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: ["open-picker"],
+        ),
+        (
+            id: "place",
+            target: "draw-canvas-bench",
+            description: "The card opens, then a cell is picked: a shape, the card's close and the ring mount together",
+            tags: ["draw-canvas", "place", "first-mount"],
+            capture: "click",
+            primary_metric: (metric: "frame.input_latency_ns", statistic: Max),
+            warmup_frames: 20,
+            sample_frames: 120,
+            sample_seconds: Some(2.0),
+            pacing_hz: 0,
+            repetitions: 10,
+            timeout_seconds: 30,
+            required_metadata: [
+                "canvas_arm", "canvas_click_at", "canvas_outcome",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: ["open-picker", "place-shape"],
+        ),
+    ],
+)

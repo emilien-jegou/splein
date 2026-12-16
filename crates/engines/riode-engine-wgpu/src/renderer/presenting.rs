@@ -81,11 +81,10 @@ impl Presenting {
 
     /// Renders one frame into the surface this renderer was built over, and presents it.
     ///
-    /// `damage` is a culling hint only: a swapchain presents the whole surface. The swaps of
-    /// retained pixels scroll belongs to this acquired frame, so a failed acquire moves nothing.
+    /// `damage` is a culling hint only: a swapchain presents the whole surface.
     ///
-    /// `None` means the frame was not painted: a pipeline it draws is still compiling, so the
-    /// acquired image is dropped rather than presented and the previous frame stays on screen.
+    /// `None` means the frame was not painted: a pipeline it draws is still compiling, so nothing is
+    /// submitted, no swapchain image is taken, and the previous frame stays on screen.
     #[instrument(skip_all)]
     pub fn render_frame(
         &mut self,
@@ -93,66 +92,77 @@ impl Presenting {
         base_color: Color,
         damage: &DamageRegion,
     ) -> Result<Option<riode_core::runtime::RendererCounters>, BackendError> {
-        // Measured unconditionally: two `Instant::now` calls a frame, against the one place a
-        // frame's cost can be the driver's rather than ours.
-        let acquire_started = std::time::Instant::now();
-        let frame = self.acquire()?;
-        self.renderer.acquire_cpu_ns = Some(crate::counts::nanos(
-            acquire_started.elapsed().as_nanos(),
-        ));
-        self.renderer.apply_scroll_shifts(damage.scroll_shifts());
-        let view_started = std::time::Instant::now();
-        let view = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
-        self.renderer.view_cpu_ns = Some(crate::counts::nanos(
-            view_started.elapsed().as_nanos(),
-        ));
-        // SAFETY of the split borrow: `frame` is owned, so the surface borrow ended at the acquire,
-        // and the renderer is the only thing mutated below.
-        let renderer =
-            self.renderer
-                .render_scene_offscreen_inner(scene, base_color, damage, Some(&view))?;
-        let Some(renderer) = renderer else {
+        // The two halves of `Self`, borrowed apart so the renderer can take an image out of the
+        // swapchain at the one moment it knows it needs one.
+        let Self { renderer, surface } = self;
+        let Some(painted) =
+            renderer.render_scene_offscreen_inner(scene, base_color, damage, Some(surface))?
+        else {
             // Nothing was submitted, so nothing is presented: the frame the display shows is the
             // frame it already showed, and the caller repaints on the next one.
+            //
+            // The surface went in and came back without an image, which is the whole point of the
+            // order: a taken image that is never presented is never returned to the presentation
+            // engine, and a run of deferred frames that each took one starves the swapchain until
+            // an acquire blocks for wgpu's full one-second timeout.
+            riode_core::runtime::frame_trace::event("present.dropped", format_args!("reason=deferred"));
             return Ok(None);
         };
+        let Some(frame) = painted.target else {
+            // Only a frame handed a surface has an image to present, and this one was.
+            return Err(BackendError::surface(
+                "a submitted frame was asked to present without a swapchain image",
+            ));
+        };
         let present_started = std::time::Instant::now();
-        self.renderer.gpu.queue.present(frame);
-        self.renderer.present_call_cpu_ns = Some(crate::counts::nanos(
+        renderer.gpu.queue.present(frame);
+        renderer.present_call_cpu_ns = Some(crate::counts::nanos(
             present_started.elapsed().as_nanos(),
         ));
-        Ok(Some(renderer))
+        Ok(Some(painted.counters))
     }
+}
 
-    /// Acquires the next frame from the swapchain, reconfiguring once on a stale one.
-    ///
-    /// wgpu 30 returns the outcome as one enum instead of a `Result`, so the recovery arm matches
-    /// the variants that mean "try again" rather than an error type. Timeout is often transient,
-    /// but retrying before touching the persistent target is what keeps scroll blits from being
-    /// applied to a frame that never presents.
-    fn acquire(&mut self) -> Result<wgpu::SurfaceTexture, BackendError> {
-        let surface = &self.surface;
-        let frame = match surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(texture)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => texture,
-            wgpu::CurrentSurfaceTexture::Outdated
-            | wgpu::CurrentSurfaceTexture::Lost
-            | wgpu::CurrentSurfaceTexture::Timeout => {
-                surface.configure(&self.renderer.gpu.device, &self.renderer.gpu.config);
-                match surface.get_current_texture() {
-                    wgpu::CurrentSurfaceTexture::Success(texture)
-                    | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => texture,
-                    other => {
-                        return Err(BackendError::surface(format!(
-                            "recovery failed: {other:?}"
-                        )))
-                    }
+/// The next swapchain image, reconfiguring once on a stale one.
+///
+/// A free function rather than a method, because the one caller that needs it is the frame encoder:
+/// the acquire belongs where the decision to present is made, and that decision is inside the
+/// encoder. wgpu 30 returns the outcome as one enum instead of a `Result`, so the recovery arm
+/// matches the variants that mean "try again" rather than an error type.
+pub(super) fn acquire_image(
+    surface: &wgpu::Surface<'static>,
+    device: &wgpu::Device,
+    config: &wgpu::SurfaceConfiguration,
+) -> Result<wgpu::SurfaceTexture, BackendError> {
+    let started = std::time::Instant::now();
+    let frame = match surface.get_current_texture() {
+        wgpu::CurrentSurfaceTexture::Success(texture)
+        | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => texture,
+        other @ (wgpu::CurrentSurfaceTexture::Outdated
+        | wgpu::CurrentSurfaceTexture::Lost
+        | wgpu::CurrentSurfaceTexture::Timeout) => {
+            // Which of the three it was, and what it cost: a `Timeout` here is wgpu's own
+            // one-second wait for an image nobody returned, and a reconfigure that hides it makes
+            // a starved swapchain look like a slow frame.
+            riode_core::runtime::frame_trace::event(
+                "present.acquire",
+                format_args!(
+                    "recovering waited_ns={} reason={other:?}",
+                    started.elapsed().as_nanos()
+                ),
+            );
+            surface.configure(device, config);
+            match surface.get_current_texture() {
+                wgpu::CurrentSurfaceTexture::Success(texture)
+                | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => texture,
+                other => {
+                    return Err(BackendError::surface(format!(
+                        "recovery failed: {other:?}"
+                    )))
                 }
             }
-            other => return Err(BackendError::surface(format!("acquire failed: {other:?}"))),
-        };
-        Ok(frame)
-    }
+        }
+        other => return Err(BackendError::surface(format!("acquire failed: {other:?}"))),
+    };
+    Ok(frame)
 }

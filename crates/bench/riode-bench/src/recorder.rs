@@ -90,6 +90,19 @@ pub struct FrameRecord {
     /// beside `input_ns`, which says what they cost here, and beside `dirtied_nodes`, which says how
     /// much of the tree they touched.
     pub input_events: u64,
+    /// How long the oldest event this frame dispatched had already been waiting when the frame took
+    /// it, and that wait plus the frame whole.
+    ///
+    /// The engine stamps each event as the platform queues it, so the wait is measured from the
+    /// callback rather than from the queue's drain — `input_ns` cannot see it, because that span
+    /// starts once the queue is already full. `input_latency_ns` adds the frame to it because the
+    /// frame that takes an event is the frame that has to paint its consequence: the click that
+    /// "takes a second to register" is a small wait beside a slow frame at least as often as it is
+    /// a slow wake, and the pair is what tells the two apart.
+    ///
+    /// Both absent on a frame that dispatched no input, which is not the same as a zero wait.
+    pub input_wait_ns: Option<u64>,
+    pub input_latency_ns: Option<u64>,
     /// The deepest the reconciler recursed this frame: levels of `reconcile` on the stack.
     ///
     /// Not a node count. A subtree a thousand levels deep overran the main thread's stack and took
@@ -1812,6 +1825,10 @@ impl BenchExtension {
             present_interval_ns,
             present_overrun_ns,
             input_events: diagnostics.input_events.total() as u64,
+            input_wait_ns: diagnostics.input_wait.map(duration_ns),
+            input_latency_ns: diagnostics
+                .input_wait
+                .map(|wait| duration_ns(wait + timings.total)),
             reconcile_depth: diagnostics.invalidation.reconcile_depth as u64,
             allocations: allocations.map(|(count, _)| count),
             allocated_bytes: allocations.map(|(_, bytes)| bytes),
@@ -1945,6 +1962,8 @@ const FRAME_METRIC_NAMES: &[&str] = &[
     "present_overrun_ns",
     "missed_deadline",
     "input_events",
+    "input_wait_ns",
+    "input_latency_ns",
     "reconcile_depth",
     "allocations",
     "allocated_bytes",
@@ -2620,6 +2639,14 @@ pub fn collect_frame_metrics(
         record("missed_deadline", f64::from(u8::from(overrun > 0)));
     }
     record("input_events", frame.input_events as f64);
+    // The queue half and the frame half of one click, as the pair that says which of the two the
+    // user waited in. Absent together, because a frame that dispatched nothing has no wait to add.
+    if let Some(wait) = frame.input_wait_ns {
+        record("input_wait_ns", wait as f64);
+    }
+    if let Some(latency) = frame.input_latency_ns {
+        record("input_latency_ns", latency as f64);
+    }
     record("reconcile_depth", frame.reconcile_depth as f64);
     if let Some(value) = frame.allocations {
         record("allocations", value as f64);
@@ -2737,6 +2764,10 @@ const FRAME_METRIC_ARMS: &[FrameMetricArm] = &[
     // tree was already reconciled recursed no levels.
     FrameMetricArm { id: "frame.input_events", value: |frame| Some(frame.input_events as f64), optional: false },
     FrameMetricArm { id: "frame.reconcile_depth", value: |frame| Some(frame.reconcile_depth as f64), optional: false },
+    // Optional, and absent together: a frame that dispatched no input waited for nothing, so a zero
+    // here would be a wait that was measured, and it was not.
+    FrameMetricArm { id: "frame.input_wait_ns", value: |frame| frame.input_wait_ns.map(|value| value as f64), optional: true },
+    FrameMetricArm { id: "frame.input_latency_ns", value: |frame| frame.input_latency_ns.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.allocations", value: |frame| frame.allocations.map(|value| value as f64), optional: true },
     FrameMetricArm { id: "frame.allocated_bytes", value: |frame| frame.allocated_bytes.map(|value| value as f64), optional: true },
     // Counts the census stores for every frame: isolation layers opened, and chunks a replay reused.

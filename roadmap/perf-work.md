@@ -457,6 +457,63 @@ the shape to suspect before a fill-rate one.
           the number names the inline arm only. If the click shows `compiled 0` and still stalls, the
           next instrument is the deferral itself: how long the compile thread held the driver lock,
           and whether the frame that draws the new pipeline is the one that stalls.
+      - **Reproduced in `riode-bench`, and the cause is ours** (2026-12-16, RTX 2070 Max-Q, Vulkan /
+        Mailbox, 1500×940). A workload for it now exists: `bench/draw_canvas/` — the demo's own page,
+        copied, driven by a scripted pointer — with three arms over one page (`idle` sends nothing,
+        `open` presses the shape button, `place` then presses the card's first cell). Two things had
+        to be instrumented first, and both are recorded metrics now:
+        - `frame.input_wait_ns` and `frame.input_latency_ns` — the engine's `input_wait` was never
+          plumbed into the store, and the click-to-pixels number is that wait *plus* the frame:
+          the two halves a person's click is spent in. The recorder's existing `action_to_present`
+          (a handle action paired with the next present) is the third and the end-to-end one.
+        - `canvas_outcome`, read back from the tree after the frames settle (`open` / `placed` /
+          `missed` / `none`), because a scripted click that misses its target and one that lands are
+          the *same events* and only the node the page grew says which happened. Measured 10 runs out
+          of 10: `open`, i.e. the card does mount — the workload is not measuring a hover wash.
+        - **The click, before the fix:** `action_to_present` **1 016 141 702 ns**, one press on the
+          shape button. Per-frame: frame 30 dispatches the move and the press, frame 31 the release,
+          frames 31 and 32 `present.dropped reason=deferred`, frame 33 `acquire 1 009 256 203 ns`
+          with everything else in that frame at ~2 ms.
+        - **The mechanism, from `RIODE_TRACE_FRAME=1`:**
+          ```
+          frame=31 stage=encode.deferred reason=material
+          frame=31 stage=present.dropped reason=deferred
+          frame=31 stage=present.deferred reason=material-compiling
+          frame=32 … the same two lines …
+          frame=33 stage=present.acquire recovering waited_ns=1000010486 reason=Timeout
+          frame=33 stage=present.end elapsed_ms=1021.80
+          ```
+          A frame that defers **had already taken a swapchain image and dropped it**. Nothing returns
+          a taken image but `vkQueuePresentKHR` or a reconfigure — the presentation engine still
+          counts it as ours — so two dropped frames exhausted a depth-2 chain, and the next frame that
+          needed to present blocked out wgpu's `FRAME_TIMEOUT_MS`: 1 000 010 486 ns measured against
+          the 1 000 000 000 constant, back as `Timeout`. **No GPU work was pending** — the deferred
+          frames had submitted nothing, so the `wait_for_fence` that opens acquire returned at once
+          and the second was inside `vkAcquireNextImageKHR`. Not the compositor, not the GPU, and not
+          the depth dial: `RIODE_FRAME_LATENCY=1|2|4|8` reproduce it at every depth (more images, more
+          drops, same timeout), which is why the owner's depth-4 run froze too. The reconfigure in our
+          recovery arm is what *ends* the stall, so it was never the cost.
+        - **Fixed by acquiring where the decision to present is made.** `Presenting::render_frame` no
+          longer acquires; `render_scene_offscreen_inner` takes the `Surface`, and `encode_scene`
+          acquires after `materials.take_deferred()` has answered, immediately before the blit.
+          `Encoded::Submitted` carries the image out (`PaintedFrame { counters, target }`) so the
+          caller presents exactly what it took, and a deferred frame takes nothing. `apply_scroll_
+          shifts` moves with it: it was already running on frames that never presented, which moved
+          retained pixels twice. After the fix, 10 runs of the same arm: **0 acquire timeouts,
+          0 dropped images**, and `action_to_present` **151–187 ms** (median 165 ms) where it was
+          1 016 ms. The owner's read on the real app, same build: "still not instant but it's opening
+          way faster now".
+        - **What is left is the deferral itself, and it is unmeasured on the other side.** The card's
+          pixels still arrive ~165 ms after the press because every frame that finds a missing
+          material hands it to the compile thread and drops the whole frame — nothing is drawn while
+          the page waits, so it shows nothing at all until every composition is resident. What the
+          *inline* arm would cost is not known: only its compose step is measured (six compositions,
+          `compose_cpu_ns` 113 548, i.e. 113 µs, on the run before the fix), not the pipeline creation
+          the thread actually performs. The next step is that measurement, not a redesign: one dial
+          that turns `may_defer` off (`material_pipeline/lookup.rs:96`), the same arm run against
+          both, and the smaller number wins. If inline wins, the rule to write is "defer once, then
+          compose inline"; if it does not, the compile thread needs to start before the frame that
+          needs the material rather than during it.
     - **Also visible, and independently wrong:** the app presents **287 frames a second** while
       settled (`0/s rebuilding`, `budget 29612 %`). `FpsLimit::Auto` is documented as "locks
       presentation to display refresh rate" but resolves to `surface.refresh_rate_millihertz()` **or

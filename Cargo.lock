@@ -1287,6 +1287,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "draw-canvas-bench"
+version = "0.1.0"
+dependencies = [
+ "riode-bench",
+ "riode-devkit",
+ "riode-engine-wgpu",
+ "riode-icons-hugeicons",
+]
+
+[[package]]
 name = "dtoa"
 version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"

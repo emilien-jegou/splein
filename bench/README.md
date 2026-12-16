@@ -67,6 +67,7 @@ a burst of a stated size, which is what makes them a workload rather than a user
 | `pacing/` | the wake deadline at two refresh rates | paragraphs 250 → 60k, at 60 and 120 Hz, with and without a resize ramp | `frame.present_interval_ns` |
 | `edit_latency/` | the cost of one keystroke | rows 1k → 200k, edit at the tail, at the head, and absent | `frame.scene_ops` |
 | `cold_arm/` | the cost of a paint state that is not built yet | cards 100 → 20k, state never changes, flips once, churns every frame | `frame.compile_ns`, `frame.compositions` |
+| `draw_canvas/` | what a click costs, and which half of it is the queue | one page, three arms: no input, press the shape button, then press a cell in the card it opens | `frame.input_latency_ns`, `action_to_present` |
 | `overload/` | fill rate with almost no tree | quads 32 → 4k, the overdraw factor | `frame.triangles` |
 | `material_density/` | what a box costs for carrying a shader | boxes 32 → 2k at a fixed covered area, no material vs instanced stage vs layered stage | `frame.draw_calls`, `frame.merged_draws` |
 | `stress/` | what a frame does when it is asked for far more than a product would ask | quads 8 → 256, depth 64 → 4k, elements 200 → 6.4k | `frame.total_ns`, `frame.gpu_scene_ns` |

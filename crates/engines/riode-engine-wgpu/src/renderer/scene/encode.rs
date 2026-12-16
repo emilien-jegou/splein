@@ -11,16 +11,22 @@ impl WgpuRenderer {
     /// One line per frame: nodes are draws, passes are authored work, `transient_bytes` is what
     /// the plan declared. Two of these diffed are how a scheduling change is noticed without
     /// looking at a single pixel.
+    ///
+    /// `surface` is the swapchain this frame paints into, and it is used at exactly one point: after
+    /// the frame has decided it has something to show. Acquiring earlier would mean taking an image
+    /// on a frame that ends up deferred, and a taken image that is never presented is never given
+    /// back — the presentation engine keeps it, and enough of those leave the next acquire waiting
+    /// out wgpu's one-second timeout with nothing wrong on the GPU at all.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn encode_scene(
         &mut self,
         base_color: Color,
         clear: bool,
-        present_view: Option<&wgpu::TextureView>,
+        surface: Option<&wgpu::Surface<'static>>,
         measure: bool,
         damage: &DamageRegion,
         repaint: &DamageRegion,
-    ) -> Encoded {
+    ) -> Result<Encoded, BackendError> {
         let encode_submit_started = measure.then(std::time::Instant::now);
         let mut enc = self
             .gpu
@@ -43,7 +49,7 @@ impl WgpuRenderer {
         // What landed on the compile thread since last frame, and whether this frame may hand a miss
         // to it: only a frame with somewhere to leave the previous pixels can.
         self.materials.collect_compiled();
-        self.materials.set_may_defer(present_view.is_some());
+        self.materials.set_may_defer(surface.is_some());
         // What the frame *writes*, as every retention reads it: the erase, and the clips a scroll
         // shift moved. A shift is a write with no rect — the blit moves every pixel inside its clip
         // — so a cache that only read `rects()` saw an untouched backdrop under a moved one (II.5.3).
@@ -152,7 +158,7 @@ impl WgpuRenderer {
                 "encode.deferred",
                 format_args!("reason=material"),
             );
-            return Encoded::Deferred;
+            return Ok(Encoded::Deferred);
         }
         if let Some((start, count)) = self.damage_tint.take() {
             self.encode_damage_tint(&mut enc, start, count);
@@ -160,7 +166,33 @@ impl WgpuRenderer {
         self.trace_plan(&plan);
         self.last_census = self.plan_recording.then(|| plan.census().into());
 
-        if let Some(view) = present_view {
+        // The frame has something to show, so it is now allowed to take an image — and it takes
+        // one here, after every reason to drop the frame has been settled. A deferred frame leaves
+        // without one, which is what keeps the swapchain from being starved by frames nobody saw.
+        let target = match surface {
+            Some(surface) => {
+                let acquire_started = std::time::Instant::now();
+                let frame = super::super::presenting::acquire_image(
+                    surface,
+                    &self.gpu.device,
+                    &self.gpu.config,
+                )?;
+                self.acquire_cpu_ns = Some(counts::nanos(acquire_started.elapsed().as_nanos()));
+                // After a successful acquire and before the blit: the retained pixels a scroll
+                // moved have to travel with an image that will actually be shown, or the next
+                // frame moves them a second time.
+                self.apply_scroll_shifts(damage.scroll_shifts());
+                Some(frame)
+            }
+            None => None,
+        };
+        if let Some(frame) = &target {
+            let view_started = std::time::Instant::now();
+            let target_view = frame
+                .texture
+                .create_view(&wgpu::TextureViewDescriptor::default());
+            self.view_cpu_ns = Some(counts::nanos(view_started.elapsed().as_nanos()));
+            let view = &target_view;
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("blit-pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -202,8 +234,9 @@ impl WgpuRenderer {
             submit_started.elapsed().as_nanos(),
         ));
         encode_census::record(started, encode_census::submit_sink);
-        Encoded::Submitted(
-            encode_submit_started.map(|started| counts::nanos(started.elapsed().as_nanos())),
-        )
+        Ok(Encoded::Submitted {
+            ns: encode_submit_started.map(|started| counts::nanos(started.elapsed().as_nanos())),
+            target,
+        })
     }
 }

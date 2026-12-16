@@ -68,23 +68,32 @@ impl WgpuRenderer {
         damage: &DamageRegion,
     ) -> Result<riode_core::runtime::RendererCounters, BackendError> {
         self.render_scene_offscreen_inner(scene, base_color, damage, None)
-            .and_then(|counters| {
-                // An offscreen render never defers (`may_defer` is false without a present view):
-                // it has no previous frame to leave on screen and its caller asked for pixels.
-                counters.ok_or_else(|| {
+            .and_then(|painted| {
+                // An offscreen render never defers (`may_defer` is false without a surface): it
+                // has no previous frame to leave on screen and its caller asked for pixels.
+                painted.map(|painted| painted.counters).ok_or_else(|| {
                     BackendError::raster("offscreen frame deferred a material compile")
                 })
             })
     }
 
-    /// Renders one frame; `None` means nothing was submitted because a pipeline is still compiling.
+    /// Renders one frame into the persistent target, and into the swapchain when there is one.
+    ///
+    /// `surface` is the window this frame will present into, and passing it is what makes the frame
+    /// allowed to defer — a miss may only be handed to the compile thread when there is somewhere to
+    /// leave the previous pixels. The image itself is acquired *after* the deferral is known, so a
+    /// frame that never paints never takes one: the presentation engine does not take a dropped image
+    /// back, and a run of deferred frames that each took one would starve the swapchain and block the
+    /// next present for wgpu's full one-second acquire timeout.
+    ///
+    /// `None` means nothing was submitted because a pipeline is still compiling.
     pub(super) fn render_scene_offscreen_inner(
         &mut self,
         scene: &Scene,
         base_color: Color,
         damage: &DamageRegion,
-        present_view: Option<&wgpu::TextureView>,
-    ) -> Result<Option<riode_core::runtime::RendererCounters>, BackendError> {
+        surface: Option<&wgpu::Surface<'static>>,
+    ) -> Result<Option<PaintedFrame>, BackendError> {
         let _raster_batch_probe =
             riode_core::runtime::semantic_probe(riode_core::runtime::Marker::RasterBatch);
         // Measured unconditionally, like `acquire_cpu_ns`: two `Instant::now` calls a frame against
@@ -159,15 +168,15 @@ impl WgpuRenderer {
         self.pre_encode_cpu_ns = Some(crate::counts::nanos(
             pre_encode_started.elapsed().as_nanos(),
         ));
-        let encode_submit_cpu_ns = match self.encode_scene(
+        let (encode_submit_cpu_ns, target) = match self.encode_scene(
             base_color,
             setup.clear,
-            present_view,
+            surface,
             measure_renderer_timing,
             damage,
             &setup.repaint,
-        ) {
-            Encoded::Submitted(ns) => ns,
+        )? {
+            Encoded::Submitted { ns, target } => (ns, target),
             Encoded::Deferred => {
                 // Nothing was submitted, so nothing this frame "drew" may be reused. The
                 // executor has already run by the time the deferral is known: it stamped the
@@ -208,14 +217,17 @@ impl WgpuRenderer {
                 self.last_encode.map_or(0, |census| census.capture_joins),
             ),
         );
-        Ok(Some(self.frame_counters(FrameCosts {
-            scene_build_ns,
-            upload_cpu_ns,
-            encode_submit_cpu_ns,
-            upload_bytes,
-            chunk_hits: self.chunks.hits - cache_hits_before,
-            chunk_misses: self.chunks.misses - cache_misses_before,
-        })))
+        Ok(Some(PaintedFrame {
+            counters: self.frame_counters(FrameCosts {
+                scene_build_ns,
+                upload_cpu_ns,
+                encode_submit_cpu_ns,
+                upload_bytes,
+                chunk_hits: self.chunks.hits - cache_hits_before,
+                chunk_misses: self.chunks.misses - cache_misses_before,
+            }),
+            target,
+        }))
     }
 
     /// The counters a finished frame reports, from what it cost and what it left behind.
@@ -284,6 +296,16 @@ impl WgpuRenderer {
 #[cfg(test)]
 #[path = "scene/tests.rs"]
 mod tests;
+
+/// A frame that reached the GPU: what it cost, and the swapchain image it is waiting to be shown in.
+///
+/// The image travels with the counters because it is acquired only once the frame knows it has
+/// something to show, which is *after* the renderer has finished deciding. The caller that handed in
+/// the surface is the caller that presents it, so nothing in the renderer holds a swapchain image.
+pub(super) struct PaintedFrame {
+    pub counters: riode_core::runtime::RendererCounters,
+    pub target: Option<wgpu::SurfaceTexture>,
+}
 
 /// What one frame cost, gathered by the frame builder and reported by [`WgpuRenderer::frame_counters`].
 struct FrameCosts {

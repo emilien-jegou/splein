@@ -133,6 +133,15 @@ pub(crate) enum MetricId {
     FrameInputEvents,
     #[serde(rename = "frame.reconcile_depth")]
     FrameReconcileDepth,
+    // Input latency, in the two halves a person's click is spent in the engine. `input_wait_ns` is
+    // time the oldest event this frame dispatched had already waited when the frame took it — the
+    // part a slow frame *before* this one caused. `input_latency_ns` is that wait plus this frame
+    // whole, which is the click-to-pixels number: the wait because the event sat in the queue, the
+    // frame because the frame that dispatched the event is the frame that has to paint it.
+    #[serde(rename = "frame.input_wait_ns")]
+    FrameInputWaitNs,
+    #[serde(rename = "frame.input_latency_ns")]
+    FrameInputLatencyNs,
     #[serde(rename = "frame.allocations")]
     FrameAllocations,
     #[serde(rename = "frame.allocated_bytes")]
@@ -314,6 +323,8 @@ impl MetricId {
             "frame.missed_deadline" => Self::FrameMissedDeadline,
             "frame.input_events" => Self::FrameInputEvents,
             "frame.reconcile_depth" => Self::FrameReconcileDepth,
+            "frame.input_wait_ns" => Self::FrameInputWaitNs,
+            "frame.input_latency_ns" => Self::FrameInputLatencyNs,
             "frame.allocations" => Self::FrameAllocations,
             "frame.allocated_bytes" => Self::FrameAllocatedBytes,
             "frame.layers" => Self::FrameLayers,
@@ -414,6 +425,8 @@ impl MetricId {
             Self::FrameMissedDeadline => "frame.missed_deadline",
             Self::FrameInputEvents => "frame.input_events",
             Self::FrameReconcileDepth => "frame.reconcile_depth",
+            Self::FrameInputWaitNs => "frame.input_wait_ns",
+            Self::FrameInputLatencyNs => "frame.input_latency_ns",
             Self::FrameAllocations => "frame.allocations",
             Self::FrameAllocatedBytes => "frame.allocated_bytes",
             Self::FrameLayers => "frame.layers",
@@ -1991,6 +2004,8 @@ fn all_metric_ids() -> Vec<MetricId> {
         FrameMissedDeadline,
         FrameInputEvents,
         FrameReconcileDepth,
+        FrameInputWaitNs,
+        FrameInputLatencyNs,
         FrameAllocations,
         FrameAllocatedBytes,
         FrameLayers,
