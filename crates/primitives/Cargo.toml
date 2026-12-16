@@ -29,6 +29,9 @@ maio-core = { path = "../maio/maio-core", version = "0.1.0", optional = true }
 # A URL is peer input: the fetch half is its own feature, and it is the only door that needs a
 # socket.
 riode-core = { path = "../core/riode-core", version = "0.2.0", default-features = false }
+# An SVG document flattened to the paths the scene draws — the `<svg>` tag's own half, and the reason
+# that tag does not need a rasterizer.
+riode-svg = { path = "../core/riode-svg", version = "0.2.0", optional = true }
 # The shadow grammar: one parser for `shadow="…"` and for `Shadow::from_str`. It names no type of
 # either consumer, which is what keeps this edge acyclic.
 riode-grammar = { path = "../core/grammar", version = "0.2.0" }
@@ -55,8 +58,9 @@ text = ["dep:parley", "dep:fontique"]
 # `<img>` bakes: decoder, Maio processor, bake-journal read. Off keeps the tag and the `ImageSource`
 # a caller hands it.
 image = ["dep:image", "dep:maio", "dep:maio-compiler", "dep:maio-core"]
-# `<svg>`: an icon is an image with a vector source, so it builds on the image tag's element.
-svg = ["image"]
+# `<svg>`: a document parsed to paths, painted by the engine. It keeps the image tag's element while
+# the tag is being moved, so it still builds on `image`.
+svg = ["image", "dep:riode-svg"]
 # `<video>`: a clip in a box. The tag, the player and the conversion into the image payload; the
 # decoder is a backend crate's, so this flag links no codec.
 video = ["dep:riode-media"]
