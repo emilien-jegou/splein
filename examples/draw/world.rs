@@ -63,9 +63,12 @@ fn DotGrid(camera: Signal<Camera>, board: ElementRef) -> impl IntoElement {
             let mut x = (low.x / step).floor() * step;
             while x <= high.x {
                 let p = at.to_viewport(WorldPoint::new(x, y));
-                dots.push(view! {
-                    <g absolute left=p.x top=p.y w=1.7 h=1.7 rounded=999.0 fill=DOT />
-                }.into_element());
+                dots.push(
+                    view! {
+                        <g absolute left=p.x top=p.y w=1.7 h=1.7 rounded=999.0 fill=DOT />
+                    }
+                    .into_element(),
+                );
                 x += step;
             }
             y += step;
