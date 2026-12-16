@@ -38,6 +38,21 @@ impl IntoProp<Sizing> for f32 {
     }
 }
 
+/// A world size where the field takes a `Sizing` — `w={shape.w}` on a `<node>`.
+///
+/// The truncation is the box's, not the placement's: a placement is rebased before it is spent, while
+/// an extent is what layout will lay out in `f32` regardless. Stated once here so the call site does
+/// not carry an `as f32` that looks like an accident.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "an extent is a pixel count the layout works in; a box larger than that does not fit on screen"
+)]
+impl IntoProp<Sizing> for f64 {
+    fn into_prop(self) -> Prop<Sizing> {
+        Prop::Static(Sizing::of(Size::Fixed(self as f32)))
+    }
+}
+
 /// The identity conversions for the flow vocabulary: a value that already has the field's type.
 ///
 /// Each one is the plain write. A *live* flow field is a `Prop<T>` from a signal or a closure, which

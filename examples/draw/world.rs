@@ -36,13 +36,12 @@ pub fn World(
     view! {
         <plane key="world" absolute left=0.0 top=0.0 w="fill" h="fill" camera=camera>
             for (index, shape) in shapes key={|shape: &Placed| shape.id} {
-                <g
+                <node
                     key="mark"
-                    absolute
-                    left={shape.x as f32}
-                    top={shape.y as f32}
-                    w={shape.w as f32}
-                    h={shape.h as f32}
+                    x={shape.x}
+                    y={shape.y}
+                    w={shape.w}
+                    h={shape.h}
                     on:pointer-down={press(index, selected)}
                     on:drag-start={grab(index, shapes, move_from)}
                     on:drag-step={dragged(index, shapes, move_from, camera)}
@@ -53,7 +52,7 @@ pub fn World(
                         h={shape.h as f32}
                         tint=SHAPE
                     />
-                </g>
+                </node>
             }
         </plane>
     }

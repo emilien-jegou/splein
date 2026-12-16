@@ -60,6 +60,7 @@ pub mod gesture;
 #[doc(hidden)]
 pub mod property_syntax;
 pub mod group;
+pub mod node;
 pub mod plane;
 pub mod image;
 pub mod scroll;

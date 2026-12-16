@@ -73,6 +73,9 @@ pub struct NodeStyle {
     /// points at is a fact the layout pass needs and a number would have thrown away. `anchor` stays
     /// the *default* per axis; an inset is the specific coordinate that wins on its own axis.
     pub insets: crate::dsl::place::Insets,
+    /// A `<node>`'s `f64` placement, when it states one — resolved at layout against the plane's
+    /// rebase, not here.
+    pub world: Option<crate::dsl::placement::WorldPlacement>,
     /// The region this box is kept inside, when it names one.
     pub within: Option<crate::dsl::boundary::Boundary>,
     /// The four paint chains as one value — see [`LayerPaint`].
@@ -170,6 +173,7 @@ impl Default for NodeStyle {
             overscroll: 0.0,
             isolate_children: false,
             anchor: None,
+            world: None,
             paint: LayerPaint::default(),
             z_index: ZIndex::AUTO,
             is_overlay: false,

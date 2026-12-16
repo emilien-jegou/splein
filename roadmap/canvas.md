@@ -18,37 +18,33 @@ The value layer landed: `foundation/{camera,world}.rs` hold `Camera`, `WorldPoin
 zoom-at-cursor, composed zooms and the f64 rebase, with 12 tests.
 
 `examples/draw` is the visual gate for every item below, and each landing deletes a piece of it.
-`<plane>` landed, so the matrix and the centre correction it forced are gone: the board *is* a plane,
-`use_camera` owns the camera, and `world::projection` plus its `use_window_size()` memo no longer
-exist. What the demo still does by hand is the next two items — `x`/`y` cast to `f32` on `<g>`, and
-every conversion through the camera and the board ref. The demo's probe asserts the geometry while the
-developer judges the picture.
+`<plane>` and `<node>` landed: the board *is* a plane, `use_camera` owns the camera, `world::projection`
+and its `use_window_size()` memo are gone, and a shape is `<node x= y= w= h=>` in world units instead
+of a `<g>` with four `as f32` casts. What the demo still does by hand is the conversion half — every
+answer to "where on screen" goes through the camera and the board ref, which is `PlaneView`. The
+demo's probe asserts the geometry while the developer judges the picture.
 
 ## p1
 
-- [ ] 🧭 **`<node>`: `f64` world placement, and the `x`/`y` diagnostic** — a container whose `x`/`y` are
-  world placement in `f64`, rebased toward the camera before layout sees it so no `f32` in the tree
-  carries a world magnitude; and the build-time diagnostic that warns when `x`/`y` are written on a
-  non-`<node>` inside a plane.
-  - Why: `left`/`top` take a `Coord`, which is an `f32` reading, so a world coordinate cannot ride them;
-    and a `<g x=…>` inside a plane silently means pose, which is the one mistake the type cannot catch.
-  - Where: `crates/primitives/src/group/` (a second tag), `dsl/{container_def,placement}.rs`,
-    `props/table.rs` for the diagnostic's gate.
-  - Gate: `<node x y w h>` lands where `<g absolute left top w h>` did, to half a pixel; a node at
-    world 1e8 reads its viewport rect within half a pixel; the diagnostic fires on `<g x={…}>` inside
-    a plane and stays quiet on `<node>`.
-  - Note: this item owns the 1e8 gate. A plane's local coordinate *is* a world coordinate, so `<plane>`
-    alone cannot carry it — the projection is `f32` and the tree's box is too. Rebase before layout
-    sees the box, and the claim becomes true for every reader downstream: compile, damage, hit test.
-  - Needs: landed — `<plane>`.
-
-  ```rust
-  // before — a screen-space box holding a world position, cast down to f32 at build
-  <g key="mark" absolute left={shape.x as f32} top={shape.y as f32} w={shape.w as f32} h={shape.h as f32}>
-
-  // after — the row's own placement, in world units
-  <node x={shape.x} y={shape.y} w={shape.w} h={shape.h}>
-  ```
+- [ ] 🧭 **The `x`/`y` diagnostic: pose where placement was meant** — a warning when `x=`/`y=` are written
+  on a tag that is not `<node>` **inside a plane**, where they are pose and mean something else.
+  - Why: `<node>` landed, so the two spellings now exist side by side and only this warning separates
+    them. Inside a plane a `<g x={…}>` translates a box inside a slot nobody states, and it looks
+    exactly like the placement beside it. The trap is worse than before the tag existed, because there
+    used to be nothing else to confuse it with.
+  - What landed: `x`/`y` on `<node>` are `f64` placement, spent by the plane's rebase
+    (`Camera::rebase`, `REBASE_QUANTUM`); `w`/`h` take a world `f64`; `<node>` is `Absolute` by
+    construction. A node at world 10⁸ lands within half a pixel, which is the gate the `<plane>` item
+    handed over. `examples/draw`'s shapes are `<node x= y= w= h=>` and the probe's geometry is
+    unchanged.
+  - Where: the lowering's attribute loop (`crates/primitives/macros/src/engine/generic.rs`), which
+    needs the enclosing tag threaded into its context; `tags::world_placement_tag` is the predicate it
+    asks.
+  - Gate: the warning fires on `<g x={…}>` inside a `<plane>` and stays quiet on `<node>`, on a `<g>`
+    outside a plane, and on `<node x=…>` itself.
+  - Leaves: a **live** world placement (`x={signal}` in a row that is not rebuilt) does not exist —
+    `world_x` takes an `f64`, so the spelling is a compile error rather than a silently dropped prop.
+    That is the next item of this kind, not part of this one.
 
 - [ ] 🧭 **`PlaneView`, `ViewRef`, and the reads that replace hand conversion** — a plane publishes its
   resolved projection once per frame, post layout; `bind_view=` attaches a `ViewRef`, `use_view()`

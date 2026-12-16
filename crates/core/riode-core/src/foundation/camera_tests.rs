@@ -138,6 +138,16 @@ fn folded(tx: crate::foundation::transform::Transform, size: (f32, f32), p: Poin
     )
 }
 
+/// The local coordinate a plane holds for a world point: the world point, rebased.
+///
+/// Not the world point itself — a matrix is `f32`, so what a plane's box can hold is the distance
+/// from [`Camera::rebase`], and the matrix spends that base in its translate. `folded` applied to
+/// this is exactly what a `<node>` at `world` projects to.
+fn local(camera: Camera, world: WorldPoint) -> Point {
+    let base = camera.rebase();
+    Point::new((world.x - base.x) as f32, (world.y - base.y) as f32)
+}
+
 #[test]
 fn a_plane_transform_reproduces_the_viewport_conversion() {
     // Identity, zoom, and a camera far from the world origin, all at one box size: the matrix the
@@ -157,7 +167,7 @@ fn a_plane_transform_reproduces_the_viewport_conversion() {
             WorldPoint::new(-9999.0, 0.5),
         ] {
             let want = camera.to_viewport(world);
-            let got = folded(matrix, size, Point::new(world.x as f32, world.y as f32));
+            let got = folded(matrix, size, local(camera, world));
             assert!(
                 (got.x - want.x).abs() < 0.01 && (got.y - want.y).abs() < 0.01,
                 "{world:?} at zoom {} landed on {got:?}, not {want:?}",
@@ -169,17 +179,15 @@ fn a_plane_transform_reproduces_the_viewport_conversion() {
 
 #[test]
 fn a_plane_transform_is_exact_while_its_local_coordinates_are_small() {
-    // The matrix is `f32`, so a local coordinate carries the *whole* world position inside a plane —
-    // and `f32` spacing at world 1e4 is 0.001. That is the honest ceiling of a matrix on its own:
-    // the far-origin case needs the plane to subtract the camera's origin from a child's `f64`
-    // placement before layout sees it, which is what `<node>` is for (`roadmap/canvas.md`). What
-    // this pins is that up to there, the matrix adds no error of its own: a 0.05-unit move at zoom 8
-    // is 0.4 px.
+    // A matrix is `f32` and so is the box it projects, so what a plane can hold is the distance from
+    // its rebase — which is what `<node>` produces when it spends an `f64` placement. This pins the
+    // two terms the base leaves behind: a local coordinate of a few thousand units, and a translate
+    // of the same size, cancelling to a sub-pixel answer.
     let size = (800.0, 600.0);
     let camera = Camera::from_zoom(8.0).with_origin(WorldPoint::new(1e4, 0.0));
     let matrix = camera.plane_transform(size);
-    let at_origin = folded(matrix, size, Point::new(1e4, 0.0));
-    let next = folded(matrix, size, Point::new(1e4 + 0.05, 0.0));
+    let at_origin = folded(matrix, size, local(camera, WorldPoint::new(1e4, 0.0)));
+    let next = folded(matrix, size, local(camera, WorldPoint::new(1e4 + 0.05, 0.0)));
     assert!(
         at_origin.x.abs() < 0.01,
         "the point the camera looks at landed on {at_origin:?}, not on 0"

@@ -882,8 +882,18 @@ fn apply_plain_attribute(
         // the order attributes are written in says nothing about the state they seed.
         return Ok(out);
     }
-    let method_name = attr_method_at(attr)?;
+    let mut method_name = attr_method_at(attr)?;
     let is_builtin = is_engine_owned(&key);
+    // `x`/`y` on a `<node>` are placement in world units, not pose: the tag table says which tag
+    // means which, and the rewrite is here so the author's spelling stays the same on both. Nothing
+    // else about the tag differs from a `<g>`, so this is the one name that moves.
+    if tags::world_placement_tag(tag) {
+        method_name = match method_name.as_str() {
+            "x" => "world_x".to_string(),
+            "y" => "world_y".to_string(),
+            _ => method_name,
+        };
+    }
     if is_group_tag(tag) && !is_builtin {
         if !is_prop_name(&method_name) {
             return Err(syn::Error::new_spanned(

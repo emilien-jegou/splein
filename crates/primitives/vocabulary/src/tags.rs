@@ -80,6 +80,9 @@ pub static TAGS: &[Tag] = &[
     tag!("g", GROUP, "group"),
     tag!("group", GROUP, "group"),
     tag!("plane", GROUP, "plane"),
+    // A box placed in world units. The same element as `<g>`, with `x`/`y` meaning placement in
+    // `f64` rather than pose in `f32` — see `world_placement_tag`.
+    tag!("node", GROUP, "node"),
     tag!("col", GROUP | AXIS_PRESET, "col"),
     tag!("row", GROUP | AXIS_PRESET, "row"),
     tag!("text", TEXT, "text"),
@@ -137,6 +140,16 @@ fn has(name: &str, flag: u16) -> bool {
 /// Whether the tag lowers to a `GroupElement` builder.
 pub fn group_tag(name: &str) -> bool {
     has(name, GROUP)
+}
+
+/// Whether a tag's `x`/`y` are **world placement** rather than pose.
+///
+/// One tag answers yes, and that is the point of the question: `<g x=…>` moves a box inside the slot
+/// layout gave it, `<node x=…>` says where in the document it is, and only the second can hold a
+/// coordinate that does not fit an `f32`. The lowering asks this to reach a different setter, so the
+/// two meanings cannot be written on one another's tag.
+pub fn world_placement_tag(name: &str) -> bool {
+    name == "node"
 }
 
 /// Whether the tag is a container that states no main axis: neither by being `<col>`/`<row>` nor by

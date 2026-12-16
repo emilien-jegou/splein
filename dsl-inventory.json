@@ -3,6 +3,8 @@
   "tags": [
     { "name": "g", "item": "group", "kinds": ["group"], "main_track": null },
     { "name": "group", "item": "group", "kinds": ["group"], "main_track": null },
+    { "name": "plane", "item": "plane", "kinds": ["group"], "main_track": null },
+    { "name": "node", "item": "node", "kinds": ["group"], "main_track": null },
     { "name": "col", "item": "col", "kinds": ["group", "axis-preset"], "main_track": "rows" },
     { "name": "row", "item": "row", "kinds": ["group", "axis-preset"], "main_track": "cols" },
     { "name": "text", "item": "text", "kinds": ["text"], "main_track": null },
@@ -127,6 +129,7 @@
     { "name": "from", "setter": "from", "takes_value": true, "extent": "none", "kinds": ["builtin", "literal"] },
     { "name": "timeline", "setter": "timeline", "takes_value": true, "extent": "none", "kinds": ["builtin", "literal"] },
     { "name": "transform", "setter": "transform", "takes_value": true, "extent": "distance", "kinds": ["builtin", "literal", "gated"] },
+    { "name": "camera", "setter": "camera", "takes_value": true, "extent": "none", "kinds": ["builtin", "literal"] },
     { "name": "visible", "setter": "visible", "takes_value": true, "extent": "none", "kinds": ["builtin", "literal", "gated"] },
     { "name": "x", "setter": "x", "takes_value": true, "extent": "distance", "kinds": ["builtin", "literal", "gated"] },
     { "name": "y", "setter": "y", "takes_value": true, "extent": "distance", "kinds": ["builtin", "literal", "gated"] },

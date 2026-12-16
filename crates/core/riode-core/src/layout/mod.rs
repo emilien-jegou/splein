@@ -139,5 +139,9 @@ mod purity_tests;
 mod overlay_tests;
 
 #[cfg(test)]
+#[path = "world_placement_tests.rs"]
+mod world_placement_tests;
+
+#[cfg(test)]
 #[path = "placement_epoch_tests.rs"]
 mod placement_epoch_tests;

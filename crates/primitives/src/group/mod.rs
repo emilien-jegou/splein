@@ -22,6 +22,7 @@ pub use riode_core::dsl::{flatten_segments, index_keyed_list, keyed_list, ChildS
 
 use riode_core::dsl::axis::{AxisSpec, HasAxes};
 use riode_core::dsl::core_props::CoreProps;
+use riode_core::dsl::placement::WorldPlacement;
 use riode_core::dsl::element::{Element, IntoElement};
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::container_def::ContainerDef;
@@ -82,6 +83,12 @@ pub struct GroupElement {
     pub(crate) flow: FlowOverrides,
     /// The placement fields a caller can state live, folded over `position`/`anchor`/`aspect_ratio`.
     pub(crate) placement: placement_overrides::PlacementOverrides,
+    /// A `<node>`'s world placement, in `f64` — `x=`/`y=` on that tag and on no other.
+    ///
+    /// On the element rather than in [`placement_overrides`] because it is not an override of a
+    /// field the style already holds: nothing in `Placement` is `f64`, which is the whole reason the
+    /// tag exists.
+    pub world: Option<WorldPlacement>,
     /// This box's own cross-axis alignment, folded over "the container decides".
     ///
     /// `Prop<Option<Alignment>>` and not `Prop<Alignment>` because the absence *is* the default: an
@@ -1012,6 +1019,34 @@ impl GroupElement {
     ///
     /// A binding, not a flag: `absolute={sig}` and `if @open { absolute }` are one write, exactly as
     /// they are on a component tag where the mode composes an arm.
+    /// `x=` on a `<node>`: the box's left edge in **world** units, `f64`.
+    ///
+    /// Not [`GroupElement::x`], which is pose — a translation inside the box's own layout slot. The
+    /// two answer different questions, and the units are what keep them apart: a world coordinate
+    /// does not fit the `f32` a pose is measured in, and a pose is not an answer to "where in the
+    /// document". A plain `f64` rather than an `IntoProp<f64>`, deliberately: a live world placement
+    /// needs the drain to re-place the box, which is not built, and a signature that said `IntoProp`
+    /// would accept a signal and drop it.
+    ///
+    /// The pair exists because `<node>` is a `<g>` in every other respect: the tag rewrites its `x`
+    /// and `y` to these two setters, so everything else it accepts, it accepts from the container.
+    pub fn world_x(mut self, x: f64) -> Self {
+        let at = self.world.unwrap_or_default().at;
+        self.world = Some(WorldPlacement {
+            at: WorldPoint::new(x, at.y),
+        });
+        self
+    }
+
+    /// The `y` twin of [`GroupElement::world_x`].
+    pub fn world_y(mut self, y: f64) -> Self {
+        let at = self.world.unwrap_or_default().at;
+        self.world = Some(WorldPlacement {
+            at: WorldPoint::new(at.x, y),
+        });
+        self
+    }
+
     pub fn absolute(self, on: impl IntoProp<bool>) -> Self {
         self.position(
             on.into_prop()
@@ -1519,6 +1554,7 @@ impl GroupElement {
                 insets: self.insets.resolve(),
                 reserve: self.reserve,
                 within: self.insets.resolve_within(),
+                world: self.world,
             },
             is_overlay: self.is_overlay.evaluate(),
             disabled: self.disabled.evaluate(),

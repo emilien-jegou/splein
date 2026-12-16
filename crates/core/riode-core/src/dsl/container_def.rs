@@ -290,6 +290,7 @@ impl ContainerDef {
         moved |= settle(&mut node.style.self_align, &self.self_align);
         moved |= settle(&mut node.style.self_justify, &self.self_justify);
         moved |= settle(&mut node.style.insets, &self.placement.insets);
+        moved |= settle(&mut node.style.world, &self.placement.world);
         moved |= settle(&mut node.style.within, &self.placement.within);
         moved |= settle(&mut node.style.sharing, &self.sharing);
         moved |= settle(&mut node.style.slot, &self.slot);

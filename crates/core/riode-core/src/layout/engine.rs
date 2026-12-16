@@ -22,6 +22,7 @@ use super::tracks::{self, Resolved};
 use super::wrap::{layout_wrapped, Sense, WrapLayout};
 use crate::dsl::boundary::Boundary;
 use crate::dsl::place;
+use crate::foundation::{Anchors, Camera, WorldPoint};
 
 /// Publishes the space a box was offered into its `@available` axis, when it declares one.
 ///
@@ -440,6 +441,37 @@ fn place_collapsed(
 struct AbsoluteBox {
     content: (f32, f32),
     pad: Padding,
+    /// The base a world placement is measured from — the parent's, when the parent is a plane.
+    ///
+    /// `None` for every box that is not inside a plane: there is no camera to rebase against, so an
+    /// `f64` placement keeps only what `f32` can hold, which is the honest answer rather than a
+    /// second, hidden convention.
+    rebase: Option<WorldPoint>,
+}
+
+/// The anchors a stated `f64` placement resolves to: its corner, rebased, less the parent's padding.
+///
+/// An inset is stated in the parent's content box, so the padding is subtracted here and added back
+/// by `place_absolute` — which is what makes a `<node x=0>` land on the plane's corner rather than on
+/// its padding, exactly as `left=0` would.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a box is stored in f32; the world magnitude was subtracted in f64 just above"
+)]
+fn world_insets(
+    world: crate::dsl::placement::WorldPlacement,
+    rebase: Option<WorldPoint>,
+    pad: Padding,
+) -> Anchors {
+    let at = match rebase {
+        Some(base) => WorldPoint::new(world.at.x - base.x, world.at.y - base.y),
+        None => world.at,
+    };
+    Anchors {
+        left: Some(at.x as f32 - pad.left.points().get()),
+        top: Some(at.y as f32 - pad.top.points().get()),
+        ..Anchors::default()
+    }
 }
 
 fn place_absolute(
@@ -483,19 +515,27 @@ fn place_absolute(
         // for every box — nothing would follow anything. Placing the flow first (above) and the
         // absolute children here means a target declared earlier is already measured, which is what
         // makes `left={trigger.right()}` land in the same frame as the trigger.
-        let insets = {
-            let node = |of: &ElementRef| of.node_id().map(|id| arena.node_absolute_layout_rect(id));
-            let (w, h) = arena.window_size();
-            let read = place::Reads {
-                node: &node,
-                surface: ResolvedRect::builder()
-                    .x(0.0)
-                    .y(0.0)
-                    .width(w)
-                    .height(h)
-                    .build(),
-            };
-            arena.get(child).style.insets.anchors_in(origin, read)
+        // A `<node>` states its placement in `f64`, and this is where that is spent: the plane's base
+        // is subtracted while both sides are still `f64`, and only the residual is truncated to the
+        // `f32` the box is stored in. Truncating first would round at the size of the document.
+        let world = arena.get(child).style.world;
+        let insets = match world {
+            Some(world) => world_insets(world, if fixed { None } else { bx.rebase }, pad),
+            None => {
+                let node =
+                    |of: &ElementRef| of.node_id().map(|id| arena.node_absolute_layout_rect(id));
+                let (w, h) = arena.window_size();
+                let read = place::Reads {
+                    node: &node,
+                    surface: ResolvedRect::builder()
+                        .x(0.0)
+                        .y(0.0)
+                        .width(w)
+                        .height(h)
+                        .build(),
+                };
+                arena.get(child).style.insets.anchors_in(origin, read)
+            }
         };
         let slot = resolve_absolute_child(
             arena.get(child),
@@ -1147,6 +1187,7 @@ fn perform_node_layout_inner(
         AbsoluteBox {
             content: (content_w, content_h),
             pad,
+            rebase: arena.get(node_id).camera.map(Camera::rebase),
         },
         result,
         node_abs,

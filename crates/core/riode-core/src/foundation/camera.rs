@@ -31,6 +31,14 @@
 use super::geometry::{Point, ResolvedRect};
 use super::world::{WorldPoint, WorldRect};
 
+/// How far a plane's local coordinates may drift from world coordinates before the base moves.
+///
+/// A power of two, because the rebased coordinates are what `f32` holds: at `2¹⁷` world units the
+/// spacing of the rebased number is `2⁻⁷` of a pixel at 8× zoom, and a pan of `2¹⁷` units is a
+/// relayout a document crosses a handful of times in its lifetime. Small enough to keep precision,
+/// large enough that panning does not re-place the document.
+pub const REBASE_QUANTUM: f64 = 131_072.0;
+
 /// Where a plane is looking: a world origin and a scale.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Camera {
@@ -159,6 +167,11 @@ impl Camera {
     /// `tx = (zoom − 1)·c − origin·zoom`. A matrix that skipped the correction would land everything
     /// `c·(1 − zoom)` off: invisible at 100 %, drifting further the more the plane zooms.
     ///
+    /// The origin term is `(rebase − origin) · zoom`, not `−origin · zoom`: a plane's local
+    /// coordinates are measured from [`Camera::rebase`], which keeps both halves of the sum small.
+    /// Without it the two `f32`s being added are `10⁸` and `−10⁸`, and their sum is off by the
+    /// spacing of whichever is larger.
+    ///
     /// This is the one place that arithmetic lives. A view that writes the transform itself gets it
     /// wrong in exactly this way, which is why `examples/draw` carried a hand-written copy until the
     /// plane existed.
@@ -172,14 +185,35 @@ impl Camera {
         let scale = self.scale();
         let half_w = f64::from(size.0) * 0.5;
         let half_h = f64::from(size.1) * 0.5;
+        let rebase = self.rebase();
         crate::foundation::transform::Transform {
             a: self.zoom,
             b: 0.0,
             c: 0.0,
             d: self.zoom,
-            tx: ((scale - 1.0) * half_w - self.origin.x * scale) as f32,
-            ty: ((scale - 1.0) * half_h - self.origin.y * scale) as f32,
+            tx: ((scale - 1.0) * half_w + (rebase.x - self.origin.x) * scale) as f32,
+            ty: ((scale - 1.0) * half_h + (rebase.y - self.origin.y) * scale) as f32,
         }
+    }
+
+    /// The world point a plane's local coordinates are measured from — the origin, rounded down to a
+    /// multiple of [`REBASE_QUANTUM`].
+    ///
+    /// This is what bounds the magnitude of every `f32` a plane's subtree holds. A `<node>` at world
+    /// `10⁸` is placed at `10⁸ − rebase`, which is a number the size of the viewport rather than the
+    /// size of the document, so `f32` spacing there is a ten-thousandth of a pixel instead of eight.
+    ///
+    /// The quantisation is not cosmetic: a rebase that tracked the origin exactly would change on
+    /// every pan frame, so every `<node>` in the plane would be re-placed on every pan frame. Rounded
+    /// down, the base holds still while the camera moves within a quantum and moves once when it
+    /// leaves it — one relayout of the plane's nodes per [`REBASE_QUANTUM`] units of travel.
+    #[must_use]
+    #[inline]
+    pub fn rebase(self) -> WorldPoint {
+        WorldPoint::new(
+            (self.origin.x / REBASE_QUANTUM).floor() * REBASE_QUANTUM,
+            (self.origin.y / REBASE_QUANTUM).floor() * REBASE_QUANTUM,
+        )
     }
 
     /// The world rect a viewport of this size is showing — what a mount window and a minimap read.
