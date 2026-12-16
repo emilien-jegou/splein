@@ -5,62 +5,37 @@
 `resvg 0.42`), and the pixels ride `ImageSource::from_static_rgba8`. So an icon is a bitmap: it blurs
 the moment the box stops being exactly the size it was baked at, and a DPR that is not an integer
 blurs it at every size. What a view author expects — `<svg viewBox="0 0 24 24"><path d="…"/></svg>`
-painted as curves — has never existed.
+painted as curves — has never existed. **The owner's verdict, 2026-12-29: this is critical, and
+"perfect" is the target** — not a subset that happens to cover icons.
 
-Two things are already true and this plan is built on them:
+Three things are already true and this plan is built on them:
 
 - **The scene can draw a path.** `<vec>` stamps one `SceneCommand::DrawPath { rect, path, fill, stroke }`
   (`primitives/src/vector.rs:53`), tessellated by `foundation/path/triangulate.rs`. A multi-shape SVG is
-  that command repeated — no new scene op, no rasterizer, no new engine surface.
-- **The path parser takes file text as written.** `A` (arc) was refused by name until 2026-12-29; it
-  now converts by the spec's own route (`foundation/path/parse.rs::arc_to`), which is what makes a
-  vendor's `d` string usable without transcription.
-
-## What a document SVG needs, and what does not pay for itself yet
-
-| Element / attribute | v1 | Why |
-| :--- | :--- | :--- |
-| `svg`, `g`, `path`, `circle`, `ellipse`, `rect`, `line`, `polyline`, `polygon` | yes | every icon set is these |
-| `d`, `points`, `x/y/width/height`, `cx/cy/r`, `rx/ry`, `x1/y1/x2/y2` | yes | shape geometry |
-| `fill`, `stroke`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `fill-rule`, `opacity` | yes | and `linejoin="round"` is the default of every Hugeicons mark |
-| `transform`, inherited attributes down `<g>`, `viewBox`, `preserveAspectRatio` | yes | a file is a tree, not a flat list |
-| `currentColor` | yes | it is how a vendored icon takes the app's tint |
-| `linearGradient`/`radialGradient`, `clipPath`, `mask`, `filter`, `<text>`, animation | no | each is a paint or text capability of its own; none is in a 24-pt icon |
-| `<use>`, `<defs>`, `<symbol>` | via the parser | they resolve in the parse, so the tree a view paints has none of them |
+  that command repeated — no new scene op, no rasterizer.
+- **The path parser takes file text as written.** `A` (arc) was refused by name until 2026-12-29; it now
+  converts by the spec's own route (`foundation/path/parse.rs::arc_to`).
+- **The parse exists.** `crates/core/riode-svg` flattens a document to `SvgTree { width, height,
+  shapes }` — `usvg` for the parse (text and font discovery off), our own types at the boundary, one
+  `SvgShape` per painted path in paint order, each already through the parser's accumulated
+  `abs_transform`. 6 tests: a stroke-only icon paints no fill, the box is the document's, a `<g>`
+  transform reaches its children, a `<circle>` becomes a path, an arc-bearing `d` is a curve.
 
 ## p1
 
-- [ ] 🧭 **`SvgTree`: the parse, and the boundary type** — markup in, a flat list of painted shapes out:
-  `SvgTree { view_box, shapes: Vec<SvgShape> }`, `SvgShape { path: Arc<PathData>, fill: Option<Color>,
-  stroke: Option<PathStroke>, transform: Transform }`. Groups are flattened into the transform, `<use>`
-  is resolved here, and anything unsupported warns **by element name** at the call site rather than
-  being dropped in silence.
-  - Why: it is the one piece both halves need. The build-time half wants it to stop baking pixels; the
-    runtime half will want it for `src=` from disk. Written as a plain value so neither depends on the
-    other.
-  - Where: a crate of its own (`crates/core/riode-svg`), depending on `usvg` for the parse and on
-    `riode-core` for `PathData`/`PathStroke`/`Color`/`Transform`. `resvg 0.42` is already in the build
-    graph (`primitives/macros/Cargo.toml:18`), so the parse is a capability the tree already pays for,
-    and `usvg` is the half of it that does not need a rasterizer.
-  - Gate: parsing a vendored Hugeicons file yields the shapes the file holds (count, per-shape bounds,
-    fill/stroke presence); a `<g transform="rotate(45)">` composes into the child's transform to a
-    tenth of a unit; an unsupported element produces a diagnostic naming it.
-  - Note: `usvg` with `default-features = false` — its text and font discovery are not this feature's
-    business, and pulling a font database into an icon path is how a build gets slow for no picture.
-
 - [ ] 🧭 **`<svg>` stops being an image** — the tag loses `IMAGE | BAKES_MARKUP` and becomes a leaf
   whose value is an `Arc<SvgTree>`; inline markup is parsed at expansion time (compile-time cost, zero
-  runtime parse), `include_svg!("…")` parses the same way, and both paint one `DrawPath` per shape
-  under the node's box, honouring `fit` and `tint`.
+  runtime parse), `include_svg!("…")` parses the same way, and both paint one `DrawPath` per shape under
+  the node's box, honouring `fit` and `tint`.
   - Why: this is the feature. A rasterized icon is wrong at every size but the baked one, and it cannot
     take a tint without a per-tint bake.
   - Where: `primitives/src/svg.rs` (element and paint), `primitives/macros/src/preshape/svg.rs` (inline
     and `include_svg!` lowering), the tag table row, `primitives/vocabulary/src/props/table.rs`.
   - Gate: an inline `<svg viewBox="0 0 24 24">` paints inside a 24-pt box and again inside a 96-pt box
-    with the stroke still 1.5 pt — the resolution-independence claim, measured through
-    `frame.draw_calls` and the painted rect; `include_svg!` of the same file yields the same tree; and
-    the demo's five marks come from files, with `icons.rs` gone.
-  - Needs: `SvgTree`.
+    with the stroke still 1.5 pt — resolution independence, measured through `frame.draw_calls` and the
+    painted rect; `include_svg!` of the same file yields the same tree; the demo's five marks come from
+    files and `icons.rs` is gone.
+  - Needs: landed — `riode-svg`.
 
   ```rust
   // before — a bitmap of the file, baked at one size, in one colour
@@ -75,35 +50,58 @@ Two things are already true and this plan is built on them:
 - [ ] 🧭 **A round join** — `PathStroke` gains `join: Join { Miter, Round, Bevel }`, and the tessellator
   draws a round join as a fan at the vertex, keeping the mitre-with-bevel default.
   - Why: Hugeicons draws every mark with `stroke-linejoin="round"`; mitred corners are the visible
-    difference between a vendor's icon and a copy of it, and the tree can currently only mitre.
-  - Where: `foundation/path/mod.rs` (the value), `foundation/path/triangulate.rs` (the geometry,
-    beside `cap_ends`, which already draws a fan), the stroke grammar for the attribute spelling.
+    difference between a vendor's icon and a copy of it, and the tree can currently only mitre. Found
+    by reading the tessellator for this plan, not by looking at a screenshot.
+  - Where: `foundation/path/mod.rs` (the value), `foundation/path/triangulate.rs` (the geometry, beside
+    `cap_ends`, which already draws a fan), the stroke grammar for the attribute spelling, and
+    `riode-svg`'s `stroke_of` to carry it.
   - Gate: a 90° corner at width 2 with `join=round` covers the corner at half a width from the vertex
-    and not at the mitre's reach — a triangulated count and an extent, not an eyeball; plus the plus
-    sign in the demo, whose four junctions are the whole mark.
-  - Needs: nothing — it is a defect in the existing stroke, found while reading it for this plan.
+    and not at the mitre's reach — a triangulated extent, not an eyeball; plus the plus sign in the
+    demo, whose four junctions are the whole mark.
 
 ## p2
 
-- [ ] 🧭 **Inheritance, `currentColor`, and `opacity`** — attributes inherited down `<g>`, `fill="none"`
-  as an absence rather than a transparent paint (a transparent fill still tessellates), `currentColor`
-  resolving to the element's tint, and `opacity` on a shape folding into its colour's alpha.
-  - Why: a stroke-only icon is the common case, and painting a transparent fill for it is both wrong
-    (it fills the interior against an underlay) and slower.
-  - Where: `riode-svg` (resolution during the flatten), `primitives/src/svg.rs` (the tint wire).
+- [ ] 🧭 **Inheritance, `currentColor`, and `opacity` at the element** — the element's `tint` reaching a
+  document that says `currentColor`, `fill="none"` as an absence rather than a transparent paint, and
+  `opacity` on a shape folding into its colour's alpha rather than into its width.
+  - Why: every vendored icon set is `currentColor` plus `fill="none"`; without both, a `<svg>` is a
+    picture with the app's colours baked out of it.
+  - Note: `usvg 0.42` has no `current_color` option, so the resolution is a rewrite of the markup's
+    `currentColor` **in one place** before the parse, and the test is that a `currentColor` file with a
+    tint paints the tint.
+  - Where: `riode-svg` (the rewrite, and the alpha fold), `primitives/src/svg.rs` (the tint wire).
   - Gate: a stroke-only file paints zero fill ops; `<svg tint=…>` on a `currentColor` file changes the
     painted colour; `opacity="0.5"` halves the alpha rather than the width.
-  - Needs: `SvgTree`, `<svg>`.
+  - Needs: `<svg>`.
+
+- [ ] 🧭 **Gradients as a paint** — `linearGradient`/`radialGradient` resolved to a paint the scene can
+  carry, for paths *and* boxes, since it is one capability and not two.
+  - Why: "perfect" includes the files that use them, and `usvg` already hands us the stops, the matrix
+    and the spread method — what is missing is `SceneCommand`'s paint, which takes one solid colour.
+  - Where: `scene/command.rs` (`DrawPath`'s fill/stroke becoming a paint), the wgpu sink's path
+    pipeline, `image-fill.md`'s surface for the box half, `riode-svg`'s `colour_of`.
+  - Gate: a two-stop gradient paints a measurable ramp across its box (a probe reads the two ends);
+    a `userSpaceOnUse` gradient under a rotated `<g>` lands where the file says.
+  - Needs: `<svg>`, and the paint decision filed in `render-architecture.md`.
+
+- [ ] 🧭 **Clip paths and masks** — `clipPath` and `mask` reaching the scene as a clip on the ops they
+  scope, with the parse already done.
+  - Why: an icon set that draws a shape and clips it is common enough that dropping the clip is a wrong
+    picture, not a missing feature — and it is silently wrong today.
+  - Where: `scene/command.rs` (a clip on a path op), the sink's scissor/stencil path,
+    `render-architecture.md` for the surface, `riode-svg` for the tree walk.
+  - Gate: a clipped shape paints nothing outside its clip (a probe samples two points, one each side);
+    a mask with a fading stop fades the ink.
+  - Needs: `<svg>`, and the clip capability named in `render-architecture.md`.
 
 - [ ] 📊 **What an icon page costs** — one `DrawPath` per shape means an icon bar is dozens of ops where
-  a baked bitmap was one; measure a 40-icon page in the frame instruments and record the numbers on the
-  item before deciding whether the batching lane should see paths.
+  a baked bitmap was one; measure a 40-icon page and record the numbers here before deciding whether the
+  batching lane should see paths.
   - Why: the honest counter-argument to this whole plan is op count, and it should be a number rather
-    than a hunch. A path op is tessellated per frame only when its chunk is re-emitted, so the guess is
-    "cheap until it moves", which is exactly the kind of guess the bench exists to replace.
+    than a hunch. A path op is tessellated only when its chunk is re-emitted, so the guess is "cheap
+    until it moves" — exactly what the bench exists to replace.
   - Where: `bench/` (a workload beside the others), `frame.draw_calls` / `frame.compile_ns`.
-  - Gate: a 40-icon page's `draw_calls` and per-frame cost, recorded on this item, with the tessellation
-    either amortised or named as the reason it is not.
+  - Gate: a 40-icon page's `draw_calls` and per-frame cost, recorded on this item.
   - Needs: `<svg>`, the raster-free path.
 
 - [ ] 🧭 **`src=` from disk at runtime** — the same tree, loaded and cached at runtime, for a document
@@ -113,16 +111,16 @@ Two things are already true and this plan is built on them:
     task.
   - Gate: a `src=` icon paints the same ops as the inline one for the same file; a missing file is a
     diagnostic and an empty box, not a panic.
-  - Needs: `SvgTree`, `<svg>`.
+  - Needs: `<svg>`.
 
 ## Deferred, with the reason
 
-- [!] **Gradients, clip paths, masks, filters** — each needs a paint or clip capability the scene does
-  not have (`SceneCommand::DrawPath` takes one solid fill and one solid stroke). This is not an SVG
-  parser gap: `usvg` parses them today. It is `image-fill.md`'s and `render-architecture.md`'s surface,
-  and a gradient paint is worth doing once, for boxes and paths both, which is where it is filed.
-- [!] **`<text>` in an SVG** — the run element already owns text layout, shapes and fonts; an SVG text
-  node would be a second one, and no icon set in scope uses it.
+- [!] **Filters** (`feGaussianBlur`, `feColorMatrix`, …) — a filter graph is a renderer pass compile:
+  it needs render targets, a pass description per primitive and a cache keyed by it. `blur=` on a box is
+  the one primitive the tree has, and it is one op; taking the graph on means owning a second scheduler.
+  Filed here so it is not re-proposed as "just parse the filter".
+- [!] **`<text>` in an SVG** — the run element already owns text layout, shaping and fonts; an SVG text
+  node would be a second one. If a document ever needs it, the answer is `usvg`'s `text` feature plus a
+  bridge to the run element, not a second text engine.
 - [!] **SMIL / CSS animation inside the document** — the animation engine is this tree's own
-  (`animation.md`); a second timeline language inside an asset is not a feature request, it is a
-  dependency.
+  (`animation.md`); a second timeline language inside an asset is a dependency, not a feature request.

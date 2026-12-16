@@ -3,6 +3,7 @@ resolver = "2"
 members = [
   "crates/core/riode-core",
   "crates/core/grammar",
+  "crates/core/riode-svg",
   "crates/core/grammar/macros",
   "crates/riode/inspector",
   "crates/primitives/rsx",

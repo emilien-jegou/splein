@@ -1,0 +1,17 @@
+[package]
+name = "riode-svg"
+version = "0.2.0"
+edition = "2021"
+publish = true
+description = "An SVG document flattened to the paths the engine paints"
+license.workspace = true
+readme = false
+
+[dependencies]
+# The parse only. `text` and the font discovery it drags in are not this crate's business: a document
+# that is an icon set has no `<text>` in it, and pulling a font database into an icon path is how a
+# build gets slow for no picture.
+usvg = { version = "0.42", default-features = false }
+# The value layer: `PathData`, `PathStroke`, `Color`, `Transform`. No engine, no runtime.
+riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }
+tiny-skia-path = "0.11"
