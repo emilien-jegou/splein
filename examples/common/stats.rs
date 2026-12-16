@@ -48,6 +48,15 @@ struct Phases {
     compile: f64,
     layout: f64,
     spatial: f64,
+    /// The raster stage's interior. `raster` on its own cannot say whether a slow frame was our
+    /// encoding or a wait on the driver and the compositor — and the one frame that reported a
+    /// second spent all of it here with `encode` and `scene` at zero.
+    acquire: f64,
+    view: f64,
+    pre_encode: f64,
+    plan: f64,
+    submit: f64,
+    present_call: f64,
 }
 
 /// Content shape of the most recent rebuilding frame.
@@ -228,6 +237,13 @@ impl AppExtension for Stats {
             self.phases.spatial += ms(diagnostics.timings.spatial);
             self.phases.encode += ns(diagnostics.renderer.encode_submit_cpu_ns);
             self.phases.scene += ns(diagnostics.renderer.scene_build_ns);
+            let counters = &diagnostics.renderer;
+            self.phases.acquire += ns(counters.acquire_cpu_ns);
+            self.phases.view += ns(counters.view_cpu_ns);
+            self.phases.pre_encode += ns(counters.pre_encode_cpu_ns);
+            self.phases.plan += ns(counters.plan_cpu_ns);
+            self.phases.submit += ns(counters.submit_cpu_ns);
+            self.phases.present_call += ns(counters.present_call_cpu_ns);
             self.last = Counts {
                 chunks: diagnostics.compile.chunks_emitted,
                 cached: diagnostics.compile.cached_chunks,
@@ -286,7 +302,8 @@ impl Stats {
             "stats | {presented:.0}/s presented · {rebuilding:.0}/s rebuilding | \
              frame {cost:.2} ms · budget {:.0}% · ceiling {:.0}/s (CPU) | \
              p50 {:.2} p95 {:.2} max {:.2} ms · late {}/{} | \
-             raster {:.2} encode {:.2} scene {:.2} compile {:.2} layout {:.2} spatial {:.2} ms | \
+             raster {:.2} [acquire {:.2} view {:.2} pre {:.2} plan {:.2} submit {:.2} present {:.2}] · \
+             encode {:.2} scene {:.2} compile {:.2} layout {:.2} spatial {:.2} ms | \
              repaint {repaint} · {waited} · {counts}",
             if period > 0.0 { cost / period * 100.0 } else { 0.0 },
             if cost > 0.0 { 1000.0 / cost } else { 0.0 },
@@ -296,6 +313,12 @@ impl Stats {
             self.late,
             self.presented_frames,
             phases.raster / frames,
+            phases.acquire / frames,
+            phases.view / frames,
+            phases.pre_encode / frames,
+            phases.plan / frames,
+            phases.submit / frames,
+            phases.present_call / frames,
             phases.encode / frames,
             phases.scene / frames,
             phases.compile / frames,

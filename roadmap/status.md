@@ -218,6 +218,13 @@ report needs: `FrameDiagnostics::input_wait`, four tests, `stats.rs` printing it
 and `examples/draw/main.rs` installing `fps::Fps` + `stats::Stats` — that demo had no readout at all
 while `mask_lab` had both. Totals are unchanged: **39 rows — 167 open, 8 unverified, 42 deferred**.
 
+Same day, the owner's first readout, one click, which is recorded in `perf-work.md`'s latency item
+rather than counted: `frame 1033.17 ms` with `input wait 2.9 ms`, `compile 0.01`, `layout 0.01`,
+`0 layers`, `0 draws` and **`raster 1032.85`** — the second is inside the raster stage, in a column
+the line did not print. `stats.rs` now prints `acquire · view · pre · plan · submit · present` beside
+it. The same line shows the app presenting **287 frames a second** while settled, and
+`FpsLimit::Auto` resolving to the platform's rate *or a constant 240* (`pacing.rs:44`), which is
+recorded and deliberately not changed in the same breath as the measurement.
 ## Tags
 
 Every item carries one tag, written directly after its flag and before the bold title:

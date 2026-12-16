@@ -320,6 +320,34 @@ the shape to suspect before a fill-rate one.
     (b) The first interaction after an idle stretch compiles materials inline; `:289`'s synchronous
     fallback count is still owed, and the zoom row above has a 17.9 ms drain inside a 25.2 ms max
     frame that nothing yet attributes.
+  - **The owner's first readout, same day, one click.** `RIODE_STATS=1` on `examples/draw`:
+
+    ```
+    stats | 287/s presented · 0/s rebuilding | frame 1033.17 ms · budget 29612% · ceiling 1/s |
+            p50 1033.17 p95 1033.17 max 1033.17 ms · late 1/183 |
+            raster 1032.85 encode 0.00 scene 0.00 compile 0.12 layout 0.01 spatial 0.00 ms |
+            repaint 100% (1 rects) · input wait 2.9 ms · chunks 10 (10 cached, 0 layers, 0 draws)
+    ```
+
+    Read against the table above, this narrows the second to one place and clears three: the input
+    queue waited **2.9 ms** (candidate (a) is not what the owner saw), `compile` and `layout` are
+    0.01 ms, and the frame drew nothing new — `0 layers`, `0 draws`, 10 cached chunks — while
+    repainting a single rect. **All 1032.85 ms are inside `raster`**, and of the parts of `raster`
+    that were *printed*, `encode` and `scene` are 0.00. So the second is in a stage that had no
+    column: `acquire` (`get_current_texture`, i.e. the compositor or a swapchain with every image in
+    flight), `pre_encode` (a synchronous pipeline/material build), `plan`, `submit` or the driver's
+    `present` call — all five exist as counters and none were on the line.
+    - **Landed with this record:** `examples/common/stats.rs` prints them —
+      `raster X [acquire · view · pre · plan · submit · present] · encode · scene · compile · layout ·
+      spatial`. One more click decides it, and no new engine counter is needed to read the answer.
+    - **Also visible, and independently wrong:** the app presents **287 frames a second** while
+      settled (`0/s rebuilding`, `budget 29612 %`). `FpsLimit::Auto` is documented as "locks
+      presentation to display refresh rate" but resolves to `surface.refresh_rate_millihertz()` **or
+      a constant 240** (`app/runner/pacing.rs:44-48`), so either the platform reported 240 Hz or the
+      fallback did; either way a Wayland client committing ~287 surfaces a second is a compositor
+      flood, and back-pressure from it is exactly the shape of an `acquire` that blocks. Not changed
+      here on purpose: the next measurement must not be confounded by a pacing change made in the
+      same breath.
 
 ## p2
 
