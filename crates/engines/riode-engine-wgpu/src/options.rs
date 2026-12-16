@@ -100,6 +100,45 @@ pub struct RenderOptions {
     pub full_clear: bool,
     /// The disk half of pipeline compilation.
     pub pipeline_cache: PipelineCache,
+    /// Which swapchain present mode to ask for, when a platform offers more than one.
+    ///
+    /// A dial rather than a decision because the choice is a platform judgement, not a taste:
+    /// `Mailbox` is the low-latency arm and the one a compositor may starve (a starved Vulkan
+    /// swapchain blocks in acquire for `wgpu`'s own one-second timeout), `Fifo` is the arm that lets
+    /// the presentation engine pace us instead of the other way round. `RIODE_PRESENT=fifo` exists so
+    /// that question is answered by running it, not by reading the driver's release notes.
+    pub present_mode: PresentChoice,
+}
+
+/// Which present mode to ask the surface for.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum PresentChoice {
+    /// The renderer's own order: `Mailbox`, then `Fifo`, then `AutoVsync`, then `Immediate`.
+    #[default]
+    Auto,
+    /// Wait for the display: the presentation engine paces the loop.
+    Fifo,
+    /// The newest frame wins: lowest latency, and the arm that can starve.
+    Mailbox,
+    /// Never wait.
+    Immediate,
+}
+
+impl PresentChoice {
+    /// The choice `RIODE_PRESENT` states, or `Auto`.
+    #[must_use]
+    pub fn from_env() -> Self {
+        match std::env::var("RIODE_PRESENT")
+            .ok()
+            .as_deref()
+            .map(str::trim)
+        {
+            Some("fifo") => Self::Fifo,
+            Some("mailbox") => Self::Mailbox,
+            Some("immediate") => Self::Immediate,
+            _ => Self::Auto,
+        }
+    }
 }
 
 impl Default for RenderOptions {
@@ -114,6 +153,7 @@ impl Default for RenderOptions {
             trace_frame: false,
             full_clear: false,
             pipeline_cache: PipelineCache::Auto,
+            present_mode: PresentChoice::Auto,
         }
     }
 }
@@ -142,6 +182,7 @@ impl RenderOptions {
             } else {
                 PipelineCache::Off
             },
+            present_mode: PresentChoice::from_env(),
         }
     }
 

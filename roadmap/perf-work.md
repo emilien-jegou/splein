@@ -368,6 +368,17 @@ the shape to suspect before a fill-rate one.
         target is 1/292 = 3.42 ms against 4.17 − 0.75, which is the measurement, not a guess. Any
         delay in the compositor's frame callbacks is then a freeze of *our* thread, because we are the
         ones blocking in acquire.
+      - **`--fps 60` does not remove it.** The owner ran it and the freeze remained, which kills
+        the rate theory above as the *cause*: a session that asks for 60 frames a second still hit a
+        one-second acquire stall. So the stall is the presentation engine refusing to lend an image on
+        its own schedule, and the two things left to separate are the **present mode** (`Mailbox` is
+        requested, `context.rs:270`) and the compositor/driver itself.
+        - **Landed for that:** `RIODE_PRESENT=fifo|mailbox|immediate` — a `PresentChoice` dial in
+          `options.rs` that `pick_present_mode` honours when the surface offers the mode and falls
+          back to the default order when it does not, on both the boot path and every reconfigure
+          (`context.rs:270`, `:467`, `:697`). `Mailbox` is the low-latency arm and the one a
+          compositor can starve; `Fifo` lets the presentation engine pace the loop. One run of each
+          answers the question without a rebuild.
       - **Two fixes, and the second is a decision rather than a patch.** (A) Recovery: a `Timeout` is
         back-pressure, not a stale configuration — rebuilding the swapchain inside the frame is what
         puts the stall on the click, and reconfiguring also throws away the images the compositor

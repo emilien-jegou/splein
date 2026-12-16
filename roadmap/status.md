@@ -178,7 +178,10 @@ for a star unioned with a triangle
 (`naga_suites::mask::a_polygon_stage_validates_in_the_phase_it_lands_in`). The count was taken from the
 table, not from the paragraph above it, which had drifted: the rows summed to 166 open, 8 unverified and
 42 deferred before this one. The new row reads 5 open, so the ledger is **39 rows — 171 open, 8
-unverified, 42 deferred**. `box(30%)` landed with it — a radius that is a percentage of the box's short side and says so in its
+unverified, 42 deferred**. `--fps 60` then showed the freeze is not the present rate — it is the
+presentation engine on its own schedule — so `RIODE_PRESENT=fifo|mailbox|immediate` landed as a dial
+(`options.rs`, honoured by `pick_present_mode` on the boot path and every reconfigure) to separate
+the present mode from the compositor without a rebuild. `box(30%)` landed with it — a radius that is a percentage of the box's short side and says so in its
 own uniform lane, which is what a silhouette needs since a corner stated in points pinches as its box
 grows — and `RoundSquare` moved with it, because a rounded square was the one mark whose outline was a
 `box` all along. The container form followed: a mask on a node with children now opens its layer and cuts everything

@@ -267,7 +267,20 @@ fn pick_alpha_mode(caps: &wgpu::SurfaceCapabilities) -> CompositeAlphaMode {
     }
 }
 
-fn pick_present_mode(modes: &[PresentMode]) -> PresentMode {
+fn pick_present_mode(modes: &[PresentMode], choice: crate::options::PresentChoice) -> PresentMode {
+    use crate::options::PresentChoice;
+    // An asked-for mode wins when the surface offers it; a platform that does not is answered by the
+    // default order rather than by failing a start, because the choice is a preference and the
+    // surface's list is the fact.
+    let asked = match choice {
+        PresentChoice::Auto => None,
+        PresentChoice::Fifo => Some(PresentMode::Fifo),
+        PresentChoice::Mailbox => Some(PresentMode::Mailbox),
+        PresentChoice::Immediate => Some(PresentMode::Immediate),
+    };
+    if let Some(mode) = asked.filter(|mode| modes.contains(mode)) {
+        return mode;
+    }
     if modes.contains(&PresentMode::Mailbox) {
         PresentMode::Mailbox
     } else if modes.contains(&PresentMode::Fifo) {
@@ -288,6 +301,7 @@ fn surface_configuration(
     caps: &wgpu::SurfaceCapabilities,
     width: u32,
     height: u32,
+    choice: crate::options::PresentChoice,
 ) -> (SurfaceConfiguration, bool) {
     let formats_ready = !caps.formats.is_empty();
     let format = if formats_ready {
@@ -296,7 +310,7 @@ fn surface_configuration(
         tracing::warn!("Surface exposed no formats (unmapped window); deferring configure.");
         TextureFormat::Bgra8Unorm
     };
-    let present_mode = pick_present_mode(&caps.present_modes);
+    let present_mode = pick_present_mode(&caps.present_modes, choice);
     let alpha_mode = pick_alpha_mode(caps);
     let mut usage = TextureUsages::RENDER_ATTACHMENT;
     if caps.usages.contains(TextureUsages::COPY_DST) {
@@ -413,6 +427,7 @@ struct SurfaceStartup {
 async fn surface_startup(
     target: impl SurfaceHandles,
     extent: Extent,
+    choice: crate::options::PresentChoice,
 ) -> Result<SurfaceStartup, String> {
     let (width, height) = (extent.width, extent.height);
     use riode_core::app::runner::backend::{
@@ -449,7 +464,8 @@ async fn surface_startup(
 
     let phase_started = Instant::now();
     let caps = surface.get_capabilities(&adapter);
-    let (config, needs_configure) = surface_configuration(&caps, width, height);
+    let (config, needs_configure) =
+        surface_configuration(&caps, width, height, choice);
     if !needs_configure {
         surface.configure(&device, &config);
     }
@@ -521,7 +537,7 @@ impl WgpuContext {
             config,
             needs_configure,
             phases: startup_phases,
-        } = surface_startup(target, extent).await?;
+        } = surface_startup(target, extent, options.present_mode).await?;
 
         let reference = options.reference;
         let render_scale = options.render_scale;
@@ -679,7 +695,7 @@ impl WgpuContext {
             return false;
         }
         self.config.format = pick_format(&caps.formats);
-        self.config.present_mode = pick_present_mode(&caps.present_modes);
+        self.config.present_mode = pick_present_mode(&caps.present_modes, self.options.present_mode);
         self.config.alpha_mode = pick_alpha_mode(&caps);
         surface.configure(&self.device, &self.config);
         self.needs_configure = false;
