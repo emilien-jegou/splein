@@ -293,3 +293,72 @@ fn a_keyed_row_releases_its_state_when_it_leaves_the_list() {
         "the last row released its state too"
     );
 }
+
+/// One component nested in another, reconciled as the same tree again.
+///
+/// Two scopes name one node here — the body's, then the boundary's — so a node's owner moves from a
+/// scope to one inside it and straight back. Read as an unmount, that hand-over dropped the nested
+/// component's hook state while its body's signals were still what the retained props read: on a hot
+/// reload the sweep then released those signals, and the next frame panicked on the handles
+/// (`stale SignalId: slot 3 is at generation 1, handle names 0`). The count says whether the state
+/// survived, and reading the nested component's own signal says it is the *same* signal.
+#[test]
+#[ntest::timeout(30_000)]
+fn a_nested_component_keeps_its_state_when_its_parent_reconciles() {
+    fn page(
+        runtime: &Rc<RefCell<ReactiveRuntime>>,
+        held: &Rc<RefCell<Option<Signal<u32>>>>,
+    ) -> Element {
+        let cx = Cx::new(Rc::clone(runtime));
+        let held = Rc::clone(held);
+        cx.enter_keyed("page", move || {
+            component_scope_named()
+                .path("Outer")
+                .source_file("unmount_disposal_tests.rs")
+                .manifest(&[])
+                .body(move || -> Element {
+                    let _outer = use_signal(0u32);
+                    let inner_held = Rc::clone(&held);
+                    component_scope_named()
+                        .path("Inner")
+                        .source_file("unmount_disposal_tests.rs")
+                        .manifest(&[])
+                        .body(move || -> Element {
+                            let noted = use_signal(0u32);
+                            inner_held.borrow_mut().replace(noted);
+                            Element::new(boxed("inner"))
+                        })
+                        .call()
+                })
+                .call()
+        })
+    }
+
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let held: Rc<RefCell<Option<Signal<u32>>>> = Rc::new(RefCell::new(None));
+    let mut engine = mounted(&runtime, vec![page(&runtime, &held)]);
+    assert_eq!(
+        runtime.borrow().hook_instance_count(),
+        2,
+        "the outer component and the one nested in it both filed state"
+    );
+    {
+        let handle = held.borrow();
+        handle.as_ref().expect("the nested body filed").set(7);
+    }
+
+    engine.mount(container("root", vec![page(&runtime, &held)]));
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+
+    assert_eq!(
+        runtime.borrow().hook_instance_count(),
+        2,
+        "a nested component handed its node back to the boundary above it kept its state"
+    );
+    assert_eq!(
+        held.borrow().as_ref().expect("still filed").get(),
+        7,
+        "and the signal it filed is still the one its props read"
+    );
+}

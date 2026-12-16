@@ -328,7 +328,7 @@ impl Cx {
             return existing;
         }
         let current = runtime.borrow().viewport();
-        let out = Signal::new(runtime.clone(), current);
+        let out = Signal::detached(runtime.clone(), current);
         runtime.borrow_mut().set_viewport_signal(out);
         out
     }
@@ -348,7 +348,7 @@ impl Cx {
             return existing;
         }
         let current = runtime.borrow().window_focused();
-        let out = Signal::new(runtime.clone(), current);
+        let out = Signal::detached(runtime.clone(), current);
         runtime.borrow_mut().set_focus_signal(out);
         out
     }
@@ -365,7 +365,7 @@ impl Cx {
         if let Some(existing) = runtime.borrow().clipboard_slot() {
             return existing;
         }
-        let out = Signal::new(runtime.clone(), None);
+        let out = Signal::detached(runtime.clone(), None);
         runtime.borrow_mut().set_clipboard_signal(out);
         out
     }
@@ -399,7 +399,7 @@ impl Cx {
             .map_or_else(crate::app::window::OpenWindows::default, |hub| {
                 crate::app::window::OpenWindows::new(hub.open_keys())
             });
-        let out = Signal::new(runtime.clone(), current);
+        let out = Signal::detached(runtime.clone(), current);
         runtime.borrow_mut().set_windows_signal(out);
         out
     }
@@ -414,7 +414,7 @@ impl Cx {
         if let Some(existing) = runtime.borrow().file_drop_slot() {
             return existing;
         }
-        let out = Signal::new(runtime.clone(), crate::input::FileDrop::empty());
+        let out = Signal::detached(runtime.clone(), crate::input::FileDrop::empty());
         runtime.borrow_mut().set_file_drop_signal(out);
         out
     }

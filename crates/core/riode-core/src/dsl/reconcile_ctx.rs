@@ -156,6 +156,18 @@ impl<'a> ReconcileCtx<'a> {
     /// Disposal runs here rather than at the call site so every element kind gets it: the runtime
     /// borrow is released first, because dropping a hook cell runs its teardown, which reads and
     /// writes signals through this same runtime.
+    ///
+    /// One hand-over is *not* a disposal: a node whose owner becomes a scope inside the one it
+    /// named, or the other way round. That pair is how nested components reconcile — a component
+    /// boundary stamps the scope its body ran in on the node its body produced, then the boundary
+    /// above it stamps its own on that same node — so the inner scope names the node for the length
+    /// of one call and then hands it back. Judged as an unmount, that transient zero dropped the
+    /// state a build had just recalled: the reload committed, the sweep saw an instance whose hook
+    /// state was gone, released the signals it had re-filed, and the retained props read a stale
+    /// `SignalId` on the next frame (`stale SignalId: slot 3 is at generation 1, handle names 0`,
+    /// from `Mark::holds`). Nested state is only ever dropped with the outermost scope's subtree —
+    /// which is what `drop_instance_subtree_state` already sweeps — so a hand-over inside one
+    /// subtree releases the node count and nothing else.
     pub(crate) fn set_owner_scope(
         &mut self,
         id: NodeId,
@@ -165,7 +177,10 @@ impl<'a> ReconcileCtx<'a> {
         if previous == scope {
             return;
         }
-        let released = previous.filter(|old| self.runtime.borrow_mut().release_scope(old));
+        let released = previous
+            .clone()
+            .filter(|old| self.runtime.borrow_mut().release_scope(old))
+            .filter(|old| !handed_over(old, scope.as_ref()));
         self.arena.get_mut(id).owner_scope = scope.clone();
         if let Some(scope) = &scope {
             self.runtime.borrow_mut().retain_scope(scope);
@@ -176,4 +191,16 @@ impl<'a> ReconcileCtx<'a> {
             crate::reactive::hooks::drop_instance_subtree_state(self.runtime, &scope);
         }
     }
+}
+
+/// Whether a node passing between two scopes stays inside one subtree.
+///
+/// Either direction counts, because a component boundary does both: the body's scope takes the node
+/// first and the boundary's own scope takes it back. Equal scopes never reach here — re-stamping one
+/// is the early return above.
+fn handed_over(
+    previous: &crate::reactive::scope_identity::ScopeIdentity,
+    next: Option<&crate::reactive::scope_identity::ScopeIdentity>,
+) -> bool {
+    next.is_some_and(|scope| scope.is_descendant_of(previous) || previous.is_descendant_of(scope))
 }
