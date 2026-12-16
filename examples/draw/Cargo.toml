@@ -1,0 +1,25 @@
+[package]
+name = "draw"
+license.workspace = true
+version = "0.2.0"
+edition = "2021"
+publish = false
+default-run = "draw"
+
+[lib]
+test = false
+doctest = false
+crate-type = ["cdylib", "rlib"]
+path = "lib.rs"
+
+[[bin]]
+test = false
+name = "draw"
+path = "main.rs"
+
+[dependencies]
+riode = { package = "riode-devkit", path = "../../crates/riode/devkit", version = "0.2.0" }
+riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu", version = "0.2.0" }
+
+[lints]
+workspace = true
