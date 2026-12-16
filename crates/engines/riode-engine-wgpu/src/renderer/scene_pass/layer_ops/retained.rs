@@ -12,6 +12,7 @@ pub(crate) struct RetainedBegin<'a> {
     pub fresh: bool,
     pub region_sized: bool,
     pub paint: &'a LayerPaint,
+    pub mask_cut: riode_core::scene::command::MaskCut,
     pub root_layer_regions: &'a mut Vec<ResolvedRect>,
 }
 
@@ -51,6 +52,7 @@ impl<'a> ScenePassExecutor<'a> {
             fresh,
             region_sized,
             paint,
+            mask_cut,
             root_layer_regions,
         } = begin;
         let Some(key) = Self::keep_composite(LayerKeyInputs {
@@ -83,6 +85,7 @@ impl<'a> ScenePassExecutor<'a> {
             slot,
             backdrop: None,
             target,
+            mask_cut,
             cached: None,
             retained_composite: Some(key.key),
             keep: None,

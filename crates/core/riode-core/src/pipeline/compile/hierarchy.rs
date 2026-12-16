@@ -19,18 +19,34 @@ fn note_unsettled_content(arena: &mut TreeArena, id: NodeId) {
 fn layer_decision(
     paint: &LayerPaint,
     node_has_layer: bool,
+    has_children: bool,
     has_context_child: bool,
-) -> (bool, bool, Option<LayerPaint>) {
+) -> (bool, bool, Option<LayerPaint>, MaskCut) {
     let has_overlay = paint.after_children.is_some();
+    // A mask cuts what the node *produced*. A node that paints only its own surface produced that
+    // surface, so it is cut in-pass and pays no target — which is the shape a canvas lives on. A
+    // node with children produced a layer, so its mask has to cut the whole of it; anything less
+    // leaves the children painting uncut, which is a mask that is silently half a mask.
+    let masked_children = paint.mask.as_ref().is_some_and(|mask| !mask.is_empty()) && has_children;
     // `after_children` can stay in-pass only when every child is emitted
     // inline: a separate child chunk would paint after this overlay.
-    let needs_layer =
-        node_has_layer || paint.requires_isolation() || (has_overlay && has_context_child);
+    let needs_layer = node_has_layer
+        || paint.requires_isolation()
+        || masked_children
+        || (has_overlay && has_context_child);
     let mut enter_paint = paint.clone();
     enter_paint.after_children = None;
     let direct_paint = !needs_layer && !enter_paint.is_empty();
     let overlay = (has_overlay && !needs_layer).then(|| paint.clone());
-    (needs_layer, direct_paint, overlay)
+    // A composite chain already means "the layer is what the paint produced", so a mask on one cuts
+    // the content as it always has; a mask that opened the layer means the same thing.
+    let composite_chain = paint.composite.as_ref().is_some_and(|chain| !chain.is_empty());
+    let mask_cut = if masked_children || composite_chain {
+        MaskCut::Content
+    } else {
+        MaskCut::Surface
+    };
+    (needs_layer, direct_paint, overlay, mask_cut)
 }
 
 /// Whether any child paints in a window of its own, which decides whether this node's overlay can
@@ -189,8 +205,8 @@ pub(crate) fn compile_node_hierarchy(
     let kids = arena.children(id);
     let isolates = isolates_children(node);
     let has_context_child = context_child(arena, id, isolates);
-    let (needs_layer, direct_paint, overlay) =
-        layer_decision(&paint, node_has_layer, has_context_child);
+    let (needs_layer, direct_paint, overlay, mask_cut) =
+        layer_decision(&paint, node_has_layer, !kids.is_empty(), has_context_child);
     if needs_layer {
         counters.layers_opened += 1;
     } else if direct_paint {
@@ -217,6 +233,7 @@ pub(crate) fn compile_node_hierarchy(
         // device pixels and the box grown for it is the box it needs.
         extent: rect.outset(paint.outsets(&node.geo().with_density(density))),
         paint,
+        mask_cut,
     };
     {
         let node_mut = arena.get_mut(id);
@@ -303,3 +320,7 @@ pub(crate) fn clear_compiled(node: &mut LayoutNode) {
             | DirtyFlags::CONTENT_DIRTY,
     );
 }
+
+#[cfg(test)]
+#[path = "layer_tests.rs"]
+mod tests;

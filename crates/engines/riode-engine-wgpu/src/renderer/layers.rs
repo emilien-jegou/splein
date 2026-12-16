@@ -73,6 +73,8 @@ pub(crate) struct OpenLayer {
     /// Size and device origin of the content target. Region-sized layers
     /// render into a `region`-sized texture with this origin.
     pub(crate) target: LayerTarget,
+    /// What this layer's mask is cut against, carried from the `BeginLayer` that opened it.
+    pub(crate) mask_cut: riode_core::scene::command::MaskCut,
     /// Set when this layer's content lives in the retained raster cache.
     pub(crate) cached: Option<LayerKey>,
     /// Set when this layer is showing a retained *composite*: its body was skipped and the

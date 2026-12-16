@@ -184,6 +184,7 @@ pub fn compose_group(
         .group(group)
         .fusion(fusion)
         .lane(Lane::One)
+        .mask_cut(riode_core::scene::command::MaskCut::Surface)
         .call()
 }
 
@@ -198,6 +199,10 @@ pub fn compose_lane(
     group: usize,
     fusion: Fusion,
     lane: Lane,
+    /// Where this group's mask is cut, as the tree decided it. A default of `Surface` is what every
+    /// caller that has no layer wants: an in-pass node is cut in-pass by definition.
+    #[builder(default)]
+    mask_cut: riode_core::scene::command::MaskCut,
 ) -> ComposedGroup {
     let all = passes_of(paint, phase);
     let bounds = group_bounds(paint, phase, fusion);
@@ -230,7 +235,7 @@ pub fn compose_lane(
     };
     let gamma = space == Space::Gamma;
     let approximations = declaration::approximations(passes);
-    let mask = masks::phase(paint, phase).filter(|_| last);
+    let mask = masks::phase(paint, phase, mask_cut).filter(|_| last);
     let mask_passes = mask.map(Mask::passes).unwrap_or_default();
     let reads_backdrop = passes
         .iter()
@@ -311,12 +316,16 @@ pub fn write_group_uniforms(
     geo: &Geo,
     lanes: &mut [f32],
     fusion: Fusion,
+    /// The same cut the module was composed with. If the two disagree the shader reads lanes nobody
+    /// wrote, which is a mask of zeros rather than an error.
+    #[builder(default)]
+    mask_cut: riode_core::scene::command::MaskCut,
 ) -> usize {
     let all = passes_of(paint, phase);
     let bounds = group_bounds(paint, phase, fusion);
     let written = lowering::write_params(&all[bounds[group].clone()], geo, lanes);
     let last = group + 1 == bounds.len();
-    if let (Some(mask), true) = (masks::phase(paint, phase), last) {
+    if let (Some(mask), true) = (masks::phase(paint, phase, mask_cut), last) {
         return masks::write_params(mask, geo, lanes, written);
     }
     written

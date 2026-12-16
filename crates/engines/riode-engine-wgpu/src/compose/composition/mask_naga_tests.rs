@@ -116,6 +116,48 @@ fn a_polygon_stage_validates_in_the_phase_it_lands_in() {
     );
 }
 
+/// A content cut lands in the composite, and the same paint's surface does not.
+///
+/// The pair is the thing that must never disagree: cutting in both phases squares the coverage, so a
+/// half-transparent mask darkens at its edge, and cutting in neither is a mask that does nothing. The
+/// tree says which; these are the two answers the composer takes.
+#[test]
+fn a_content_cut_lands_in_the_composite_only() {
+    use crate::compose::compose_lane;
+    use crate::compose::Lane;
+    use riode_core::scene::command::MaskCut;
+
+    let mut paint = card();
+    paint.mask = Some(Mask::new(MaskPolygon::new([
+        (50.0, 0.0),
+        (100.0, 100.0),
+        (0.0, 100.0),
+    ])));
+    let compose = |phase, cut| {
+        compose_lane()
+            .paint(&paint)
+            .phase(phase)
+            .group(0)
+            .fusion(Fusion::Fused)
+            .lane(Lane::One)
+            .mask_cut(cut)
+            .call()
+            .wgsl
+    };
+    let content = compose(GroupPhase::Composite, MaskCut::Content);
+    test_support::validate("content cut", &content);
+    assert!(content.contains("mask_cov"), "the composite cuts the layer");
+    let surface = compose(GroupPhase::Surface, MaskCut::Content);
+    assert!(
+        !surface.contains("mask_cov"),
+        "and the surface it composites does not cut it a second time"
+    );
+    // The same paint told the other way is the in-pass shape a canvas draws.
+    let in_pass = compose(GroupPhase::Surface, MaskCut::Surface);
+    test_support::validate("surface cut", &in_pass);
+    assert!(in_pass.contains("mask_cov"), "an in-pass node cuts its surface");
+}
+
 /// The mask's stage uniforms start where the phase's own passes stop.
 ///
 /// Both sides are position-derived: [`compose_group`] numbers the lanes from the group's total

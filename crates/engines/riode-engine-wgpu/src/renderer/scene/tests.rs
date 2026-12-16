@@ -32,6 +32,7 @@ fn scene_with_layer(color: u32, revision: Option<u64>) -> Scene {
         id,
     );
     chunk.push(SceneCommand::BeginLayer {
+        mask_cut: riode_core::scene::command::MaskCut::Surface,
         id,
         rect,
         extent: rect,

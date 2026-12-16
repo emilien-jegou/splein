@@ -11,6 +11,7 @@ mod imports {
     pub(super) use crate::runtime::frame_profile::component_work_span;
     pub(super) use crate::runtime::frame_trace;
     pub(super) use crate::scene::chunk::{InheritedClip, InheritedClips, SceneChunk};
+    pub(super) use crate::scene::command::MaskCut;
     pub(super) use crate::scene::{LayerId, PaintContext, Scene, SceneCommand};
     pub(super) use crate::tree::node::PaintLayer;
     pub(super) use crate::tree::{DirtyFlags, LayoutNode, NodeId, TreeArena};

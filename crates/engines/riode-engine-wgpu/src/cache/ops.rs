@@ -72,6 +72,7 @@ impl ChunkCache {
                 ordinal,
                 cacheable,
                 scissor,
+                mask_cut,
                 ..
             } => Op::BeginLayer {
                 id,
@@ -79,6 +80,7 @@ impl ChunkCache {
                 content,
                 scissor,
                 paint,
+                mask_cut,
                 fresh: false,
                 clear_start: clear_start + rect_base,
                 clear_count,
@@ -179,12 +181,14 @@ impl ChunkCache {
                 revision,
                 ordinal,
                 cacheable,
+                mask_cut,
             } => Op::BeginLayer {
                 id,
                 region,
                 content,
                 scissor,
                 paint,
+                mask_cut,
                 fresh,
                 clear_start: clear_start - rect_base,
                 clear_count,

@@ -127,6 +127,8 @@ struct LayerBegin<'a> {
     region: &'a ResolvedRect,
     content: &'a ResolvedRect,
     paint: &'a LayerPaint,
+    /// What this layer's mask is cut against, from the `BeginLayer` that produced it.
+    mask_cut: riode_core::scene::command::MaskCut,
     fresh: bool,
     clear_start: u32,
     clear_count: u32,
@@ -152,6 +154,8 @@ struct LayerCacheHit<'a> {
     /// backdrop reader cannot be, and asking here is what makes that a condition rather than an
     /// invariant three functions away.
     paint: &'a LayerPaint,
+    /// The cut this layer's mask makes, so a content hit still composites it where the tree said.
+    mask_cut: riode_core::scene::command::MaskCut,
 }
 
 /// Inputs for either retained path at begin: content first, then composite.
@@ -162,6 +166,7 @@ struct RetainedHit<'a> {
     fresh: bool,
     region_sized: bool,
     paint: &'a LayerPaint,
+    mask_cut: riode_core::scene::command::MaskCut,
     root_layer_regions: &'a mut Vec<ResolvedRect>,
 }
 
@@ -231,6 +236,7 @@ impl<'a> ScenePassExecutor<'a> {
             region,
             content,
             paint,
+            mask_cut,
             fresh,
             clear_start,
             clear_count,
@@ -247,6 +253,7 @@ impl<'a> ScenePassExecutor<'a> {
             fresh,
             region_sized,
             paint,
+            mask_cut,
             root_layer_regions,
         }) {
             return true;
@@ -263,6 +270,7 @@ impl<'a> ScenePassExecutor<'a> {
                 cache,
             },
             paint,
+            mask_cut,
             region_sized,
             resolution,
             capture,
@@ -336,6 +344,7 @@ impl<'a> ScenePassExecutor<'a> {
                     // A layer's own bundle is one stamp: the lane is the planner's, and a layer
                     // is a barrier it never groups across.
                     rest: &[],
+                    mask_cut,
                 },
             );
         }
@@ -387,11 +396,13 @@ impl<'a> ScenePassExecutor<'a> {
             fresh,
             region_sized,
             paint,
+            mask_cut,
             root_layer_regions,
         } = hit;
         if self.begin_cached_layer(LayerCacheHit {
             cache,
             region,
+            mask_cut,
             content,
             fresh,
             root_layer_regions,
@@ -407,6 +418,7 @@ impl<'a> ScenePassExecutor<'a> {
             fresh,
             region_sized,
             paint,
+            mask_cut,
             root_layer_regions,
         })
     }
@@ -420,6 +432,7 @@ impl<'a> ScenePassExecutor<'a> {
             root_layer_regions,
             region_sized,
             paint,
+            mask_cut,
         } = hit;
         let Some(cache) = cache else {
             return false;
@@ -478,6 +491,7 @@ impl<'a> ScenePassExecutor<'a> {
             slot,
             backdrop: None,
             target,
+            mask_cut,
             cached: Some(cache.key),
             retained_composite: None,
             keep: None,
@@ -559,6 +573,7 @@ impl<'a> ScenePassExecutor<'a> {
                     phase: crate::compose::GroupPhase::Overlay,
                     scissor: Some(*region),
                     stage_geo: None,
+                    mask_cut: riode_core::scene::command::MaskCut::Surface,
                     // An overlay is the layer's own stamped phase: the planner's batches are
                     // surfaces, so a chain never carries one.
                     rest: &[],
@@ -716,6 +731,7 @@ impl<'a> ScenePassExecutor<'a> {
             content,
             scissor: _,
             paint,
+            mask_cut,
             fresh,
             clear_start,
             clear_count,
@@ -734,6 +750,7 @@ impl<'a> ScenePassExecutor<'a> {
                 region,
                 content,
                 paint,
+                mask_cut: *mask_cut,
                 fresh: *fresh,
                 clear_start: *clear_start,
                 clear_count: *clear_count,
@@ -815,6 +832,7 @@ impl<'a> ScenePassExecutor<'a> {
                 phase: crate::compose::GroupPhase::Overlay,
                 scissor: *scissor,
                 stage_geo: None,
+                mask_cut: riode_core::scene::command::MaskCut::Surface,
                 // A `Chain` op is one overlay stamp: the lane batches surfaces only.
                 rest: &[],
             },
@@ -1000,6 +1018,8 @@ impl<'a> ScenePassExecutor<'a> {
                 paint,
                 scissor,
                 rest,
+                // An in-pass node paints only its own surface: that is what its mask cuts.
+                mask_cut: riode_core::scene::command::MaskCut::Surface,
             },
         );
     }

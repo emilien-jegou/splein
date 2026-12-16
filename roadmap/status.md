@@ -181,7 +181,14 @@ table, not from the paragraph above it, which had drifted: the rows summed to 16
 unverified, 42 deferred**. `box(30%)` landed with it — a radius that is a percentage of the box's short side and says so in its
 own uniform lane, which is what a silhouette needs since a corner stated in points pinches as its box
 grows — and `RoundSquare` moved with it, because a rounded square was the one mark whose outline was a
-`box` all along. The demo followed in the next commit: nine of the catalogue's fifteen marks
+`box` all along. The container form followed: a mask on a node with children now opens its layer and cuts everything
+inside it (`MaskCut::Content`), the tree decides it in `layer_decision`, and the answer rides
+`BeginLayer` to the composer and the lane writer — because the phase the cut lands in was inferred
+from a composite chain, which a mask-opened layer does not have, so a mask that isolated would have
+cut the surface *inside* its own layer and left the children uncut. A content cut also has to land
+through a composite *program* rather than the plain blit: `end.rs` takes the chain when the cut is
+`Content`, since the blit pipeline has no coverage stage. The demo followed in the next commit: nine
+of the catalogue's fifteen marks
 hand a silhouette to `MaskedMark` instead of a `PathData`, and `draw_probe` still passes its geometry
 end to end (the created shape lands at the board's middle, the resize and zoom sizes are unchanged,
 the pan moves the world by exactly the drag). The five that stayed are the ones a mask cannot state —
@@ -424,7 +431,7 @@ memory and seams to speed up the term that is not the cost). The architectural b
 not dismissed by this pass: decoupling, latest-state queues, coalescing, snapshot sharing, deadline
 scheduling, cancellation, late latches and independent composition all rest on a premise nothing has
 measured yet, which makes them unproven rather than irrelevant |
-| P2 | `coverage-shapes.md` | silhouettes as coverage | 5 | 0 | 0 | what a canvas shape should be: a masked surface rather than a tessellated path. The stage the vocabulary was missing landed — `polygon(…), corners in percent of the box, one module for any corner count — so a silhouette no longer has to be geometry. Left: a mask on a group with children has to isolate before the container form exists (it cuts only the group's own surface today), then the demo's remaining six marks move off `<vec>` (which tessellates in device space, so a camera move retessellates everything — nine of the fifteen already paint as one masked surface each), a stroked mark's coverage stage, `box(30%)` so a rounded silhouette follows its box, and the lattice's shader quad. |
+| P2 | `coverage-shapes.md` | silhouettes as coverage | 4 | 0 | 0 | what a canvas shape should be: a masked surface rather than a tessellated path. The stage the vocabulary was missing landed — `polygon(…), corners in percent of the box, one module for any corner count — so a silhouette no longer has to be geometry. Left: a mask on a group with children has to isolate before the container form exists (it cuts only the group's own surface today), then the demo's remaining six marks move off `<vec>` (which tessellates in device space, so a camera move retessellates everything — nine of the fifteen already paint as one masked surface each), a stroked mark's coverage stage, `box(30%)` so a rounded silhouette follows its box, and the lattice's shader quad. |
 | P2 | `canvas.md` | the plane — a projected coordinate space | 9 | 0 | 0 | the coordinate-space half: the `x`/`y` diagnostic first (it is the trap `<node>` created beside itself), then `PlaneView`/`ViewRef`, then `Navigation`, then clamping. `<plane>` and `<node>` landed: the board is a plane, a shape is `<node x= y=>` in `f64` world units, and a plane's rebase (`Camera::rebase`, `REBASE_QUANTUM`) is what keeps the 10⁸ gate — the projection alone could not, because a plane's local coordinate *is* a world coordinate. The demo is still the visual gate for every item left. Nothing open in the value layer (`foundation/{camera,world}.rs`, 14 tests + `layout/world_placement_tests`, 3). |
 | P2 | `canvas-window.md` | mounting what is visible — `WorldWindow`, `ItemSet`, its instruments | 5 | 0 | 2 | the window half: the `canvas_plane` workload and `frame.raster_level` first, because the window's own gates are counters, then `WorldWindow`+`ItemSet`, then a11y under windowing. Two deferrals carry their numbers: the batching audit's residue is `perf-work.md`'s "one op per element", and GPU-driven rendering is dismissed at four draws and 0.17-0.33 ms of GPU against a 4.7-8 ms frame. |
 | P1 | `glass-renderer.md` | the effect execution model — capture, the ordered pass chain, damage | 28 | 4 | 5 | the plan and the executor still disagree in a dozen places, and the picture is the only witness; plus the atlas and ring paths |

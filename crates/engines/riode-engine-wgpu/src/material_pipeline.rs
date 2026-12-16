@@ -91,9 +91,13 @@ fn composition_signature(
     group: usize,
     fusion: Fusion,
     lane: Lane,
+    mask_cut: riode_core::scene::command::MaskCut,
 ) -> u64 {
     let mut hasher = rustc_hash::FxHasher::default();
     (phase as u8).hash(&mut hasher);
+    // Where the mask cuts changes the emitted body — the same paint is a cut surface in one node and
+    // an uncut one in another — so it is part of what a module is.
+    mask_cut.hash(&mut hasher);
     // A batched module is different code for the same passes — arrays of slots instead of one
     // dynamic-offset block — so the lane is part of what a signature names. Every key in this
     // file is a signature, which is why nothing else had to learn about it.
@@ -148,7 +152,14 @@ fn composition_signature(
 /// A loop over the groups would have to know the fusion partition to enumerate them, and learn
 /// nothing this does not say.
 pub(crate) fn batched_surface_key(paint: &LayerPaint) -> u64 {
-    composition_signature(paint, GroupPhase::Surface, 0, Fusion::Fused, Lane::Instances)
+    composition_signature(
+        paint,
+        GroupPhase::Surface,
+        0,
+        Fusion::Fused,
+        Lane::Instances,
+        riode_core::scene::command::MaskCut::Surface,
+    )
 }
 
 /// Inputs for creating or retrieving a material pipeline.

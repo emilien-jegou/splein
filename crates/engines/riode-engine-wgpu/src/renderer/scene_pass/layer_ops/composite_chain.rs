@@ -29,6 +29,9 @@ pub(super) struct CompositeChain<'a> {
     pub child: LayerTarget,
     pub parent: LayerTarget,
     pub parent_ortho: UniformSlot,
+    /// Where the layer's mask cuts. This *is* the composite's job when it is `Content`: the mask has
+    /// to reach the children the layer holds, and no surface stage can.
+    pub mask_cut: riode_core::scene::command::MaskCut,
 }
 
 /// Draws a composite chain, and returns the pass left open on the parent.
@@ -130,6 +133,7 @@ pub(super) fn run<'p>(
             .group(group)
             .maybe_accumulated(accumulated)
             .last(last)
+            .mask_cut(draw.mask_cut)
             .call();
     }
     Some((slot?, ortho))

@@ -35,11 +35,20 @@ impl<'a> MaterialRunner<'a> {
         accumulated: Option<&wgpu::TextureView>,
         /// Whether this is the chain's last group: only that one lands on the target.
         last: bool,
+        /// Where the layer's mask is cut, which is what its composite is for.
+        mask_cut: riode_core::scene::command::MaskCut,
     ) {
         let started = encode_census::timer();
         encode_census::material();
         let (signature, composed) =
-            materials.compose(paint, GroupPhase::Composite, group, self.fusion, Lane::One);
+            materials.compose(
+                paint,
+                GroupPhase::Composite,
+                group,
+                self.fusion,
+                Lane::One,
+                mask_cut,
+            );
         // Still compiling on the thread: draw nothing for this group; the frame is not presented.
         let Some(entry) = materials.get_or_create_effect(EffectPipelineSpec {
             device: &self.gpu.device,
@@ -67,6 +76,7 @@ impl<'a> MaterialRunner<'a> {
             src_origin,
             capture,
             group,
+            mask_cut,
         ) else {
             encode_census::record(prepared, encode_census::effect_upload_sink);
             encode_census::record(started, encode_census::material_sink);
@@ -134,6 +144,7 @@ impl<'a> MaterialRunner<'a> {
         src_origin: Point,
         capture: CaptureRect,
         group: usize,
+        mask_cut: riode_core::scene::command::MaskCut,
     ) -> Option<(u32, u32)> {
         let (start, count) = quads;
         let geo_offset = self.buffers.alloc_geo_offset()?;
@@ -186,6 +197,7 @@ impl<'a> MaterialRunner<'a> {
             .geo(&paint.resolve_shape_geo(geo.with_density(self.density)))
             .lanes(&mut uniform_lanes)
             .fusion(self.fusion)
+            .mask_cut(mask_cut)
             .call();
         self.buffers
             .stage_uniform(u_offset, bytemuck::cast_slice(&uniform_lanes));

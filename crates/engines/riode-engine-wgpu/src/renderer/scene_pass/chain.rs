@@ -31,6 +31,8 @@ pub(super) struct PhaseDraw<'a> {
     /// and issues one draw over them; the runner is what decides that, so the loop it replaces
     /// does not sit here.
     pub rest: &'a [Placement],
+    /// Where this node's mask is cut, decided by the tree.
+    pub mask_cut: riode_core::scene::command::MaskCut,
 }
 
 impl<'a> ScenePassExecutor<'a> {
@@ -51,6 +53,7 @@ impl<'a> ScenePassExecutor<'a> {
             paint,
             scissor,
             rest,
+            mask_cut,
         } = draw;
         // The underlay's paint is the node's shape over the underlay chain, once for the whole
         // bundle: every box of a planned batch stamps the same programme, so it is one value.
@@ -78,6 +81,7 @@ impl<'a> ScenePassExecutor<'a> {
                     scissor,
                     stage_geo: Some(stage_geo),
                     rest,
+                    mask_cut,
                 },
             );
         }
@@ -93,6 +97,7 @@ impl<'a> ScenePassExecutor<'a> {
                 scissor,
                 stage_geo: None,
                 rest,
+                mask_cut,
             },
         );
     }
@@ -108,6 +113,8 @@ pub(super) struct BundleDraw<'a> {
     pub paint: &'a LayerPaint,
     pub scissor: Option<ResolvedRect>,
     pub rest: &'a [Placement],
+    /// Where this bundle's mask is cut: `Content` for a layer's own paint.
+    pub mask_cut: riode_core::scene::command::MaskCut,
 }
 
 impl<'a> ScenePassExecutor<'a> {
@@ -243,6 +250,9 @@ impl<'a> ScenePassExecutor<'a> {
                 group,
                 accumulated,
                 replace,
+                // A phase's own draw carries the bundle's cut: `Content` only for a layer's own
+                // paint, where the mask has to reach the children the layer holds.
+                mask_cut: draw.mask_cut,
             },
         );
         state.reset_caches();

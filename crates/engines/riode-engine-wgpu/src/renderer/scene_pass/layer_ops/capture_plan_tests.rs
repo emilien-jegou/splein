@@ -19,6 +19,7 @@ fn card(x: f32, reach: f32) -> [Op; 2] {
     };
     [
         Op::BeginLayer {
+            mask_cut: riode_core::scene::command::MaskCut::Surface,
             id: riode_core::scene::command::LayerId::from_packed(0),
             region,
             content,

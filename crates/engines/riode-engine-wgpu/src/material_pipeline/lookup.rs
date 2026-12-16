@@ -29,8 +29,9 @@ impl MaterialPipelineCache {
         group: usize,
         fusion: Fusion,
         lane: super::super::compose::Lane,
+        mask_cut: riode_core::scene::command::MaskCut,
     ) -> (u64, GroupComposition) {
-        let signature = composition_signature(paint, phase, group, fusion, lane);
+        let signature = composition_signature(paint, phase, group, fusion, lane, mask_cut);
         if let Some(cached) = self.compositions.get(&(phase, signature)) {
             return (signature, cached);
         }
@@ -42,6 +43,7 @@ impl MaterialPipelineCache {
                 .group(group)
                 .fusion(fusion)
                 .lane(lane)
+                .mask_cut(mask_cut)
                 .call(),
         );
         if let Some(started) = started {

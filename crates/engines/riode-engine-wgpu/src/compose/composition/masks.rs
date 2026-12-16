@@ -10,13 +10,26 @@ use riode_core::foundation::{Geo, LayerPaint, Mask, MaskOp};
 /// decision to isolate: a bundle with a composite chain is cut at its *composite*, so the mask
 /// applies to everything the layer produced; a bundle without one is cut at its surface, which is
 /// what it paints. Applying it in both would square the coverage on an isolated node.
-pub(super) fn phase(paint: &LayerPaint, phase: GroupPhase) -> Option<&Mask> {
+///
+/// `cut` is what the tree decided: `Content` for a layer whose mask has to cut everything it
+/// produced (a node with children), `Surface` for a node that paints only itself. Both answers are
+/// read here rather than inferred, because a mask that opened its own layer has no composite chain
+/// to infer from.
+pub(super) fn phase(
+    paint: &LayerPaint,
+    phase: GroupPhase,
+    cut: riode_core::scene::command::MaskCut,
+) -> Option<&Mask> {
     let mask = paint.mask.as_ref().filter(|mask| !mask.is_empty())?;
-    let target = if paint
-        .composite
-        .as_ref()
-        .is_some_and(|chain| !chain.is_empty())
-    {
+    // The cut lands where the content it cuts is produced. The tree says so for a mask that opened
+    // its own layer — a node with children produced the whole layer, so only the composite can cut
+    // it — and a composite chain says the same thing for the paints that already had one.
+    let layered = cut == riode_core::scene::command::MaskCut::Content
+        || paint
+            .composite
+            .as_ref()
+            .is_some_and(|chain| !chain.is_empty());
+    let target = if layered {
         GroupPhase::Composite
     } else {
         GroupPhase::Surface

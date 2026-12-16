@@ -25,6 +25,7 @@ fn chunk_with(paint: LayerPaint) -> riode_core::scene::SceneChunk {
         Point::ZERO,
     );
     chunk.push(SceneCommand::BeginLayer {
+        mask_cut: riode_core::scene::command::MaskCut::Surface,
         id: LayerId(1),
         rect: box_rect,
         extent: box_rect,

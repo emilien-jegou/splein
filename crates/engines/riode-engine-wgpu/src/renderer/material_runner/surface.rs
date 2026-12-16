@@ -58,7 +58,8 @@ impl<'a> MaterialRunner<'a> {
             Lane::One
         };
 
-        let (signature, composed) = materials.compose(paint, phase, group, self.fusion, lane);
+        let (signature, composed) =
+            materials.compose(paint, phase, group, self.fusion, lane, draw.mask_cut);
         // Still compiling on the thread: draw nothing for this group. The cache has already marked
         // the frame unpresentable, so these missing pixels are never shown.
         let Some(entry) = materials.get_or_create(MaterialPipelineSpec {
@@ -246,6 +247,7 @@ impl<'a> MaterialRunner<'a> {
             .geo(&geo.with_density(self.density))
             .lanes(&mut lanes)
             .fusion(self.fusion)
+            .mask_cut(draw.mask_cut)
             .call();
         lanes
     }

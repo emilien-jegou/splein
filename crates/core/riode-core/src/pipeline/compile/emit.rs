@@ -18,6 +18,8 @@ pub(crate) struct NodeLayer {
     /// overlay) reads this one value.
     pub(crate) extent: ResolvedRect,
     pub(crate) paint: LayerPaint,
+    /// What the layer's mask is cut against, when it has one.
+    pub(crate) mask_cut: MaskCut,
 }
 
 #[inline(always)]
@@ -51,6 +53,7 @@ pub(crate) fn enter_node_frame(
             rect: layer.rect,
             extent: layer.extent,
             paint: layer.paint.clone(),
+            mask_cut: layer.mask_cut,
         });
     } else if layer.direct_paint {
         // After the offset and the pose: the stamp box is the node's own

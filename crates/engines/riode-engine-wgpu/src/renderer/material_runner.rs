@@ -72,6 +72,10 @@ pub(crate) struct SurfaceDraw<'a> {
     pub accumulated: Option<&'a wgpu::TextureView>,
     /// Write the colour as-is: every group but the phase's last.
     pub replace: bool,
+    /// Where this node's mask is cut. `Content` only for a layer's own bundle, whose mask has to cut
+    /// everything the layer produced — its own surface included is a double cut, so the surface is
+    /// left alone and the composite does the cutting.
+    pub mask_cut: riode_core::scene::command::MaskCut,
 }
 
 pub(crate) struct MaterialRunner<'a> {

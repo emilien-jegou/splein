@@ -117,6 +117,7 @@ fn surface(region: ResolvedRect, paint: riode_core::foundation::LayerPaint) -> O
 
 fn begin(region: ResolvedRect, scissor: Option<ResolvedRect>, paint: riode_core::foundation::LayerPaint) -> Op {
     Op::BeginLayer {
+        mask_cut: riode_core::scene::command::MaskCut::Surface,
         id: riode_core::scene::command::LayerId::from_packed(1),
         region,
         content: region,

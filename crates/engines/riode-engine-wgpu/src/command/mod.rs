@@ -157,6 +157,10 @@ pub(crate) enum Op {
         region: ResolvedRect,
         /// The node's own box: the shape geometry resolved against it.
         content: ResolvedRect,
+        /// What this layer's mask is cut against: its own surface, or everything the layer
+        /// produced. Decided by the tree, which is the only thing that knows whether the layer has
+        /// children.
+        mask_cut: riode_core::scene::command::MaskCut,
         /// The clip the layer was emitted under, device space: `chunk ∩ damage` on a repaint,
         /// absent when nothing was clipped. It is what lets the executor drop the whole layer —
         /// its clear, its capture and its composite — when the box it paints into and the clip it
@@ -212,5 +216,7 @@ pub(super) struct LayerStackEntry {
     region: ResolvedRect,
     content: ResolvedRect,
     paint: LayerPaint,
+    /// What the layer's mask is cut against, for the composite this entry ends with.
+    mask_cut: riode_core::scene::command::MaskCut,
     empty: bool,
 }

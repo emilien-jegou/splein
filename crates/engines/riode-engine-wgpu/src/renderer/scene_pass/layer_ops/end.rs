@@ -118,10 +118,17 @@ impl<'a> ScenePassExecutor<'a> {
             });
         }
         let src = sources(self.layers, &open, child)?;
-        if paint
-            .composite
-            .as_ref()
-            .is_some_and(|effect| !effect.is_empty())
+        // A layer whose mask cuts its content needs a *program* to land, not the plain blit: the
+        // coverage is a stage of the composite, and the blit pipeline has none. That is the whole
+        // difference between `Surface` (cut in the node's own surface stage) and `Content` (cut over
+        // everything the layer produced, children included).
+        let cuts_content = open.mask_cut == riode_core::scene::command::MaskCut::Content
+            && paint.mask.as_ref().is_some_and(|mask| !mask.is_empty());
+        if cuts_content
+            || paint
+                .composite
+                .as_ref()
+                .is_some_and(|effect| !effect.is_empty())
         {
             let (pass, chain_ortho) = composite_chain::run(
                 self.layers,
@@ -144,6 +151,7 @@ impl<'a> ScenePassExecutor<'a> {
                     child,
                     parent,
                     parent_ortho,
+                    mask_cut: open.mask_cut,
                 },
             )?;
             return Some(Ended {

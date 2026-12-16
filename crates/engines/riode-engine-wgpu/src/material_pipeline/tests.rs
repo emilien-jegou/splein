@@ -26,8 +26,8 @@ fn paint(source: &'static str) -> LayerPaint {
 #[test]
 fn equal_stage_code_shares_one_composition_across_allocations() {
     let mut cache = MaterialPipelineCache::default();
-    let (sig_a, shader_a) = cache.compose(&paint("%shared%"), GroupPhase::Surface, 0, Fusion::Fused, Lane::One);
-    let (sig_b, shader_b) = cache.compose(&paint("%shared%"), GroupPhase::Surface, 0, Fusion::Fused, Lane::One);
+    let (sig_a, shader_a) = cache.compose(&paint("%shared%"), GroupPhase::Surface, 0, Fusion::Fused, Lane::One, riode_core::scene::command::MaskCut::Surface);
+    let (sig_b, shader_b) = cache.compose(&paint("%shared%"), GroupPhase::Surface, 0, Fusion::Fused, Lane::One, riode_core::scene::command::MaskCut::Surface);
     assert_eq!(sig_a, sig_b);
     assert!(
         Arc::ptr_eq(&shader_a, &shader_b),
@@ -60,8 +60,8 @@ fn a_declared_space_reaches_the_signature() {
     let mut gamma = paint("%same%");
     gamma.surface = Some(Chain::collect([Gamma("%same%")]));
     assert_ne!(
-        composition_signature(&linear, GroupPhase::Surface, 0, Fusion::Fused, Lane::One),
-        composition_signature(&gamma, GroupPhase::Surface, 0, Fusion::Fused, Lane::One),
+        composition_signature(&linear, GroupPhase::Surface, 0, Fusion::Fused, Lane::One, riode_core::scene::command::MaskCut::Surface),
+        composition_signature(&gamma, GroupPhase::Surface, 0, Fusion::Fused, Lane::One, riode_core::scene::command::MaskCut::Surface),
         "a module wrapped in gamma reused the linear one"
     );
 }
@@ -74,13 +74,14 @@ fn a_declared_space_reaches_the_signature() {
 fn the_lane_reaches_the_signature() {
     let paint = paint("%lane%");
     assert_ne!(
-        composition_signature(&paint, GroupPhase::Surface, 0, Fusion::Fused, Lane::One),
+        composition_signature(&paint, GroupPhase::Surface, 0, Fusion::Fused, Lane::One, riode_core::scene::command::MaskCut::Surface),
         composition_signature(
             &paint,
             GroupPhase::Surface,
             0,
             Fusion::Fused,
-            Lane::Instances
+            Lane::Instances,
+            riode_core::scene::command::MaskCut::Surface
         ),
         "a batched module reused the single-element one"
     );
@@ -91,7 +92,7 @@ fn different_stage_code_gets_a_distinct_signature() {
     let first = paint("%one%");
     let second = paint("%two%");
     assert_ne!(
-        composition_signature(&first, GroupPhase::Surface, 0, Fusion::Fused, Lane::One),
-        composition_signature(&second, GroupPhase::Surface, 0, Fusion::Fused, Lane::One)
+        composition_signature(&first, GroupPhase::Surface, 0, Fusion::Fused, Lane::One, riode_core::scene::command::MaskCut::Surface),
+        composition_signature(&second, GroupPhase::Surface, 0, Fusion::Fused, Lane::One, riode_core::scene::command::MaskCut::Surface)
     );
 }

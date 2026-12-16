@@ -30,6 +30,7 @@ fn layer_ops_are_barriers_and_vertex_ranges_are_remapped() {
         color: [1.0; 4],
     });
     batch.ops.push(Op::BeginLayer {
+        mask_cut: riode_core::scene::command::MaskCut::Surface,
         id: riode_core::scene::command::LayerId(1),
         region: ResolvedRect::builder()
             .x(0.0)
@@ -75,6 +76,7 @@ fn layer_ops_are_barriers_and_vertex_ranges_are_remapped() {
     assert_eq!(batch.ops.len(), 3);
     match &batch.ops[0] {
         Op::BeginLayer {
+        mask_cut: riode_core::scene::command::MaskCut::Surface,
             clear_start,
             clear_count,
             ..

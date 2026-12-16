@@ -27,6 +27,22 @@ impl LayerId {
     }
 }
 
+/// Where a layer's mask applies.
+///
+/// A mask is coverage that multiplies what it is attached to, so a layer has to say what it is cut
+/// against: the node's own surface, or everything the layer produced. Only the tree can answer — a
+/// node with children produced the layer, so its mask has to cut the whole content or the children
+/// paint uncut — and the answer travels with the command rather than being inferred from the paint's
+/// composite chain, which a mask-opened layer does not have.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum MaskCut {
+    /// The node's own surface, and nothing its children painted.
+    #[default]
+    Surface,
+    /// Everything the layer produced, children included.
+    Content,
+}
+
 /// Abstract display list drawing and state transformation commands.
 ///
 /// A node's phase-ordered paint travels with layer commands; direct surface
@@ -53,6 +69,9 @@ pub enum SceneCommand {
         rect: ResolvedRect,
         extent: ResolvedRect,
         paint: LayerPaint,
+        /// What this layer's mask is cut against. The tree decides it, because
+        /// only the tree knows whether the layer has children.
+        mask_cut: MaskCut,
     },
     EndLayer {
         id: LayerId,
@@ -211,12 +230,16 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 rect,
                 extent,
                 paint,
+                mask_cut,
             } => {
                 8u8.hash(&mut h);
                 id.0.hash(&mut h);
                 rect_bits(rect).hash(&mut h);
                 rect_bits(extent).hash(&mut h);
                 hash_paint(paint, &mut h);
+                // Where the mask cuts is part of the picture, so it is part of the identity: a layer
+                // that moved its cut from the surface to the content draws differently.
+                mask_cut.hash(&mut h);
             }
             SceneCommand::EndLayer { id } => {
                 9u8.hash(&mut h);

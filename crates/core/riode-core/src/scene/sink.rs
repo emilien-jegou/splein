@@ -156,6 +156,9 @@ pub struct PlacedLayer<'a> {
     pub extent: ResolvedRect,
     pub paint: &'a LayerPaint,
     pub transform: Transform,
+    /// What the layer's mask is cut against, when it has one. The tree decided it: a node with
+    /// children produced the layer, so its mask cuts the whole content rather than its own surface.
+    pub mask_cut: crate::scene::command::MaskCut,
 }
 
 fn warn_ignored(what: &'static str, flag: &AtomicBool, counter: &AtomicU64) {
@@ -289,12 +292,14 @@ pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl 
                 rect,
                 extent,
                 paint,
+                mask_cut,
             } => sink.begin_layer(&PlacedLayer {
                 id: *id,
                 rect: *rect,
                 extent: *extent,
                 paint,
                 transform: stack.transform(),
+                mask_cut: *mask_cut,
             }),
             SceneCommand::EndLayer { .. } => sink.end_layer(),
             SceneCommand::DrawGlyphs { origin, run, color, shadow } => {

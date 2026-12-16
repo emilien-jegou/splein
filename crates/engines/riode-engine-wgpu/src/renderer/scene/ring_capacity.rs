@@ -44,7 +44,14 @@ impl WgpuRenderer {
             for group in 0..crate::compose::group_count(paint, phase, fusion) {
                 let (_, composed) =
                     self.materials
-                        .compose(paint, phase, group, fusion, crate::compose::Lane::One);
+                        .compose(
+                            paint,
+                            phase,
+                            group,
+                            fusion,
+                            crate::compose::Lane::One,
+                            riode_core::scene::command::MaskCut::Surface,
+                        );
                 element += (composed.total_uniform_size.max(16) as u64).div_ceil(256) * 256;
             }
             *bytes += element * elements;

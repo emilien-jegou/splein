@@ -112,6 +112,7 @@ impl SceneSink for WgpuSink<'_> {
                 region,
                 content,
                 paint: layer.paint.clone(),
+                mask_cut: layer.mask_cut,
                 empty: true,
             });
             return;
@@ -148,6 +149,7 @@ impl SceneSink for WgpuSink<'_> {
             // bounded by it, so the executor can skip the layer outright when the two miss.
             scissor: self.batch.clip.current(),
             paint: layer.paint.clone(),
+            mask_cut: layer.mask_cut,
             fresh: self.batch.current_chunk_fresh,
             clear_start,
             clear_count,
@@ -159,6 +161,7 @@ impl SceneSink for WgpuSink<'_> {
             region,
             content,
             paint: layer.paint.clone(),
+            mask_cut: layer.mask_cut,
             empty: false,
         });
     }
