@@ -28,13 +28,6 @@ use riode_core::tree::{
 };
 use riode_primitives_macros::LeafElement;
 
-/// The parse itself, for a caller that holds markup and needs to know whether it will draw.
-///
-/// `SvgElement::src` takes a `&'static str`, so markup can come from anywhere — a plugin, a theme, a
-/// table in the app — and a document that fails to parse paints nothing by design. This is how such a
-/// caller checks before it shows a blank box (`examples/draw/paths.rs` is the shipped one).
-pub use riode_svg::SvgTree;
-
 /// Literal syntax for the `fit` and `tint` properties under this tag's own name — the image
 /// vocabulary's one parser each, re-exported rather than written again.
 #[doc(hidden)]

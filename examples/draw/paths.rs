@@ -1,34 +1,18 @@
-// Responsibility: The document gate — parses every icon and every shape, and exits non-zero on refusal.
+// Responsibility: The path gate — parses every shape the demo can draw, and exits non-zero on refusal.
 
-//! A malformed document is a box that paints nothing, and the first version of this demo shipped arcs
-//! (`A`) that the path parser refused by name. A blank button is the worst place to learn that, so the
-//! whole catalogue is parsed here instead, with the failing mark named.
+//! `PathData::parse` panics in debug on a malformed path, and the first version of this demo shipped
+//! arcs (`A`), which it refused by name — a panic on first paint is the worst place to learn that.
 //!
-//! Two grammars, because the demo draws two kinds of thing: a **document** through `<svg>` (the icons,
-//! `riode::svg::SvgTree`) and a bare `d` through `<vec>` (the shape catalogue, `PathData`).
+//! **The icons need no gate of their own any more.** They are files, and `include_svg!` parses each one
+//! while the crate compiles, with the same parser the element runs at build — so a malformed or missing
+//! mark is a compile error on the line that names it. What is left here is the shape catalogue, whose
+//! `d` strings are runtime values a `<vec>` receives.
 
-use draw::icons::Icon;
 use draw::shapes::ALL;
 use riode::foundation::path::PathData;
-use riode::svg::SvgTree;
-
-/// Every mark the demo can draw, named so a failure says which one.
-static ICONS: [(Icon, &str); 5] = [
-    (Icon::Shapes, "Shapes"),
-    (Icon::Plus, "Plus"),
-    (Icon::Minus, "Minus"),
-    (Icon::Focus, "Focus"),
-    (Icon::Trash, "Trash"),
-];
 
 fn main() {
     let mut failed = 0usize;
-    for (icon, name) in ICONS {
-        if let Err(error) = SvgTree::parse(icon.markup()) {
-            failed += 1;
-            eprintln!("icon {name}: {error}");
-        }
-    }
     for kind in ALL {
         if let Err(error) = PathData::parse(kind.path()) {
             failed += 1;
@@ -36,7 +20,7 @@ fn main() {
         }
     }
     if failed == 0 {
-        println!("{} icons and {} shapes parse", ICONS.len(), ALL.len());
+        println!("{} shapes parse", ALL.len());
     } else {
         eprintln!("{failed} paths refused");
         std::process::exit(1);

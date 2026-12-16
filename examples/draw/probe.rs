@@ -45,6 +45,16 @@ fn main() {
         board.x, board.y, board.width, board.height
     );
 
+    // The chrome's five marks are *files*, drawn by `<svg>` — one `DrawPath` per path in the document,
+    // which is how a vendor file becomes ink. Counted rather than eyeballed: a document that failed to
+    // parse paints nothing, and every other check here would pass over a blank toolbar.
+    let marks = path_ops(&engine);
+    println!("chrome marks: {marks} path ops for five documents");
+    assert!(
+        marks >= 5,
+        "the five marks drew {marks} path ops; a document that does not parse draws none"
+    );
+
     // The grid is the one layer nothing else would notice: it is derived from the camera and the
     // window size, so the version that read the board's resolved box instead subscribed to nothing,
     // found the box empty on the first build and stayed empty for the life of the window. It is also
@@ -241,6 +251,21 @@ fn main() {
 }
 
 /// How many child nodes a keyed view holds — one per row of a list, one per dot of the grid.
+/// Every path op in the compiled scene — one per path in an SVG document.
+fn path_ops(engine: &Engine) -> usize {
+    engine
+        .scene()
+        .iter()
+        .map(|chunk| {
+            chunk
+                .commands
+                .iter()
+                .filter(|command| matches!(command, riode::scene::SceneCommand::DrawPath { .. }))
+                .count()
+        })
+        .sum()
+}
+
 fn children(engine: &Engine, key: &str) -> usize {
     let Some(id) = engine.nodes().id(key) else {
         return 0;

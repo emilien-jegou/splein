@@ -12,7 +12,6 @@ pub const CANVAS: Color = Color::hex(0xFDFDFE);
 /// Primary ink: the zoom percentage.
 pub const INK: Color = Color::hex(0x1C1C1E);
 /// Secondary ink: every glyph in the chrome.
-pub const BODY: Color = Color::hex(0x3A3A3C);
 /// Shapes drawn on the board and in the picker.
 pub const SHAPE: Color = Color::hex(0x7EC0EE);
 /// One dot of the board's grid.
@@ -98,7 +97,6 @@ impl Mark {
 pub fn IconButton(
     icon: Icon,
     size: f32,
-    tint: Color,
     mark: Option<Mark>,
     hover: Option<Mark>,
     on_press: Rc<dyn Fn()>,
@@ -124,7 +122,7 @@ pub fn IconButton(
             label={icon.name()}
             on:click={move |_| on_press()}
         >
-            <Glyph icon=icon tint=tint />
+            <Glyph icon=icon />
         </col>
     }
 }
