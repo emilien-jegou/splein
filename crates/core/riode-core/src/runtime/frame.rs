@@ -134,6 +134,7 @@ fn build_diagnostics(input: DiagnosticsInput<'_>) -> FrameDiagnostics {
         // Filled by the engine's frame end, for the same reason: the queues drain in the input
         // section, outside every pass this payload describes.
         input_events: crate::runtime::InputEventCounts::default(),
+        input_wait: None,
         layout: LayoutDiagnostics {
             recomputed_nodes: layout.recomputed_nodes.clone(),
             cached_nodes: layout.cached_nodes.clone(),

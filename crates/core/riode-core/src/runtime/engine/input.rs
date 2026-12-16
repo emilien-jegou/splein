@@ -4,6 +4,7 @@
 use super::imports::*;
 
 use super::Engine;
+use std::time::{Duration, Instant};
 
 /// What the platform has handed the engine since the last frame.
 ///
@@ -27,6 +28,15 @@ pub(super) struct InputQueue {
     /// Kept here rather than threaded through the pass section: the queues empty before any pass
     /// runs, and the frame that reports the cost is the frame that drained them.
     dispatched: InputEventCounts,
+    /// When the oldest event still waiting was handed over, or `None` when nothing waited.
+    ///
+    /// The one number that separates "the frame was slow" from "no frame ran": every queue here is
+    /// drained by the frame boundary, so an event queued while nothing has asked for a frame waits
+    /// for whatever wakes the loop — and that wait is invisible in `timings.input`, which starts
+    /// when the queue is already full.
+    oldest_waiting: Option<Instant>,
+    /// The wait the frame that last dispatched paid, for the report.
+    waited: Option<Duration>,
 }
 
 impl InputQueue {
@@ -39,6 +49,8 @@ impl InputQueue {
             pastes: Vec::new(),
             wheels: Vec::new(),
             dispatched: InputEventCounts::default(),
+            oldest_waiting: None,
+            waited: None,
         }
     }
 
@@ -65,11 +77,27 @@ impl InputQueue {
     pub(super) fn take_dispatched(&mut self) -> InputEventCounts {
         std::mem::take(&mut self.dispatched)
     }
+
+    /// How long the oldest event in the last dispatch had been waiting, and clear it.
+    pub(super) fn take_waited(&mut self) -> Option<Duration> {
+        self.waited.take()
+    }
 }
 
 impl Engine {
+    /// Stamps the instant the queue started waiting, if this push is what started it.
+    ///
+    /// The *oldest* event is the one that decides how long the user waited, so the stamp is taken
+    /// only when the queues were empty: a burst of sixty moves is sixty events with one arrival.
+    fn mark_arrival(&mut self) {
+        if !self.input.has_queued() && self.input.oldest_waiting.is_none() {
+            self.input.oldest_waiting = Some(Instant::now());
+        }
+    }
+
     /// Queues a key press for dispatch at the start of the next frame.
     pub fn queue_key_event(&mut self, event: KeyEvent) {
+        self.mark_arrival();
         self.input.keys.push(event);
     }
 
@@ -79,6 +107,7 @@ impl Engine {
     /// content and therefore the tree, which must happen inside the frame boundary, not inside the
     /// platform callback.
     pub fn queue_composition(&mut self, composition: Composition) {
+        self.mark_arrival();
         self.input.compositions.push(composition);
     }
 
@@ -88,31 +117,37 @@ impl Engine {
     /// headless path and the fallback: a real window prefers the OS clipboard, because the user's
     /// last copy may well have been in another program.
     pub fn queue_paste(&mut self, text: Option<String>) {
+        self.mark_arrival();
         self.input.pastes.push(text);
     }
 
     /// Queues a wheel scroll for dispatch at the start of the next frame.
     pub fn queue_wheel_event(&mut self, event: WheelInfo) {
+        self.mark_arrival();
         self.input.wheels.push(event);
     }
 
     /// Queues a pointer event for dispatch at the start of the next frame.
     pub fn queue_pointer_event(&mut self, event: PointerEvent) {
+        self.mark_arrival();
         self.input.pointer.queue(event);
     }
 
     /// Convenience for a press at a point.
     pub fn queue_pointer_down(&mut self, x: f32, y: f32) {
+        self.mark_arrival();
         self.input.pointer.queue_down(x, y);
     }
 
     /// Convenience for a release at a point.
     pub fn queue_pointer_up(&mut self, x: f32, y: f32) {
+        self.mark_arrival();
         self.input.pointer.queue_up(x, y);
     }
 
     /// Convenience for a pointer move to a point, classified as drag or hover by the router.
     pub fn queue_pointer_move(&mut self, x: f32, y: f32) {
+        self.mark_arrival();
         self.input.pointer.queue_move(x, y);
     }
 
@@ -146,6 +181,9 @@ impl Engine {
             .input
             .has_queued()
             .then(|| crate::runtime::semantic_probe(crate::runtime::Marker::EventDispatch));
+        // Read before the drain empties the queues: the wait this frame pays is the age of the
+        // oldest event it is about to dispatch.
+        self.input.waited = self.input.oldest_waiting.take().map(|at| at.elapsed());
         let last_delta = self.scheduler.clock.last_delta();
         let wall_delta = self.scheduler.clock.wall_delta();
         // Counted before the drain: what is queued now is exactly what this frame dispatches.
@@ -210,3 +248,7 @@ impl Engine {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "input_wait_tests.rs"]
+mod input_wait_tests;

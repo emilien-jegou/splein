@@ -178,6 +178,7 @@ impl Engine {
         diagnostics.invalidation.reconcile_depth =
             crate::dsl::reconcile_depth::take_peak_depth();
         diagnostics.input_events = self.input.take_dispatched();
+        diagnostics.input_wait = self.input.take_waited();
         crate::runtime::frame_trace::event(
             "frame.report",
             format_args!(

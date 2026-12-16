@@ -68,6 +68,11 @@ pub(crate) struct Stats {
     window_ms: f64,
     repaint: f64,
     repaint_rects: usize,
+    /// The longest an input waited for a frame in this window, in ms.
+    ///
+    /// The one number `frame`/`p95` cannot show: an event queued while nothing asked for a frame
+    /// costs *no* frame time and still makes the app feel late. `None` when nothing waited.
+    input_wait: Option<f64>,
     phases: Phases,
     last: Counts,
     /// When the previous presented frame reached this hook, for backends that do not report a
@@ -88,6 +93,7 @@ impl Stats {
             window_ms: 0.0,
             repaint: 0.0,
             repaint_rects: 0,
+            input_wait: None,
             phases: Phases::default(),
             last: Counts::default(),
             last_frame_at: None,
@@ -177,6 +183,10 @@ impl AppExtension for Stats {
             .sum::<f32>()
             .max(0.0);
         self.repaint = (damaged / viewport * 100.0) as f64;
+        if let Some(waited) = diagnostics.input_wait {
+            let waited = ms(waited);
+            self.input_wait = Some(self.input_wait.map_or(waited, |held: f64| held.max(waited)));
+        }
         self.repaint_rects = diagnostics.spatial.damaged_rects.len();
     }
 
@@ -238,6 +248,7 @@ impl AppExtension for Stats {
         self.presented_frames = 0;
         self.late = 0;
         self.window_ms = 0.0;
+        self.input_wait = None;
         self.phases = Phases::default();
     }
 }
@@ -255,10 +266,14 @@ impl Stats {
             self.last.chunks, self.last.cached, self.last.layers, self.last.draws,
         );
         let repaint = format!("{:.0}% ({} rects)", self.repaint, self.repaint_rects);
+        let waited = match self.input_wait {
+            Some(waited) => format!("input wait {waited:.1} ms"),
+            None => "input wait none".to_string(),
+        };
         if self.work_ms.is_empty() {
             eprintln!(
                 "stats | {presented:.0}/s presented ({} frames) · settled, nothing rebuilt | \
-                 repaint {repaint} · {counts}",
+                 repaint {repaint} · {waited} · {counts}",
                 self.presented_frames,
             );
             return;
@@ -272,7 +287,7 @@ impl Stats {
              frame {cost:.2} ms · budget {:.0}% · ceiling {:.0}/s (CPU) | \
              p50 {:.2} p95 {:.2} max {:.2} ms · late {}/{} | \
              raster {:.2} encode {:.2} scene {:.2} compile {:.2} layout {:.2} spatial {:.2} ms | \
-             repaint {repaint} · {counts}",
+             repaint {repaint} · {waited} · {counts}",
             if period > 0.0 { cost / period * 100.0 } else { 0.0 },
             if cost > 0.0 { 1000.0 / cost } else { 0.0 },
             percentile(&self.work_ms, 0.5),

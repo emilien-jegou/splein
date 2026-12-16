@@ -40,6 +40,14 @@ pub struct FrameDiagnostics {
     /// policy would be measured against, and it is a count for the same reason the work counters
     /// are — it does not move with the host.
     pub input_events: InputEventCounts,
+    /// How long the oldest input this frame dispatched had been waiting when the frame took it.
+    ///
+    /// The queue is drained by the frame boundary, so this is the part of input latency the engine
+    /// owns: from the platform callback that queued the event to the frame that dispatched it. It is
+    /// the counter a click that "takes a second to register" is decided by — `timings.input` cannot
+    /// see it, because it starts when the queue is already full. `None` on a frame that dispatched
+    /// nothing, which is not the same as a zero wait.
+    pub input_wait: Option<Duration>,
     /// Generic renderer counters reported by the active presentation backend.
     pub renderer: RendererCounters,
     /// Primitives the active backend sink declined to rasterize (stub
