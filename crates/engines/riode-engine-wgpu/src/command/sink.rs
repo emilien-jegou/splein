@@ -112,7 +112,6 @@ impl SceneSink for WgpuSink<'_> {
                 region,
                 content,
                 paint: layer.paint.clone(),
-                mask_cut: layer.mask_cut,
                 empty: true,
             });
             return;
@@ -161,7 +160,6 @@ impl SceneSink for WgpuSink<'_> {
             region,
             content,
             paint: layer.paint.clone(),
-            mask_cut: layer.mask_cut,
             empty: false,
         });
     }

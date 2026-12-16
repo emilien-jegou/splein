@@ -216,7 +216,5 @@ pub(super) struct LayerStackEntry {
     region: ResolvedRect,
     content: ResolvedRect,
     paint: LayerPaint,
-    /// What the layer's mask is cut against, for the composite this entry ends with.
-    mask_cut: riode_core::scene::command::MaskCut,
     empty: bool,
 }
