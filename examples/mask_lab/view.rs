@@ -1,4 +1,4 @@
-//! A mask lab: the same tile, cut nine ways.
+//! A mask lab: the same tile, cut ten ways.
 //!
 //! Every tile paints the same rectangle; only the mask differs. That is the point of the page —
 //! a mask is coverage multiplying a node's alpha, so what changes between the tiles is where the
@@ -12,7 +12,7 @@
 use riode::foundation::Mask;
 use riode::prelude::*;
 use riode::paint::props::{fill, mask, rounded};
-use riode::paint::{MaskBand, MaskBox, MaskEllipse, MaskInset, MaskPolygon, MaskStroke};
+use riode::paint::{MaskBand, MaskBox, MaskDots, MaskEllipse, MaskInset, MaskPolygon, MaskStroke};
 use std::f32::consts::FRAC_PI_3;
 
 pub const HOT_TITLE: &str = "Aurora — Mask Lab";
@@ -102,6 +102,15 @@ fn bubble_mask() -> Mask {
         .union(MaskPolygon::new([(50.0, 82.0), (24.0, 100.0), (24.0, 82.0)]))
 }
 
+/// A lattice: the one coverage on the page made of screen distances rather than fractions of the box.
+///
+/// A pitch and a dot radius are what a camera projects, so they are logical px and a `%` is refused by
+/// name; the phase is where the lattice's origin sits, relative to the box's centre. The board's own
+/// grid is this term with both of those numbers coming from its camera.
+fn lattice_mask() -> Mask {
+    Mask::new(MaskDots::new(9.0, 1.6).offset(4.5, 4.5))
+}
+
 /// One tile: a masked surface, its label, and the spelling behind it.
 #[component]
 fn MaskCard(label: &'static str, note: &'static str, tint: u32, coverage: Mask) -> impl IntoElement {
@@ -153,7 +162,7 @@ pub fn Page() -> impl IntoElement {
             <col gap=6 justify="center">
                 <text fs=30.0 fw=700 color=INK>{"Masks"}</text>
                 <text fs=15.0 fw=400 color=MUTED>
-                    {"One tile, nine coverages: a mask multiplies alpha, so it cuts a node instead of tinting it."}
+                    {"One tile, ten coverages: a mask multiplies alpha, so it cuts a node instead of tinting it."}
                 </text>
             </col>
             <row gap=30 items="start" justify="center">
@@ -167,10 +176,11 @@ pub fn Page() -> impl IntoElement {
                 <MaskCard label="polygon" note="ten corners, percent of the box" tint=0x1F9E9E coverage=star_mask() />
                 <MaskCard label="stroke" note="a pen along a subdivided cubic" tint=0xC9432B coverage=stroke_mask() />
                 <MaskCard label="inset" note="a body inside its own box, plus a tail" tint=0x2F6F4F coverage=bubble_mask() />
+                <MaskCard label="dots" note="a lattice, in screen px" tint=0x5A5F6E coverage=lattice_mask() />
                 <CutChildren tint=0xB07A2A />
             </row>
             <text fs=12.0 fw=400 color=MUTED>
-                {"Bodies: MaskBox(30%) · MaskEllipse · MaskBand · MaskPolygon(…) · MaskStroke(width, …) · MaskInset(…) — combined with union · intersect · subtract"}
+                {"Bodies: MaskBox(30%) · MaskEllipse · MaskBand · MaskPolygon(…) · MaskStroke(width, …) · MaskInset(…) · MaskDots(pitch, radius) — combined with union · intersect · subtract"}
             </text>
         </col>
     }
