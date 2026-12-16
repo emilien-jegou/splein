@@ -20,6 +20,7 @@ use std::rc::Rc;
 /// A fixed box with a key: the smallest element a rebuild can restate.
 fn cell(key: String, height: f32) -> Element {
     Element::new(ContainerDef {
+        camera: None,
         placement: Default::default(),
         self_align: None,
         self_justify: None,
@@ -88,6 +89,7 @@ fn page(tick: Signal<u32>, rows: usize, builds: Rc<Cell<u32>>) -> Element {
             .collect()
     }));
     Element::new(ContainerDef {
+        camera: None,
         placement: Default::default(),
         self_align: None,
         self_justify: None,

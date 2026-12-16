@@ -83,11 +83,12 @@ written rather than queued.
     split one story.
   - [!] If files ever join the clipboard, the payload section stops saying "text or a picture" in three
     places on that page.
-  - [ ] The plane page, from `canvas.md`: `<plane camera=…>` with `navigation=`, `<node x= y=>` in world
-    units, and the one rule a reader needs — everything inside is projected, everything outside is
-    ordinary layout, so screen-space chrome is a sibling. The spelling is settled even though the code
-    has not moved, which is why this is queued now; it also owes the sentence that says what a reader
-    should *not* expect to configure (no raster ladder, no settle).
+  - [ ] The plane page, from `canvas.md`, and now the first item in this queue because its feature has
+    landed: `<plane camera=…>` with `navigation=`, `<node x= y=>` in world units, and the one rule a
+    reader needs — everything inside is projected, everything outside is ordinary layout, so
+    screen-space chrome is a sibling. `<plane>` and `use_camera` ship today, so the page can be written
+    from the tree; the world-unit half of it waits on `<node>`. It also owes the sentence that says
+    what a reader should *not* expect to configure (no raster ladder, no settle).
 
 ## The anchors page teaches placement, and the ref page stops lying, 2026-12-19
 

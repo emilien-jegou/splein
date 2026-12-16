@@ -122,3 +122,71 @@ fn a_scale_that_cannot_be_divided_by_is_refused() {
         assert!(camera.to_viewport(WorldPoint::new(1.0, 1.0)).x.is_finite());
     }
 }
+
+/// What the engine does with the matrix a plane carries: the linear part about the box centre.
+///
+/// Mirrors `LayoutNode::effective_transform`, and it is mirrored *here* on purpose — the value layer
+/// states what a plane's matrix must be, and the node layer is what applies it. A drift between the
+/// two is a picture that scales about the wrong point.
+fn folded(tx: crate::foundation::transform::Transform, size: (f32, f32), p: Point) -> Point {
+    let (cx, cy) = (size.0 * 0.5, size.1 * 0.5);
+    let tx_eff = tx.tx + cx - (tx.a * cx + tx.c * cy);
+    let ty_eff = tx.ty + cy - (tx.b * cx + tx.d * cy);
+    Point::new(
+        tx.a * p.x + tx.c * p.y + tx_eff,
+        tx.b * p.x + tx.d * p.y + ty_eff,
+    )
+}
+
+#[test]
+fn a_plane_transform_reproduces_the_viewport_conversion() {
+    // Identity, zoom, and a camera far from the world origin, all at one box size: the matrix the
+    // node folds must agree with `to_viewport` for the same points, or a plane's content lands
+    // somewhere the camera says it should not.
+    let size = (800.0, 600.0);
+    let cameras = [
+        Camera::IDENTITY,
+        Camera::from_zoom(2.5),
+        Camera::from_zoom(0.375).with_origin(WorldPoint::new(-1234.5, 9876.25)),
+    ];
+    for camera in cameras {
+        let matrix = camera.plane_transform(size);
+        for world in [
+            WorldPoint::new(0.0, 0.0),
+            WorldPoint::new(120.0, -40.0),
+            WorldPoint::new(-9999.0, 0.5),
+        ] {
+            let want = camera.to_viewport(world);
+            let got = folded(matrix, size, Point::new(world.x as f32, world.y as f32));
+            assert!(
+                (got.x - want.x).abs() < 0.01 && (got.y - want.y).abs() < 0.01,
+                "{world:?} at zoom {} landed on {got:?}, not {want:?}",
+                camera.zoom
+            );
+        }
+    }
+}
+
+#[test]
+fn a_plane_transform_is_exact_while_its_local_coordinates_are_small() {
+    // The matrix is `f32`, so a local coordinate carries the *whole* world position inside a plane —
+    // and `f32` spacing at world 1e4 is 0.001. That is the honest ceiling of a matrix on its own:
+    // the far-origin case needs the plane to subtract the camera's origin from a child's `f64`
+    // placement before layout sees it, which is what `<node>` is for (`roadmap/canvas.md`). What
+    // this pins is that up to there, the matrix adds no error of its own: a 0.05-unit move at zoom 8
+    // is 0.4 px.
+    let size = (800.0, 600.0);
+    let camera = Camera::from_zoom(8.0).with_origin(WorldPoint::new(1e4, 0.0));
+    let matrix = camera.plane_transform(size);
+    let at_origin = folded(matrix, size, Point::new(1e4, 0.0));
+    let next = folded(matrix, size, Point::new(1e4 + 0.05, 0.0));
+    assert!(
+        at_origin.x.abs() < 0.01,
+        "the point the camera looks at landed on {at_origin:?}, not on 0"
+    );
+    assert!(
+        (next.x - at_origin.x - 0.4).abs() < 0.01,
+        "a twentieth of a unit came out as {:.3} px, not 0.4",
+        next.x - at_origin.x
+    );
+}

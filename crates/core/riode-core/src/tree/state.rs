@@ -30,6 +30,11 @@ pub struct CoreState {
     /// separately: the reactive update path recomposes on every bound pose change and needs
     /// the declared transform to fold the pose into, not a value that already contains it.
     pub(crate) declared_transform: Transform,
+    /// The camera this box was declared with, before a bound one writes over it.
+    ///
+    /// The same split as `declared_transform`: the reactive path recomposes from the declared value
+    /// on every drain, so it needs what the declaration said rather than what it last wrote.
+    pub(crate) declared_camera: Option<crate::foundation::Camera>,
     /// Layout footprint this node presents to its parent.
     pub(crate) presence: LayoutPresence,
     /// Keys of the children this node last reconciled.

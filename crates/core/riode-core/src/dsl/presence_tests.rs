@@ -122,6 +122,7 @@ fn group_def(
     child_segments: Vec<ChildSegment>,
 ) -> crate::dsl::ContainerDef {
     crate::dsl::ContainerDef {
+        camera: None,
         placement: Default::default(),
         self_align: None,
         self_justify: None,
@@ -200,6 +201,7 @@ fn leaver_engine() -> (Engine, Signal<bool>) {
         ..Default::default()
     };
     let root = Element::new(crate::dsl::ContainerDef {
+        camera: None,
         placement: Default::default(),
         self_align: None,
         self_justify: None,
@@ -341,6 +343,7 @@ fn a_departure_is_inherited_and_the_purge_waits_for_the_subtree() {
         }
     }))];
     let root = Element::new(crate::dsl::ContainerDef {
+        camera: None,
         self_align: None,
         self_justify: None,
         sharing: Default::default(),

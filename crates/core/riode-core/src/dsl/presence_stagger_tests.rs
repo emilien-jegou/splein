@@ -9,6 +9,7 @@ use super::*;
 /// test can read it back.
 fn entering_row(index: usize, declaration: &ExitDeclaration) -> Element {
     Element::new(crate::dsl::ContainerDef {
+        camera: None,
         placement: Default::default(),
         self_align: None,
         self_justify: None,
@@ -76,6 +77,7 @@ fn the_element_site_stagger_is_one_offset_per_child_index() {
         ..Default::default()
     };
     let root = Element::new(crate::dsl::ContainerDef {
+        camera: None,
         placement: Default::default(),
         self_align: None,
         self_justify: None,

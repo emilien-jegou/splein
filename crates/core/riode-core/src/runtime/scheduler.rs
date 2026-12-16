@@ -488,6 +488,7 @@ impl FrameScheduler {
         let n = arena.get_mut(node);
         let tx_changed =
             bindings.update_transform(n.state.core.declared_transform, &mut n.transform);
+            bindings.update_camera(n.state.core.declared_camera, &mut n.camera);
         let paint_changed = bindings.update_paint(&mut n.style.paint);
         let leaf_dirt = if flags.contains(DirtyFlags::PAINT) {
             n.kind

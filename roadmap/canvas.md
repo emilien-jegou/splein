@@ -17,39 +17,14 @@ the camera may read `PlaneView`.
 The value layer landed: `foundation/{camera,world}.rs` hold `Camera`, `WorldPoint`, `WorldRect`,
 zoom-at-cursor, composed zooms and the f64 rebase, with 12 tests.
 
-`examples/draw` is the visual gate for every item below. It hand-rolls the camera today — `world::projection`,
-the centre term the engine's transform forces, the `use_window_size()` read, its own wheel and pan, and
-its own conversions — so each landing deletes a piece of the demo, and the demo's probe asserts the
-geometry while the developer judges the picture.
+`examples/draw` is the visual gate for every item below, and each landing deletes a piece of it.
+`<plane>` landed, so the matrix and the centre correction it forced are gone: the board *is* a plane,
+`use_camera` owns the camera, and `world::projection` plus its `use_window_size()` memo no longer
+exist. What the demo still does by hand is the next two items — `x`/`y` cast to `f32` on `<g>`, and
+every conversion through the camera and the board ref. The demo's probe asserts the geometry while the
+developer judges the picture.
 
 ## p1
-
-- [ ] 🧭 **`<plane>`: a projected subtree** — the tag, `camera=` taking a binding (owned, `Fixed` over a
-  `Prop<Camera>`, or `Writable` over a `Signal<Camera>`), `use_camera(initial)` for the owned case, and
-  the projection written by the compile pass — which is where the node's box is known, so the centre
-  term `LayoutNode::effective_transform` adds is absorbed by the engine instead of by every app.
-  - Why: nothing can be projected without it, and today each app re-derives the matrix and corrects it
-    by hand. `examples/draw` carries exactly that workaround in `world.rs`.
-  - Where: `crates/primitives/src/group/` (tag and props), the vocabulary table,
-    `dsl/{container_def,placement}.rs`, `reactive/hooks.rs` (`use_camera`), the transform the camera
-    writes in `pipeline/compile/`.
-  - Gate: a headless probe places a node at world 1e8 and reads its viewport rect within half a pixel; a
-    static plane with `Camera::IDENTITY` puts a child exactly where ordinary layout would; the demo's
-    probe (`draw_probe`) still reports the same board, shape and selection boxes after
-    `world::projection` is deleted. The eye judges the picture, not the numbers.
-  - Needs: landed — the value layer.
-
-  ```rust
-  // before — the app owns the matrix, and the centre correction the engine forces
-  let transform = use_memo(move || {
-      let view = use_window_size().get();
-      projection(camera.get(), (view.w, view.h))
-  });
-  <g key="world" absolute w="fill" h="fill" transform=transform>
-
-  // after — the plane projects what is inside it
-  <plane camera=camera>
-  ```
 
 - [ ] 🧭 **`<node>`: `f64` world placement, and the `x`/`y` diagnostic** — a container whose `x`/`y` are
   world placement in `f64`, rebased toward the camera before layout sees it so no `f32` in the tree
@@ -59,9 +34,13 @@ geometry while the developer judges the picture.
     and a `<g x=…>` inside a plane silently means pose, which is the one mistake the type cannot catch.
   - Where: `crates/primitives/src/group/` (a second tag), `dsl/{container_def,placement}.rs`,
     `props/table.rs` for the diagnostic's gate.
-  - Gate: `<node x y w h>` lands where `<g absolute left top w h>` did, to half a pixel; the diagnostic
-    fires on `<g x={…}>` inside a plane and stays quiet on `<node>`.
-  - Needs: `<plane>`.
+  - Gate: `<node x y w h>` lands where `<g absolute left top w h>` did, to half a pixel; a node at
+    world 1e8 reads its viewport rect within half a pixel; the diagnostic fires on `<g x={…}>` inside
+    a plane and stays quiet on `<node>`.
+  - Note: this item owns the 1e8 gate. A plane's local coordinate *is* a world coordinate, so `<plane>`
+    alone cannot carry it — the projection is `f32` and the tree's box is too. Rebase before layout
+    sees the box, and the claim becomes true for every reader downstream: compile, damage, hit test.
+  - Needs: landed — `<plane>`.
 
   ```rust
   // before — a screen-space box holding a world position, cast down to f32 at build
@@ -82,7 +61,7 @@ geometry while the developer judges the picture.
   - Gate: a `ViewRef` reads `None` before the first layout and its publication never re-enters layout;
     three 1.1× notches inside one frame compose to 1.331×; a probe reads a node's window rect through
     the view at 2× zoom within half a pixel.
-  - Needs: `<plane>`.
+  - Needs: landed — `<plane>`.
 
   ```rust
   // before — each layer inverts the camera itself, and needs the board's box to do it
@@ -144,7 +123,7 @@ geometry while the developer judges the picture.
   - Gate: a headless probe places a node at world 1e8 under a 2× camera and reads the popup anchor, the
     a11y rect and the drag ghost rect back in window coordinates, each within half a pixel. The demo
     gains a label inside its plane so the same claim has a picture.
-  - Needs: `<plane>`.
+  - Needs: landed — `<plane>`.
 
 - [ ] 📊 **Finish the precision assertion** — the rebase is already pinned at one point
   (`camera_tests::the_world_origin_keeps_f32_output_at_pixel_precision`: world 1e8, zoom 8, a 0.05-unit

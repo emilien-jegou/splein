@@ -12,6 +12,7 @@ mod flip_scale_tests {
 
     fn row(key: &'static str, w: f32, h: f32, target: Option<ElementRef>) -> Element {
         Element::new(ContainerDef {
+            camera: None,
             placement: Default::default(),
             self_align: None,
             self_justify: None,
@@ -62,6 +63,7 @@ mod flip_scale_tests {
             ..Default::default()
         };
         Element::new(ContainerDef {
+            camera: None,
             placement: Default::default(),
             self_align: None,
             self_justify: None,

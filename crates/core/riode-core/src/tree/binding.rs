@@ -1,8 +1,8 @@
 // Responsibility: Dynamic property evaluation closures on a layout node.
 
 use crate::foundation::{
-    ClipAxes,
-    Anchor, LayerPaint, LayoutConfig, LayoutPresence, Margin, Padding, Position, Sizing, Transform,
+    Anchor, Camera, ClipAxes, LayerPaint, LayoutConfig, LayoutPresence, Margin, Padding, Position,
+    Sizing, Transform,
 };
 use crate::tree::kind::PrimitiveDirt;
 use crate::tree::style::NodeStyle;
@@ -26,6 +26,11 @@ pub struct DynamicBindings {
     /// through unchanged; each leaf implementation downcasts its own config.
     pub primitive_paint: Option<PrimitivePaint>,
     pub transform: Option<Rc<dyn Fn() -> Transform>>,
+    /// The live half of a plane's camera: read on the paint drain, exactly like the transform.
+    ///
+    /// A camera moves every child's box without touching a single layout field, which is why it
+    /// drains with PAINT and never with LAYOUT: a pan is a re-stamp, not a re-solve.
+    pub camera: Option<Rc<dyn Fn() -> Camera>>,
     pub paint: Option<Rc<dyn Fn() -> LayerPaint>>,
     pub presence: Option<Rc<dyn Fn() -> LayoutPresence>>,
     /// Whether the node is drawn, when a view computes that. A paint fact, so it drains with PAINT:
@@ -271,6 +276,26 @@ impl NodeBindings {
         } else {
             false
         }
+    }
+
+    /// Restates a plane's camera from its binding, and reports whether it moved.
+    ///
+    /// The declared value is the fallback for the same reason `update_transform` takes one: a node
+    /// that states a fixed camera and carries no binding is not the same node as one whose camera
+    /// went away, and a binding that is withdrawn must put the declaration back.
+    pub fn update_camera(&self, declared: Option<Camera>, camera: &mut Option<Camera>) -> bool {
+        let Some(bindings) = self.inner.as_deref() else {
+            return false;
+        };
+        let next = match &bindings.camera {
+            Some(read) => Some(read()),
+            None => declared,
+        };
+        if *camera != next {
+            *camera = next;
+            return true;
+        }
+        false
     }
 
     pub fn update_paint(&self, paint: &mut LayerPaint) -> bool {

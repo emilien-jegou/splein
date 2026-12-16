@@ -63,6 +63,11 @@ pub struct GroupElement {
     pub width: Option<Prop<Sizing>>,
     pub height: Option<Prop<Sizing>>,
     pub transform: Option<Prop<Transform>>,
+    /// The camera this box projects its children with: what makes it a plane.
+    ///
+    /// A value or a signal — a plane whose camera is a `Signal` re-projects on the paint drain, so a
+    /// pan or a zoom never re-solves a layout.
+    pub camera: Option<Prop<Camera>>,
     pub shape: Option<Prop<ShapeContainer>>,
     pub underlay: Option<Prop<Chain>>,
     pub surface: Option<Prop<Chain>>,
@@ -434,6 +439,8 @@ struct VisualProps {
     dyn_h: Option<Rc<dyn Fn() -> Sizing>>,
     transform: Transform,
     dyn_tf: Option<Rc<dyn Fn() -> Transform>>,
+    camera: Option<Camera>,
+    dyn_camera: Option<Rc<dyn Fn() -> Camera>>,
     presence: LayoutPresence,
     dyn_presence: Option<Rc<dyn Fn() -> LayoutPresence>>,
     visible: bool,
@@ -718,6 +725,15 @@ impl GroupElement {
     pub fn transform<P: IntoProp<Transform>>(mut self, t: P) -> Self {
         let base = std::mem::take(&mut self.transform);
         self.transform = Some(self.arm_or(base, Transform::IDENTITY, t));
+        self
+    }
+    /// Projects this box's children through `camera` — the box is a plane.
+    ///
+    /// The matrix is not stated here: it depends on the box, so the engine resolves it where the box
+    /// is known (`LayoutNode::effective_transform`). A plane stated with `Camera::IDENTITY` places its
+    /// children exactly where ordinary layout would, which is what makes a static plane readable.
+    pub fn camera<P: IntoProp<Camera>>(mut self, camera: P) -> Self {
+        self.camera = Some(camera.into_prop());
         self
     }
     pub fn shape<P: IntoProp<ShapeContainer>>(mut self, s: P) -> Self {
@@ -1441,6 +1457,7 @@ impl GroupElement {
             content: None,
             primitive_paint: None,
             transform: visuals.dyn_tf,
+            camera: visuals.dyn_camera,
             paint: dyn_paint,
             presence: visuals.dyn_presence,
             visible: visuals.dyn_visible,
@@ -1471,6 +1488,7 @@ impl GroupElement {
             width: visuals.width,
             height: visuals.height,
             transform: visuals.transform,
+            camera: visuals.camera,
             paint: static_paint,
             // The static reads: a field the caller stated live is folded in here too, so the style's
             // first frame and every drain afterwards agree about it.
@@ -1559,6 +1577,7 @@ impl GroupElement {
         let (width, dyn_w) = resolve_slot(self.width.clone());
         let (height, dyn_h) = resolve_slot(self.height.clone());
         let (transform, dyn_tf) = resolve_slot(self.transform.clone());
+        let (camera, dyn_camera) = resolve_slot(self.camera.clone());
         let (presence, dyn_presence) = resolve_presence(self.presence.clone());
         let (visible, dyn_visible) = resolve_slot(self.visible.clone());
         VisualProps {
@@ -1570,6 +1589,8 @@ impl GroupElement {
             dyn_h,
             transform: transform.unwrap_or(Transform::IDENTITY),
             dyn_tf,
+            camera,
+            dyn_camera,
             presence: presence.unwrap_or(LayoutPresence::Present),
             dyn_presence,
             visible: visible.unwrap_or(true),

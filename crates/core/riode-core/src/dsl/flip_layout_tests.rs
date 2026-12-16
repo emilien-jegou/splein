@@ -29,6 +29,7 @@ mod flip_layout_tests {
                 transform.watch(move |t| seen.set(*t));
                 // The move: a spacer above the row grows, so layout pushes the row down.
                 let spacer = Element::new(ContainerDef {
+                    camera: None,
                     placement: Default::default(),
                     self_align: None,
                     self_justify: None,
@@ -74,6 +75,7 @@ mod flip_layout_tests {
                 vec![
                     spacer,
                     Element::new(ContainerDef {
+                        camera: None,
                         placement: Default::default(),
                         self_align: None,
                         self_justify: None,
@@ -124,6 +126,7 @@ mod flip_layout_tests {
             ..Default::default()
         };
         let root = Element::new(ContainerDef {
+            camera: None,
             placement: Default::default(),
             self_align: None,
             self_justify: None,

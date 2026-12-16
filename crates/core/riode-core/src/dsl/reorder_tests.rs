@@ -14,6 +14,7 @@ mod reorder_tests {
 
     fn list_element(state: &Rc<ReorderState>, rows: Vec<Element>) -> Element {
         Element::new(ContainerDef {
+            camera: None,
             placement: Default::default(),
             self_align: None,
             self_justify: None,
@@ -64,6 +65,7 @@ mod reorder_tests {
 
     fn row_element(label: &'static str) -> Element {
         Element::new(ContainerDef {
+            camera: None,
             placement: Default::default(),
             self_align: None,
             self_justify: None,

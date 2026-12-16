@@ -97,6 +97,14 @@ impl IntoProp<Transform> for Transform {
         Prop::Static(self)
     }
 }
+
+/// A camera where the field takes one: `camera={Camera::IDENTITY}` is a fixed plane, while a signal
+/// arrives through the `Fn() -> T` door (`Signal<Camera>` is one), which is what makes it live.
+impl IntoProp<crate::foundation::Camera> for crate::foundation::Camera {
+    fn into_prop(self) -> Prop<crate::foundation::Camera> {
+        Prop::Static(self)
+    }
+}
 impl IntoProp<LayoutPresence> for LayoutPresence {
     fn into_prop(self) -> Prop<LayoutPresence> {
         Prop::Static(self)

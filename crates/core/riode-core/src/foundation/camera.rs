@@ -150,6 +150,38 @@ impl Camera {
         }
     }
 
+    /// The matrix a plane carries, in the form a node stores: local point → parent pixel, *before*
+    /// [`LayoutNode::effective_transform`] applies its linear part about the box centre.
+    ///
+    /// Wanted on screen is [`Camera::to_viewport`]: `(p − origin) · zoom`. The engine applies a node's
+    /// linear part about its box centre (`tx_eff = tx + c − a·c`, `c = size / 2`), so the translate
+    /// here restates the origin term *and* cancels that fold —
+    /// `tx = (zoom − 1)·c − origin·zoom`. A matrix that skipped the correction would land everything
+    /// `c·(1 − zoom)` off: invisible at 100 %, drifting further the more the plane zooms.
+    ///
+    /// This is the one place that arithmetic lives. A view that writes the transform itself gets it
+    /// wrong in exactly this way, which is why `examples/draw` carried a hand-written copy until the
+    /// plane existed.
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a viewport coordinate is a pixel; the world magnitude was multiplied in f64 first"
+    )]
+    #[inline]
+    pub fn plane_transform(self, size: (f32, f32)) -> crate::foundation::transform::Transform {
+        let scale = self.scale();
+        let half_w = f64::from(size.0) * 0.5;
+        let half_h = f64::from(size.1) * 0.5;
+        crate::foundation::transform::Transform {
+            a: self.zoom,
+            b: 0.0,
+            c: 0.0,
+            d: self.zoom,
+            tx: ((scale - 1.0) * half_w - self.origin.x * scale) as f32,
+            ty: ((scale - 1.0) * half_h - self.origin.y * scale) as f32,
+        }
+    }
+
     /// The world rect a viewport of this size is showing — what a mount window and a minimap read.
     #[must_use]
     #[inline]

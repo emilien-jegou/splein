@@ -14,6 +14,7 @@ use super::reconcile_ctx::ReconcileCtx;
 /// One box. `None` for motion means "whatever my container says", which is the rule under test.
 fn box_(key: Option<&str>, motion: Option<bool>, children: Vec<Element>) -> Element {
     Element::new(ContainerDef {
+        camera: None,
         placement: Default::default(),
         self_align: None,
         self_justify: None,

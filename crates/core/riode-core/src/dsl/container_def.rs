@@ -30,6 +30,12 @@ pub struct ContainerDef {
     pub width: Option<Sizing>,
     pub height: Option<Sizing>,
     pub transform: Transform,
+    /// The camera this box projects its subtree with, when it is a plane (`<plane camera=…>`).
+    ///
+    /// Not a transform, because a plane's matrix is resolved against the box the engine scales
+    /// about — see [`crate::tree::LayoutNode::camera`]. A live camera rides `DynamicBindings::camera`
+    /// and lands on the node's own field on the paint drain.
+    pub camera: Option<Camera>,
     pub paint: LayerPaint,
     pub layout: LayoutConfig,
     pub padding: Padding,
@@ -120,6 +126,7 @@ impl Default for ContainerDef {
             width: None,
             height: None,
             transform: Transform::IDENTITY,
+            camera: None,
             paint: LayerPaint::default(),
             layout: LayoutConfig::default(),
             padding: Padding::ZERO,
@@ -212,6 +219,7 @@ fn eval_first(
         let n = arena.get_mut(id);
         let b = n.state.core.bindings.clone();
         moved |= b.update_transform(n.state.core.declared_transform, &mut n.transform);
+        moved |= b.update_camera(n.state.core.declared_camera, &mut n.camera);
         moved |= b.update_paint(&mut n.style.paint);
         moved |= b.update_z(&mut n.style.z_index);
         moved |= b.update_visible(&mut n.style.visible);
@@ -272,6 +280,8 @@ impl ContainerDef {
         moved |= settle(&mut node.style.visible, &self.visible);
         node.state.core.declared_transform = self.transform;
         moved |= settle(&mut node.transform, &self.transform);
+        node.state.core.declared_camera = self.camera;
+        moved |= settle(&mut node.camera, &self.camera);
         moved |= settle(&mut node.style.layout, &self.layout);
         moved |= settle(&mut node.style.aspect_ratio, &self.aspect_ratio);
         moved |= settle(&mut node.style.padding, &self.padding);
@@ -581,6 +591,7 @@ mod tests {
                 move || offset.get()
             }));
             ContainerDef {
+                camera: None,
                 self_align: None,
                 self_justify: None,
                 sharing: Default::default(),
@@ -681,6 +692,7 @@ mod tests {
                 tri * 120.0
             }));
             Element::new(ContainerDef {
+                camera: None,
                 self_align: None,
                 self_justify: None,
                 sharing: Default::default(),
@@ -766,6 +778,7 @@ mod tests {
                 Transform::from_translation(0.0, tri * 120.0)
             }));
             Element::new(ContainerDef {
+                camera: None,
                 self_align: None,
                 self_justify: None,
                 sharing: Default::default(),

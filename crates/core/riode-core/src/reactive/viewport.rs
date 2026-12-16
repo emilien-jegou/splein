@@ -94,6 +94,7 @@ mod viewport_tests {
                 let box_ref = box_ref_for_hook.clone();
                 progress.watch(move |v| read_mirror.set(*v));
                 vec![Element::new(crate::dsl::ContainerDef {
+                    camera: None,
                     placement: Default::default(),
                 self_align: None,
                 self_justify: None,
@@ -143,6 +144,7 @@ mod viewport_tests {
             ..Default::default()
         };
         let root = Element::new(crate::dsl::ContainerDef {
+            camera: None,
             placement: Default::default(),
             self_align: None,
             self_justify: None,

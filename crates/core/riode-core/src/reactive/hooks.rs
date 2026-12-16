@@ -7,7 +7,7 @@ use std::rc::Rc;
 use rustc_hash::FxHashSet;
 
 use crate::anim::transition::{ControllerHandle, Transition, TransitionCell};
-use crate::foundation::Viewport;
+use crate::foundation::{Camera, Viewport};
 use crate::reactive::computed::Computed;
 use crate::reactive::effect::Effect;
 use crate::reactive::readable::Readable;
@@ -331,6 +331,17 @@ impl Cx {
         let out = Signal::detached(runtime.clone(), current);
         runtime.borrow_mut().set_viewport_signal(out);
         out
+    }
+
+    /// A camera this component owns, and the plane it hands to projects through it.
+    ///
+    /// Thin on purpose: it is a signal today, and the door is here because a camera is state an app
+    /// allocates rather than a value it passes — a plane with no `camera=` owns one of these, and the
+    /// chrome around it (a zoom bar, a minimap) writes the same handle. Putting the allocation behind
+    /// a hook is what lets navigation, clamping and the plane's own view attach to it later without
+    /// every app changing how it creates one.
+    pub fn use_camera(&self, initial: Camera) -> Signal<Camera> {
+        use_signal(initial)
     }
 
     /// Whether the window is focused, as one signal the runner writes on every activation change.
@@ -932,6 +943,16 @@ pub fn use_window() -> crate::app::window::WindowHandle {
 /// the pair torn between two frames.
 pub fn use_window_size() -> Signal<Viewport> {
     Cx::expect_current().window_size()
+}
+
+/// A camera this component owns — the state a plane projects through.
+///
+/// The value is plain: `Camera` is two numbers, so sharing, saving and interpolating it need no
+/// machinery. The door exists because a camera is *state* an app allocates rather than a value it
+/// passes, and because navigation, clamping and the plane's own resolved view will attach to that
+/// allocation later without every app changing how it creates one.
+pub fn use_camera(initial: Camera) -> Signal<Camera> {
+    Cx::expect_current().use_camera(initial)
 }
 
 /// Whether the window is focused, as a signal — `true` again on the frame the user comes back.

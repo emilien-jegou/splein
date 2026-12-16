@@ -36,6 +36,7 @@ pub(super) fn backdrop(dismiss: &Rc<dyn Fn()>) -> Element {
     };
     let fill = Sizing::of(Size::fill());
     Element::new(ContainerDef {
+        camera: None,
         // Behind its own menu, above the page. `z = -1` is not decoration: a `fixed` child paints
         // *after* its parent's flow content, whatever the document order says — the stacking walk
         // splits children into above/flow/below and visits them in that order — so a backdrop at
@@ -132,6 +133,7 @@ pub(crate) mod probe {
         runtime.borrow_mut().begin_build_window();
 
         let root = Element::new(ContainerDef {
+            camera: None,
             width: Some(Sizing::of(Size::fill())),
             height: Some(Sizing::of(Size::fill())),
             ..ContainerDef::default()
@@ -140,6 +142,7 @@ pub(crate) mod probe {
         // be 0×0 — correct for a probe that only counts children, and useless for one that asks where
         // anything is or what is under the pointer.
         let items = Element::new(ContainerDef {
+            camera: None,
             width: Some(Sizing::of(Size::fill())),
             height: Some(Sizing::of(Size::fill())),
             ..ContainerDef::default()
@@ -159,6 +162,7 @@ pub(crate) mod probe {
 
         // A page beside the menu, so "the popup paints above the page" has something to be above.
         let page = Element::new(ContainerDef {
+            camera: None,
             height: Some(Sizing::of(Size::Fixed(200.0))),
             clip: ClipAxes::BOTH,
             ..ContainerDef::default()

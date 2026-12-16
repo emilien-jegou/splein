@@ -79,6 +79,7 @@ macro_rules! tag {
 pub static TAGS: &[Tag] = &[
     tag!("g", GROUP, "group"),
     tag!("group", GROUP, "group"),
+    tag!("plane", GROUP, "plane"),
     tag!("col", GROUP | AXIS_PRESET, "col"),
     tag!("row", GROUP | AXIS_PRESET, "row"),
     tag!("text", TEXT, "text"),

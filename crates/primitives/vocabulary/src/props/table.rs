@@ -267,6 +267,9 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("from", BUILTIN | LITERAL),
     property!("timeline", BUILTIN | LITERAL),
     property!("transform", BUILTIN | LITERAL | GATED, Distance),
+    // The plane's own prop: a `Camera` value or a signal of one. No grammar — a camera is built in
+    // code (`use_camera`, `Camera::IDENTITY`), never spelled as a literal.
+    property!("camera", BUILTIN | LITERAL),
     property!("visible", BUILTIN | LITERAL | GATED),
     property!("x", BUILTIN | LITERAL | GATED, Distance),
     property!("y", BUILTIN | LITERAL | GATED, Distance),

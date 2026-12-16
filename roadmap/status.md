@@ -78,6 +78,14 @@ hand-rolled camera. The ledger is **36 rows — 157 open, 8 unverified, 35 defer
 own columns after the split: 10 + 5 open, and 0 + 2 deferred, against the 11 and 1 the single row
 carried, plus the plane page queued in `documentation.md` (2 open there).
 
+Re-counted 2026-12-29 when `<plane>` landed: the item left `canvas.md`, so the row reads 9 open and the
+ledger is **36 rows — 156 open, 8 unverified, 35 deferred**. The gate it carried did not leave with it —
+the world-1e8 clause moved onto `<node>`, because implementing the plane proved a matrix alone cannot
+hold a world coordinate at `f32` precision: a plane's local coordinate *is* the world coordinate, so
+the precision has to come from the rebase that `<node>` does before layout sees the box. The
+queue item for the plane page stays open in `documentation.md`, and it is now a landed feature's page
+rather than a settled spelling's — the same 2 open there, one of them read first.
+
 ## Tags
 
 Every item carries one tag, written directly after its flag and before the bold title:
@@ -311,7 +319,7 @@ memory and seams to speed up the term that is not the cost). The architectural b
 not dismissed by this pass: decoupling, latest-state queues, coalescing, snapshot sharing, deadline
 scheduling, cancellation, late latches and independent composition all rest on a premise nothing has
 measured yet, which makes them unproven rather than irrelevant |
-| P2 | `canvas.md` | the plane — a projected coordinate space | 10 | 0 | 0 | the coordinate-space half: `<plane>` and `<node>` in that order, then `PlaneView`/`ViewRef`, then `Navigation`, then clamping. `examples/draw` is the visual gate for every item — it hand-rolls the projection today, so each landing deletes a piece of the demo. Nothing open in the value layer (`foundation/{camera,world}.rs`, 12 tests). |
+| P2 | `canvas.md` | the plane — a projected coordinate space | 9 | 0 | 0 | the coordinate-space half: `<node>` first (it owns the world-1e8 gate, because a plane's local coordinate *is* a world coordinate and the projection alone cannot carry it), then `PlaneView`/`ViewRef`, then `Navigation`, then clamping. `<plane>` landed, so `examples/draw`'s board is a plane and its hand-rolled matrix is gone; the demo is still the visual gate for every item left. Nothing open in the value layer (`foundation/{camera,world}.rs`, 14 tests). |
 | P2 | `canvas-window.md` | mounting what is visible — `WorldWindow`, `ItemSet`, its instruments | 5 | 0 | 2 | the window half: the `canvas_plane` workload and `frame.raster_level` first, because the window's own gates are counters, then `WorldWindow`+`ItemSet`, then a11y under windowing. Two deferrals carry their numbers: the batching audit's residue is `perf-work.md`'s "one op per element", and GPU-driven rendering is dismissed at four draws and 0.17-0.33 ms of GPU against a 4.7-8 ms frame. |
 | P1 | `glass-renderer.md` | the effect execution model — capture, the ordered pass chain, damage | 28 | 4 | 5 | the plan and the executor still disagree in a dozen places, and the picture is the only witness; plus the atlas and ring paths |
 | P1 | `layout-dsl.md` | the flexbox/grid/masonry vocabulary on `row`/`col` | 0 | 0 | 1 | the vocabulary is complete (`fit(min)`/`fit(max)` landed 2026-12-20 on both axes). The stated-size question was answered 2026-12-21: a stated pixel size is a **basis**, not a guarantee — CSS's own rule for a `width` on a flex item — so nothing shrinks *past* its floor and `min-w` is how a box refuses. `02Group.mdx` teaches it; `distribute_shrink` already said so in code. One `[PENDING]` left: named regions |

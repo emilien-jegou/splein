@@ -11,6 +11,7 @@ const VIEWPORT_H: f32 = 300.0;
 
 fn boxed(key: &str, width: f32, height: f32, timeline: Option<ScrollTimeline>) -> ContainerDef {
     ContainerDef {
+        camera: None,
         placement: Default::default(),
         self_align: None,
         self_justify: None,

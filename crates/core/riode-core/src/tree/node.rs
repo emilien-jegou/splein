@@ -1,6 +1,6 @@
 // Responsibility: Retained arena node aggregating style, geometry, and runtime state.
 
-use crate::foundation::{Geo, Key, ResolvedRect, Size, Transform, ZIndex};
+use crate::foundation::{Camera, Geo, Key, ResolvedRect, Size, Transform, ZIndex};
 use crate::pipeline::layout_motion::LayoutOffset;
 use crate::scene::RectSettle;
 use crate::tree::kind::NodeKind;
@@ -71,6 +71,14 @@ pub struct LayoutNode {
     pub resolved_rect: ResolvedRect,
     pub absolute_rect: ResolvedRect,
     pub transform: Transform,
+    /// The camera this node projects its subtree with, when it is a plane.
+    ///
+    /// A camera is not a transform: its matrix depends on the box (`Camera::plane_transform` folds
+    /// the origin term through the centre of the box the engine scales about), so it cannot be stated
+    /// as a `transform=` prop and resolved at build. It rides here and [`Self::effective_transform`]
+    /// composes it, which is why every consumer — compile, partition, stacking, damage, hit testing —
+    /// sees a plane's projection without knowing what a plane is.
+    pub camera: Option<Camera>,
     pub abs_tx: Cell<Transform>,
     pub abs_tx_frame: Cell<u64>,
     pub state: NodeState,
@@ -121,6 +129,7 @@ impl LayoutNode {
             resolved_rect: ResolvedRect::ZERO,
             absolute_rect: ResolvedRect::ZERO,
             transform: Transform::IDENTITY,
+            camera: None,
             abs_tx: Cell::new(Transform::IDENTITY),
             abs_tx_frame: Cell::new(0),
             state: NodeState::default(),
@@ -176,7 +185,13 @@ impl LayoutNode {
 
     #[inline(always)]
     pub fn effective_transform(&self) -> Transform {
-        let combined = self.transform;
+        let combined = match self.camera {
+            // The plane's own pose first, then the projection of the space it holds.
+            Some(camera) => camera
+                .plane_transform((self.resolved_rect.width, self.resolved_rect.height))
+                .multiply(&self.transform),
+            None => self.transform,
+        };
         let linear = Transform {
             tx: 0.0,
             ty: 0.0,

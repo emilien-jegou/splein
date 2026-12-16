@@ -15,6 +15,7 @@ mod portal_events_tests {
 
     fn group(key: &'static str, w: f32, h: f32) -> ContainerDef {
         ContainerDef {
+            camera: None,
             placement: Default::default(),
             self_align: None,
             self_justify: None,

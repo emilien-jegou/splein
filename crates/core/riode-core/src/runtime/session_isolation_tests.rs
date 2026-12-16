@@ -112,6 +112,7 @@ fn boxed(
     children: Vec<Element>,
 ) -> Element {
     let def = ContainerDef {
+        camera: None,
         placement: Default::default(),
         self_align: None,
         self_justify: None,

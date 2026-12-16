@@ -15,6 +15,7 @@ use super::Engine;
 
 fn boxed(key: &str, width: Option<Sizing>, height: Option<Sizing>, children: Vec<Element>) -> Element {
     Element::new(ContainerDef {
+        camera: None,
         placement: Default::default(),
         self_align: None,
         self_justify: None,

@@ -24,6 +24,7 @@ use std::rc::Rc;
 /// fixtures would be two chances for one of them to drift from what the crate really builds.
 pub(super) fn boxed(key: &'static str) -> ContainerDef {
     let mut def = ContainerDef {
+        camera: None,
         placement: Default::default(),
         self_align: None,
         self_justify: None,
