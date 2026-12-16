@@ -64,6 +64,20 @@ impl SvgTree {
         Ok(Self::from_usvg(&tree))
     }
 
+    /// Parses `markup` with `currentColor` resolved to `tint`.
+    ///
+    /// The rewrite happens on the *text*, and it is the one place that does it. `usvg 0.42` has no
+    /// option for a current colour, and every vendored icon set writes `currentColor` — so without this
+    /// a `<svg tint=…>` would paint the file's placeholder black and the app's colour would go nowhere.
+    ///
+    /// A text rewrite is also the reason this is one function and not a pre-pass with options: a
+    /// `currentColor` can only appear as an attribute value in a document anyone paints, so replacing
+    /// the word is the whole rule. A document that names it inside a comment or an id gets the same
+    /// substitution, which changes nothing that is drawn.
+    pub fn parse_tinted(markup: &str, tint: Color) -> Result<Self, String> {
+        Self::parse(&resolve_current_color(markup, tint))
+    }
+
     /// The same, from a document already parsed.
     fn from_usvg(tree: &usvg::Tree) -> Self {
         let size = tree.size();
@@ -81,6 +95,22 @@ impl SvgTree {
     pub fn is_empty(&self) -> bool {
         self.shapes.is_empty()
     }
+}
+
+/// `currentColor` written as the tint, so the parse yields the colour the app asked for.
+fn resolve_current_color(markup: &str, tint: Color) -> String {
+    let channel = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let hex = format!(
+        "#{:02x}{:02x}{:02x}",
+        channel(tint.r),
+        channel(tint.g),
+        channel(tint.b)
+    );
+    // Both spellings: SVG's CSS colours are case-insensitive, and a generator's output is not
+    // consistent about which one it writes.
+    markup
+        .replace("currentColor", &hex)
+        .replace("currentcolor", &hex)
 }
 
 /// Every path under `group`, in paint order.

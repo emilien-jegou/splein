@@ -124,3 +124,27 @@ fn a_document_with_no_paint_is_empty_rather_than_a_failure() {
     assert!(tree.is_empty(), "an empty document drew something");
     assert!(SvgTree::parse("not xml").is_err(), "garbage is an error");
 }
+
+#[test]
+fn current_color_is_the_tint_the_element_states() {
+    // Every vendored icon set writes `currentColor`; a parse that left it alone would paint the file's
+    // placeholder and the app's colour would go nowhere.
+    let markup = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+        <path d="M4 12h16" stroke="currentColor" stroke-width="2"/>
+    </svg>"##;
+    let tint = Color {
+        r: 1.0,
+        g: 0.0,
+        b: 0.5,
+        a: 1.0,
+    };
+    let tree = SvgTree::parse_tinted(markup, tint).expect("parses");
+    let stroke = tree.shapes[0].stroke.expect("the stroke survives");
+    assert!(
+        (stroke.color.r - 1.0).abs() < 0.01
+            && stroke.color.g < 0.01
+            && (stroke.color.b - 0.5).abs() < 0.02,
+        "`currentColor` resolved to {:?}, not the tint",
+        stroke.color
+    );
+}
