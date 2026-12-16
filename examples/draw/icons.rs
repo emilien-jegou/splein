@@ -12,8 +12,14 @@
 //! ## Provenance, and the one thing still owed
 //!
 //! The geometry is [Hugeicons](https://hugeicons.com) free, at the 24-unit box and 1.5 stroke the set
-//! is authored in — but **the vendor files are not in this repository**, and their `A` (arc) commands
-//! were expressed as the cubics that describe the same curves back when the path parser refused arcs.
+//! is authored in — but **the vendor files are not in this repository**. What is here is their path
+//! data *re-expressed*: the set writes relative commands with `S`/`s` shorthand, and these strings are
+//! the same curves in absolute `C`, which is what an earlier parser could take. The numbers are
+//! identical, not approximated — `M2.5 12c0-4.478 0-6.718 1.391-8.109` and `M2.5 12C2.5 7.522 2.5
+//! 5.282 3.891 3.891` are one curve, and `S` folds into `C` by the reflection rule. The presentation
+//! attributes (`fill="none"`, the 1.5 stroke, the round joins) are the set's convention, written here
+//! rather than copied from a file.
+//!
 //! Replacing a mark with the file it came from is therefore one line per mark —
 //! `Self::Plus => include_svg!("assets/plus.svg")` — and needs nothing else to change, because a file's
 //! markup and this table's strings are the same type and the same meaning. `roadmap/svg.md` carries

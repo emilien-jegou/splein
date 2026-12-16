@@ -92,8 +92,10 @@ Four things are already true and this plan is built on them:
     after a full one — the damage rect covers the painted extent, measured on the scene, not the eye.
 
 - [PENDING] 🧭 **The bench's five marks, as files** — `examples/draw` draws its chrome icons from five
-  inline documents in `icons.rs`, because the vendor files they came from are not in this repository and
-  their arcs were written out as cubics before the parser took `A`.
+  inline documents in `icons.rs`, because the vendor files they came from are not in this repository.
+  Their path data is the vendor's, re-expressed in absolute `C` (the set writes relative commands and
+  `S`/`s` shorthand) so an older parser could take it — the numbers match to the digit, and there is no
+  arc among them; the presentation attributes are the set's convention written by hand.
   - Why: it is the last place in the tree where a mark is data rather than a file, and the one the
     bench is meant to prove — a file is what an app ships. Each replacement is one line
     (`Self::Plus => include_svg!("assets/plus.svg")`); nothing else changes, because a file's markup and
