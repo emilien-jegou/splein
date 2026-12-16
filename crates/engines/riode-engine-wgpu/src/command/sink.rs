@@ -1,6 +1,7 @@
 use super::imports::*;
 
-use super::{Batch, LayerStackEntry, Op};
+use super::{path_tile, Batch, LayerStackEntry, Op};
+use crate::glyph::Ink;
 
 impl Batch {
     #[allow(clippy::too_many_arguments)]
@@ -223,37 +224,30 @@ impl SceneSink for WgpuSink<'_> {
     }
 
     fn path(&mut self, p: &PlacedPath) {
-        // Tessellate in path coordinates, transform to device px, stamp as
-        // one op. Fill first, then the stroke ribbon on top: a path with both
-        // paints in order, like the SVG painting model.
+        // Tessellate in path coordinates, transform to device px, then hand each paint on: a mark small
+        // enough to bake becomes exact coverage (see `path_tile`), anything larger stays triangles. Fill
+        // first, then the stroke ribbon on top: a path with both paints in order, like SVG's model.
         let t = self.batch.device_tx(&p.transform);
-        let to_vertex = |v: [f32; 2], color: Color| {
-            let pt = t.transform_point(Point::new(v[0], v[1]));
-            let lin = color.to_linear();
-            // The persistent target is premultiplied linear (see `push_rect_dev`).
-            RectVertex {
-                pos: [pt.x, pt.y],
-                color: [lin.r * lin.a, lin.g * lin.a, lin.b * lin.a, lin.a],
-            }
-        };
-        let mut tris: Vec<RectVertex> = Vec::new();
-        // Fill tolerance in path units: the path is authored in logical px,
-        // and the transform scales it to device — half a device pixel is the
-        // flattening nobody can see.
+        // Fill tolerance in path units: the path is authored in logical px, and the transform scales it
+        // to device — half a device pixel is the flattening nobody can see. A bake pays for a finer one,
+        // because a tile *is* the picture rather than one sampling of it.
         let tolerance = 0.5 / self.batch.scale.max(f32::EPSILON);
+        let mut paints: Vec<(Color, Vec<[f32; 2]>)> = Vec::with_capacity(2);
         // A shape the document left unfilled is not tessellated at all: the fill pass is what an
         // `Option` here buys, and an icon set is mostly strokes.
         if let Some(fill) = p.fill {
-            for v in fill_triangles(p.path.as_ref(), tolerance, FillRule::NonZero) {
-                tris.push(to_vertex(v, fill));
-            }
+            paints.push((
+                fill,
+                flatten(
+                    fill_triangles(p.path.as_ref(), tolerance, FillRule::NonZero),
+                    &t,
+                ),
+            ));
         }
         if let Some(stroke) = p.stroke {
-            // A dash pattern cuts the ribbon by length; a solid stroke is the
-            // same walk with one unbroken on-span.
-            // The width, the phase, the cap and the join are all in the path's own units here: the
-            // transform below is what turns them into device pixels, so a dashed rule is as crisp at
-            // 2x as a solid one, and a corner is as round.
+            // A dash pattern cuts the ribbon by length; a solid stroke is the same walk with one
+            // unbroken on-span. Width, phase, cap and join are all in the path's own units here: the
+            // transform is what turns them into device pixels.
             let ribbon = Ribbon::new(tolerance, stroke.width)
                 .capped(stroke.cap)
                 .joined(stroke.join)
@@ -263,11 +257,18 @@ impl SceneSink for WgpuSink<'_> {
             } else {
                 stroke_triangles_dashed(p.path.as_ref(), ribbon, stroke.pattern())
             };
-            for v in stamped {
-                tris.push(to_vertex(v, stroke.color));
-            }
+            paints.push((stroke.color, flatten(stamped, &t)));
         }
-        self.batch.push_path(&tris);
+        for (color, positions) in paints {
+            if self.bake(&positions, color) {
+                continue;
+            }
+            let mut tris: Vec<RectVertex> = Vec::with_capacity(positions.len());
+            for position in &positions {
+                tris.push(rect_vertex(*position, color));
+            }
+            self.batch.push_path(&tris);
+        }
     }
 
     fn material(&mut self, m: &PlacedMaterial) {
@@ -328,5 +329,77 @@ impl SceneSink for WgpuSink<'_> {
             1.0,
             t.shadow.map(AsRef::as_ref),
         );
+    }
+}
+
+/// A tessellated paint's positions in device space.
+fn flatten(positions: Vec<[f32; 2]>, t: &Transform) -> Vec<[f32; 2]> {
+    positions
+        .into_iter()
+        .map(|v| {
+            let pt = t.transform_point(Point::new(v[0], v[1]));
+            [pt.x, pt.y]
+        })
+        .collect()
+}
+
+/// The width and height a list of device positions spans.
+fn span(positions: &[[f32; 2]]) -> (f32, f32) {
+    let (mut x0, mut y0) = (f32::INFINITY, f32::INFINITY);
+    let (mut x1, mut y1) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+    for v in positions {
+        x0 = x0.min(v[0]);
+        y0 = y0.min(v[1]);
+        x1 = x1.max(v[0]);
+        y1 = y1.max(v[1]);
+    }
+    (x1 - x0, y1 - y0)
+}
+
+/// One device position and colour as the rect pipeline's vertex, premultiplied in linear.
+fn rect_vertex(position: [f32; 2], color: Color) -> RectVertex {
+    let lin = color.to_linear();
+    RectVertex {
+        pos: position,
+        color: [lin.r * lin.a, lin.g * lin.a, lin.b * lin.a, lin.a],
+    }
+}
+
+impl WgpuSink<'_> {
+    /// Bakes one paint as a coverage tile and draws it as a quad; `false` when it is not a bake.
+    ///
+    /// Called per paint, so a fill and its stroke bake separately: they are different geometry and
+    /// different colours, and the tile is colourless by design. A full atlas, or geometry past
+    /// [`path_tile::TILE_MAX`], is answered with `false` and the caller stamps triangles — the same
+    /// picture the engine drew before this existed, so a refusal costs quality and never a mark.
+    fn bake(&mut self, positions: &[[f32; 2]], color: Color) -> bool {
+        let (Some(tile), true) = (
+            path_tile::tile(positions),
+            path_tile::tileable(span(positions).0, span(positions).1),
+        ) else {
+            return false;
+        };
+        let coverage = Coverage {
+            w: tile.w,
+            h: tile.h,
+            left: 0,
+            top: 0,
+            data: &tile.data,
+            ink: Ink::Mask,
+        };
+        let key = path_tile::key(positions);
+        let slot = SlotKey::new(GlyphKey(key), 0, 1);
+        let Some(entry) = self.atlas.insert(self.device, self.queue, slot, &coverage) else {
+            return false;
+        };
+        let (x, y) = (tile.x as f32, tile.y as f32);
+        let lin = color.to_linear();
+        self.batch.push_tile(
+            [x, y, x + tile.w as f32, y + tile.h as f32],
+            entry,
+            [lin.r, lin.g, lin.b, lin.a],
+            key,
+        );
+        true
     }
 }

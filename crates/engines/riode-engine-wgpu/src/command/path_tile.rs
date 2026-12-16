@@ -28,7 +28,6 @@
 
 use swash::zeno::{Point, Verb};
 
-use super::imports::*;
 use crate::glyph::analytic;
 
 /// The largest box a path is baked into a tile for, in device pixels per side.
@@ -63,6 +62,23 @@ pub(crate) struct Tile {
     pub h: u32,
     /// `w * h` bytes of coverage, row-major, no gutter.
     pub data: Vec<u8>,
+}
+
+/// The identity of a bake: the geometry that produced it, hashed.
+///
+/// Deliberately content, not the path's address: two documents that draw the same triangles get one
+/// tile, and a path that is rebuilt at another position in memory cannot inherit a stale one. The
+/// colour is *not* in the key — a mask is colourless and the tint rides the vertex — but which paint
+/// it is, is: a fill's triangles and its stroke's are different geometry and hash differently.
+pub(crate) fn key(triangles: &[[f32; 2]]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = rustc_hash::FxHasher::default();
+    (triangles.len() as u64).hash(&mut hasher);
+    for vertex in triangles {
+        vertex[0].to_bits().hash(&mut hasher);
+        vertex[1].to_bits().hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 /// Whether a device-space box is one a tile should be baked for.

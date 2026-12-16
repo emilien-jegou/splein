@@ -298,6 +298,42 @@ impl Batch {
         }
     }
 
+    /// One coverage tile as a quad, asked for in device pixels.
+    ///
+    /// Six vertices, the same shape a glyph is: the atlas's texels map *one to one* onto the device
+    /// grid (`linear: false`), because a baked tile is not a picture to be filtered — it is the area
+    /// that pixel covers, and a sample between two texels would be a sample between two answers.
+    pub(super) fn push_tile(
+        &mut self,
+        rect: [f32; 4],
+        entry: AtlasEntry,
+        color: [f32; 4],
+        slot: u64,
+    ) {
+        let [x0, y0, x1, y1] = rect;
+        let corners = [
+            (x0, y0, entry.u0, entry.v0),
+            (x1, y0, entry.u1, entry.v0),
+            (x0, y1, entry.u0, entry.v1),
+            (x1, y1, entry.u1, entry.v1),
+        ];
+        let start = self.glyph_verts.len();
+        for corner in [0usize, 1, 2, 1, 3, 2] {
+            let (x, y, u, v) = corners[corner];
+            self.glyph_verts.push(GlyphVertex {
+                pos: [x, y],
+                uv: [u, v],
+                color,
+            });
+        }
+        // The cell is claimed for the frame exactly as a glyph's is: a chunk replayed next frame
+        // `touch`es its slots, which is what keeps a repack from moving a tile out from under UVs that
+        // were baked into the cache.
+        self.atlas_slots.push((entry.page, slot, 0, 1));
+        let count = counts::fitted(self.glyph_verts.len() - start);
+        self.push_glyph_run(count, false, entry.page);
+    }
+
     pub(super) fn push_glyph_run(&mut self, count: u32, linear: bool, page: u16) {
         let sc = self.clip.current();
         let fresh = std::mem::replace(&mut self.barrier, false);

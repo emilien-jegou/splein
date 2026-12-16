@@ -5,18 +5,14 @@
 //! the number instead: a 1.5 px round-capped stroke on a diagonal, white on black in a 64×64 frame,
 //! compared against the capsule's own area integrated at 16×16 samples per pixel.
 //!
-//! **What it says today.** At one sample per pixel the frame lays down **143.7% of the stroke's area**
-//! and its worst pixel is **0.47 of a pixel** away from the truth: a 1.5 px pen is painted as one or
-//! two whole pixels, chosen by the pen's subphase, and the edges are a staircase. The two assertions
-//! below are that floor — they exist so the frame cannot get *worse* while
-//! `roadmap/vector-coverage.md` owns getting it right, and they are meant to be tightened to
-//! **≤ 1.02× and ≤ 0.34** the day coverage lands, in the same commit.
-//!
-//! **What it says about sampling.** The second test is the same fixture at two samples per axis, which
-//! is the one mitigation the engine has today: **119.8% and 0.22**. More samples band-limits the
-//! error, it does not remove it — which is the whole argument for coverage over samples, and it is
-//! also the regression test for the scaled-context trap: a renderer that starts at scale `1.0` in a
-//! two-sample target draws its scene at half size, and this arm fails at 35.9% ink when it does.
+//! **What it says now.** The frame bakes a small path into coverage (`command/path_tile.rs`) and draws
+//! it as one atlas quad, so a 1.5 px pen lands **102.5% of its area** with its worst pixel inside
+//! **0.34** — the excess being the tessellator's own overlapping cap and join fans, which a sum of
+//! areas counts twice. Before the bake, stamping triangles measured **143.7% and 0.47**: one or two
+//! whole pixels per pen, chosen by its subphase, with a staircase along every edge. Supersampling the
+//! whole frame instead reached 119.8% and 0.22 at two samples per axis — which is the second test's
+//! other job, because a renderer that starts at scale 1.0 in a scaled target draws a half-size
+//! picture and fails there at 35.9%.
 
 const SIZE: u32 = 64;
 /// The pen, in points: Hugeicons' own `stroke-width`, and the width that made this necessary.
@@ -152,36 +148,37 @@ fn measure(got: &[f32], want: &[f32]) -> (f32, f32) {
 }
 
 #[test]
-fn one_sample_per_pixel_lays_down_the_floor_this_gate_holds() {
+fn a_thin_stroke_lays_down_its_area_because_the_frame_bakes_it() {
+    // The target, and the reason the tile exists: a 1.5 px pen must land the area its geometry covers.
     let want = reference();
     let (ink, worst) = measure(&frame(1.0), &want);
     assert!(
-        ink <= 1.50,
-        "a {PEN} px stroke laid down {:.1}% of its area; the floor is 143.7% and the target is 102% \
-         once coverage lands (roadmap/vector-coverage.md)",
+        ink <= 1.03,
+        "the frame laid down {:.1}% of a {PEN} px stroke's area: 143.7% is what stamping triangles \
+         does, 102.5% is the bake, and this must stay on the far side of the bake",
         ink * 100.0
     );
     assert!(
-        worst <= 0.50,
-        "the worst pixel is {worst:.2} of a pixel from its coverage; the floor is 0.47 and the target \
-         is 0.34, which is a staircase rather than a smooth edge"
+        worst <= 0.34,
+        "the worst pixel is {worst:.2} of a pixel from its coverage: 0.47 was the staircase, 0.34 is \
+         the ceiling an exact bake leaves for the tessellator's own overlaps"
     );
 }
 
 #[test]
-fn two_samples_per_axis_band_limit_the_same_frame() {
-    // The mitigation the engine ships today, and the reason `RIODE_RENDER_SCALE=2` is worth saying out
-    // loud: half the error, still not coverage. It also fails at 35.9% ink if the renderer ignores the
-    // context's factor and draws the scene at one sample per point into a two-sample target.
+fn the_bake_follows_the_context_scale_rather_than_the_point_grid() {
+    // A tile is baked in device pixels, so a two-sample context bakes it at twice the resolution and
+    // lands the same area — and this arm is also the regression test for a renderer that starts at
+    // scale 1.0 in a scaled target, which drew a half-size picture and failed here at 35.9% ink.
     let want = reference();
     let (ink, worst) = measure(&frame(2.0), &want);
     assert!(
-        ink >= 1.00 && ink <= 1.25,
-        "two samples per axis should land near the area, not {:.1}% of it",
+        ink >= 0.98 && ink <= 1.06,
+        "a bake at two samples per axis should still land the stroke's area, not {:.1}% of it",
         ink * 100.0
     );
     assert!(
-        worst <= 0.26,
-        "two samples per axis should halve the worst pixel (0.22 today), not {worst:.2}"
+        worst <= 0.34,
+        "a bake at two samples per axis should be no worse than at one, not {worst:.2}"
     );
 }
