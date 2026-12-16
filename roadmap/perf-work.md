@@ -579,6 +579,28 @@ the shape to suspect before a fill-rate one.
           frame; and once the card is open it covers the button's own centre, so a burst aimed there
           stops toggling and the arm measures a soak rather than a fixed load. It needs a target that
           does not move before its tail is quotable.
+        - **When the click fires is worth a frame, and a frame is not small.** Everything about a
+          click is settled at the release (`input/router.rs:798-846`: the burst count, the hit chain
+          at the release position, typed claims, then `fire_click` innermost-first), so a press that
+          arrives on one frame does nothing until its release is drained on the next. Swapping the
+          bench button's `on:click` for `on:pointer-down` — one line, the capability already exists —
+          measured: uncapped **12-16 ms against 14-17**, i.e. one frame of a 500 fps loop; at a
+          paced 60 Hz **21-22 ms against 37**, three runs an arm. A fifth of a second of latency per
+          click is the display interval waiting for a release, not work.
+        - **The release has a second cost nobody asked for.** A press and its release queued into
+          the same drain never become a click at all (the `burst` arm found it: `canvas_outcome`
+          reads `missed`), so a page cannot register more than one click per frame whatever the input
+          rate. Press activation removes that ceiling along with the frame.
+        - **The decision this needs, and it is the owner's:** `click` on release is what every
+          platform does, and it is the only arm that can be cancelled (press, drag off, release, no
+          action) and the only one that coexists with `on:long-press`. But the frame it costs is
+          16 ms on a paced display, which is the same order as the six builds this item already
+          measured. The shape I would write is an explicit per-element activation (`activate="down"`,
+          or an `on:press` that carries `ClickInfo` and the click's propagation semantics so nobody
+          hand-rolls `pointer-down` + `Stop`), **not** an inference from "this element has no
+          `on:pointer-up`" — handler presence is not intent, and it makes one element's timing depend
+          on a handler another element happens to declare. Fire-and-forget triggers (a popover, a
+          toolbar button) want it; anything destructive, draggable or long-pressable does not.
         - **What that leaves, in order.** (1) Nothing on the click path costs more than the builds, so
           the only structural win left is *not building them on the click*: hover prewarmed on the
           button — where a real press trails the pointer by a hundred milliseconds — or a mount that
