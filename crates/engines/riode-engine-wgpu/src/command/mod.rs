@@ -37,7 +37,12 @@ mod text_tests;
 #[cfg(test)]
 mod sink_tests;
 
+#[path = "path_tile_tests.rs"]
+#[cfg(test)]
+mod path_tile_tests;
+
 mod batch;
+mod path_tile;
 mod draw;
 mod sink;
 mod text;
