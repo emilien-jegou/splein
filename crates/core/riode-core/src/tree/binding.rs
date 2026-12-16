@@ -127,6 +127,10 @@ impl DynamicBindings {
             && self.content.is_none()
             && self.primitive_paint.is_none()
             && self.transform.is_none()
+            // A plane's camera is a live binding with no other company: a `<plane camera={signal}>`
+            // states nothing else that moves. Leaving it out of this test was why such a plane stored
+            // no bindings at all and kept the camera it was built with — the projection never ran.
+            && self.camera.is_none()
             && self.paint.is_none()
             && self.presence.is_none()
             && self.position.is_none()

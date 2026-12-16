@@ -8,7 +8,7 @@
 //! - consecutive zooms **compose**, which is the trap `PlaneView` would have introduced (§4.2);
 //! - the `f64` origin keeps `f32` output at pixel precision at world 10⁸ (§4.3).
 
-use super::camera::Camera;
+use super::camera::{Camera, REBASE_QUANTUM};
 use super::geometry::{Point, ResolvedRect};
 use super::world::WorldPoint;
 
@@ -87,7 +87,10 @@ fn the_world_origin_keeps_f32_output_at_pixel_precision() {
     let here = camera.to_viewport(WorldPoint::new(1e8, 0.0));
     let next = camera.to_viewport(WorldPoint::new(1e8 + 0.05, 0.0));
 
-    assert!((here.x - 0.0).abs() < 1e-3, "the origin did not project to 0: {here:?}");
+    assert!(
+        (here.x - 0.0).abs() < 1e-3,
+        "the origin did not project to 0: {here:?}"
+    );
     assert!(
         (next.x - 0.4).abs() < 1e-3,
         "a 0.05-unit move at world 1e8 collapsed: {next:?}"
@@ -118,7 +121,11 @@ fn a_scale_that_cannot_be_divided_by_is_refused() {
     // not make every conversion infinite.
     for bad in [0.0, -2.0, f32::NAN, f32::INFINITY] {
         let camera = Camera::from_zoom(bad);
-        assert!(camera.zoom > 0.0 && camera.zoom.is_finite(), "zoom was {}", camera.zoom);
+        assert!(
+            camera.zoom > 0.0 && camera.zoom.is_finite(),
+            "zoom was {}",
+            camera.zoom
+        );
         assert!(camera.to_viewport(WorldPoint::new(1.0, 1.0)).x.is_finite());
     }
 }
@@ -187,7 +194,11 @@ fn a_plane_transform_is_exact_while_its_local_coordinates_are_small() {
     let camera = Camera::from_zoom(8.0).with_origin(WorldPoint::new(1e4, 0.0));
     let matrix = camera.plane_transform(size);
     let at_origin = folded(matrix, size, local(camera, WorldPoint::new(1e4, 0.0)));
-    let next = folded(matrix, size, local(camera, WorldPoint::new(1e4 + 0.05, 0.0)));
+    let next = folded(
+        matrix,
+        size,
+        local(camera, WorldPoint::new(1e4 + 0.05, 0.0)),
+    );
     assert!(
         at_origin.x.abs() < 0.01,
         "the point the camera looks at landed on {at_origin:?}, not on 0"
@@ -197,4 +208,32 @@ fn a_plane_transform_is_exact_while_its_local_coordinates_are_small() {
         "a twentieth of a unit came out as {:.3} px, not 0.4",
         next.x - at_origin.x
     );
+}
+
+#[test]
+fn the_rebase_is_nearest_and_stays_put_across_the_world_origin() {
+    // Floored, an origin just left of zero put the base a whole quantum away while an origin just
+    // right of it put the base at zero — a 131 072-unit jump for a one-unit pan, and every local
+    // coordinate in the plane with it.
+    let left = Camera::IDENTITY.with_origin(WorldPoint::new(-0.5, -0.5));
+    let right = Camera::IDENTITY.with_origin(WorldPoint::new(0.5, 0.5));
+    assert_eq!(left.rebase(), WorldPoint::ZERO);
+    assert_eq!(right.rebase(), WorldPoint::ZERO);
+
+    // And the base never drifts further than half a quantum from the camera looking at it, which is
+    // what bounds every rebased coordinate a plane holds.
+    for origin in [0.0, 1e4, -1e4, 1e8, -1e8, 6.5e4, -6.5e4] {
+        let camera = Camera::IDENTITY.with_origin(WorldPoint::new(origin, origin));
+        let base = camera.rebase();
+        assert!(
+            (origin - base.x).abs() <= REBASE_QUANTUM * 0.5,
+            "an origin of {origin} rebased to {} — more than half a quantum away",
+            base.x
+        );
+        assert_eq!(
+            base.x % REBASE_QUANTUM,
+            0.0,
+            "the base is not a quantum multiple"
+        );
+    }
 }

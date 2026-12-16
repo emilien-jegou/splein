@@ -391,7 +391,11 @@ impl ContainerDef {
                 .child_segments
                 .iter()
                 .any(|s| matches!(s, ChildSegment::Dynamic(_)));
+        // A camera is paint-class: it re-projects the subtree without touching a box. Leaving it out
+        // of this list gave a plane no subscriber at all, so the camera it was built with was the
+        // camera it kept — a pan moved the signal and the picture did not move.
         let has_dyn_paint = store.paint.is_some()
+            || store.camera.is_some()
             || store.transform.is_some()
             || store.z_index.is_some()
             || store.visible.is_some()

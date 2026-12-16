@@ -486,9 +486,14 @@ impl FrameScheduler {
         // Bound values commit directly; scroll is paint-class because it shifts transforms but
         // never changes a box.
         let n = arena.get_mut(node);
-        let tx_changed =
+        let mut tx_changed =
             bindings.update_transform(n.state.core.declared_transform, &mut n.transform);
-            bindings.update_camera(n.state.core.declared_camera, &mut n.camera);
+        // A camera is paint-class for the same reason a transform is: nothing re-measures, but every
+        // op inside the plane has to be re-emitted, because the projection is part of the transform
+        // chain the compile walks. Its answer was computed and discarded here, which is why a plane
+        // kept painting the frame it was built with — a pan moved the camera and the picture did not
+        // move, a zoom moved nothing at all.
+        tx_changed |= bindings.update_camera(n.state.core.declared_camera, &mut n.camera);
         let paint_changed = bindings.update_paint(&mut n.style.paint);
         let leaf_dirt = if flags.contains(DirtyFlags::PAINT) {
             n.kind

@@ -31,6 +31,17 @@
 use super::geometry::{Point, ResolvedRect};
 use super::world::{WorldPoint, WorldRect};
 
+/// The nearest multiple of [`REBASE_QUANTUM`].
+///
+/// *Nearest*, not `floor`. Floored, an origin of `-0.5` puts the base at `-131072` while an origin of
+/// `0.5` puts it at `0` — so crossing the world origin jumps every local coordinate in the plane by a
+/// whole quantum, and anything that states a local coordinate without being rebased (the grid's own
+/// `left`, a view's conversion) lands 131072 units away. Rounded to nearest, the base is always within
+/// half a quantum of the origin and it stays put while the camera moves across the origin itself.
+fn nearest_quantum(value: f64) -> f64 {
+    (value / REBASE_QUANTUM).round() * REBASE_QUANTUM
+}
+
 /// How far a plane's local coordinates may drift from world coordinates before the base moves.
 ///
 /// A power of two, because the rebased coordinates are what `f32` holds: at `2¹⁷` world units the
@@ -211,8 +222,8 @@ impl Camera {
     #[inline]
     pub fn rebase(self) -> WorldPoint {
         WorldPoint::new(
-            (self.origin.x / REBASE_QUANTUM).floor() * REBASE_QUANTUM,
-            (self.origin.y / REBASE_QUANTUM).floor() * REBASE_QUANTUM,
+            nearest_quantum(self.origin.x),
+            nearest_quantum(self.origin.y),
         )
     }
 

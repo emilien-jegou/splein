@@ -116,6 +116,20 @@ fn main() {
         "the opposite corner holds still"
     );
 
+    // The first shape's *projected* box: its row is keyed `mark`, but every row carries that same
+    // key, so the plane's first child is how the probe names one node in particular.
+    let mark = |engine: &Engine| -> Option<ResolvedRect> {
+        let plane = engine.nodes().id("world")?;
+        let shape = engine
+            .nodes()
+            .with_arena(|arena, _| arena.children(plane).first().copied())?;
+        Some(
+            engine
+                .nodes()
+                .with_arena(|arena, _| arena.node_absolute_layout_rect(shape)),
+        )
+    };
+
     // Zoom: a step at the viewport's centre scales about it, so the middle stays put and the shape grows.
     click(&mut engine, "zoom-in");
     let zoomed = engine
@@ -143,10 +157,42 @@ fn main() {
     );
     let want = (cx + (before.0 - cx) * 1.25, cy + (before.1 - cy) * 1.25);
     println!("zoom anchor: centre {after:?} want {want:?}");
+    // The shape itself, not only the chrome: the ring is derived from the camera in the demo, while
+    // the shape is projected by the engine, and a plane whose camera binding never fired kept
+    // painting the frame it was built with — the handles scaled and the shape did not.
+    let painted = mark(&engine).expect("the shape is on the board");
+    println!(
+        "zoomed shape: {:.1}x{:.1} painted, {:.1}x{:.1} ring",
+        painted.width, painted.height, zoomed.width, zoomed.height
+    );
+    assert!(
+        near(painted.width, zoomed.width) && near(painted.height, zoomed.height),
+        "the shape did not follow the camera the ring followed"
+    );
     assert!(
         near(after.0, want.0) && near(after.1, want.1),
         "a zoom step scales about the viewport's centre"
     );
+
+    // Pan: a drag on empty canvas carries the world with the pointer, so the shape travels *with* it.
+    // Nothing observed this until now — the input catcher is a sibling painted *under* the plane, and a
+    // plane that swallowed the press would leave the canvas dead while every box still looked right.
+    // A press on the canvas deselects, so the shape is read through its *projected* rect rather than
+    // through the selection ring: this is the box the renderer paints, which is the thing a pan moves.
+    let empty = Point::new(board.x + board.width * 0.5, board.y + 20.0);
+    let before_pan = mark(&engine).expect("the shape is on the board");
+    drag(&mut engine, empty, (100.0, 40.0));
+    let after_pan = mark(&engine).expect("the shape survived the pan");
+    println!(
+        "pan: the world moved by ({:.1},{:.1})",
+        after_pan.x - before_pan.x,
+        after_pan.y - before_pan.y
+    );
+    assert!(
+        near(after_pan.x - before_pan.x, 100.0) && near(after_pan.y - before_pan.y, 40.0),
+        "a drag on empty canvas pans the world with the pointer"
+    );
+    drag(&mut engine, empty, (-100.0, -40.0));
 
     // Hover: every floating control, and the card's cells, so the damage walk sees the marks a pointer
     // leaves behind (the two panics this demo found were both here).

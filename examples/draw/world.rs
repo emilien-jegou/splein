@@ -33,8 +33,60 @@ pub fn World(
     selected: Signal<Option<usize>>,
     move_from: Signal<Option<(f64, f64)>>,
 ) -> impl IntoElement {
+    // The camera the gesture started from, and the plane's own box. The gestures live *here*, on the
+    // plane, and not on a background box under the board: a hit chain is a path to the root, so a
+    // full-bleed sibling painted below the plane is never offered a press at all. On the plane, a
+    // press on a shape reaches the shape (it is deeper and claims the press itself) and a press on
+    // nothing reaches the plane — which is the whole definition of a canvas background.
+    let pan_from = use_signal(None::<Camera>);
+    let plane: riode::dsl::ElementRef = use_ref();
+    let pan_start = move |_: &DragInfo| pan_from.set(Some(camera.get()));
+    let pan_step = move |event: &DragInfo| {
+        if let Some(from) = pan_from.get() {
+            camera.set(panned(from, event.delta));
+        }
+    };
+    let pan_end = move |_: &DragInfo| pan_from.set(None);
+    // `Stop`, not `Bubble`: a drag is delivered over the press chain of a press something *claimed*,
+    // so a canvas that lets its press through never receives `drag-start` — which is why the board
+    // could not be panned while every box still looked right. Claiming it is also the truth of the
+    // gesture: nothing under a canvas wants its press.
+    let deselect = move |_: &PointerEvent| {
+        selected.set(None);
+        Propagation::Stop
+    };
+    let wheel = {
+        let plane = plane.clone();
+        move |event: &WheelInfo| {
+            let Some(rect) = plane.rect() else {
+                return;
+            };
+            let now = camera.get();
+            if event.shift {
+                camera.set(panned(now, Point::new(event.delta_x, event.delta_y)));
+            } else {
+                let at = Point::new(event.position.x - rect.x, event.position.y - rect.y);
+                let factor = (event.delta_y * 0.0035).exp();
+                camera.set(now.zoom_at(at, factor));
+            }
+        }
+    };
     view! {
-        <plane key="world" absolute left=0.0 top=0.0 w="fill" h="fill" camera=camera>
+        <plane
+            key="world"
+            absolute
+            left=0.0
+            top=0.0
+            w="fill"
+            h="fill"
+            camera=camera
+            ref=plane.clone()
+            on:pointer-down=deselect
+            on:drag-start=pan_start
+            on:drag-step=pan_step
+            on:drag-end=pan_end
+            on:wheel=wheel
+        >
             for (index, shape) in shapes key={|shape: &Placed| shape.id} {
                 <node
                     key="mark"
@@ -56,6 +108,19 @@ pub fn World(
             }
         </plane>
     }
+}
+
+/// A camera panned by a pointer displacement, in window pixels.
+///
+/// `delta` is the gesture's displacement from where it started, so this is computed from the camera
+/// the drag began with — the same shape the shapes' own drag uses, and for the same reason: a step
+/// that accumulated onto the live camera would drift by its own rounding.
+fn panned(from: Camera, delta: Point) -> Camera {
+    let zoom = f64::from(from.zoom);
+    from.with_origin(WorldPoint::new(
+        from.origin.x - f64::from(delta.x) / zoom,
+        from.origin.y - f64::from(delta.y) / zoom,
+    ))
 }
 
 /// A press on a shape selects it, and stops there: the board behind it would otherwise clear it.

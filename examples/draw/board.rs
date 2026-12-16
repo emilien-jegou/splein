@@ -41,8 +41,6 @@ pub fn Board(
     let move_from = use_signal(None::<(f64, f64)>);
     // The resize in flight: which shape, and the world corner holding still under it.
     let resizing = use_signal(None::<Resize>);
-    // The camera when a pan began.
-    let pan_from = use_signal(None::<Camera>);
     // The next shape id. A counter, not the list length: a shape that leaves must not hand its
     // identity to the next one placed, or the keyed list would treat it as the same row.
     let next_id = use_signal(0u64);
@@ -69,46 +67,8 @@ pub fn Board(
         }
     };
 
-    let deselect = move |_: &PointerEvent| {
-        selected.set(None);
-        Propagation::Bubble
-    };
-    let pan_start = move |_: &DragInfo| pan_from.set(Some(camera.get()));
-    let pan_step = move |event: &DragInfo| {
-        if let Some(from) = pan_from.get() {
-            camera.set(panned(from, event.delta));
-        }
-    };
-    let wheel = {
-        let board = board.clone();
-        move |event: &WheelInfo| {
-            let Some(rect) = board.rect() else {
-                return;
-            };
-            let now = camera.get();
-            if event.shift {
-                camera.set(panned(now, Point::new(event.delta_x, event.delta_y)));
-            } else {
-                let at = Point::new(event.position.x - rect.x, event.position.y - rect.y);
-                let factor = (event.delta_y * 0.0035).exp();
-                camera.set(now.zoom_at(at, factor));
-            }
-        }
-    };
-
     view! {
         <g key="board" w="fill" h="fill" clip fill=CANVAS ref=board.clone()>
-            <g
-                key="board-input"
-                absolute
-                w="fill"
-                h="fill"
-                cursor="grab"
-                on:pointer-down=deselect
-                on:drag-start=pan_start
-                on:drag-step=pan_step
-                on:wheel=wheel
-            />
             <DotGrid camera=camera />
             <World
                 camera=camera
@@ -127,13 +87,4 @@ pub fn Board(
             <ZoomBar camera=camera board=board.clone() shapes=shapes selected=selected />
         </g>
     }
-}
-
-/// A camera panned by a pointer displacement, in window pixels.
-fn panned(from: Camera, delta: Point) -> Camera {
-    let zoom = f64::from(from.zoom);
-    from.with_origin(WorldPoint::new(
-        from.origin.x - f64::from(delta.x) / zoom,
-        from.origin.y - f64::from(delta.y) / zoom,
-    ))
 }

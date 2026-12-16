@@ -36,8 +36,12 @@ fn lattice(camera: Camera, view: Viewport) -> PathData {
         let mut x = (low.x / step).floor() * step;
         while x <= high.x {
             let p = camera.to_viewport(WorldPoint::new(x, y));
-            // Half a point either side: a two-point dot, which is what the old node-per-dot grid drew.
-            let (l, t) = (p.x - 1.0, p.y - 1.0);
+            // A dot is a two-point square, and it is snapped to whole points on purpose: a square
+            // straddling a fractional coordinate is antialiased into four grey corners, which is what
+            // made the lattice read as dust at 100 % and worse at any other zoom. The snap is on the
+            // *dot*, not on the lattice: the pitch stays in world units, so the grid still tracks the
+            // camera instead of crawling.
+            let (l, t) = ((p.x - 1.0).round(), (p.y - 1.0).round());
             segments.push(PathSegment::MoveTo(l, t));
             segments.push(PathSegment::LineTo(l + 2.0, t));
             segments.push(PathSegment::LineTo(l + 2.0, t + 2.0));
