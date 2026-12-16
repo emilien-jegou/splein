@@ -46,33 +46,29 @@ Two facts found on the way, both already fixed or filed:
 
 ## p1
 
-- [ ] 🧭 **Coverage for the geometry lane** — the frame must integrate what a shape covers per pixel
-  instead of testing its centre. One route, chosen: a **small-path coverage tile in the sink**, which is
-  what Skia calls a "small path" cache and what this engine already does for text (an R8 coverage atlas
-  drawn as tinted quads).
+- [ ] 🧭 **Coverage for the large lane** — a path past `path_tile::TILE_MAX` (96 device px per side)
+  still stamps triangles, so a big `<vec>` or a zoomed document is point-sampled: a 12 px pen is off by a
+  fraction of its width per edge instead of a third of it, but the staircase is still there.
 
-  - Why: every geometric edge in the frame is aliased today — icons, `<vec>` marks, a rounded corner, a
-    clip boundary. Text is the only thing that is smooth, because it goes through a coverage atlas, and
-    that asymmetry is what reads as broken rather than retro.
-  - Where: `command/batch.rs::push_path` decides between triangles and a tile;
-    `foundation/path/triangulate.rs` already produces the triangles a rasterizer needs;
-    `glyph/atlas.rs` is the atlas to copy (tile allocator, `Ink` tint, batched quads); the pen and the
-    device scale both live in the batch, which is the only place that knows the pixel grid.
-  - Gate: `tests/geometry_coverage.rs` at **≤ 1.02× ink and ≤ 0.34 worst pixel** for the 1.5 px stroke,
-    plus the same numbers for a filled shape and for a rounded rect corner.
-  - Needs: a decision on the tile's size threshold (start at 128 device px per side — an icon is 24–64).
-  - **Half landed, 2026-12-31:** `command/path_tile.rs` bakes exact coverage from the triangles the sink
-    already tessellates, through the rasterizer text already goes through, and `path_tile_tests` measures
-    it: a grid-aligned square bakes 100.00 px with every texel at 255; a 1.5 px diagonal stroke bakes
-    **102.5%** of the ideal capsule and sits inside **3%** of its own triangles' supersampled union. Two
-    findings came out of building it, both measured rather than argued. The rasterizer *sums* contours,
-    which is right for a glyph's disjoint outlines and right for a triangulation — adjacent triangles'
-    partial coverages must add — so per-triangle `union_max` contradicts it and lands 88.4% of the same
-    stroke. And what a sum cannot see is an overlap: the tessellator has them (a cap's fan lands on the
-    quad it caps), and that residue is 2.6% of the pen — which is also why the frame measured 143.7% of
-    the stroke's area rather than the 133% pure aliasing would give, so part of the overweight was never
-    sampling's to fix. What is left is the wiring: the sink asks for a tile under `TILE_MAX`, the atlas
-    holds it as `Ink::Mask`, and the quad rides the glyph pipeline with the mark's tint.
+  - Why: an engine whose picture quality depends on how big the shape is has two renderers, and the
+    second one is the one the user sees when they zoom in. The bake answered icons; this is the rest.
+  - Where: the geometry lane's coverage — a compute rasterizer in Vello's shape (per-tile area
+    accumulation in GPU workgroups) is the reference implementation; MSAA on the frame target is the
+    cheap version and needs a resolve between every layer and its backdrop capture.
+  - Gate: `tests/geometry_coverage.rs`'s fixture at a 300 px box, at the same 1.03/0.34.
+  - Needs: the decision between compute rasterization and MSAA, and asked *after* the tessellator item
+    above, because 2.6% of that fixture's error is geometry rather than sampling.
+
+- [ ] 🧭 **The tessellator's overlapping fans** — a cap's fan lands on the quad it caps and two segments'
+  ribbons meet at a join, so summing contour areas counts those slivers twice: 2.6% of a 1.5 px pen's
+  area, measured (`path_tile_tests`), and it is what keeps the bake at 102.5% instead of 100%.
+
+  - Why: it is the last error the bake has, it is pure geometry, and it is also *why* the frame once
+    measured 143.7% rather than the 133% pure aliasing gives — so it is owed to more than the tile.
+  - Where: `foundation/path/triangulate.rs` — the cap and join fans, which should tile the end without
+    repeating it.
+  - Gate: `path_tile_tests::the_tile_is_the_area_of_the_triangles_it_was_given` tightens from 3% to
+    0.2%, and `geometry_coverage` from 1.03 to 1.00.
 
 - [ ] 🧭 **The pen and the pixel grid** — `size` multiplies the pen (`24` → 1.5 px, `20` → 1.25 px) and no
   leaf rounds its device rect, so a mark in an odd-width button lands on half-pixels by construction.

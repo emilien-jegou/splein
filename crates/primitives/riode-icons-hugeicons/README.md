@@ -57,9 +57,11 @@ designer put it and the geometry sits on integers. Any other size scales the geo
 together, so a mark stays the same drawing at twice the size — which also means a mark at 20 points
 carries a 1.25 px pen, and one below about 16 points asks the frame for a stroke thinner than a pixel.
 
-At one device pixel per point the frame samples each pixel's centre, so such a pen is painted as one
-or two whole pixels rather than as a stroke. That is the engine's, not this crate's:
-`roadmap/vector-coverage.md` owns coverage, and `RIODE_RENDER_SCALE=2` halves the error today.
+At one device pixel per point a pen that thin is barely wider than a pixel, and the frame answers it
+with **exact area coverage**: a mark under 96 device px is baked once into a coverage tile and drawn as
+one tinted quad, which is the same path every glyph of text takes. Past that size the frame draws the
+curves themselves — a pen that thick shows the sampling error as a fraction of its width instead of all
+of it (`roadmap/vector-coverage.md` owns what remains).
 
 ## The set
 
