@@ -24,6 +24,31 @@ fn extract_literal_str(attr: &riode_rsx::node::KeyedAttribute) -> Option<String>
     }
 }
 
+/// A size attribute written as a literal — `w=24`, `w=24.0`, `w="24"`.
+///
+/// Read at expansion time because it is needed *while expanding*: an inline SVG body's coordinate
+/// system is the box the tag states, and a value only known at run time cannot be a `viewBox`.
+fn literal_size(el: &Element, name: &str) -> Option<f32> {
+    use crate::primitives::attr::attr_expr;
+    el.attributes().iter().find_map(|attribute| {
+        let NodeAttribute::Attribute(attr) = attribute else {
+            return None;
+        };
+        if node_name_string(&attr.key) != name {
+            return None;
+        }
+        match attr_expr(attr)? {
+            syn::Expr::Lit(syn::ExprLit { lit, .. }) => match lit {
+                syn::Lit::Int(value) => value.base10_parse::<f32>().ok(),
+                syn::Lit::Float(value) => value.base10_parse::<f32>().ok(),
+                syn::Lit::Str(value) => value.value().parse::<f32>().ok(),
+                _ => None,
+            },
+            _ => None,
+        }
+    })
+}
+
 pub(crate) fn is_group_builtin(key: &str) -> bool {
     riode_vocabulary::group_builtin(key)
 }
@@ -986,6 +1011,11 @@ fn attribute_value(
     }
     if let Some(s) = src_lit {
         if key == "src" {
+            // A markup-bodied tag reads the file as a *document*: the markup is the value it builds
+            // from, and the element parses it. Every other leaf reads bytes.
+            if tags::markup_tag(tag) {
+                return Ok(quote! { ::riode::include_svg!(#s) });
+            }
             return Ok(quote! { ::riode::bake_src!(#s) });
         }
     }
@@ -1001,12 +1031,13 @@ fn append_children(
     if el.children.is_empty() {
         return Ok(out);
     }
-    // T4.1: an `<svg>` body is raw markup — one verbatim string baked into
-    // pixels at expansion time, riding the same `ImageSource` an `<img src>`
-    // would (the config makes the body a `RawText`, so tag children never
-    // lower here).
-    if tags::bakes_markup_tag(tag) {
-        let markup = el
+    // An `<svg>` body is raw markup: the document's *contents*, read verbatim (the row is `RAW_TEXT`,
+    // so tag children never lower here) and wrapped in the root the parser needs. The box it is
+    // measured in is the tag's own `w`/`h`, stated as literals — a document whose box is a signal has
+    // no `viewBox` at build time, and inventing one would put every path in a coordinate system
+    // nobody wrote.
+    if tags::markup_tag(tag) {
+        let body = el
             .children
             .iter()
             .filter_map(|c| match c {
@@ -1015,8 +1046,16 @@ fn append_children(
             })
             .collect::<Vec<_>>()
             .join("");
-        let baked = crate::preshape::bake_svg_markup(&markup, None, None, el.name().span())?;
-        let src = baked.tokens;
+        let (w, h) = (literal_size(el, "w"), literal_size(el, "h"));
+        let (Some(w), Some(h)) = (w, h) else {
+            return Err(syn::Error::new(
+                el.name().span(),
+                "an inline `<svg>` body needs literal `w=` and `h=`: they are the document's \
+                 `viewBox`, and every `d` in the body is measured in them. A document that states \
+                 its own box is `<svg src=\"…\">`.",
+            ));
+        };
+        let src = crate::preshape::inline_markup(&body, w, h, el.name().span())?;
         return Ok(quote! { #out.src(#src) });
     }
     // T5.3: a <text> with children is one paragraph. The string children

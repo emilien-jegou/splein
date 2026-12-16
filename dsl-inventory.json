@@ -10,7 +10,7 @@
     { "name": "text", "item": "text", "kinds": ["text"], "main_track": null },
     { "name": "img", "item": "img", "kinds": ["leaf", "image"], "main_track": null },
     { "name": "image", "item": "img", "kinds": ["leaf", "image"], "main_track": null },
-    { "name": "svg", "item": "svg", "kinds": ["leaf", "raw-text", "bakes-markup", "image"], "main_track": null },
+    { "name": "svg", "item": "svg", "kinds": ["leaf", "raw-text", "markup", "image"], "main_track": null },
     { "name": "video", "item": "video", "kinds": ["leaf", "image"], "main_track": null },
     { "name": "vec", "item": "vec", "kinds": ["leaf"], "main_track": null },
     { "name": "portal", "item": "dsl::portal", "kinds": ["runtime"], "main_track": null },

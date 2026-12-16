@@ -87,14 +87,17 @@ fn the_two_spellings_of_the_image_share_one_item() {
 }
 
 /// The parser is told which tags hold raw text before it parses; the list is the table's, and `<svg>`
-/// is the only markup the elements bake — the run element's body is RSX (it holds `<span>`s), which
-/// is why it is not on this list.
+/// is the only markup the elements take verbatim — the run element's body is RSX (it holds `<span>`s),
+/// which is why it is not on this list.
 #[test]
 fn the_raw_text_list_is_the_table() {
     let raw: Vec<_> = raw_text_tags().collect();
     assert_eq!(raw, ["svg"], "an `<svg>` body is markup, a `<text>` body is not");
-    assert!(bakes_markup_tag("svg"));
-    assert!(!bakes_markup_tag("text"), "a run of text is not markup to bake");
+    assert!(markup_tag("svg"));
+    assert!(
+        !markup_tag("text"),
+        "a run of text is not a document to parse"
+    );
 }
 
 /// A portal is the one tag that answers in the runtime crate.

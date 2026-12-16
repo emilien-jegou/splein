@@ -4820,15 +4820,14 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "resvg",
  "riode-grammar",
  "riode-macro-support",
  "riode-primitives-grammar",
  "riode-primitives-image-task",
  "riode-rsx",
+ "riode-svg",
  "riode-vocabulary",
  "syn 2.0.119",
- "tiny-skia",
 ]
 
 [[package]]

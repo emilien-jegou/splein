@@ -106,11 +106,14 @@ pub fn Remote() -> impl IntoElement {
 | `fill` (also `stretch`) | `fill` — distorts to the box |
 | `none` (also `native`) | `none` — paints at its own size |
 
-`tint` is a multiply: white is the identity, and anything else modulates every pixel. A white-on-transparent icon takes the theme's ink; a photograph takes the arithmetic, which is what you asked for and not always what you wanted.
+`tint` is a multiply: white is the identity, and anything else modulates every pixel. A photograph takes the arithmetic, which is what you asked for and not always what you wanted.
 
 ```rust
-<img src="icon.svg" w=16 h=16 fit="contain" tint=Color::hex(0x9CA3AF) />
+<img src="./avatar.png" w=48 h=48 tint=Color::hex(0x9CA3AF) />          // modulated pixels
+<svg src="icon.svg" w=16 h=16 tint=Color::hex(0x9CA3AF) />              // the icon's currentColor
 ```
+
+A vector is not a picture. `<svg>` draws the document's own curves — sharp at every size, and no re-bake per colour — so its `tint` is what the file's `currentColor` resolves to rather than a multiply over pixels. An `.svg` handed to `<img>` is a compile error for exactly that reason: drawing it as a picture would mean rasterizing it at build time, and the icon would be wrong at every size but the baked one.
 
 ## A picture takes the box's paint props
 

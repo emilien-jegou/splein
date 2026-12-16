@@ -103,6 +103,9 @@ pub use riode_primitives::{DragAxis, DragSpec, DragValue};
 #[cfg(feature = "a11y")]
 pub use riode_core::a11y::{atspi_host, AtspiHost};
 pub use riode_primitives_macros::bake_src;
+/// The asset macros the lowering emits by absolute path: a document for `<svg>`, and a bitmap for
+/// every leaf that draws pixels. Both read the file while compiling and ship it as data.
+pub use riode_primitives_macros::{include_image, include_svg};
 /// `#[derive(Props)]` — a component's own attribute record, one field per attribute.
 ///
 /// `#[prop(grammar = …)]` on a field names the string form it parses; a single ident is one of

@@ -3,7 +3,6 @@
 use super::icons::AppIcons;
 use riode::prelude::*;
 use riode::paint::props::{fill, rounded};
-use riode::scene::ImageSource;
 
 pub fn render_inspector(icons: &AppIcons) -> Element {
     view! {
@@ -34,8 +33,8 @@ pub fn render_inspector(icons: &AppIcons) -> Element {
                 <col w="fill" mx=16 mt=16 gap=14.0>
                     <text fs=13.0 fw=500u16 color=Color::BLACK>"Details"</text>
                     {key_value("Font name", "UniversalSans-Regular", None)}
-                    {key_value("Designer", "Jhon Batista", Some(&icons.link))}
-                    {key_value("Publisher", "BatistaCorp", Some(&icons.link))}
+                    {key_value("Designer", "Jhon Batista", Some(icons.link))}
+                    {key_value("Publisher", "BatistaCorp", Some(icons.link))}
                 </col>
                 <g
                     w="fill"
@@ -89,10 +88,10 @@ fn tab(label: &'static str, active: bool) -> Element {
     .into_element()
 }
 
-fn key_value(key: &'static str, val: &'static str, icon: Option<&ImageSource>) -> Element {
+fn key_value(key: &'static str, val: &'static str, icon: Option<&'static str>) -> Element {
     // A plain argument, not live state: the icon is chosen once, so a value is the right shape here.
     let icon_child = match icon {
-        Some(icon) => view! { <img src=icon.clone() w=10 h=10 /> }.into_element(),
+        Some(icon) => view! { <svg src=icon w=10 h=10 /> }.into_element(),
         None => view! { <g /> }.into_element(),
     };
     view! {

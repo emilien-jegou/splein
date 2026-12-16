@@ -83,11 +83,14 @@ written rather than queued.
     split one story.
   - [!] If files ever join the clipboard, the payload section stops saying "text or a picture" in three
     places on that page.
-  - [ ] The SVG page, from `svg.md`: `<svg viewBox=…>` with inline markup or `include_svg!`, the one
-    rule a reader needs — a document SVG is painted as curves, so it is sharp at any size and takes the
-    app's tint through `currentColor` — and the list of what is *not* in it (gradients, clip paths,
-    filters, `<text>`, in-document animation), each with the one-line reason. Waits on `<svg>` landing,
-    because half of the page is currently a behaviour the tree does not have.
+  - [ ] The SVG page, from `svg.md`: the tag has landed, so the page is writable from the tree.
+    `<svg src=…>` for a file and an inline body for the small mark (which needs literal `w=`/`h=`, since
+    they are the document's `viewBox`), the one rule a reader needs — a document SVG is painted as
+    curves, so it is sharp at any size and the pen scales with the box — how `tint` is `currentColor`
+    rather than a multiply (and why `<img src="x.svg">` is a compile error naming `<svg>`), and the list
+    of what is *not* in it yet (gradients, clip paths, masks, a group's `opacity`, filters, `<text>`,
+    in-document animation), each with the one-line reason. It also owes the test that pins the claim:
+    `svg_tests::a_bigger_box_draws_the_same_picture_bigger`.
   - [ ] The plane page, from `canvas.md`, and now the first item in this queue because its feature has
     landed: `<plane camera=…>` with `navigation=`, `<node x= y=>` in world units, and the one rule a
     reader needs — everything inside is projected, everything outside is ordinary layout, so

@@ -72,6 +72,16 @@ impl Transform {
         self.a == 1.0 && self.b == 0.0 && self.c == 0.0 && self.d == 1.0
     }
 
+    /// How much bigger this transform makes a length: the square root of its area scale.
+    ///
+    /// The exact factor for a uniform scale or a rotation, and the closest a single number can give
+    /// for a skew or a non-uniform one. It is what a scalar length riding a transform needs — a stroke
+    /// width, a dash span — because the geometry around it has already been multiplied.
+    #[inline]
+    pub fn extent(&self) -> f32 {
+        (self.a * self.d - self.b * self.c).abs().sqrt()
+    }
+
     #[inline(always)]
     pub fn transform_point(&self, p: Point) -> Point {
         // Fast path: the common UI case (scroll offsets, placements, pure

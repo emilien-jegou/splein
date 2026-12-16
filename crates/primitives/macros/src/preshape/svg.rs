@@ -1,156 +1,124 @@
-// Responsibility: Build-time SVG parsing, scale rasterization, and static pixel baking.
+// Responsibility: Reading SVG markup at expansion time and handing it to the engine as text.
+
+//! An SVG is a *document*, not a picture: the compiler reads the file, refuses a malformed one while
+//! the author is still looking at their `src=`, and passes the markup on as a `&'static str`. The
+//! element parses it once at build and paints the paths (`crates/core/riode-svg`,
+//! `primitives/src/svg.rs`) — nothing here rasterizes, and nothing here needs a rasterizer.
+//!
+//! Validation runs **our own** parser, not a second opinion: the same `SvgTree::parse` the element
+//! calls, so a file that compiles is a file that draws.
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::{parse::Parser, punctuated::Punctuated, Lit, Token};
 
-use maio_macro_support::{fit_within, read_asset, resolve_asset};
+use maio_macro_support::{read_asset, resolve_asset};
 
 use super::diagnostic::{input_span, warn};
-use super::image::bake_image;
 use super::track::{track_dependencies, track_intended};
-use super::util::{bytes_literal, empty_image_source, BakedAsset};
 
-/// Rasterize an SVG at expansion time and embed the pixels.
-///
-/// Vectors are the one source that cannot go through the journal yet: the
-/// compiler has a raster processor for `image:rasterize`, not for SVG, so a
-/// runtime re-bake has nothing to call. Rasterizing here keeps `from_static_rgba8`
-/// correct; registering a `svg:rasterize` task is what would move it into the
-/// pipeline with the rasters.
-pub(crate) fn bake_svg(
-    rel_path: &str,
-    target_w: Option<f32>,
-    target_h: Option<f32>,
-    span: proc_macro::Span,
-) -> syn::Result<BakedAsset> {
+/// The markup of `rel_path`, as a `&'static str` the element can parse.
+pub(crate) fn svg_markup(rel_path: &str, span: proc_macro::Span) -> syn::Result<TokenStream2> {
     let resolved = match resolve_asset(rel_path) {
         Ok(resolved) => resolved,
         Err(missing) => {
             warn(span, &missing.to_string());
             track_intended(&missing.intended);
-            return Ok(placeholder(target_w, target_h));
+            return Ok(empty());
         }
     };
-
     let asset = match read_asset(resolved) {
         Ok(asset) => asset,
         Err(err) => {
             warn(span, &format!("could not read `{rel_path}`: {err}"));
-            return Ok(placeholder(target_w, target_h));
+            return Ok(empty());
         }
     };
-
     let source = std::str::from_utf8(asset.bytes()).map_err(|_| {
         syn::Error::new(span.into(), format!("SVG `{rel_path}` is not UTF-8"))
     })?;
-
-    let baked = render_markup(source, target_w, target_h, span.into(), &format!("`{rel_path}`"))?;
+    let tokens = markup_literal(source, span.into(), &format!("`{rel_path}`"))?;
     track_dependencies(&[asset.abs()]);
-    Ok(baked)
+    Ok(tokens)
 }
 
-/// Bakes inline `<svg>…</svg>` markup written verbatim in a view (T4.1) —
-/// the same rasterization an `include_svg!` file goes through.
-pub(crate) fn bake_svg_markup(
-    markup: &str,
-    target_w: Option<f32>,
-    target_h: Option<f32>,
+/// The body of an inline `<svg>` written verbatim in a view, as a whole document.
+///
+/// The author writes the document's *contents* — its paths and groups — because a raw-text body cannot
+/// contain its own `</svg>`: the parser stops there, and a nested root would be truncated at the inner
+/// tag. So the root is stated here, with the tag's own box as the coordinate system, which is the one
+/// thing the body cannot say about itself.
+pub(crate) fn inline_markup(
+    body: &str,
+    width: f32,
+    height: f32,
     span: proc_macro2::Span,
-) -> syn::Result<BakedAsset> {
-    render_markup(markup, target_w, target_h, span, "inline svg")
+) -> syn::Result<TokenStream2> {
+    let document = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">{body}</svg>"#
+    );
+    markup_literal(&document, span, "inline svg")
 }
 
-/// Parses SVG markup, rasterizes it at the target size, and bakes the pixels.
-fn render_markup(
-    source: &str,
-    target_w: Option<f32>,
-    target_h: Option<f32>,
-    span: proc_macro2::Span,
-    label: &str,
-) -> syn::Result<BakedAsset> {
-    let tree = resvg::usvg::Tree::from_str(source, &resvg::usvg::Options::default())
-        .map_err(|err| {
-            syn::Error::new(
-                span,
-                format!("SVG parse failed for {label}: {err}"),
-            )
-        })?;
-
-    let (orig_w, orig_h) = (tree.size().width(), tree.size().height());
-    if !(orig_w > 0.0 && orig_h > 0.0) {
+/// `markup` validated, then emitted as the string literal it is.
+///
+/// The parse is thrown away on purpose. Emitting the parsed tree as code would mean kilobytes of path
+/// data per icon in the expansion, and the element parses once per *build*, which is not a cost a
+/// frame pays — so the parse here buys the diagnostic and nothing else.
+fn markup_literal(source: &str, span: proc_macro2::Span, label: &str) -> syn::Result<TokenStream2> {
+    if source.trim().is_empty() {
         return Err(syn::Error::new(
             span,
-            format!("SVG {label} has zero size"),
+            format!("SVG {label} has no markup in it"),
         ));
     }
-
-    let (width, height) = fit_within((orig_w, orig_h), (target_w, target_h));
-    let mut pixmap = tiny_skia::Pixmap::new(width, height).ok_or_else(|| {
-        syn::Error::new(
-            span,
-            format!("SVG {label} pixmap allocation failed at {width}x{height}"),
-        )
+    riode_svg::SvgTree::parse(source).map_err(|err| {
+        syn::Error::new(span, format!("SVG parse failed for {label}: {err}"))
     })?;
-
-    resvg::render(
-        &tree,
-        tiny_skia::Transform::from_scale(width as f32 / orig_w, height as f32 / orig_h),
-        &mut pixmap.as_mut(),
-    );
-
-    let bytes = bytes_literal(pixmap.data());
-    Ok(BakedAsset {
-        tokens: quote!(::riode::scene::ImageSource::from_static_rgba8(#width, #height, #bytes)),
-    })
+    let tokens = syn::LitStr::new(source, span);
+    Ok(quote!(#tokens))
 }
 
-fn placeholder(target_w: Option<f32>, target_h: Option<f32>) -> BakedAsset {
-    let (w, h) = fit_within((1.0, 1.0), (target_w, target_h));
-    BakedAsset {
-        tokens: empty_image_source(w, h),
-    }
+/// What a document that could not be found expands to: no markup, so the element paints nothing rather
+/// than the build failing over an asset the author is still writing.
+fn empty() -> TokenStream2 {
+    let empty = syn::LitStr::new("", proc_macro2::Span::call_site());
+    quote!(#empty)
 }
 
+/// `include_svg!("assets/icon.svg")` — the document, as markup the element parses.
+///
+/// The size it is drawn at is the *view's* business (`w=`, `h=`), never this macro's: a vector has no
+/// baked size, so a width here would be a number with nowhere to go.
 pub(crate) fn include_svg_impl(input: proc_macro::TokenStream) -> syn::Result<TokenStream2> {
     let span = input_span(&input);
     let parser = Punctuated::<Lit, Token![,]>::parse_terminated;
     let args: Vec<Lit> = parser.parse(input)?.into_iter().collect();
-    if args.len() != 3 {
-        return Err(syn::Error::new(
-            span.into(),
-            "expected include_svg!(\"assets/path.svg\", WIDTH, HEIGHT)",
-        ));
-    }
-    let path = match &args[0] {
-        Lit::Str(s) => s.value(),
-        _ => {
+    let path = match args.first() {
+        Some(Lit::Str(s)) => s.value(),
+        Some(other) => {
             return Err(syn::Error::new_spanned(
-                &args[0],
+                other,
                 "first argument must be the SVG path string",
             ))
         }
+        None => String::new(),
     };
-    let int_arg = |lit: &Lit, what: &str| -> syn::Result<u32> {
-        match lit {
-            Lit::Int(v) => v.base10_parse::<u32>().map_err(|_| {
-                syn::Error::new_spanned(lit, format!("{what} must be a positive integer"))
-            }),
-            _ => Err(syn::Error::new_spanned(
-                lit,
-                format!("{what} must be a positive integer"),
-            )),
-        }
-    };
-    let (w, h) = (int_arg(&args[1], "width")?, int_arg(&args[2], "height")?);
-    let baked = bake_svg(&path, Some(w as f32), Some(h as f32), span)?;
-    Ok(baked.tokens)
+    if args.len() > 1 {
+        return Err(syn::Error::new(
+            span.into(),
+            "include_svg! takes a path and nothing else — an SVG is drawn at whatever size its box \
+             is, so a width here has nowhere to go: state `w=`/`h=` on the `<svg>` instead",
+        ));
+    }
+    svg_markup(&path, span)
 }
 
-/// `bake_src!("path")` / `bake_src!("path", w, h)` — the string-literal `src=`
-/// bridge emitted by the generic `view!` lowering. Extension-dispatched:
-/// `.svg` rasterizes, anything else decodes. Target dims are optional and
-/// only forwarded when the element declared literal `w` *and* `h`.
+/// `bake_src!("path")` / `bake_src!("path", w, h)` — the string-literal `src=` bridge emitted by the
+/// generic `view!` lowering for a leaf that draws *pixels*.
+///
+/// An `.svg` is refused by name: `<img>` draws a bitmap, and a document handed to it would have to be
+/// rasterized at build time — which is the shortcut the `<svg>` tag exists to remove.
 pub(crate) fn bake_src_impl(tokens: proc_macro::TokenStream) -> syn::Result<TokenStream2> {
     let span = input_span(&tokens);
     let parser =
@@ -168,10 +136,13 @@ pub(crate) fn bake_src_impl(tokens: proc_macro::TokenStream) -> syn::Result<Toke
         };
     let (path, target_w, target_h) = Parser::parse2(parser, tokens.into())?;
 
-    let baked = if path.value().to_ascii_lowercase().ends_with(".svg") {
-        bake_svg(&path.value(), target_w, target_h, span)?
-    } else {
-        bake_image(&path.value(), target_w, target_h, span)?
-    };
+    if path.value().to_ascii_lowercase().ends_with(".svg") {
+        return Err(syn::Error::new_spanned(
+            &path,
+            "a `.svg` is a document, not a bitmap: `<img>` would have to rasterize it at build time \
+             and the icon would be wrong at every other size. Use `<svg src=\"…\"/>`.",
+        ));
+    }
+    let baked = super::image::bake_image(&path.value(), target_w, target_h, span)?;
     Ok(baked.tokens)
 }

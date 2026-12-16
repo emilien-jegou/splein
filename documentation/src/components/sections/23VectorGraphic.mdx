@@ -128,13 +128,13 @@ pub fn Page() -> impl IntoElement {
 
 ## `<vec>` or `<svg>`?
 
-`<svg>` bakes its markup to pixels at build time and cannot be recoloured per path. `<vec>` stays a path, so `fill` and `stroke` follow a signal, and its stroke dashes and morphs. For an icon that ships once, `<svg>` is cheaper; for anything the theme or a signal touches, `<vec>`.
+Both are paths, and neither is a bitmap. `<svg>` takes a whole *document* — its `<g>` transforms, its `viewBox`, the paints the file states — and draws every shape in it; `<vec>` takes one `d` string and nothing else, so its `fill` and `stroke` are props that follow a signal, and its stroke dashes and morphs. Use `<svg>` for a vendored icon file, whose markup you want to keep as written; use `<vec>` for geometry the app itself decides, which it then recolours and animates clause by clause.
 
 ## An icon that arrives at run time
 
-`<svg>` is compiled: the markup you write is parsed and rasterized while the crate builds, and the
-pixels go into the binary. That is wrong for an icon an API served, or a logo a user uploaded — those
-are not known when the crate compiles.
+`<svg src="…">` is compiled: the file is read while the crate builds and its text shipped inside the
+binary. That is wrong for an icon an API served, or a logo a user uploaded — those are not known when
+the crate compiles.
 
 For those, `riode-toolkit-svg` rasterizes markup the app already has:
 
@@ -161,7 +161,8 @@ run-time SVG is a picture, and a picture is `<image>`. Three facts worth knowing
   initials, whatever your app does with a missing icon.
 
 It is a separate crate because it costs `resvg` and `tiny-skia` in your binary, and most apps never
-need it. An app that only bakes icons at build time links neither.
+need it: `<svg>` draws a document with the engine's own path renderer, so an app that ships icons
+compiled in links neither rasterizer.
 
 ## The one that bites
 

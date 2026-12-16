@@ -37,6 +37,11 @@ pub fn Page() -> GroupElement {
                 <svg src="assets/HugeiconsAbacus.svg" />
                 <svg src="assets/HugeiconsAiImage.svg" />
                 <svg src="assets/HugeiconsAirplaneTakeOff02.svg" />
+                // The same box, drawn from a body instead of a file: `w=`/`h=` are the body's
+                // coordinate system (its `viewBox`), so the two paths below are in 24-unit space.
+                <svg w=24 h=24 tint=0xE4E4E7>
+                    <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                </svg>
             </row>
         </col>
     }

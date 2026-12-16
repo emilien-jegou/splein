@@ -55,7 +55,11 @@ pub fn leaf_element(input: TokenStream) -> TokenStream {
     }
 }
 
-/// Build-time SVG rasterization: `include_svg!("icon.svg", 64, 64)`.
+/// A document, as markup the `<svg>` element parses: `include_svg!("icon.svg")`.
+///
+/// The file is read and validated while compiling — a malformed document is a build error on this
+/// line — and what ships is the text. Nothing is rasterized: the size a vector draws at is its box's.
+/// The path is relative to the crate root, the same resolution `include_image!` uses.
 #[proc_macro]
 pub fn include_svg(tokens: TokenStream) -> TokenStream {
     match preshape::include_svg_impl(tokens) {
@@ -73,10 +77,12 @@ pub fn include_image(tokens: TokenStream) -> TokenStream {
     }
 }
 
-/// Bakes a string-literal asset path at its natural size, dispatched by
-/// extension (`.svg` rasterized, anything else decoded). The `view!` lowering
-/// emits this for `src="assets/…"`; explicit sizing belongs to the element's
-/// own `w`/`h`, never to the macro.
+/// Decodes a string-literal bitmap path at its natural size. The `view!` lowering emits this for
+/// `src="assets/…"` on a leaf that draws pixels; explicit sizing belongs to the element's own `w`/`h`,
+/// never to the macro.
+///
+/// A `.svg` is refused by name: an image leaf would have to rasterize it at build time, and `<svg>`
+/// is the tag that draws a document instead.
 #[proc_macro]
 pub fn bake_src(tokens: TokenStream) -> TokenStream {
     match preshape::bake_src_impl(tokens) {

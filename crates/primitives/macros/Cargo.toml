@@ -15,8 +15,9 @@ quote = "1"
 syn = { version = "2", features = ["full"] }
 proc-macro-crate = "3.5.0"
 riode-rsx = { path = "../rsx", version = "0.12.1-riode.2" }
-resvg = "0.42"
-tiny-skia = "0.11"
+# The parse an SVG is validated with at expansion time — the same one the element runs at build, so a
+# file that compiles is a file that draws. No rasterizer is linked here: nothing is baked to pixels.
+riode-svg = { path = "../../core/riode-svg", version = "0.2.0" }
 image = { version = "0.25", default-features = true }
 
 # Grammar text layer: this crate owns the span, the grammar crates own the grammar.

@@ -1,14 +1,13 @@
 # SVG: the engine draws it, not the compiler
 
-**The row this answers, 2026-12-29.** `<svg>` exists and is not an SVG renderer: the tag lowers to
-`image::ImageElement`, the markup is rasterized at expansion time (`preshape/svg.rs::bake_svg`,
-`resvg 0.42`), and the pixels ride `ImageSource::from_static_rgba8`. So an icon is a bitmap: it blurs
-the moment the box stops being exactly the size it was baked at, and a DPR that is not an integer
-blurs it at every size. What a view author expects — `<svg viewBox="0 0 24 24"><path d="…"/></svg>`
-painted as curves — has never existed. **The owner's verdict, 2026-12-29: this is critical, and
-"perfect" is the target** — not a subset that happens to cover icons.
+**The row this answers, 2026-12-29.** **The owner's verdict: this is critical, and "perfect" is the
+target** — not a subset that happens to cover icons. The first half landed 2026-12-30: `<svg>` is
+`SvgElement`, the markup ships as a `&'static str` (a file through `include_svg!`, or an inline body
+wrapped in the root it cannot state itself), the element parses it once at build, and one `DrawPath`
+per shape carries the geometry under the node's box. Nothing rasterizes and the macro crate links no
+rasterizer. What remains is the paint vocabulary a document can use and the scene cannot yet draw.
 
-Three things are already true and this plan is built on them:
+Four things are already true and this plan is built on them:
 
 - **The scene can draw a path.** `<vec>` stamps one `SceneCommand::DrawPath { rect, path, fill, stroke }`
   (`primitives/src/vector.rs:53`), tessellated by `foundation/path/triangulate.rs`. A multi-shape SVG is
@@ -18,34 +17,13 @@ Three things are already true and this plan is built on them:
 - **The parse exists.** `crates/core/riode-svg` flattens a document to `SvgTree { width, height,
   shapes }` — `usvg` for the parse (text and font discovery off), our own types at the boundary, one
   `SvgShape` per painted path in paint order, each already through the parser's accumulated
-  `abs_transform`. 6 tests: a stroke-only icon paints no fill, the box is the document's, a `<g>`
-  transform reaches its children, a `<circle>` becomes a path, an arc-bearing `d` is a curve.
+  `abs_transform`, every stroke length through the same transform's `extent()`.
+- **The element measured it.** `primitives/src/svg.rs` paints a document in a 24-pt box and in a
+  96-pt one with the geometry *and* the pen scaled fourfold, so the picture is identical at both
+  sizes — `svg_tests::a_bigger_box_draws_the_same_picture_bigger`, through the built leaf. A bitmap
+  could not answer that test at all.
 
 ## p1
-
-- [ ] 🧭 **`<svg>` stops being an image** — the tag loses `IMAGE | BAKES_MARKUP` and becomes a leaf
-  whose value is an `Arc<SvgTree>`; inline markup is parsed at expansion time (compile-time cost, zero
-  runtime parse), `include_svg!("…")` parses the same way, and both paint one `DrawPath` per shape under
-  the node's box, honouring `fit` and `tint`.
-  - Why: this is the feature. A rasterized icon is wrong at every size but the baked one, and it cannot
-    take a tint without a per-tint bake.
-  - Where: `primitives/src/svg.rs` (element and paint), `primitives/macros/src/preshape/svg.rs` (inline
-    and `include_svg!` lowering), the tag table row, `primitives/vocabulary/src/props/table.rs`.
-  - Gate: an inline `<svg viewBox="0 0 24 24">` paints inside a 24-pt box and again inside a 96-pt box
-    with the stroke still 1.5 pt — resolution independence, measured through `frame.draw_calls` and the
-    painted rect; `include_svg!` of the same file yields the same tree; the demo's five marks come from
-    files and `icons.rs` is gone.
-  - Needs: landed — `riode-svg`.
-
-  ```rust
-  // before — a bitmap of the file, baked at one size, in one colour
-  <svg src=include_svg!("assets/trash.svg", 24, 24) w=24 h=24 />
-
-  // after — the markup itself, painted as curves
-  <svg viewBox="0 0 24 24" w=24 h=24 tint=on_surface>
-    <path d="M18.85 16.37L19.5 6H4.5l.648 10.37C5.31 19.04 5.4 20.37 6.26 21.19…" />
-  </svg>
-  ```
 
 - [ ] 🧭 **A round join** — `PathStroke` gains `join: Join { Miter, Round, Bevel }`, and the tessellator
   draws a round join as a fan at the vertex, keeping the mitre-with-bevel default.
@@ -61,18 +39,19 @@ Three things are already true and this plan is built on them:
 
 ## p2
 
-- [ ] 🧭 **Inheritance, `currentColor`, and `opacity` at the element** — the element's `tint` reaching a
-  document that says `currentColor`, `fill="none"` as an absence rather than a transparent paint, and
-  `opacity` on a shape folding into its colour's alpha rather than into its width.
-  - Why: every vendored icon set is `currentColor` plus `fill="none"`; without both, a `<svg>` is a
-    picture with the app's colours baked out of it.
-  - Note: `usvg 0.42` has no `current_color` option, so the resolution is a rewrite of the markup's
-    `currentColor` **in one place** before the parse, and the test is that a `currentColor` file with a
-    tint paints the tint.
-  - Where: `riode-svg` (the rewrite, and the alpha fold), `primitives/src/svg.rs` (the tint wire).
-  - Gate: a stroke-only file paints zero fill ops; `<svg tint=…>` on a `currentColor` file changes the
-    painted colour; `opacity="0.5"` halves the alpha rather than the width.
-  - Needs: `<svg>`.
+- [ ] 🧭 **A group's `opacity`** — `opacity=` on a `<g>` or a shape is dropped by the flattening, which
+  reads the fill's and the stroke's own opacity but never the group's.
+  - Why: a document that fades a layer paints it at full strength, and folding the number into each
+    shape's alpha instead would be wrong in the other direction: two overlapping shapes at 0.5 as a
+    *group* composite once, and as two shapes composite twice.
+  - Note: `usvg` keeps it on the `Group`, which is why the flat list cannot carry it — the honest fix
+    is an opacity on the ops a group scoped, i.e. the same layer capability a box's `opacity=` has.
+  - Where: `riode-svg` (the walk, and a group on the shape list), `scene/command.rs` and the sink.
+  - Gate: a two-shape group at `opacity="0.5"` paints the same pixels as the same group baked into
+    one path at half alpha (a probe samples the overlap), and one shape at 0.5 is half alpha.
+  - Needs: `<svg>` — landed.
+  - Landed already: an element's `tint` is what `currentColor` resolves to
+    (`SvgTree::parse_tinted`), and a shape's own `opacity` folds into its colour's alpha.
 
 - [ ] 🧭 **Gradients as a paint** — `linearGradient`/`radialGradient` resolved to a paint the scene can
   carry, for paths *and* boxes, since it is one capability and not two.
@@ -112,6 +91,42 @@ Three things are already true and this plan is built on them:
   - Gate: a `src=` icon paints the same ops as the inline one for the same file; a missing file is a
     diagnostic and an empty box, not a panic.
   - Needs: `<svg>`.
+
+- [ ] 🧭 **A document's ink reach** — the leaf reports no reach, so the outboard half of every stroke is
+  outside the node's bounds, and a partial repaint's scissor is the bounds.
+  - Why: a stroke ribbon is centred on its path, so half of it is always outside; a mark that touches
+    its own `viewBox` edge loses that half on every frame that repaints partially, which is the class
+    of defect `PathStroke::ink_reach` was added for on `<vec>`.
+  - Note: the number needs the *pen* (a document length) and the *scale* (a fact about the box), and
+    `PrimitiveShape::ink_reach` receives neither a box nor a scale. The fix is the trait's, not this
+    leaf's: a reach that can see the box.
+  - Where: `core/src/tree/kind.rs` (the trait signature), `primitives/src/svg.rs` (the answer),
+    every leaf that already answers 0.
+  - Gate: an icon whose path rides its own edge paints the same pixels after a partial repaint as
+    after a full one — the damage rect covers the painted extent, measured on the scene, not the eye.
+
+- [PENDING] 🧭 **`fill=none` as an absence** — `SceneCommand::DrawPath.fill` is a `Color`, so a shape
+  the file leaves unfilled paints a *transparent* fill: it tessellates, it costs an op, and it is a
+  paint that covers nothing.
+  - Why: an icon set is mostly strokes; today each of those shapes pays for a fill pass that draws
+    nothing. The type says `Color`, so the leaf cannot say "no fill" even though the parse can.
+  - Where: `scene/command.rs` (`fill: Option<Color>`), every sink that reads it, `primitives/src/svg.rs`
+    (the `unwrap_or(TRANSPARENT)` goes away), and `<vec>`, whose `fill` is a paint on a box.
+  - Gate: a stroke-only document emits **zero** fill rasterizations and paints the same pixels; a
+    path with both keeps both.
+  - Needs: the owner's sign-off — it changes a scene command every sink reads, which is a shared
+    surface rather than this feature's own.
+
+- [ ] 🧭 **A pen that is not round** — a stroke width is one number, so a non-uniform `scale` or a skew
+  (which turns a round pen into an ellipse) is approximated by the square root of the area scale.
+  - Why: `<g transform="scale(4 1)">` around a stroked path is legal SVG, and the approximation is
+    close for a mild scale and visibly wrong for a strong one — the mark keeps a pen too thin across
+    the axis the transform stretched.
+  - Where: `riode-svg::stroke_of` (where the approximation is stated), `PathStroke` (which would carry
+    a second width), the tessellator (an elliptical join), or — the exact route — a per-op transform
+    on the path command.
+  - Gate: a `scale(4 1)` stroke covers the ellipse the file asks for: the triangulated ribbon's extent
+    across the unstretched axis is `width`, across the stretched one `width × 4`.
 
 ## Deferred, with the reason
 

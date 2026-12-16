@@ -31,8 +31,9 @@ pub const LEAF: u16 = 2;
 pub const TEXT: u16 = 4;
 /// Its children are raw text rather than RSX, so the parser reads them verbatim.
 pub const RAW_TEXT: u16 = 8;
-/// A raw-text body is markup baked to pixels at expansion time (`<svg>`).
-pub const BAKES_MARKUP: u16 = 16;
+/// A raw-text body is a *document* the engine draws (`<svg>`): the markup is the element's value, not
+/// an image source, so `src="…"` reads the file as text and the element parses it.
+pub const MARKUP: u16 = 16;
 /// Resolved in the runtime crate, not in the elements crate.
 pub const RUNTIME: u16 = 32;
 /// A component record: a props record, a builder, and an `*_attr` dispatch.
@@ -49,7 +50,7 @@ pub const VIEWPORT: u16 = 512;
 pub struct Tag {
     /// The tag as written, kebab where the tag is kebab.
     pub name: &'static str,
-    /// The category flags: `GROUP`, `LEAF`, `TEXT`, `RAW_TEXT`, `BAKES_MARKUP`, `RUNTIME`,
+    /// The category flags: `GROUP`, `LEAF`, `TEXT`, `RAW_TEXT`, `MARKUP`, `RUNTIME`,
     /// `COMPONENT`, `IMAGE`, `AXIS_PRESET`, `VIEWPORT`.
     ///
     /// Read directly by `schema::inventory`, which renders the row rather than asking a question of
@@ -88,7 +89,10 @@ pub static TAGS: &[Tag] = &[
     tag!("text", TEXT, "text"),
     tag!("img", LEAF | IMAGE, "img"),
     tag!("image", LEAF | IMAGE, "img"),
-    tag!("svg", LEAF | IMAGE | RAW_TEXT | BAKES_MARKUP, "svg"),
+    // `<svg>` keeps the image vocabulary because it takes the same three words — `src`, `fit`, `tint`
+    // — and answers them differently: the source is a document, the fit lands its own box in this one,
+    // and the tint is what `currentColor` resolves to.
+    tag!("svg", LEAF | IMAGE | RAW_TEXT | MARKUP, "svg"),
     // `<video>` is the image leaf under a clip's name: pixels, no children, and a player's frames as
     // one live handle. Playback is the handle's, so the tag carries no playback state.
     tag!("video", LEAF | IMAGE, "video"),
@@ -115,7 +119,7 @@ pub fn kinds(tag: &Tag) -> impl Iterator<Item = &'static str> {
         (LEAF, "leaf"),
         (TEXT, "text"),
         (RAW_TEXT, "raw-text"),
-        (BAKES_MARKUP, "bakes-markup"),
+        (MARKUP, "markup"),
         (RUNTIME, "runtime"),
         (COMPONENT, "component"),
         (IMAGE, "image"),
@@ -197,8 +201,8 @@ pub fn raw_text_tag(name: &str) -> bool {
 }
 
 /// Whether the tag's raw-text body is markup baked at expansion time.
-pub fn bakes_markup_tag(name: &str) -> bool {
-    has(name, BAKES_MARKUP)
+pub fn markup_tag(name: &str) -> bool {
+    has(name, MARKUP)
 }
 
 /// Whether the tag resolves in the runtime crate rather than the elements crate.

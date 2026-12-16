@@ -78,6 +78,21 @@ fn a_group_transform_reaches_its_children() {
 }
 
 #[test]
+fn a_scaled_group_scales_the_pen_with_the_shape() {
+    // A stroke width is a length in the path's own units, so the transform that doubles the geometry
+    // doubles the pen. Leaving the width alone draws a shape twice the size with half the outline,
+    // which is the visible difference between a vendor icon and a copy of it.
+    let big = SvgTree::parse(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+             <g transform="scale(2)"><path d="M2 2L10 10" fill="none" stroke="#fff" stroke-width="1.5"/></g>
+           </svg>"##,
+    )
+    .expect("parses");
+    let width = big.shapes[0].stroke.as_ref().expect("stroke").width;
+    assert!((width - 3.0).abs() < 1e-4, "pen came out {width}");
+}
+
+#[test]
 fn a_filled_shape_keeps_its_colour_and_drops_its_stroke() {
     let tree = SvgTree::parse(
         r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">

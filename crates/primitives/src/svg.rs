@@ -1,37 +1,127 @@
-// Single responsibility: Tag-namespace entry for the `<svg>` view! tag.
-//
-// SVGs ship as build-time rasterized pixels (`include_svg!`), so the tag rides
-// the same retained image leaf as `<img>` — no separate element type, no
-// runtime SVG parsing. Default fit is `Contain`, the right semantics for icons.
+// Responsibility: Tag-namespace entry for the `<svg>` view! tag, and the document it paints.
+
+//! A document is drawn, not rasterized.
+//!
+//! The markup ships as text — a file's bytes straight from `include_svg!`, or the body of an inline
+//! `<svg>`, wrapped in the document root a raw-text body cannot write itself — and one parse turns it
+//! into the paths the scene paints
+//! ([`riode_svg::SvgTree`]). An icon is therefore resolution-independent and takes the app's ink:
+//! a bitmap would be wrong at every size but the baked one and would need a re-bake per tint.
+//!
+//! The parse happens **once per build, at run time**, not at expansion: the document is validated
+//! while compiling (so a malformed file is a build error on the author's own `src=`), but the tree
+//! read from a *hand-written* `.src(…)` string still has to be parsed somewhere, and one parse per
+//! element is cheaper than emitting the paths as generated code — an icon's `d` strings are kilobytes
+//! of tokens apiece.
 
 use std::sync::Arc;
 
-use crate::image::ImageElement;
-use riode_core::foundation::path::PathData;
+use riode_core::dsl::primitive::PrimitiveProps;
+use riode_core::foundation::path::{PathData, Segment};
 use riode_core::foundation::{
     Color, Constraints, ImageFit, IntrinsicSize, Point, Px, ResolvedRect, Transform,
 };
 use riode_core::scene::command::SceneCommand;
 use riode_core::scene::context::PaintContext;
+use riode_core::tree::{
+    MeasureCtx, NodeState, NodeStyle, PaintCall, PrimitiveAdapter, PrimitiveShape,
+};
+use riode_primitives_macros::LeafElement;
 
-/// `<svg>` lowers to `svg::build()`; `src=` fills it through `.src(...)`.
-pub fn build() -> ImageElement {
-    ImageElement {
-        props: riode_core::dsl::primitive::PrimitiveProps::default(),
-        source: None,
-        fit: ImageFit::Contain,
-        tint: Color::WHITE,
-        writes: Vec::new(),
+/// Literal syntax for the `fit` and `tint` properties under this tag's own name — the image
+/// vocabulary's one parser each, re-exported rather than written again.
+#[doc(hidden)]
+pub mod fit {
+    pub use crate::image::fit::__prop;
+}
+
+/// The colour half of [`fit`]'s pair.
+#[doc(hidden)]
+pub mod tint {
+    pub use crate::image::tint::__prop;
+}
+
+/// A document as a leaf: the markup, and how its box lands in this one.
+///
+/// `Contain` is the default fit because an icon is drawn at its own aspect and centred — the semantics
+/// of `preserveAspectRatio`'s `xMidYMid` default, which every generated icon file assumes.
+#[derive(Clone, LeafElement)]
+#[leaf_element(core = riode_core, tag)]
+pub struct SvgElement {
+    pub props: PrimitiveProps,
+    /// The document's own text, straight from `include_svg!` or from the tag's body. `None` is an
+    /// element with no document yet.
+    #[prop(default = None)]
+    pub markup: Option<&'static str>,
+    #[prop(default = ImageFit::Contain)]
+    pub fit: ImageFit,
+    /// The colour a `currentColor` in the document resolves to. White is the identity for a document
+    /// that states its own colours.
+    #[prop(default = Color::WHITE)]
+    pub tint: Color,
+}
+
+impl SvgElement {
+    /// States the document this box draws: a file's markup, or the body of an inline `<svg>`.
+    ///
+    /// The lowering supplies this from `src="…"` and from raw children alike, which is why it takes the
+    /// markup itself and not a path: by the time a leaf is built the file has been read.
+    pub fn src(mut self, markup: &'static str) -> Self {
+        self.markup = Some(markup);
+        self
+    }
+
+    /// How the document meets its box.
+    ///
+    /// A value, not a live prop: a fit is a fact about the document this leaf was built for, and a
+    /// signal of one would have to rebuild the leaf anyway.
+    pub fn fit(mut self, fit: impl Into<ImageFit>) -> Self {
+        self.fit = fit.into();
+        self
+    }
+
+    /// The colour a `currentColor` in the document resolves to.
+    pub fn tint(mut self, tint: impl Into<Color>) -> Self {
+        self.tint = tint.into();
+        self
+    }
+
+    /// Binds a `ref={...}` handle to this leaf: its rect, and its typed event channel.
+    pub fn bind_ref(mut self, handle: impl Into<riode_core::dsl::RefTarget>) -> Self {
+        self.props.set_ref(handle);
+        self
+    }
+
+    /// The document parsed and ready to paint.
+    ///
+    /// The size the leaf asks for is the document's own box, so `<svg>` with no `w`/`h` takes the
+    /// dimensions the file states. A `src` that fails to parse paints nothing and reports nothing: the
+    /// compiler has already validated every file the macros emitted, so this arm is reachable only by a
+    /// hand-written `.src(…)` string, and a picture-level blank is the right answer for it.
+    pub fn into_leaf(self) -> riode_core::dsl::primitive_def::PrimitiveDef {
+        let tree = self
+            .markup
+            .and_then(|markup| riode_svg::SvgTree::parse_tinted(markup, self.tint).ok())
+            .map(Arc::new);
+        let config = SvgConfig {
+            tree,
+            tint: self.tint,
+            fit: self.fit,
+        };
+        let mut def = riode_core::dsl::primitive_def::PrimitiveDef::new(PrimitiveAdapter::new(
+            SvgLeafShape,
+            config,
+        ));
+        def.props = self.props;
+        def
     }
 }
 
 /// A document, painted as the paths it is.
 ///
-/// The tag still lowers to an image today (`build()` returns the raster leaf); this is the vector half,
-/// reachable from code as `<svg>` becomes the same element. It is one leaf for the whole document
-/// because the document is one *thing*: its shapes share a viewBox, a paint order and — as the parse
-/// learns them — masks and clips, and splitting that across child nodes would make each of those a
-/// layout fact.
+/// One leaf for the whole document because the document is one *thing*: its shapes share a viewBox, a
+/// paint order and — as the parse learns them — masks and clips, and splitting that across child nodes
+/// would make each of those a layout fact.
 ///
 /// The sink draws a path **in its own units** through the node's transform and never stretches it onto
 /// the box (`command/sink.rs::path` reads `PlacedPath::path`, not `rect`), so the mapping from the
@@ -49,6 +139,21 @@ pub struct SvgConfig {
     pub fit: ImageFit,
 }
 
+/// Two documents are the same document when they are the *same* parse.
+///
+/// A tree is immutable, so identity is the honest comparison and it is free: re-parsing the same file
+/// yields a different `Arc`, and saying so is exactly right, because the values could differ.
+impl PartialEq for SvgConfig {
+    fn eq(&self, other: &Self) -> bool {
+        let same_tree = match (&self.tree, &other.tree) {
+            (Some(ours), Some(theirs)) => Arc::ptr_eq(ours, theirs),
+            (None, None) => true,
+            _ => false,
+        };
+        same_tree && self.tint == other.tint && self.fit == other.fit
+    }
+}
+
 impl SvgConfig {
     /// The intrinsic size: the document's own box, so a `<svg>` with no `w`/`h` asks for the size the
     /// file says it is.
@@ -59,7 +164,7 @@ impl SvgConfig {
         }
     }
 
-    fn paint(&self, ctx: &mut PaintContext<'_>, bounds: ResolvedRect) {
+    pub(crate) fn paint(&self, ctx: &mut PaintContext<'_>, bounds: ResolvedRect) {
         let Some(tree) = &self.tree else {
             return;
         };
@@ -67,6 +172,10 @@ impl SvgConfig {
             return;
         }
         let transform = self.placement(tree, bounds);
+        // A stroke's width, dash spans and phase are lengths in the document's units, so the same
+        // scale that moves the geometry moves the pen with it — at a 96-pt box an icon drawn at 24 is
+        // four times the size *and* four times the outline, which is what makes it the same picture.
+        let pen = transform.extent();
         for shape in &tree.shapes {
             ctx.command(SceneCommand::DrawPath {
                 rect: bounds,
@@ -74,7 +183,7 @@ impl SvgConfig {
                 // A missing fill is stated as transparent rather than skipped: the command's fill is a
                 // colour, not an option, so "no fill" is the sink's business until it takes one.
                 fill: shape.fill.unwrap_or(Color::TRANSPARENT),
-                stroke: shape.stroke,
+                stroke: shape.stroke.map(|stroke| stroke.scaled(pen)),
             });
         }
     }
@@ -115,12 +224,29 @@ impl SvgConfig {
     }
 }
 
+/// The scene half: a config that measures and paints itself.
+struct SvgLeafShape;
+
+impl PrimitiveShape for SvgLeafShape {
+    type Config = SvgConfig;
+
+    fn measure(
+        &self,
+        config: &Self::Config,
+        _style: &NodeStyle,
+        _state: &mut NodeState,
+        ctx: &MeasureCtx,
+    ) -> IntrinsicSize {
+        config.measure(ctx.constraints)
+    }
+
+    fn paint(&self, config: &Self::Config, input: PaintCall<'_, '_, '_, '_>) {
+        config.paint(input.ctx, input.bounds);
+    }
+}
+
 /// A path through `transform`, as a value the scene can hold.
-fn transformed(
-    path: &riode_core::foundation::path::PathData,
-    transform: Transform,
-) -> riode_core::foundation::path::PathData {
-    use riode_core::foundation::path::Segment;
+fn transformed(path: &PathData, transform: Transform) -> PathData {
     if transform == Transform::IDENTITY {
         return path.clone();
     }
@@ -151,123 +277,5 @@ fn transformed(
             Segment::Close => Segment::Close,
         })
         .collect();
-    riode_core::foundation::path::PathData { segments }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use riode_core::scene::SceneChunk;
-
-    /// A stroke-only icon beside a filled one: the two shapes a real file mixes, and the two cases the
-    /// paint has to tell apart.
-    const DOC: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-        <rect x="0" y="0" width="24" height="24" fill="#3366ff"/>
-        <path d="M2 2L22 22" stroke="#000" stroke-width="1.5" fill="none"/>
-    </svg>"##;
-
-    fn painted(fit: ImageFit, bounds: ResolvedRect) -> Vec<(Color, Option<f32>, f32)> {
-        let config = SvgConfig {
-            tree: Some(Arc::new(riode_svg::SvgTree::parse(DOC).expect("parses"))),
-            tint: Color::WHITE,
-            fit,
-        };
-        let mut chunk = SceneChunk::new(Default::default(), Point::ZERO);
-        let mut ctx = PaintContext::new(&mut chunk);
-        config.paint(&mut ctx, bounds);
-        chunk
-            .commands
-            .as_ref()
-            .iter()
-            .map(|command| match command {
-                SceneCommand::DrawPath {
-                    path, fill, stroke, ..
-                } => (
-                    *fill,
-                    stroke.as_ref().map(|s| s.width),
-                    path.bounds(0.01).map_or(0.0, |b| b.width),
-                ),
-                other => panic!("expected DrawPath, got {other:?}"),
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_document_paints_one_op_per_shape_in_the_boxs_own_units() {
-        // 24 units of viewBox into 48 points of box: every coordinate doubles, which is the whole
-        // resolution-independence claim — the geometry is scaled, not a baked bitmap of it.
-        let ops = painted(
-            ImageFit::Fill,
-            ResolvedRect {
-                x: 0.0,
-                y: 0.0,
-                width: 48.0,
-                height: 24.0,
-            },
-        );
-        assert_eq!(ops.len(), 2, "two shapes, two ops: {ops:?}");
-        assert!(
-            (ops[0].2 - 48.0).abs() < 0.01,
-            "the filled rect is {} wide in a 48-point box",
-            ops[0].2
-        );
-    }
-
-    #[test]
-    fn a_stroke_only_shape_keeps_its_stroke_and_no_fill() {
-        let ops = painted(
-            ImageFit::Fill,
-            ResolvedRect {
-                x: 0.0,
-                y: 0.0,
-                width: 24.0,
-                height: 24.0,
-            },
-        );
-        let stroke_only = &ops[1];
-        assert_eq!(stroke_only.1, Some(1.5), "the file's stroke width survives");
-        assert_eq!(
-            stroke_only.0,
-            Color::TRANSPARENT,
-            "`fill=\"none\"` painted a colour"
-        );
-    }
-
-    #[test]
-    fn contain_keeps_the_documents_aspect_and_centres_it() {
-        // A 24×24 document in a 48×24 box: `contain` is the 1:1 copy, so the geometry stays 24 wide and
-        // the leftover 24 points sit outside it rather than stretching the icon.
-        let ops = painted(
-            ImageFit::Contain,
-            ResolvedRect {
-                x: 0.0,
-                y: 0.0,
-                width: 48.0,
-                height: 24.0,
-            },
-        );
-        assert!((ops[0].2 - 24.0).abs() < 0.01, "contain stretched the icon");
-    }
-
-    #[test]
-    fn a_document_that_failed_to_parse_paints_nothing() {
-        let config = SvgConfig {
-            tree: None,
-            tint: Color::WHITE,
-            fit: ImageFit::Contain,
-        };
-        assert_eq!(config.measure(Constraints::UNCONSTRAINED).width.get(), 0.0);
-        let mut chunk = SceneChunk::new(Default::default(), Point::ZERO);
-        let mut ctx = PaintContext::new(&mut chunk);
-        config.paint(
-            &mut ctx,
-            ResolvedRect {
-                x: 0.0,
-                y: 0.0,
-                width: 24.0,
-                height: 24.0,
-            },
-        );
-        assert!(chunk.commands.as_ref().is_empty(), "a typo drew ink");
-    }
+    PathData { segments }
 }

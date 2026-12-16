@@ -1,6 +1,7 @@
 // Responsibility: Tests for the vector path model — parse, flatten, bounds.
 
-use super::{PathData, Segment, PathError};
+use super::{PathData, PathError, PathStroke, Segment};
+use crate::foundation::Color;
 
 const EPS: f32 = 1e-3;
 
@@ -149,4 +150,25 @@ fn an_empty_string_is_an_empty_path() {
     let path = PathData::parse("  ").expect("empty parses");
     assert!(path.segments.is_empty());
     assert!(path.bounds(0.1).is_none());
+}
+
+#[test]
+fn a_scaled_stroke_scales_every_length_it_holds() {
+    // A dashed pen at 2× is twice as wide and twice as far between marks: a pattern is a length
+    // along the path, so it cannot stay while the pen grows.
+    let stroke = PathStroke::new(1.5, Color::WHITE)
+        .dashed(&[4.0, 2.0])
+        .dash_offset(1.0)
+        .scaled(2.0);
+    close(stroke.width, 3.0, "width");
+    assert_eq!(stroke.pattern(), &[8.0, 4.0], "dash spans scale with the pen");
+    close(stroke.offset, 2.0, "phase");
+}
+
+#[test]
+fn a_stroke_through_a_collapsed_scale_is_left_alone() {
+    // Zero or a NaN is a degenerate transform, and multiplying by it erases the stroke instead of
+    // drawing a smaller one. The value is kept so the failure is a wrong width, not a missing mark.
+    let stroke = PathStroke::new(2.0, Color::WHITE).scaled(0.0);
+    close(stroke.width, 2.0, "a zero scale changed the width");
 }

@@ -102,6 +102,24 @@ impl PathStroke {
         self
     }
 
+    /// The same stroke drawn through a uniform scale.
+    ///
+    /// Every length in a stroke is a length *along the path* — the width, the dash spans and the
+    /// phase — so a path drawn at twice its size takes a stroke twice as wide with dashes twice as
+    /// long. Scaling the width alone would keep the pattern and double the pen, which is a different
+    /// stroke: an SVG document that is scaled keeps its look, and its dashes keep it too.
+    pub fn scaled(mut self, scale: f32) -> Self {
+        if !scale.is_finite() || scale <= 0.0 {
+            return self;
+        }
+        self.width *= scale;
+        for span in &mut self.dash {
+            *span *= scale;
+        }
+        self.offset *= scale;
+        self
+    }
+
     /// How far this stroke's ribbon paints outside its own path, in logical px.
     ///
     /// The ribbon is centred on the path, so half of it is always outside. A mitre reaches

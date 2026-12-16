@@ -37,7 +37,12 @@ pub struct SvgShape {
     /// The fill, with the shape's own opacity folded in. `None` is `fill="none"` — an absence, not a
     /// transparent paint: a transparent fill would still tessellate and still cover what is under it.
     pub fill: Option<Color>,
-    /// The stroke, with its own opacity folded in.
+    /// The stroke, with its own opacity folded in and every length already through the document's
+    /// transforms.
+    ///
+    /// A scalar width cannot state an *anisotropic* stroke — a non-uniform `scale` turns a round pen
+    /// into an ellipse — so that case is approximated by the square root of the area scale rather than
+    /// refused: a slightly wrong pen beats no mark at all, and the case is named in `roadmap/svg.md`.
     pub stroke: Option<PathStroke>,
 }
 
@@ -135,13 +140,14 @@ fn shape_of(path: &usvg::Path) -> Option<SvgShape> {
     if !path.is_visible() {
         return None;
     }
+    let transform = affine(path.abs_transform());
     let fill = path.fill().and_then(paint_of);
-    let stroke = path.stroke().and_then(stroke_of);
+    let stroke = path.stroke().and_then(|stroke| stroke_of(stroke, transform));
     if fill.is_none() && stroke.is_none() {
         return None;
     }
     Some(SvgShape {
-        path: Arc::new(outline(path, path.data())),
+        path: Arc::new(outline(path.data(), transform)),
         fill,
         stroke,
     })
@@ -151,11 +157,10 @@ fn shape_of(path: &usvg::Path) -> Option<SvgShape> {
 ///
 /// Baked rather than carried because the scene draws a path in its node's space: there is no per-op
 /// transform to hold one, and an affine map of béziers is exact — the curve stays the same curve. The
-/// stroke width is scaled by the transform's own scale, which is what "shapes are scaled, strokes with
+/// stroke is scaled by the same transform ([`stroke_of`]), which is what "shapes scale, strokes with
 /// them" means; an *anisotropic* transform (a non-uniform `scale`, a skew) is the one case a single
 /// width cannot express, and it is named in `roadmap/svg.md` rather than approximated in silence.
-fn outline(path: &usvg::Path, data: &tiny_skia_path::Path) -> PathData {
-    let transform = affine(path.abs_transform());
+fn outline(data: &tiny_skia_path::Path, transform: Transform) -> PathData {
     PathData {
         segments: data
             .segments()
@@ -205,8 +210,12 @@ fn paint_of(fill: &usvg::Fill) -> Option<Color> {
     Some(with_alpha(colour, fill.opacity().get()))
 }
 
-/// The stroke, its width scaled by the transform it was drawn through.
-fn stroke_of(stroke: &usvg::Stroke) -> Option<PathStroke> {
+/// The stroke, its every length scaled by the transform it was drawn through.
+///
+/// A stroke width is a length *in the path's own units*, and the geometry has just been multiplied by
+/// the node's transform — so the pen is multiplied with it, or a `<g transform="scale(2)">` would draw
+/// a shape twice the size with a pen half as thick relative to it.
+fn stroke_of(stroke: &usvg::Stroke, transform: Transform) -> Option<PathStroke> {
     let colour = with_alpha(colour_of(stroke.paint())?, stroke.opacity().get());
     let mut ours = PathStroke::new(stroke.width().get(), colour);
     ours.cap = cap_of(stroke.linecap());
@@ -214,7 +223,7 @@ fn stroke_of(stroke: &usvg::Stroke) -> Option<PathStroke> {
         ours.dash_from(dash);
         ours = ours.dash_offset(stroke.dashoffset());
     }
-    Some(ours)
+    Some(ours.scaled(transform.extent()))
 }
 
 /// A paint that is a colour. A gradient or a pattern answers `None` — see the crate docs: it is a scene

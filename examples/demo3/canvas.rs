@@ -38,7 +38,7 @@ fn render_toolbar(icons: &AppIcons) -> Element {
                 items="center"
                 gap=10.0
             >
-                <g ml=10><img src=icons.search.clone() w=16 h=16  /></g>
+                <g ml=10><svg src=icons.search w=16 h=16 /></g>
                 <text fs=14.0 color=0x7B7B7B>"Search font, family, tag..."</text>
             </row>
             <row
@@ -49,7 +49,7 @@ fn render_toolbar(icons: &AppIcons) -> Element {
                 justify="center"
                 gap=6.0
             >
-                <g ml=14><img src=icons.filter.clone() w=16 h=16  /></g>
+                <g ml=14><svg src=icons.filter w=16 h=16 /></g>
                 <g mr=14 >"Filters"</g>
             </row>
             <row w="fill" h=32.0 items="center" gap=12.0>
@@ -111,7 +111,7 @@ fn font_card(icons: &AppIcons, name: &'static str, sample: &'static str) -> Elem
                 <g ml=4.0 >"V"</g>
                 <g ml=4.0 >{name}</g>
                 <g w="fill" />
-                <img src=icons.star.clone() w=15 h=15 />
+                <svg src=icons.star w=15 h=15 />
             </row>
             <col w="fill" h="fill" items="center" justify="center" >
                 {sample}

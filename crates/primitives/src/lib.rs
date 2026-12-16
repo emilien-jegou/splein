@@ -66,6 +66,9 @@ pub mod image;
 pub mod scroll;
 #[cfg(feature = "svg")]
 pub mod svg;
+#[cfg(all(test, feature = "svg"))]
+#[path = "svg_tests.rs"]
+mod svg_tests;
 #[cfg(feature = "vec")]
 pub mod vector;
 #[cfg(feature = "video")]
