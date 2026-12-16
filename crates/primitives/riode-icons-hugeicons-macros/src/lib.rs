@@ -19,6 +19,12 @@
 //!
 //! A name that does not exist is a **compile error at the literal**, listing the nearest names in the
 //! set, so a typo is a suggestion rather than a blank box.
+//!
+//! # Refreshing the set
+//!
+//! The markup is baked into the expansion, so the files have to be inputs of the build: `build.rs`
+//! declares the directory, and a replaced icon recompiles this crate and every caller that named it.
+//! (`proc_macro::tracked::path` states the same thing per file, which cargo does not honour yet.)
 
 #![feature(proc_macro_tracked_path)]
 
@@ -33,6 +39,10 @@ mod lookup;
 #[cfg(test)]
 #[path = "lookup_tests.rs"]
 mod lookup_tests;
+
+#[cfg(test)]
+#[path = "readme_tests.rs"]
+mod readme_tests;
 
 /// Where the icon set lives, baked when *this* crate is compiled — so it resolves inside a packaged
 /// crate as well as in the workspace, and never depends on the caller's manifest directory.
@@ -61,8 +71,9 @@ fn expand(tokens: proc_macro2::TokenStream) -> syn::Result<proc_macro2::TokenStr
         )
     })?;
     let file = catalog.path(&stem);
-    // The asset is an input to the compilation: editing or adding an icon rebuilds the caller rather
-    // than leaving a stale expansion in the fingerprint.
+    // The asset is an input to the compilation. This is the reading that states it per file, and cargo
+    // does not honour it yet — `build.rs` declares the directory, and is the half that rebuilds the
+    // caller today. Both are kept so the finer reading takes over the day it is honoured.
     proc_macro::tracked::path(&file);
     let source = read(&file, name.span())?;
     let markup = syn::LitStr::new(&current_ink(&source), name.span());
