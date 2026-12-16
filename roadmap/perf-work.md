@@ -340,6 +340,44 @@ the shape to suspect before a fill-rate one.
     - **Landed with this record:** `examples/common/stats.rs` prints them —
       `raster X [acquire · view · pre · plan · submit · present] · encode · scene · compile · layout ·
       spatial`. One more click decides it, and no new engine counter is needed to read the answer.
+    - **Resolved, 21:51 run, one click on the bottom button** (`Vulkan / Mailbox`, RTX 2070 Max-Q):
+
+      ```
+      frame 1029.90 ms | raster 1029.63 [acquire 1011.96 view 0.04 pre 12.49 plan 0.61
+                                          submit 0.23 present 0.18]
+                      | encode 0.00 scene 0.00 compile 0.10 layout 0.01 spatial 0.00 |
+      repaint 100% (1 rects) · input wait 3.1 ms · chunks 10 (10 cached, 0 layers, 0 draws)
+      ```
+
+      **`acquire` is the second**, and it is not ours: our `acquire`
+      (`renderer/presenting.rs:135`) calls `Surface::get_current_texture`, which calls
+      `acquire_texture(Some(Duration::from_millis(1000)), …)` — `wgpu-core-30.0.2/src/present.rs:32`
+      (`FRAME_TIMEOUT_MS = 1000`) and `:178` — so a starved Vulkan swapchain blocks for **exactly one
+      second** and answers `Status::Timeout` (`present.rs:264`), surfaced to us as
+      `CurrentSurfaceTexture::Timeout`. Measured 1011.96 ms = the 1000 ms timeout plus the ~12 ms of
+      what our recovery arm then does (`pre 12.49` in the same frame): that arm lumps `Timeout` in
+      with `Outdated | Lost` and **reconfigures the whole swapchain before retrying**
+      (`presenting.rs:140-153`). The retry succeeds — which is exactly why "the click ends up going
+      through at some point", one second late, instead of failing.
+      - Why no image was free: nothing releases a swapchain image but the compositor, and this app
+        hands it **~292 frames a second** (`present_mode` prefers Mailbox, `context.rs:270-278`, with
+        `desired_maximum_frame_latency: 2`, `:320`). The pacer's target is
+        `surface.refresh_rate_millihertz()` **or a constant 240** (`pacing.rs:44-48`), and the
+        late-latch wake starts each frame `avg_compute + 1 ms` *before* the deadline
+        (`pacing.rs:51-59`), so the steady-state period is `interval − ~1 ms`: 292/s against a 240/s
+        target is 1/292 = 3.42 ms against 4.17 − 0.75, which is the measurement, not a guess. Any
+        delay in the compositor's frame callbacks is then a freeze of *our* thread, because we are the
+        ones blocking in acquire.
+      - **Two fixes, and the second is a decision rather than a patch.** (A) Recovery: a `Timeout` is
+        back-pressure, not a stale configuration — rebuilding the swapchain inside the frame is what
+        puts the stall on the click, and reconfiguring also throws away the images the compositor
+        might have released. Splitting the arms is the change; the shape it should take is *skip this
+        present, re-arm the debt, try at the next interval*, because returning an error would spin:
+        the loop would immediately ask again and pay another second. (B) Exposure: never present more
+        often than the target interval, and do not invent 240 Hz when the platform reports no rate
+        (`FpsLimit::Auto`'s doc claims it "locks presentation to display refresh rate"; it does not).
+        With (B) alone a compositor hiccup costs one dropped frame; with neither, it costs the whole
+        second.
     - **Also visible, and independently wrong:** the app presents **287 frames a second** while
       settled (`0/s rebuilding`, `budget 29612 %`). `FpsLimit::Auto` is documented as "locks
       presentation to display refresh rate" but resolves to `surface.refresh_rate_millihertz()` **or

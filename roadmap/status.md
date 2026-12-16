@@ -225,6 +225,14 @@ the line did not print. `stats.rs` now prints `acquire · view · pre · plan ·
 it. The same line shows the app presenting **287 frames a second** while settled, and
 `FpsLimit::Auto` resolving to the platform's rate *or a constant 240* (`pacing.rs:44`), which is
 recorded and deliberately not changed in the same breath as the measurement.
+
+The next run placed it: `raster 1029.63 [acquire 1011.96 …]` — the block is wgpu's own one-second
+acquire timeout (`wgpu-core-30.0.2/src/present.rs:32`, `FRAME_TIMEOUT_MS = 1000`), hit because ~292
+frames a second are handed to a compositor that is the only thing able to release a swapchain image,
+and our recovery arm answers a timeout by rebuilding the swapchain and retrying, which is why the
+click lands a second late rather than failing. Recorded in `perf-work.md` with the two fixes it needs
+and the reason the second one is a decision. Totals unchanged again: **39 rows — 167 open, 8
+unverified, 42 deferred**.
 ## Tags
 
 Every item carries one tag, written directly after its flag and before the bold title:
