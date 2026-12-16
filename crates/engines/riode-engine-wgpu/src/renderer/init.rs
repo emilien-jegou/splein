@@ -120,7 +120,12 @@ impl WgpuRenderer {
             raster: GlyphRasterizer::new(),
             blit_bg,
             images: ImageCache::new(&gpu.device, std::sync::Arc::clone(&meter)),
-            scale: 1.0,
+            // The context's supersampling factor is a property of the target it allocated, so a
+            // renderer that starts at `1.0` in a scaled context draws its scene at one sample per
+            // point into a target twice the size — a half-size picture, and the reason a headless
+            // probe could not see what the supersample dial does. `set_scale` overwrites both of
+            // these the moment a window states its density.
+            scale: gpu.render_scale.clamp(0.5, 4.0),
             density: 1.0,
             chunks: ChunkCache::default(),
             selection: SelectionIndex::default(),
