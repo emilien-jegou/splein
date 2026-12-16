@@ -10,7 +10,9 @@ nothing on the CPU when the camera moves.
 
 This file is what is left of moving the canvas onto that vocabulary. The owner's call fixed the
 spelling: **`mask=` for every silhouette**, even where `rounded=` or `squircle=` could express the same
-shape, because one vocabulary an author has to learn beats three that overlap. What that costs is
+shape, because one vocabulary an author has to learn beats three that overlap. Both unit questions that
+call raised are answered: a corner is a percentage, in `polygon(…)`'s points and in `box(30%)`'s radius,
+while a feather is always a length — an edge width that scaled with the box would be a different edge. What that costs is
 stated on the items rather than hidden: a mask is a stage list, so a shape that needs a corner radius
 in percent needs a term for it, and a mask on a group with children needs the group to isolate.
 
@@ -62,11 +64,11 @@ Constraints that still bind, so the items stay decidable:
   - Neighbour: `PushClip` cuts a rect on the axes it states, so there is no *shaped* container clip to
     reach for instead — a masked group is the only form that can clip children to an outline.
 
-- [ ] ⚡ **The catalogue paints as coverage** — nine of `examples/draw`'s fifteen marks are now one masked
+- [ ] ⚡ **The catalogue paints as coverage** — ten of `examples/draw`'s fifteen marks are now one masked
   surface each (`ShapeMark` hands a silhouette to `MaskedMark`; `draw_probe` still passes its geometry
-  end to end). The six left are the ones a mask cannot state yet: the three stroked marks, `Bubble` and
-  `RoundSquare` (their corners are rounded by the artwork), and `Document` (its fold is a line, not an
-  edge).
+  end to end). The five left are the ones a mask cannot state yet: the three stroked marks, `Bubble`
+  (a rounded box with a tail, which is a union rather than an outline), and `Document`, whose fold is a
+  line rather than an edge.
   - Why: `sink::path` tessellates in *device* space (`flatten(positions, &t)`), so the camera is baked
     into the triangles and the cheapest possible move invalidates all geometry. A shape drawn as a
     masked surface is one quad and a uniform: nothing to retessellate, nothing to upload, and its edge
@@ -82,26 +84,6 @@ Constraints that still bind, so the items stay decidable:
     the item above.
 
 ## p2
-
-- [ ] 🧭 **`box(30%)`: a corner radius that follows its box** — `MaskBox`'s radius is logical px, so a
-  rounded silhouette pinches as its box grows and blurs as it shrinks.
-  - Why: the owner's call makes `mask=` the one silhouette vocabulary, and the one shape it cannot
-    express proportionally is the rounded rectangle — the most common shape on a canvas. A percentage
-    radius is the same idea the polygon's corners already use, and CSS spells it the same way.
-  - Where: `primitives/grammar/src/mask.rs` (`box(radius[, feather])`), `primitives/mask/mod.rs`
-    (`MASK_BOX_WGSL` reads `uniforms.x * geo.dpr`).
-  - Gate: a grammar test reads `box(30%)`; a naga test compiles the body; the radius tracks the box's
-    short side at two sizes, asserted as coverage, not as pixels.
-  - Needs: a decision the item settles — whether `box(30%, 8)`'s feather is percent too. It should not
-    be: a feather is an edge width, and an edge width that scales is a different edge.
-
-  ```rust
-  // before — a box radius is logical px, so the shape is only right at one size
-  mask="box(60)"
-
-  // after — and a corner that keeps its proportion, which is what a canvas shape needs
-  mask="box(30%)"
-  ```
 
 - [ ] 🧭 **A stroke a mask can cut: `line`, `arrow`, `curve`** — three of the catalogue's fifteen marks
   are stroked, and no coverage stage can express a stroke.

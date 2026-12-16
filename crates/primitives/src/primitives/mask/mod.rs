@@ -21,7 +21,14 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
     // `uv` is the box's own normalized coordinate in every phase, which is what makes one mask
     // stage usable from a surface pass and from a layer composite without a second body.
     let p = ((*payload).uv - vec2<f32>(0.5)) * half_dim * 2.0;
-    let r = min(uniforms.x * geo.dpr, min(half_dim.x, half_dim.y));
+    // A percentage radius follows the box's short side, which is what keeps a rounded silhouette's
+    // corners the same fraction of the shape through a resize; a length is scaled by the density and
+    // stays the size it was written.
+    let r = select(
+        uniforms.x * geo.dpr,
+        uniforms.x * 0.01 * min(half_dim.x, half_dim.y),
+        uniforms.z > 0.5,
+    );
     let q = abs(p) - half_dim + vec2<f32>(r, r);
     let dist = length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
     let feather = uniforms.y * geo.dpr;
@@ -32,9 +39,15 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
 "#;
 
 /// A rounded box, feathered by `feather` logical px.
+///
+/// The radius is a length unless it states otherwise: [`MaskBox::relative`] is the percentage form,
+/// and it is the one a silhouette wants, because a corner stated in points pinches as its box grows
+/// while a corner stated as a fraction of the box does not.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MaskBox {
     pub radius: f32,
+    /// Whether `radius` is a percentage of the box's short side rather than a length.
+    pub relative: bool,
     pub feather: f32,
 }
 
@@ -42,6 +55,16 @@ impl MaskBox {
     pub fn new(radius: f32) -> Self {
         Self {
             radius,
+            relative: false,
+            feather: 0.0,
+        }
+    }
+
+    /// A radius that is `percent` of the box's short side: `MaskBox::relative(30.0)` is `box(30%)`.
+    pub fn relative(percent: f32) -> Self {
+        Self {
+            radius: percent,
+            relative: true,
             feather: 0.0,
         }
     }
@@ -63,7 +86,10 @@ impl Pass for MaskBox {
     }
 
     fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
-        write_lanes(lanes, 0, &[self.radius, self.feather, 0.0, 0.0]);
+        // The radius's unit rides the third lane: the body has no other way to ask, and a flag
+        // appended to the struct would be a lane either way.
+        let relative = if self.relative { 1.0 } else { 0.0 };
+        write_lanes(lanes, 0, &[self.radius, self.feather, relative, 0.0]);
     }
 }
 
@@ -238,9 +264,11 @@ pub fn empty_mask() -> riode_core::foundation::Mask {
 fn open(term: riode_primitives_grammar::mask::Term) -> riode_core::foundation::Mask {
     use riode_primitives_grammar::mask::Term;
     match term {
-        Term::Box { radius, feather } => {
-            riode_core::foundation::Mask::new(boxed_stage(radius, feather))
-        }
+        Term::Box {
+            radius,
+            relative,
+            feather,
+        } => riode_core::foundation::Mask::new(boxed_stage(radius, relative, feather)),
         Term::Ellipse { feather } => {
             riode_core::foundation::Mask::new(ellipse_stage(feather))
         }
@@ -263,7 +291,11 @@ fn fold(
 ) -> riode_core::foundation::Mask {
     use riode_primitives_grammar::mask::Term;
     match term {
-        Term::Box { radius, feather } => combine(mask, op, boxed_stage(radius, feather)),
+        Term::Box {
+            radius,
+            relative,
+            feather,
+        } => combine(mask, op, boxed_stage(radius, relative, feather)),
         Term::Ellipse { feather } => combine(mask, op, ellipse_stage(feather)),
         Term::Band {
             angle,
@@ -288,10 +320,15 @@ fn combine(
     }
 }
 
-fn boxed_stage(radius: f32, feather: Option<f32>) -> MaskBox {
+fn boxed_stage(radius: f32, relative: bool, feather: Option<f32>) -> MaskBox {
+    let placed = if relative {
+        MaskBox::relative(radius)
+    } else {
+        MaskBox::new(radius)
+    };
     match feather {
-        Some(feather) => MaskBox::new(radius).feather(feather),
-        None => MaskBox::new(radius),
+        Some(feather) => placed.feather(feather),
+        None => placed,
     }
 }
 
@@ -333,5 +370,30 @@ mod mask_grammar_tests {
         // `ellipse` alone is a whole mask, parentheses optional.
         assert_eq!(parse_mask("ellipse").stages().len(), 1);
         assert_eq!(parse_mask("box(4) and ellipse plus band(0, 12)").stages().len(), 3);
+    }
+
+    /// A percentage radius says so in its own lane, and both doors build the same stage.
+    ///
+    /// The flag is a lane rather than a second stage because the body is one body: a stage that
+    /// reported a length where a percentage was written would not fail to compile, it would pinch
+    /// the corners of a resized shape — which is the kind of bug a picture shows and a type never
+    /// will.
+    #[test]
+    fn a_relative_radius_says_so_in_its_lane() {
+        let by_text = boxed_stage(30.0, true, Some(4.0));
+        let by_hand = MaskBox::relative(30.0).feather(4.0);
+        assert_eq!(by_text, by_hand);
+
+        let mut lanes = [0.0f32; 4];
+        by_hand.params(&Geo::default(), &mut lanes);
+        assert_eq!(lanes, [30.0, 4.0, 1.0, 0.0], "radius / feather / relative");
+        assert!(
+            MASK_BOX_WGSL.contains("uniforms.z > 0.5"),
+            "the body reads the flag the host writes"
+        );
+
+        let mut length = [0.0f32; 4];
+        MaskBox::new(12.0).params(&Geo::default(), &mut length);
+        assert_eq!(length, [12.0, 0.0, 0.0, 0.0]);
     }
 }

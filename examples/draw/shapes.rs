@@ -3,7 +3,7 @@
 use riode::foundation::path::{Cap, PathData};
 use riode::foundation::Mask;
 use riode::paint::props::{fill, mask};
-use riode::paint::{MaskEllipse, MaskPolygon};
+use riode::paint::{MaskBox, MaskEllipse, MaskPolygon};
 use riode::prelude::*;
 
 use super::art;
@@ -150,6 +150,10 @@ impl ShapeKind {
         Some(match self {
             Self::Square => corners(&[(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0)]),
             Self::Circle => Mask::new(MaskEllipse::new()),
+            // `box(30%)`, not `box(60)`: the path draws a 30-of-100 corner, and a radius that is a
+            // fraction of the box is the only form that keeps that proportion when the shape is
+            // dragged wider or the canvas zooms.
+            Self::RoundSquare => Mask::new(MaskBox::relative(30.0)),
             Self::Triangle => corners(&[(50.0, 0.0), (100.0, 100.0), (0.0, 100.0)]),
             Self::RightTriangle => corners(&[(0.0, 0.0), (0.0, 100.0), (100.0, 100.0)]),
             Self::ArrowRight => corners(&[
@@ -193,12 +197,7 @@ impl ShapeKind {
                 (0.0, 38.0),
                 (36.0, 35.0),
             ]),
-            Self::Line
-            | Self::Arrow
-            | Self::Curve
-            | Self::RoundSquare
-            | Self::Bubble
-            | Self::Document => return None,
+            Self::Line | Self::Arrow | Self::Curve | Self::Bubble | Self::Document => return None,
         })
     }
 

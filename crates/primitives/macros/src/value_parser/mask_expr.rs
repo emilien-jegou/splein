@@ -61,14 +61,25 @@ fn render_term(
     let band = quote! { ::riode_primitives::primitives::MaskBand };
     let number = |value: f32| finite_number(value, input.span(), prop, input);
     Ok(match term {
-        riode_primitives_grammar::mask::Term::Box { radius, feather } => {
+        riode_primitives_grammar::mask::Term::Box {
+            radius,
+            relative,
+            feather,
+        } => {
             let r = number(radius)?;
+            // `box(30%)` and `box(60)` are two constructors, not one with a flag: the percentage is
+            // what the author wrote, and the stage stores the unit it was given.
+            let placed = if relative {
+                quote! { #boxed::relative(#r) }
+            } else {
+                quote! { #boxed::new(#r) }
+            };
             match feather {
                 Some(feather) => {
                     let f = number(feather)?;
-                    quote! { #boxed::new(#r).feather(#f) }
+                    quote! { #placed.feather(#f) }
                 }
-                None => quote! { #boxed::new(#r) },
+                None => placed,
             }
         }
         riode_primitives_grammar::mask::Term::Ellipse { feather } => match feather {

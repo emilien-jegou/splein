@@ -880,7 +880,7 @@ facts were already in the tree.
 
 - [ ] **Document a mask that is a silhouette** — `mask="polygon(…)"` belongs in the paint-props page:
   corners in percent of the box (so an outline follows a resize and a zoom), a bare number read as a
-  percentage, three to twenty-four corners, the three combinators folding left to right, and the one
+  percentage, `box(30%)` for a radius that follows its box, three to twenty-four corners, the three combinators folding left to right, and the one
   sentence on why a masked surface is the cheap shape — a mask is coverage evaluated in the same fragment
   as the paint, so it costs no target and no pass, and its edge is one device pixel wide at any zoom. The
   page also states what `mask=` cuts *today*: the node's own surface, with children unclipped until

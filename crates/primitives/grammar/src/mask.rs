@@ -59,9 +59,16 @@ pub struct Point {
 pub enum Term {
     /// `box(radius[, feather])` — a rounded rectangle.
     Box {
-        /// Corner radius in logical px.
+        /// Corner radius: logical px, or a percentage of the box's short side when `relative`.
         radius: f32,
-        /// Edge softness, when one was written.
+        /// Whether the radius was written as a percentage, and therefore follows the box.
+        ///
+        /// The unit is the grammar's business because it is written there: `box(60)` is sixty points
+        /// and `box(30%)` is three tenths of the box, and a shape that kept the first through a
+        /// resize pinches at the corners while the second does not.
+        relative: bool,
+        /// Edge softness, when one was written. Always logical px — an edge width that scaled with
+        /// the box would be a different edge.
         feather: Option<f32>,
     },
     /// `ellipse([feather])` — the inscribed ellipse.
@@ -241,33 +248,63 @@ fn polygon(at: usize, groups: Vec<Vec<(usize, &str)>>) -> Result<Term> {
             ));
         }
         found.push(Point {
-            x: percent(group[0])?,
-            y: percent(group[1])?,
+            x: percent(group[0].0, group[0].1)?,
+            y: percent(group[1].0, group[1].1)?,
         });
     }
     Ok(Term::Polygon { points: found })
 }
 
-/// A polygon coordinate: percent of the box, the sign optional.
+/// A `box` radius: points, or a percentage of the box's short side when it carries a `%`.
+fn length((at, token): (usize, &str)) -> Result<(f32, bool)> {
+    let relative = token.ends_with('%');
+    let value = percent(at, token)?;
+    Ok((value, relative))
+}
+
+/// A number, with a `%` allowed on it.
 ///
 /// A bare number is a percentage, because a corner of a mask has nothing else to be relative to —
 /// `polygon(50 0, …)` and `polygon(50% 0%, …)` are the same outline, and CSS's own spelling is the
 /// one with the sign.
-fn percent((at, token): (usize, &str)) -> Result<f32> {
+fn percent(at: usize, token: &str) -> Result<f32> {
     let bare = token.strip_suffix('%').unwrap_or(token);
     text::number(bare)
         .map(Finite::get)
-        .ok_or_else(|| Error::new(at, format!("`{token}` is not a percentage")))
+        .ok_or_else(|| Error::new(at, format!("`{token}` is not a number")))
 }
 
 /// A term from its shape word and arguments, with that shape's arity applied.
 fn build(shape: Option<&str>, word: &str, at: usize, args: Vec<(usize, &str)>) -> Result<Term> {
     match shape {
         Some("box") => {
-            let mut numbers = numbers(&args, at, "box", 1, 2)?;
+            if args.is_empty() || args.len() > 2 {
+                return Err(Error::new(
+                    at,
+                    format!(
+                        "`box` takes a radius and an optional feather and got {} arguments",
+                        args.len()
+                    ),
+                ));
+            }
+            let (radius, relative) = length(args[0])?;
+            let feather = match args.get(1) {
+                Some((token_at, token)) => {
+                    if token.ends_with('%') {
+                        return Err(Error::new(
+                            *token_at,
+                            "a `box` feather is a length: an edge width that scaled with the box \
+                             would be a different edge",
+                        ));
+                    }
+                    Some(percent(*token_at, token)?)
+                }
+                None => None,
+            };
             Ok(Term::Box {
-                radius: numbers.remove(0),
-                feather: numbers.pop(),
+                radius,
+                relative,
+                feather,
             })
         }
         Some("ellipse") => {

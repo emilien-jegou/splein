@@ -17,6 +17,7 @@ fn each_shape_parses_with_and_without_its_feather() {
         term("box(24)"),
         Term::Box {
             radius: 24.0,
+            relative: false,
             feather: None
         }
     );
@@ -24,6 +25,16 @@ fn each_shape_parses_with_and_without_its_feather() {
         term("box(24, 8)"),
         Term::Box {
             radius: 24.0,
+            relative: false,
+            feather: Some(8.0)
+        }
+    );
+    // A percentage radius follows the box; the feather stays a length.
+    assert_eq!(
+        term("box(30%, 8)"),
+        Term::Box {
+            radius: 30.0,
+            relative: true,
             feather: Some(8.0)
         }
     );
@@ -53,7 +64,14 @@ fn each_shape_parses_with_and_without_its_feather() {
 #[test]
 fn every_combinator_has_a_word_and_the_chain_keeps_its_order() {
     let spec = chain("box(4) minus band(45, 40) and ellipse plus box(2)");
-    assert_eq!(spec.first, Term::Box { radius: 4.0, feather: None });
+    assert_eq!(
+        spec.first,
+        Term::Box {
+            radius: 4.0,
+            relative: false,
+            feather: None
+        }
+    );
     assert_eq!(
         spec.rest
             .iter()
@@ -73,11 +91,20 @@ fn a_shape_refuses_an_arity_it_does_not_have() {
     let error = parse("band(45)").expect_err("band needs two numbers");
     assert!(error.message().contains("`band` takes 2 or 3 numbers"), "{error}");
     let error = parse("box()").expect_err("box needs a radius");
-    assert!(error.message().contains("`box` takes 1 or 2 numbers"), "{error}");
+    assert!(
+        error.message().contains("`box` takes a radius"),
+        "{error}"
+    );
+    // A feather that scaled with the box would be a different edge, so it is refused by name.
+    let error = parse("box(4, 8%)").expect_err("a percentage feather");
+    assert!(error.message().contains("feather is a length"), "{error}");
     let error = parse("ellipse(1, 2)").expect_err("ellipse takes at most one");
     assert!(error.message().contains("`ellipse` takes 0 or 1"), "{error}");
     let error = parse("box(1, 2, 3)").expect_err("too many");
-    assert!(error.message().contains("2 numbers"), "{error}");
+    assert!(
+        error.message().contains("a radius and an optional feather"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -110,7 +137,7 @@ fn a_polygon_refuses_what_is_not_an_outline() {
     let error = parse("polygon(0 0 0, 100 0, 50 100)").expect_err("three numbers in a point");
     assert!(error.message().contains("pair `x y`"), "{error}");
     let error = parse("polygon(0 0, 100 0, 50 wide)").expect_err("not a number");
-    assert!(error.message().contains("`wide` is not a percentage"), "{error}");
+    assert!(error.message().contains("`wide` is not a number"), "{error}");
     let error = parse("polygon(0 0, 100 0, 50 100").expect_err("unclosed list");
     assert!(error.message().contains("not closed"), "{error}");
 }

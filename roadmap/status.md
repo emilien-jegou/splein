@@ -178,12 +178,14 @@ for a star unioned with a triangle
 (`naga_suites::mask::a_polygon_stage_validates_in_the_phase_it_lands_in`). The count was taken from the
 table, not from the paragraph above it, which had drifted: the rows summed to 166 open, 8 unverified and
 42 deferred before this one. The new row reads 5 open, so the ledger is **39 rows — 171 open, 8
-unverified, 42 deferred**. The demo followed in the next commit: nine of the catalogue's fifteen marks
+unverified, 42 deferred**. `box(30%)` landed with it — a radius that is a percentage of the box's short side and says so in its
+own uniform lane, which is what a silhouette needs since a corner stated in points pinches as its box
+grows — and `RoundSquare` moved with it, because a rounded square was the one mark whose outline was a
+`box` all along. The demo followed in the next commit: nine of the catalogue's fifteen marks
 hand a silhouette to `MaskedMark` instead of a `PathData`, and `draw_probe` still passes its geometry
 end to end (the created shape lands at the board's middle, the resize and zoom sizes are unchanged,
-the pan moves the world by exactly the drag). The six that stayed are the ones a mask cannot state —
-three stroked, `Bubble` and `RoundSquare` (the artwork rounds their corners), and `Document`'s folded
-edge — and no probe counts the board's path ops yet, so what the nine bought is asserted as geometry
+the pan moves the world by exactly the drag). The five that stayed are the ones a mask cannot state —
+three stroked, `Bubble` (a rounded box plus a tail) and `Document`'s folded edge — and no probe counts the board's path ops yet, so what the nine bought is asserted as geometry
 and left to the developer's eye.
 
 ## Tags
