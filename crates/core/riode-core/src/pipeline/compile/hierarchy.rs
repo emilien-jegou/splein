@@ -46,6 +46,27 @@ fn isolates_children(node: &LayoutNode) -> bool {
     node.style.isolate_children
 }
 
+/// The partition's boundary answer for `id`'s children, when it still describes them.
+///
+/// The emit loop and the stacking-context builder both ask "does this child open a chunk", and the
+/// partition has already answered it for this frame's tree. Reading that answer is what keeps the
+/// three walks one rule; asking `chunk_rule` again here threads a second `band` down a second
+/// recursion, and a disagreement between them leaves a child compiled by neither (see
+/// `SceneState::child_chunks`). A list of the wrong length describes a child list that has since
+/// changed, so it is not an answer, and the caller falls back to the rule.
+pub(crate) fn boundary_flags(
+    arena: &TreeArena,
+    id: NodeId,
+    child_count: usize,
+    live: &chunk_rule::ChunkBoundaries,
+) -> smallvec::SmallVec<[bool; 8]> {
+    let stamped = &arena.get(id).state.scene.child_chunks;
+    if stamped.len() == child_count && child_count != 0 {
+        return stamped.clone();
+    }
+    (0..child_count).map(|i| live.is_boundary(i)).collect()
+}
+
 /// Whether this subtree contributes nothing to the frame: it is off the viewport, or not drawn.
 ///
 /// One rule with two reasons, because both mean the same thing downstream -- compile nothing, and
@@ -224,19 +245,25 @@ pub(crate) fn compile_node_hierarchy(
     // Children that live in their own chunks — real stacking contexts, clip/absolute siblings (their
     // own paint window), isolated children of an `isolate_children` parent, and the content boundaries
     // `chunk_rule` proves sound — are compiled by the context loops, never inline here. Emitting both
-    // would double-paint. `chunk_rule::content_chunk_children` is the single source of that rule, so
-    // this loop and the partition cannot answer the question differently.
+    // would double-paint.
+    //
+    // Which children those are is the **partition's** answer, read from the stamp it left on the
+    // parent (`SceneState::child_chunks`), not a second derivation here. Asking `chunk_rule` again
+    // with this walk's `band` is the same question threaded down a different recursion, and the two
+    // answers can disagree: a child the partition kept inline and this loop skipped was then compiled
+    // by nobody, so its dirt never cleared and the damage walk failed the frame on a pruned ancestor
+    // above it (`examples/draw`: closing the card, node 97 stamped to 95 and skipped as a boundary
+    // here). One answer, read by every walk that emits, is what makes `chunk_rule` "the single
+    // source" in fact rather than in its own doc header.
     let content_chunks = chunk_rule::content_chunk_children(arena, id, &kids, band);
+    let boundaries = boundary_flags(arena, id, child_count, &content_chunks);
     for i in 0..child_count {
         let child_id = kids[i];
+        let opens_chunk = boundaries[i];
         let child = arena.get(child_id);
         let creates_context = child.creates_stacking_context();
         let own_window = child.owns_paint_window();
-        if !creates_context
-            && !isolates
-            && !own_window
-            && !content_chunks.is_boundary(i)
-        {
+        if !creates_context && !isolates && !own_window && !opens_chunk {
             compile_node_hierarchy(
                 arena,
                 child_id,
@@ -260,14 +287,19 @@ pub(crate) fn compile_node_hierarchy(
         is_stacking_root,
         &layer,
     );
-    node_mut
-        .state
-        .core
-        .dirty
-        .remove(
-            DirtyFlags::PAINT
-                | DirtyFlags::SCROLL
-                | DirtyFlags::SUBTREE_DIRTY
-                | DirtyFlags::CONTENT_DIRTY,
-        );
+    clear_compiled(node_mut);
+}
+
+/// Books a node as emitted: the four flags that say "this chunk's stream no longer describes it".
+///
+/// `INTERACTION` stays — it is a fact about input, not about pixels, and nothing in compile reads it.
+/// Named rather than inlined because it is the emit pass's contract with the damage walk: what this
+/// removes is what the next frame is allowed to prune on.
+pub(crate) fn clear_compiled(node: &mut LayoutNode) {
+    node.state.core.dirty.remove(
+        DirtyFlags::PAINT
+            | DirtyFlags::SCROLL
+            | DirtyFlags::SUBTREE_DIRTY
+            | DirtyFlags::CONTENT_DIRTY,
+    );
 }

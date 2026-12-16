@@ -9,6 +9,17 @@ pub fn mark_node_dirty(arena: &mut TreeArena, node_id: NodeId, flags: DirtyFlags
     if !arena.is_valid(node_id) {
         return;
     }
+    // `INTERACTION` is not a pixel fact: it says the node's hit-testing or cursor changed, which no
+    // pass re-emits and no damage rectangle describes. A mark that carries nothing else therefore
+    // stays on its own node — lifting it would arm `SUBTREE_DIRTY` on a whole ancestor chain and put
+    // the node in front of the damage walk, which then expects a re-emit that never comes
+    // (`examples/draw`: a hover left a node `SUBTREE|INTERACTION` while every ancestor had been
+    // cleared, and the walk failed the frame on the pruned parent above it).
+    let visual = flags & !DirtyFlags::INTERACTION;
+    if visual.is_empty() {
+        arena.get_mut(node_id).state.core.dirty.insert(flags);
+        return;
+    }
     arena
         .get_mut(node_id)
         .state
@@ -20,15 +31,7 @@ pub fn mark_node_dirty(arena: &mut TreeArena, node_id: NodeId, flags: DirtyFlags
     // their nodes would never reach the damage plan. `commit_frame` dedups.
     arena.dirty_outbox.push((node_id, flags));
 
-    let mut curr = node_id;
-    while let Some(parent) = arena.parent(curr) {
-        let p = arena.get_mut(parent);
-        if p.state.core.dirty.contains(DirtyFlags::SUBTREE_DIRTY) {
-            break;
-        }
-        p.state.core.dirty.insert(DirtyFlags::SUBTREE_DIRTY);
-        curr = parent;
-    }
+    lift_subtree_dirty(arena, node_id);
 
     if flags.contains(DirtyFlags::MEASURE) {
         arena.get_mut(node_id).state.core.cache.clear();
@@ -38,6 +41,27 @@ pub fn mark_node_dirty(arena: &mut TreeArena, node_id: NodeId, flags: DirtyFlags
     }
 
     lift_content_dirty(arena, node_id);
+}
+
+/// Marks every ancestor of `node_id` as carrying dirt, stopping at the first one that already says so.
+///
+/// This loop *is* the invariant the damage walk rests on: an ancestor with a dirty descendant carries
+/// `SUBTREE_DIRTY`, so a subtree that prunes is one whose whole interior is settled. A mark
+/// establishes it for the ancestors a node has **at that moment**, and a node gets ancestors later
+/// too — a subtree is built detached and attached afterwards, and presence marks a leaver on its way
+/// out, before the reconcile has decided where it lands. Those new ancestors were never told, so the
+/// attach door calls this: `TreeArena::set_children` is the one place that rewrites a parent link, and
+/// a child arriving dirty arms every node above it.
+pub(crate) fn lift_subtree_dirty(arena: &mut TreeArena, node_id: NodeId) {
+    let mut curr = node_id;
+    while let Some(parent) = arena.parent(curr) {
+        let p = arena.get_mut(parent);
+        if p.state.core.dirty.contains(DirtyFlags::SUBTREE_DIRTY) {
+            break;
+        }
+        p.state.core.dirty.insert(DirtyFlags::SUBTREE_DIRTY);
+        curr = parent;
+    }
 }
 
 /// Lifts the content mark to the one chunk root whose stream the change reaches.

@@ -333,6 +333,12 @@ fn collect(
     let isolate = arena.get(parent).style.isolate_children;
     let children: SmallVec<[NodeId; 8]> = arena.each_child(parent).collect();
     let content_chunks = chunk_rule::content_chunk_children(arena, parent, &children, band);
+    // Stamped for the two walks that emit: one answer, decided once (see `SceneState::child_chunks`).
+    let mut stamped = smallvec::SmallVec::new();
+    for index in 0..children.len() {
+        stamped.push(content_chunks.is_boundary(index));
+    }
+    arena.state_mut(parent).scene.child_chunks = stamped;
     for (index, &child) in children.iter().enumerate() {
         let opens_chunk = {
             let node = arena.get(child);

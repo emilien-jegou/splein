@@ -166,6 +166,21 @@ pub struct SceneState {
     /// `TreeArena::chunk_owner_epoch`: an unstamped tree, or a shape that moved since, answers "no
     /// owner" and the mark falls back to the conservative lift that cannot be wrong.
     pub(crate) chunk_owner: Option<NodeId>,
+    /// For this node's children, which of them open a chunk of their own — the partition's answer,
+    /// in the order the children were in when it ran.
+    ///
+    /// The boundary rule has three inputs the tree cannot hand out independently: the style facts, the
+    /// child list, and whether an in-pass band hangs over the subtree. Three walks need the answer
+    /// (the partition, the stacking-context builder and the inline emit loop), and each threads its
+    /// own `band` down its own recursion — so the same rule answered three ways, which is exactly the
+    /// drift `chunk_rule`'s header refuses. When they disagreed the consequence was not a slow frame:
+    /// a child the partition kept inline and the emit loop skipped was compiled by *nobody*, so its
+    /// dirt never cleared and the damage walk failed the frame on the pruned ancestor above it
+    /// (`examples/draw`, closing the picker card).
+    ///
+    /// The partition writes it; the other two read it. An absent or wrong-length list means the
+    /// children moved since the partition ran, and the caller falls back to the rule as before.
+    pub(crate) child_chunks: smallvec::SmallVec<[bool; 8]>,
 }
 
 /// Committed paint bounds: owned by the pipeline domain.

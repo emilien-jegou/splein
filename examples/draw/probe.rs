@@ -23,6 +23,18 @@ const VIEW: (u32, u32) = (1500, 940);
 /// The first seeded shape's world corner — `shapes::seed()`'s first entry.
 const SEED_0: (f32, f32) = (-330.0, -210.0);
 
+/// One stop per hoverable group, in the order a hand would cross the window: a rail row, the tool
+/// pill's shape button, the card's third category, and a cell of the card's grid.
+/// The centre of the shape tool in the titlebar pill — the one button that opens and closes the card.
+const SHAPES_BUTTON: (f32, f32) = (835.0, 26.0);
+
+const HOVERS: [(&str, (f32, f32)); 4] = [
+    ("rail row", (100.0, 118.0)),
+    ("tool pill", (857.0, 35.0)),
+    ("card category", (660.0, 165.0)),
+    ("card cell", (760.0, 155.0)),
+];
+
 fn main() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
@@ -53,7 +65,10 @@ fn main() {
         .expect("the seeded shapes mounted");
     for index in 0..6 {
         if let Some(r) = engine.absolute_rect(format!("shape-{index}")) {
-            println!("  shape-{index}: x={:.1} y={:.1} w={:.1} h={:.1}", r.x, r.y, r.width, r.height);
+            println!(
+                "  shape-{index}: x={:.1} y={:.1} w={:.1} h={:.1}",
+                r.x, r.y, r.width, r.height
+            );
         }
     }
     let want = (board.x + SEED_0.0, board.y + SEED_0.1);
@@ -66,5 +81,36 @@ fn main() {
         println!("probe FAILED: the projection does not put the shape where its world offset says");
         std::process::exit(1);
     }
-    println!("probe done: the page mounts, drains, and projects world offsets onto the board");
+    // Hover is where the engine's damage pass is strictest: a pointer-enter marks the node it lands
+    // on, and the next frame's walk asserts that no pruned subtree was hiding that mark. Each stop
+    // below is one hovered group — the rail, the tool pill, the card's categories, its cells — and
+    // two frames each, because the mark lands on the first and is consumed on the second.
+    for (label, at) in HOVERS {
+        engine.queue_pointer_move(at.0, at.1);
+        for _ in 0..2 {
+            engine.advance(1.0 / 60.0);
+            engine.frame();
+            frames += 1;
+        }
+        println!("  hover {label} at ({:.0},{:.0})", at.0, at.1);
+    }
+    // The card is mounted under a flow node, so closing it starts a *departure* and reopening it
+    // takes that departure back — the presence path, and the one place the engine marks a node that
+    // nobody paints. Both clicks, then frames enough for a run to start and to be cancelled.
+    for round in 0..2 {
+        for at in [(SHAPES_BUTTON.0, SHAPES_BUTTON.1)] {
+            engine.queue_pointer_down(at.0, at.1);
+            engine.queue_pointer_up(at.0, at.1);
+        }
+        for _ in 0..4 {
+            engine.advance(1.0 / 60.0);
+            engine.frame();
+            frames += 1;
+        }
+        println!("  toggled the card (round {round})");
+    }
+    println!(
+        "probe done: the page mounts, drains, hovers, toggles, and projects world offsets onto the \
+         board ({frames} frames)"
+    );
 }
