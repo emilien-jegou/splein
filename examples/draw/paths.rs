@@ -1,12 +1,16 @@
-// Responsibility: The path gate — parses every icon and every shape, and exits non-zero on refusal.
+// Responsibility: The document gate — parses every icon and every shape, and exits non-zero on refusal.
 
-//! `PathData::parse` panics in debug on a malformed path, and the first version of this demo shipped
-//! arcs (`A`), which it refuses by name. A panic on first paint is the worst place to learn that, so
-//! the whole catalogue is parsed here instead, with the failing mark named.
+//! A malformed document is a box that paints nothing, and the first version of this demo shipped arcs
+//! (`A`) that the path parser refused by name. A blank button is the worst place to learn that, so the
+//! whole catalogue is parsed here instead, with the failing mark named.
+//!
+//! Two grammars, because the demo draws two kinds of thing: a **document** through `<svg>` (the icons,
+//! `riode::svg::SvgTree`) and a bare `d` through `<vec>` (the shape catalogue, `PathData`).
 
 use draw::icons::Icon;
 use draw::shapes::ALL;
 use riode::foundation::path::PathData;
+use riode::svg::SvgTree;
 
 /// Every mark the demo can draw, named so a failure says which one.
 static ICONS: [(Icon, &str); 5] = [
@@ -20,7 +24,7 @@ static ICONS: [(Icon, &str); 5] = [
 fn main() {
     let mut failed = 0usize;
     for (icon, name) in ICONS {
-        if let Err(error) = PathData::parse(icon.path()) {
+        if let Err(error) = SvgTree::parse(icon.markup()) {
             failed += 1;
             eprintln!("icon {name}: {error}");
         }

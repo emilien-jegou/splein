@@ -91,6 +91,19 @@ Four things are already true and this plan is built on them:
   - Gate: an icon whose path rides its own edge paints the same pixels after a partial repaint as
     after a full one — the damage rect covers the painted extent, measured on the scene, not the eye.
 
+- [PENDING] 🧭 **The bench's five marks, as files** — `examples/draw` draws its chrome icons from five
+  inline documents in `icons.rs`, because the vendor files they came from are not in this repository and
+  their arcs were written out as cubics before the parser took `A`.
+  - Why: it is the last place in the tree where a mark is data rather than a file, and the one the
+    bench is meant to prove — a file is what an app ships. Each replacement is one line
+    (`Self::Plus => include_svg!("assets/plus.svg")`); nothing else changes, because a file's markup and
+    these strings are the same `&'static str` with the same meaning.
+  - Where: `examples/draw/icons.rs`, `examples/draw/assets/` (new), `paths.rs` already gates them.
+  - Gate: `cargo run -p draw --bin draw_paths` reports five documents parsed from files, and the five
+    marks look pixel-identical in the chrome.
+  - Needs: the owner's five `.svg` files — Shapes (rounded square), Plus, Minus, Focus, Trash. The
+    documents are otherwise exact and cannot be regenerated from a guess.
+
 - [ ] 🧭 **A pen that is not round** — a stroke width is one number, so a non-uniform `scale` or a skew
   (which turns a round pen into an ellipse) is approximated by the square root of the area scale.
   - Why: `<g transform="scale(4 1)">` around a stroked path is legal SVG, and the approximation is
