@@ -10,6 +10,12 @@ direnv exec . cargo run -p draw --bin draw_probe   # headless: the whole loop, a
 direnv exec . cargo run -p draw --bin draw_paths   # the shape catalogue parses
 ```
 
+The toolbar's marks are 1.5-unit pens in a 24-unit drawing, and at one device pixel per point the
+frame samples each pixel's centre, so a mark at 1x is drawn as one or two whole pixels rather than a
+stroke. `RIODE_RENDER_SCALE=2` halves that error for four times the fill, and is the closest thing the
+engine has to antialiasing until coverage lands (`roadmap/vector-coverage.md`, whose numbers
+`crates/engines/riode-engine-wgpu/tests/geometry_coverage.rs` holds).
+
 ## What it does
 
 | Where | What |

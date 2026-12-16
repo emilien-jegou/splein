@@ -54,7 +54,12 @@ parses them once at build, and the curves are what gets painted: nothing in the 
 
 `size` defaults to `24.0`, the set's own grid: one unit per point, so the 1.5 stroke lands where the
 designer put it and the geometry sits on integers. Any other size scales the geometry and the pen
-together, so a mark stays the same drawing at twice the size.
+together, so a mark stays the same drawing at twice the size — which also means a mark at 20 points
+carries a 1.25 px pen, and one below about 16 points asks the frame for a stroke thinner than a pixel.
+
+At one device pixel per point the frame samples each pixel's centre, so such a pen is painted as one
+or two whole pixels rather than as a stroke. That is the engine's, not this crate's:
+`roadmap/vector-coverage.md` owns coverage, and `RIODE_RENDER_SCALE=2` halves the error today.
 
 ## The set
 
