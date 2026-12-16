@@ -1,11 +1,13 @@
 // Responsibility: The `<Icon>` component — one Hugeicons mark, named by its build-time shorthand.
 
 //! ```ignore
-//! use riode_icons_hugeicons::Icon;
+//! use riode_icons_hugeicons::*; // the component, its props record, its dispatch macro
 //!
 //! view! {
-//!     <Icon i="minus-sign" size=20.0 tint=ink />
-//!     <Icon i="delete-02" tint=0xE5484D />
+//!     <row gap=8 items="center">
+//!         <Icon i="minus-sign" size=20.0 />
+//!         <Icon i="delete-02" size=32.0 tint=0xE5484D />
+//!     </row>
 //! }
 //! ```
 //!
@@ -17,7 +19,7 @@
 //!
 //! ```text
 //! error: `mniuss` is not an icon in this set
-//!   help: did you mean `minus-sign`, `minus-sign-circle`, `minus-sign-square`, `minus-plus-01`?
+//!   help: did you mean `minus-sign`, `minus-plus-01`, `minus-plus-02`, `minus-sign-circle`?
 //! ```
 //!
 //! — instead of a blank box discovered on screen. The names are the set's file stems: kebab-case, no

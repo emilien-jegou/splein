@@ -3,6 +3,7 @@ name = "riode-icons-hugeicons-macros"
 version = "0.2.0"
 edition = "2021"
 publish = true
+readme = "README.md"
 description = "Internal — The Hugeicons shorthand: an icon name resolved to its SVG at expansion time, with the nearest names in the error"
 license.workspace = true
 

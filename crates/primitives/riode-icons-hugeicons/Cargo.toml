@@ -3,6 +3,7 @@ name = "riode-icons-hugeicons"
 version = "0.2.0"
 edition = "2021"
 publish = true
+readme = "README.md"
 description = "Internal — The Hugeicons icon set as a component, named by a shorthand the compiler checks"
 license.workspace = true
 

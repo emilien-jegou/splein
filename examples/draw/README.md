@@ -7,7 +7,7 @@ because the point of this demo is to judge the coordinate space, not a product.
 ```
 direnv exec . cargo run -p draw                    # the window
 direnv exec . cargo run -p draw --bin draw_probe   # headless: the whole loop, asserted
-direnv exec . cargo run -p draw --bin draw_paths   # every icon and mark parses
+direnv exec . cargo run -p draw --bin draw_paths   # the shape catalogue parses
 ```
 
 ## What it does
@@ -51,10 +51,10 @@ when the camera moves.
 | `picker.rs` | the card of marks |
 | `shapes.rs` | the fifteen-mark catalogue |
 | `art.rs` | how a path lands in a box: the fit transform, and its tests |
-| `icons.rs` | five Hugeicons paths, drawn by one glyph leaf |
+| `icons.rs` | the five chrome marks, named while compiling and drawn through `<Icon>` |
 | `chrome.rs` | the palette, the icon button, the pill, the card shadow |
 | `probe.rs` | headless smoke test: mounts, creates, moves, resizes, zooms, hovers, clears, reloads |
-| `paths.rs` | the parse gate: every icon and every mark is accepted by the path parser |
+| `paths.rs` | the parse gate: every mark in the shape catalogue is accepted by the path parser (an icon is a compile error instead) |
 
 ## Seven rules this demo learned the hard way
 
@@ -83,9 +83,12 @@ when the camera moves.
   is exactly 1.5 and the geometry lands on integers. Handing a mark `size * 0.58` resamples it to 0.68
   units per point, and a 1.5-point stroke on a fractional offset is the grey mush the chrome used to
   show. The button is even points larger on each side, and the inset stays integral.
-- **Icons and marks are cubics.** The path parser refuses arcs (`A`), so the Hugeicons sources are
-  vendored and their `circle`/`rect`/`line` primitives are converted to cubics — a `circle` is four
-  of them, with the 0.5523 handle factor.
+- **A mark is a document, not a path tree.** The chrome used to re-type Hugeicons' geometry, hand-
+  converting `circle`/`rect`/`line` into cubics with the 0.5523 handle factor, and every such
+  conversion was a second source of truth for someone else's art — the reason the toolbar was never
+  quite the icon. `<Icon i="minus-sign" />` resolves the name while this crate compiles and hands the
+  vendor's own bytes to `<svg>`, so what is painted is the file. The parser takes `A` as well now, so
+  even an arc needs no converting.
 - **A subtree that a flow node re-evaluates must not own hook state.** `if picker.get()` between
   children is a flow node, and its subtree is rebuilt without re-creating what is already painted; a
   `use_signal` owned inside the card is a slot disposed while its cells still read the handle
