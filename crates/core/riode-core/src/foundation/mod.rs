@@ -26,10 +26,18 @@ pub mod display;
 pub mod edges;
 pub mod geo;
 pub mod invalidation;
+pub mod camera;
+#[cfg(test)]
+#[path = "camera_tests.rs"]
+mod camera_tests;
 pub mod geometry;
 #[cfg(test)]
 #[path = "geometry_tests.rs"]
 mod geometry_tests;
+pub mod world;
+#[cfg(test)]
+#[path = "world_tests.rs"]
+mod world_tests;
 pub mod key;
 pub mod boundary;
 pub mod layer_paint;
@@ -60,6 +68,7 @@ pub use arranger::{Arranger, ArrangerRef, ChildBox, Room};
 pub use available::*;
 pub use blend::*;
 pub use boundary::*;
+pub use camera::*;
 pub use chain::*;
 pub use clip_axes::*;
 pub use color::*;
@@ -101,6 +110,7 @@ pub use track_list::*;
 pub use transform::*;
 pub use units::*;
 pub use viewport::*;
+pub use world::*;
 pub use z_index::*;
 
 /// The authoring vocabulary: the values an app names in a view.
@@ -134,6 +144,12 @@ pub mod authoring {
     pub use super::flex::Flex;
     pub use super::geo::Geo;
     pub use super::geometry::{Point, ResolvedRect};
+    // A plane's camera and the world space it projects from are authored vocabulary: a view spells
+    // `bounds={WorldRect::…}`, and an app holds a `Camera` in a signal. The `f32` pair above is what
+    // layout and paint use; these are the `f64` pair, and keeping both in the glob is what stops an
+    // app reaching for a path import to say where in the world something is.
+    pub use super::camera::Camera;
+    pub use super::world::{WorldPoint, WorldRect};
     pub use super::key::Key;
     pub use super::mask::{Mask, MaskOp, MaskStage, mask_of};
     pub use super::outsets::Outsets;

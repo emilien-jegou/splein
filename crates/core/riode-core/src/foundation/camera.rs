@@ -1,0 +1,183 @@
+// Responsibility: A plane's pure projection — the world point it looks at, its scale, the conversions.
+
+//! The camera is a **value**, not a handle.
+//!
+//! A `ScrollHandle` carries an axes store, a listener table and clamp state, which is why it is a
+//! type. A camera is two numbers, so it saves, restores, interpolates and animates for free — and it
+//! is a `Signal`, which means two planes can share one.
+//!
+//! # The projection
+//!
+//! ```text
+//! viewport_px = (world − origin) · zoom
+//! ```
+//!
+//! The origin is the world point at the viewport's **top-left** corner, not its centre. That is what
+//! makes [`Camera::IDENTITY`] the identity: a static `<plane w=800 h=600>` with a child at `x=20`
+//! paints that child twenty pixels in from the corner, the same picture ordinary layout would give.
+//! A centre-based camera would put the world origin in the middle of the plane, so "identity" would
+//! not be one, and the commonest canvas in the DSL would start with its content half off-screen.
+//!
+//! The trade is explicit: centring on resize is a policy of the *plane's navigation*, not a property
+//! of this value.
+//!
+//! # Precision
+//!
+//! `origin` is `f64` because it is the only coordinate in the system that grows without limit —
+//! layout holds `x`/`y` as parent-relative insets, so magnitude exists here and nowhere else. Two
+//! conversions are `f64` in and `f32` out: the subtraction happens before the cast, which is the
+//! rebase, and it is why a picture at world 10⁸ is as sharp as one at world 0.
+
+use super::geometry::{Point, ResolvedRect};
+use super::world::{WorldPoint, WorldRect};
+
+/// Where a plane is looking: a world origin and a scale.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Camera {
+    /// The world point at the viewport's top-left corner.
+    pub origin: WorldPoint,
+    /// Screen pixels per world unit.
+    pub zoom: f32,
+}
+
+impl Camera {
+    /// The identity projection: world coordinates *are* viewport coordinates.
+    ///
+    /// A static plane starts here, and it is genuinely the identity transform — which is the whole
+    /// reason the origin is a corner and not a centre.
+    pub const IDENTITY: Self = Self {
+        origin: WorldPoint::ZERO,
+        zoom: 1.0,
+    };
+
+    /// The identity placed on a zoom, for a preview that is projected but never panned.
+    ///
+    /// Not `const` for one reason: a scale that cannot be divided by is refused here, so that the
+    /// value an app reads back off [`Camera::zoom`] — a percentage label, a ladder bucket — is the
+    /// same number the projection used.
+    #[must_use]
+    #[inline(always)]
+    pub fn from_zoom(zoom: f32) -> Self {
+        Self {
+            origin: WorldPoint::ZERO,
+            zoom: sanitised(zoom),
+        }
+    }
+
+    /// The identity placed on an origin.
+    #[must_use]
+    #[inline(always)]
+    pub fn with_origin(self, origin: WorldPoint) -> Self {
+        Self { origin, ..self }
+    }
+
+    /// This camera at another scale. A non-positive scale is refused rather than silently accepted,
+    /// because every conversion divides by it.
+    #[must_use]
+    #[inline(always)]
+    pub fn with_zoom(self, zoom: f32) -> Self {
+        Self {
+            zoom: sanitised(zoom),
+            ..self
+        }
+    }
+
+    /// The scale as the `f64` the conversions compute in.
+    #[must_use]
+    #[inline(always)]
+    fn scale(self) -> f64 {
+        f64::from(sanitised(self.zoom))
+    }
+
+    /// Whether both coordinates and the scale are finite — what a plane refuses to project from.
+    #[must_use]
+    #[inline(always)]
+    pub fn is_finite(self) -> bool {
+        self.origin.x.is_finite() && self.origin.y.is_finite() && self.zoom.is_finite()
+    }
+
+    /// A world point as a viewport coordinate.
+    ///
+    /// The subtraction runs in `f64` and the cast comes after it: that ordering *is* the rebase, and
+    /// it keeps `f32` spacing at pixel scale however far from the origin the point sits.
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a viewport coordinate is a pixel; the world magnitude was subtracted first"
+    )]
+    #[inline]
+    pub fn to_viewport(self, world: WorldPoint) -> Point {
+        let scale = self.scale();
+        Point::new(
+            ((world.x - self.origin.x) * scale) as f32,
+            ((world.y - self.origin.y) * scale) as f32,
+        )
+    }
+
+    /// A viewport coordinate as a world point — the inverse of [`Camera::to_viewport`].
+    #[must_use]
+    #[inline]
+    pub fn to_world(self, at: Point) -> WorldPoint {
+        let scale = self.scale();
+        WorldPoint::new(
+            self.origin.x + f64::from(at.x) / scale,
+            self.origin.y + f64::from(at.y) / scale,
+        )
+    }
+
+    /// This camera zoomed by `factor` about `at`, which stays under the same pixel.
+    ///
+    /// `at` is in **viewport** coordinates, so this stays pure: a caller holding a window point
+    /// converts it with the plane's box first, and a caller holding a viewport point needs nothing
+    /// else. That split is deliberate — the camera operation takes the camera it replaces, so
+    /// consecutive input events compose instead of each reading a stale snapshot.
+    ///
+    /// A non-positive factor, or one that would leave the scale non-positive, is refused.
+    #[must_use]
+    pub fn zoom_at(self, at: Point, factor: f32) -> Self {
+        let zoom = sanitised(self.zoom * factor);
+        if zoom == self.zoom {
+            return self;
+        }
+        let anchor = self.to_world(at);
+        let scale = f64::from(zoom);
+        Self {
+            origin: WorldPoint::new(
+                anchor.x - f64::from(at.x) / scale,
+                anchor.y - f64::from(at.y) / scale,
+            ),
+            zoom,
+        }
+    }
+
+    /// The world rect a viewport of this size is showing — what a mount window and a minimap read.
+    #[must_use]
+    #[inline]
+    pub fn visible_world(self, viewport: ResolvedRect) -> WorldRect {
+        let scale = self.scale();
+        WorldRect::new(
+            self.origin.x + f64::from(viewport.x) / scale,
+            self.origin.y + f64::from(viewport.y) / scale,
+            f64::from(viewport.width) / scale,
+            f64::from(viewport.height) / scale,
+        )
+    }
+}
+
+/// A scale that can be divided by.
+///
+/// A zero or negative zoom would make every conversion infinite, and a camera that answered `inf`
+/// would corrupt a pane rather than refuse a value. The floor is the smallest positive `f32`, so a
+/// camera built from nonsense still projects something finite.
+///
+/// Both constructors go through this, so the number stored and the number projected are the same
+/// one; [`Camera::scale`] applies it again only so a struct literal cannot divide by zero.
+#[must_use]
+#[inline(always)]
+fn sanitised(zoom: f32) -> f32 {
+    if zoom.is_finite() && zoom > 0.0 {
+        zoom
+    } else {
+        f32::MIN_POSITIVE
+    }
+}
