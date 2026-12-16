@@ -88,6 +88,31 @@ impl<'a> Lexer<'a> {
         })
     }
 
+    /// One SVG arc flag: a single `0` or `1`, which the grammar allows to run straight into the next
+    /// number (`a5 5 0 015 5`). Read as a flag and not as a number for that reason — the number
+    /// scanner would swallow `01` as one.
+    pub(super) fn flag(&mut self) -> Result<bool, PathError> {
+        self.skip_ws();
+        if self.pos < self.bytes.len() && self.bytes[self.pos] == b',' {
+            self.pos += 1;
+            self.skip_ws();
+        }
+        match self.bytes.get(self.pos) {
+            Some(b'0') => {
+                self.pos += 1;
+                Ok(false)
+            }
+            Some(b'1') => {
+                self.pos += 1;
+                Ok(true)
+            }
+            _ => Err(PathError {
+                at: self.pos,
+                message: "expected an arc flag (0 or 1)".to_string(),
+            }),
+        }
+    }
+
     /// Skips one SVG separator (space, comma).
     pub(super) fn sep(&mut self) {
         self.skip_ws();

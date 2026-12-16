@@ -80,10 +80,68 @@ fn smooth_forms_mirror_the_previous_control() {
     }
 }
 
+/// A cubic's point at `t`, so an arc can be measured as the curve it became.
+fn cubic_at(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), t: f32) -> (f32, f32) {
+    let u = 1.0 - t;
+    let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+    (
+        a * p0.0 + b * p1.0 + c * p2.0 + d * p3.0,
+        a * p0.1 + b * p1.1 + c * p2.1 + d * p3.1,
+    )
+}
+
 #[test]
-fn an_arc_is_refused_by_name() {
-    let err = PathData::parse("M 0 0 A 10 10 0 0 1 10 10").expect_err("refused");
-    assert!(err.message.contains("arc"), "{}", err.message);
+fn an_arc_becomes_cubics_that_stay_on_the_circle() {
+    // Two half turns: `M 0 5` is the left of a circle of radius 5 centred at (5, 5), and the second
+    // arc closes it. Every emitted point — control points excluded, endpoints and the curve between
+    // them — has to sit on that circle, or a rounded rect authored as arcs comes out lumpy.
+    let path = PathData::parse("M 0 5 A 5 5 0 1 1 10 5 A 5 5 0 1 1 0 5").expect("arcs parse");
+    let mut here = (0.0, 5.0);
+    let mut measured = 0;
+    for segment in &path.segments {
+        match *segment {
+            Segment::CubicTo(x1, y1, x2, y2, x, y) => {
+                for step in 0..=8 {
+                    let t = step as f32 / 8.0;
+                    let (px, py) = cubic_at(here, (x1, y1), (x2, y2), (x, y), t);
+                    let radius = ((px - 5.0).powi(2) + (py - 5.0).powi(2)).sqrt();
+                    assert!(
+                        (radius - 5.0).abs() < 0.02,
+                        "a point {t} into the arc is {radius} from the centre, not 5"
+                    );
+                    measured += 1;
+                }
+                here = (x, y);
+            }
+            Segment::MoveTo(x, y) => here = (x, y),
+            other => panic!("an arc emitted {other:?}"),
+        }
+    }
+    assert!(measured > 20, "the arc produced almost no curve");
+    assert!(
+        (here.0 - 0.0).abs() < 1e-3 && (here.1 - 5.0).abs() < 1e-3,
+        "the second arc did not close the circle: {here:?}"
+    );
+}
+
+#[test]
+fn the_two_flags_of_an_arc_are_single_digits() {
+    // `A5 5 0 015 0` is the spelling a generator emits: the flags run straight into the next number,
+    // which a number scanner reads as `15`. Read as flags, this is large=0 sweep=1 to (5, 0).
+    let path = PathData::parse("M0 0a5 5 0 015 0").expect("packed flags parse");
+    match path.segments.last() {
+        Some(Segment::CubicTo(_, _, _, _, x, y)) => assert!(
+            (x - 5.0).abs() < 1e-3 && y.abs() < 1e-3,
+            "the arc ended at ({x}, {y}), not at (5, 0)"
+        ),
+        other => panic!("expected a cubic, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_degenerate_radius_is_the_line_the_spec_says_it_is() {
+    let path = PathData::parse("M 0 0 A 0 5 0 0 1 10 10").expect("parses");
+    assert_eq!(path.segments.last(), Some(&Segment::LineTo(10.0, 10.0)));
 }
 
 #[test]
