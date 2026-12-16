@@ -25,20 +25,6 @@ Four things are already true and this plan is built on them:
 
 ## p1
 
-- [ ] 🧭 **A round join** — `PathStroke` gains `join: Join { Miter, Round, Bevel }`, and the tessellator
-  draws a round join as a fan at the vertex, keeping the mitre-with-bevel default.
-  - Why: Hugeicons draws every mark with `stroke-linejoin="round"`; mitred corners are the visible
-    difference between a vendor's icon and a copy of it, and the tree can currently only mitre. Found
-    by reading the tessellator for this plan, not by looking at a screenshot.
-  - Where: `foundation/path/mod.rs` (the value), `foundation/path/triangulate.rs` (the geometry, beside
-    `cap_ends`, which already draws a fan), the stroke grammar for the attribute spelling, and
-    `riode-svg`'s `stroke_of` to carry it.
-  - Gate: a 90° corner at width 2 with `join=round` covers the corner at half a width from the vertex
-    and not at the mitre's reach — a triangulated extent, not an eyeball; plus the plus sign in the
-    demo, whose four junctions are the whole mark.
-
-## p2
-
 - [ ] 🧭 **A group's `opacity`** — `opacity=` on a `<g>` or a shape is dropped by the flattening, which
   reads the fill's and the stroke's own opacity but never the group's.
   - Why: a document that fades a layer paints it at full strength, and folding the number into each

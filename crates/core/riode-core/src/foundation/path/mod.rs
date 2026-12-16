@@ -18,7 +18,7 @@ use super::geometry::ResolvedRect;
 
 /// How the ends of an open subpath finish — the grammar's own enum, so the spellings `cap(round)`
 /// accepts and the values the tessellator reads can never be two vocabularies.
-pub use riode_grammar::path_stroke::Cap;
+pub use riode_grammar::path_stroke::{Cap, Join};
 
 /// One path instruction in absolute coordinates. `Point` is (x, y).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,6 +57,8 @@ pub struct PathStroke {
     pub offset: f32,
     /// The end of an open subpath.
     pub cap: Cap,
+    /// How the ribbon turns a corner.
+    pub join: Join,
 }
 
 impl PathStroke {
@@ -68,6 +70,7 @@ impl PathStroke {
             dash_len: 0,
             offset: 0.0,
             cap: Cap::Butt,
+            join: Join::Miter,
         }
     }
 
@@ -99,6 +102,15 @@ impl PathStroke {
     /// Sets how the ends of an open subpath finish.
     pub fn capped(mut self, cap: Cap) -> Self {
         self.cap = cap;
+        self
+    }
+
+    /// Sets how the ribbon turns a corner.
+    ///
+    /// A vendored icon set writes `stroke-linejoin="round"` almost universally, and a mitre is what
+    /// this tessellator used to be able to draw; the difference is visible on every corner of a mark.
+    pub fn joined(mut self, join: Join) -> Self {
+        self.join = join;
         self
     }
 
@@ -171,6 +183,7 @@ impl From<&str> for PathStroke {
                 stroke.dash_len = spec.dash_len;
                 stroke.offset = spec.offset.points(1.0);
                 stroke.cap = spec.cap;
+                stroke.join = spec.join;
                 stroke
             }
             Err(error) => {

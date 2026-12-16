@@ -29,6 +29,9 @@ fn a_stroke_only_icon_paints_no_fill() {
     let stroke = shape.stroke.as_ref().expect("the stroke survives");
     assert!((stroke.width - 1.5).abs() < 1e-4, "width {}", stroke.width);
     assert_eq!(stroke.cap, riode_core::foundation::path::Cap::Round);
+    // `stroke-linejoin="round"` is what every vendored mark says, and a corner drawn as a mitre is
+    // the difference between the vendor's icon and a copy of it.
+    assert_eq!(stroke.join, riode_core::foundation::path::Join::Round);
 }
 
 #[test]

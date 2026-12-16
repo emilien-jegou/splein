@@ -1,12 +1,17 @@
 // Responsibility: Stroke tessellation — a polyline ribbon with mitred
 // joints, and the dashed variant of the same walk.
 
-use super::{Cap, PathData};
+use super::{Cap, Join, PathData};
 
 /// How many triangles a round cap's half-disc is cut into. Six is the number a door does not need
 /// more of: at a stroke's width the segments are under a pixel apart, and the fan is built once per
 /// painted frame.
 const CAP_SEGMENTS: usize = 6;
+
+/// The most pieces a round join's arc is cut into, whatever the angle. A join spans half a turn on a
+/// u-turn and a few degrees on a gentle one, so the count is taken from the angle rather than fixed —
+/// a corner that barely turns does not need eight triangles.
+const JOIN_SEGMENTS: usize = 8;
 
 /// How a ribbon is drawn — the four knobs the tessellator has, as one value.
 ///
@@ -21,6 +26,8 @@ pub struct Ribbon {
     pub width: f32,
     /// How the ends of an open subpath finish.
     pub cap: Cap,
+    /// How the ribbon turns a corner.
+    pub join: Join,
     /// Where a dash pattern starts, as a distance into it.
     pub offset: f32,
 }
@@ -32,12 +39,18 @@ impl Ribbon {
             tolerance,
             width,
             cap: Cap::Butt,
+            join: Join::Miter,
             offset: 0.0,
         }
     }
 
     pub fn capped(mut self, cap: Cap) -> Self {
         self.cap = cap;
+        self
+    }
+
+    pub fn joined(mut self, join: Join) -> Self {
+        self.join = join;
         self
     }
 
@@ -78,16 +91,19 @@ pub fn stroke_triangles(path: &PathData, ribbon: Ribbon) -> Vec<[f32; 2]> {
             out.push([bx + nx, by + ny]);
             out.push([bx - nx, by - ny]);
         }
-        join_contour(&contour, half, &mut out);
+        join_contour(&contour, half, ribbon.join, &mut out);
     }
     out
 }
 
-/// The joint pieces between consecutive segments: at each interior vertex,
-/// the wedge outside the turn is closed by the mitre point where the two
-/// offset lines meet, or by a bevel cut when the tip would spike past the
-/// mitre limit (reach > 4·half, the SVG default).
-fn join_contour(pts: &[(f32, f32)], half: f32, out: &mut Vec<[f32; 2]>) {
+/// The joint pieces between consecutive segments: at each interior vertex, the wedge outside the turn
+/// is closed the way the stroke's `join` says.
+///
+/// The three styles differ only in that wedge, so one function computes the vertex and the two offset
+/// corners and hands them to the piece that fills it: the mitre point where the two offset lines meet
+/// (falling back to a bevel cut past the mitre limit, reach > 4·half, the SVG default), a straight cut
+/// across the wedge, or an arc around the vertex.
+fn join_contour(pts: &[(f32, f32)], half: f32, join: Join, out: &mut Vec<[f32; 2]>) {
     for i in 0..pts.len().saturating_sub(2) {
         let a = pts[i];
         let b = pts[i + 1];
@@ -112,16 +128,56 @@ fn join_contour(pts: &[(f32, f32)], half: f32, out: &mut Vec<[f32; 2]>) {
         let det = o1.0 * o2.1 - o2.0 * o1.1;
         let m = [(r1 * o2.1 - r2 * o1.1) / det, (o1.0 * r2 - o2.0 * r1) / det];
         let reach2 = (m[0] - b.0) * (m[0] - b.0) + (m[1] - b.1) * (m[1] - b.1);
-        // The wedge: corner to both offset corners, then the tip beyond
-        // the chord — the mitre tip, or nothing extra under a bevel.
-        out.push([b.0, b.1]);
-        out.push(c1);
-        out.push(c2);
-        if reach2 <= (half * super::MITRE_LIMIT) * (half * super::MITRE_LIMIT) {
-            out.push(c1);
-            out.push(m);
-            out.push(c2);
+        match join {
+            // The chord across the wedge is the whole bevel.
+            Join::Bevel => {
+                out.push([b.0, b.1]);
+                out.push(c1);
+                out.push(c2);
+            }
+            // The fan covers the wedge *and* the arc, so the chord triangle is not stated here: an
+            // arc stacked on the triangle paints the corner twice, which reads as a fatter joint.
+            Join::Round => round_join(b, c1, c2, out),
+            Join::Miter => {
+                // The wedge: corner to both offset corners, then the tip beyond the chord.
+                out.push([b.0, b.1]);
+                out.push(c1);
+                out.push(c2);
+                // Past the limit the tip is dropped, which *is* the bevel — the SVG rule, and the
+                // reason a sharp mitre looks cut rather than spiked.
+                if reach2 <= (half * super::MITRE_LIMIT) * (half * super::MITRE_LIMIT) {
+                    out.push(c1);
+                    out.push(m);
+                    out.push(c2);
+                }
+            }
         }
+    }
+}
+
+/// The arc across the outer wedge of a corner: a fan of triangles around the vertex, from one offset
+/// corner to the other.
+///
+/// The sweep is the angle between the two corners *as seen from the vertex*, taken the short way —
+/// the other way around would draw the inner side of the turn, which the two segments already cover.
+fn round_join(vertex: (f32, f32), from: [f32; 2], to: [f32; 2], out: &mut Vec<[f32; 2]>) {
+    let a = (from[0] - vertex.0, from[1] - vertex.1);
+    let b = (to[0] - vertex.0, to[1] - vertex.1);
+    let sweep = (a.0 * b.1 - a.1 * b.0).atan2(a.0 * b.0 + a.1 * b.1);
+    let steps = ((sweep.abs() / core::f32::consts::PI * JOIN_SEGMENTS as f32).ceil() as usize)
+        .clamp(1, JOIN_SEGMENTS);
+    let point = |step: usize| -> [f32; 2] {
+        let angle = sweep * step as f32 / steps as f32;
+        let (sin, cos) = (angle.sin(), angle.cos());
+        [
+            vertex.0 + (a.0 * cos - a.1 * sin),
+            vertex.1 + (a.0 * sin + a.1 * cos),
+        ]
+    };
+    for step in 0..steps {
+        out.push([vertex.0, vertex.1]);
+        out.push(point(step));
+        out.push(point(step + 1));
     }
 }
 

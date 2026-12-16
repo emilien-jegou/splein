@@ -1,6 +1,6 @@
 // Responsibility: The tessellation contract: what fills, what strokes, what degrades.
 
-use super::{fill_triangles, stroke_triangles, Cap, FillRule, PathData, Ribbon};
+use super::{fill_triangles, stroke_triangles, Cap, FillRule, Join, PathData, Ribbon};
 
 fn square() -> PathData {
     PathData::parse("M 0 0 L 10 0 L 10 10 L 0 10 Z").expect("square")
@@ -161,6 +161,45 @@ fn a_corner_joint_closes_the_outer_wedge() {
     // well under the limit of 4) — and stops exactly there.
     assert!(covered(&tris, [10.95, 10.95]), "the mitre tip is the square corner");
     assert!(!covered(&tris, [11.5, 11.5]), "nothing paints beyond the mitre tip");
+}
+
+/// A round join fills the corner with an arc at half the pen, so the mitre's spike is simply not
+/// there — and a bevel cuts the corner off entirely.
+///
+/// The three are different pictures at the same vertex, which is the whole reason the style is a
+/// value: `(10.5, 10.5)` is 0.71 from the corner at (10, 10), inside a pen of half-width 1; `(10.9,
+/// 10.9)` is 1.27 out, where only a mitre reaches; `(10.68, 10.68)` is 0.96 out, on the arc but past
+/// the chord.
+#[test]
+fn a_round_join_is_an_arc_where_the_mitre_is_a_spike() {
+    let ribbon = |join| stroke_triangles(&square(), Ribbon::new(0.1, 2.0).joined(join));
+    let (miter, round, bevel) = (ribbon(Join::Miter), ribbon(Join::Round), ribbon(Join::Bevel));
+
+    assert!(covered(&round, [10.5, 10.5]), "the arc covers the corner");
+    assert!(
+        covered(&round, [10.68, 10.68]),
+        "the arc bulges past the chord a bevel would cut straight across"
+    );
+    assert!(
+        !covered(&round, [10.9, 10.9]),
+        "a round join stops at half a pen past the vertex"
+    );
+    assert!(covered(&miter, [10.9, 10.9]), "a mitre reaches the square corner");
+    assert!(covered(&bevel, [10.5, 10.5]), "a bevel still fills the wedge");
+    assert!(
+        !covered(&bevel, [10.68, 10.68]),
+        "and stops at the chord, where the arc does not"
+    );
+
+    // Same pen, three corners: the mitre is the largest, the bevel the smallest, and the arc sits
+    // between them — the circular segment a bevel replaces with a chord.
+    assert!(
+        painted_area(&miter) > painted_area(&round) && painted_area(&round) > painted_area(&bevel),
+        "mitre {} / round {} / bevel {}",
+        painted_area(&miter),
+        painted_area(&round),
+        painted_area(&bevel)
+    );
 }
 
 #[test]

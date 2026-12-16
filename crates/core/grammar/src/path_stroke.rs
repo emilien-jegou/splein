@@ -1,5 +1,5 @@
 // Responsibility: The path-stroke grammar — a width, a colour and the clause tail (dashes, phase,
-// caps) that only a drawn path can honour, parsed once for the `FromStr` door and the macro.
+// caps, joins) that only a drawn path can honour, parsed once for the `FromStr` door and the macro.
 
 //! `stroke=` is one spelling with two backends, and this is the half a **path** can honour:
 //!
@@ -8,6 +8,7 @@
 //! stroke="1 #fff dash(4 2)"            // four painted, two skipped
 //! stroke="1 #fff dash(4 2) offset(2)"  // phase, SVG's stroke-dashoffset
 //! stroke="1 #fff cap(round)"           // butt (default) | round | square
+//! stroke="1 #fff join(round)"          // miter (default) | round | bevel
 //! stroke="1 #fff dash(1 2) cap(round)" // a dotted rule, and the only honest spelling of one
 //! ```
 //!
@@ -54,6 +55,35 @@ impl Cap {
     }
 }
 
+/// How a stroke turns a corner.
+///
+/// A join exists at every interior vertex of a polyline, and the three styles differ in what fills the
+/// wedge *outside* the turn: the mitre runs the two offset edges on until they meet (which spikes on a
+/// sharp corner), the bevel cuts straight across, and the round sweeps an arc. Vendored icon sets write
+/// `stroke-linejoin="round"` almost without exception — a mitred corner is the visible difference
+/// between a vendor's mark and a copy of it.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum Join {
+    /// The two offset lines extended to where they meet — the default, and SVG's.
+    #[default]
+    Miter,
+    /// An arc around the vertex, at half the stroke's width.
+    Round,
+    /// A straight cut across the wedge, so a corner is a corner.
+    Bevel,
+}
+
+impl Join {
+    /// The word the grammar takes, for messages.
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Miter => "miter",
+            Self::Round => "round",
+            Self::Bevel => "bevel",
+        }
+    }
+}
+
 /// A stroke as written, with the unit still on it.
 ///
 /// The width and the phase keep their `Measure` because a `1px` rule is one *surface* pixel and only
@@ -70,6 +100,7 @@ pub struct Spec {
     /// Where the pattern starts, as a distance into it.
     pub offset: Measure,
     pub cap: Cap,
+    pub join: Join,
 }
 
 impl Spec {
@@ -83,7 +114,7 @@ impl Spec {
 ///
 /// One list, read by both consumers: this module parses them, and the box grammar uses it to say which
 /// words exist rather than repeating them in its own error text.
-pub const CLAUSES: &[&str] = &["dash", "offset", "cap"];
+pub const CLAUSES: &[&str] = &["dash", "offset", "cap", "join"];
 
 /// A clause token's name, when it is one: `dash(4 2)` → `Some("dash")`.
 ///
@@ -118,8 +149,8 @@ pub fn refusal(token: &str, what: &str) -> Error {
         format!(
             "`{token}` draws a line a box cannot: {what} on a box is a distance field, which has no \
              length to walk — write the ring or the rule as a `<vec>` path, where `dash(4 2)`, \
-             `offset(2)` and `cap(round)` are drawn by the ribbon tessellator. A dotted rule is \
-             `dash(1 2) cap(round)`"
+             `offset(2)`, `cap(round)` and `join(round)` are drawn by the ribbon tessellator. A \
+             dotted rule is `dash(1 2) cap(round)`, and a vendored icon's corners are `join(round)`"
         ),
     )
 }
@@ -145,6 +176,7 @@ pub fn parse(input: &str) -> Result<Spec> {
         dash_len: 0,
         offset: Measure::ZERO,
         cap: Cap::Butt,
+        join: Join::Miter,
     };
     let mut colour_seen = false;
     for (at, token) in found.into_iter().skip(1) {
@@ -155,7 +187,8 @@ pub fn parse(input: &str) -> Result<Spec> {
                 "offset" => {
                     spec.offset = length::parse(argument, Bare::Pixels, "a dash offset")?;
                 }
-                _ => spec.cap = cap(argument, at)?,
+                "cap" => spec.cap = cap(argument, at)?,
+                _ => spec.join = join(argument, at)?,
             }
             continue;
         }
@@ -222,6 +255,18 @@ fn cap(argument: &str, at: usize) -> Result<Cap> {
         _ => Err(Error::new(
             at,
             format!("`{argument}` is not a cap: the caps are `butt`, `round` and `square`"),
+        )),
+    }
+}
+
+fn join(argument: &str, at: usize) -> Result<Join> {
+    match text::normalize(argument).as_str() {
+        "" | "miter" => Ok(Join::Miter),
+        "round" => Ok(Join::Round),
+        "bevel" => Ok(Join::Bevel),
+        _ => Err(Error::new(
+            at,
+            format!("`{argument}` is not a join: the joins are `miter`, `round` and `bevel`"),
         )),
     }
 }

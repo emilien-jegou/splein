@@ -1,7 +1,7 @@
 // Responsibility: The path-stroke grammar's tests — the clause tail, the refusals, and the fact that
 // the parenthesised group survives tokenizing so `dash(4 2)` is one clause rather than two words.
 
-use super::{clause, parse, Cap};
+use super::{clause, parse, Cap, Join};
 use crate::colour::{Hex, Named, Spec as Colour};
 use crate::{Bare, Measure};
 
@@ -61,6 +61,18 @@ fn a_dotted_rule_is_a_round_cap_over_a_short_dash() {
     assert_eq!(stroke("1 cap()").cap, Cap::Butt, "a bare cap is the default");
 }
 
+/// A join is a clause like a cap, and `round` is the word a vendored icon set's corners want.
+#[test]
+fn a_join_names_how_a_corner_turns() {
+    assert_eq!(stroke("1 #fff join(round)").join, Join::Round);
+    assert_eq!(stroke("1 join(bevel)").join, Join::Bevel);
+    assert_eq!(stroke("1 join(miter)").join, Join::Miter);
+    assert_eq!(stroke("1").join, Join::Miter, "a stroke mitres unless it says otherwise");
+    assert_eq!(stroke("1 join()").join, Join::Miter, "a bare join is the default");
+    let refused = parse("1 join(fancy)").expect_err("not a join");
+    assert!(refused.message().contains("`fancy`"), "{refused}");
+}
+
 /// The clauses are order-free, because each one is classified by its shape rather than by its
 /// position.
 #[test]
@@ -99,6 +111,7 @@ fn the_clause_list_is_the_vocabulary() {
     assert_eq!(clause("dash(4 2)"), Some("dash"));
     assert_eq!(clause("offset(2)"), Some("offset"));
     assert_eq!(clause("cap(round)"), Some("cap"));
+    assert_eq!(clause("join(round)"), Some("join"));
     assert_eq!(clause("edges(b)"), None, "edges is not this feature");
     assert_eq!(clause("1"), None);
     // The name is matched as a call, not as a prefix: `dashing` is not `dash`.

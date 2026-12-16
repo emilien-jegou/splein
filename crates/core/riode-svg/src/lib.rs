@@ -219,6 +219,7 @@ fn stroke_of(stroke: &usvg::Stroke, transform: Transform) -> Option<PathStroke> 
     let colour = with_alpha(colour_of(stroke.paint())?, stroke.opacity().get());
     let mut ours = PathStroke::new(stroke.width().get(), colour);
     ours.cap = cap_of(stroke.linecap());
+    ours.join = join_of(stroke.linejoin());
     if let Some(dash) = stroke.dasharray() {
         ours.dash_from(dash);
         ours = ours.dash_offset(stroke.dashoffset());
@@ -256,6 +257,16 @@ fn cap_of(cap: usvg::LineCap) -> riode_core::foundation::path::Cap {
         usvg::LineCap::Butt => riode_core::foundation::path::Cap::Butt,
         usvg::LineCap::Round => riode_core::foundation::path::Cap::Round,
         usvg::LineCap::Square => riode_core::foundation::path::Cap::Square,
+    }
+}
+
+/// `stroke-linejoin` as the ribbon's join. The whole of a vendored icon set says `round`, and a mitred
+/// corner is the visible difference between the vendor's mark and a copy of it.
+fn join_of(join: usvg::LineJoin) -> riode_core::foundation::path::Join {
+    match join {
+        usvg::LineJoin::Miter | usvg::LineJoin::MiterClip => riode_core::foundation::path::Join::Miter,
+        usvg::LineJoin::Round => riode_core::foundation::path::Join::Round,
+        usvg::LineJoin::Bevel => riode_core::foundation::path::Join::Bevel,
     }
 }
 

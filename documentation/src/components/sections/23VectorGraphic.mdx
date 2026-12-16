@@ -44,16 +44,17 @@ Every value on this leaf takes a string literal *or* the Rust value it parses to
 - **The Rust value** is for when either half is computed — a width from a signal, a theme colour: `stroke={(width, accent)}`.
 - **The clauses are part of the value**, so a dash is a spelling rather than a builder call — the section below.
 
-## Dashes, phases and caps
+## Dashes, phases, caps and joins
 
 `<vec>` is the one element whose stroke can be more than a solid band, because it is drawn as a
-**ribbon along the path** rather than as a distance field. Three clauses say the rest:
+**ribbon along the path** rather than as a distance field. Four clauses say the rest:
 
 | Clause | What it asks for | SVG's name |
 | :--- | :--- | :--- |
 | `dash(4 2)` | four painted, two skipped — up to four lengths, alternating | `stroke-dasharray` |
 | `offset(2)` | where the pattern starts, as a distance into it | `stroke-dashoffset` |
 | `cap(round)` | how the two ends of an **open** path finish: `butt` (default), `round`, `square` | `stroke-linecap` |
+| `join(round)` | how a **corner** turns: `miter` (default, cut back to a bevel past four half-widths), `round`, `bevel` | `stroke-linejoin` |
 
 ```rust
 let spark = "M 0 12 L 20 4 L 40 16 L 60 2 L 80 12";
@@ -74,6 +75,12 @@ of exactly `0` is refused, because that pattern paints nothing — "almost nothi
 
 **A cap only exists on an open path.** A closed contour has no ends, so `cap(round)` on a `… Z` path
 changes nothing; SVG draws it the same way.
+
+**A join exists on every corner**, and it is three different pictures: a mitre runs the two edges on
+until they meet (a spike on a sharp turn, cut back to a bevel past four half-widths, which is SVG's
+rule), a bevel cuts straight across, and a round join sweeps an arc at half the pen. Vendored icon sets
+write `stroke-linejoin="round"` almost without exception, so `<svg src="icon.svg">` draws its corners
+round without the file having to be edited.
 
 **A box cannot dash, and says so.** The border on a `<g>` is painted from the shape's signed distance
 field — "how far is this pixel from the edge" — and a distance is not a length you can walk, so a dash
