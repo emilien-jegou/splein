@@ -3,11 +3,10 @@
 pub mod board;
 pub mod chrome;
 pub mod controls;
+pub mod edit;
 pub mod icons;
 pub mod picker;
 pub mod shapes;
-pub mod sidebar;
-pub mod toolbar;
 pub mod view;
 pub mod world;
 

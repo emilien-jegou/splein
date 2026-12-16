@@ -9,25 +9,11 @@ use draw::shapes::ALL;
 use riode::foundation::path::PathData;
 
 /// Every mark the demo can draw, named so a failure says which one.
-static ICONS: [(Icon, &str); 19] = [
-    (Icon::Sidebar, "Sidebar"),
-    (Icon::Back, "Back"),
-    (Icon::Text, "Text"),
+static ICONS: [(Icon, &str); 5] = [
     (Icon::Shapes, "Shapes"),
-    (Icon::Library, "Library"),
-    (Icon::Pen, "Pen"),
-    (Icon::Share, "Share"),
-    (Icon::Edit, "Edit"),
-    (Icon::Search, "Search"),
-    (Icon::Minus, "Minus"),
     (Icon::Plus, "Plus"),
-    (Icon::Fit, "Fit"),
-    (Icon::Cursor, "Cursor"),
-    (Icon::Grid, "Grid"),
-    (Icon::Clock, "Clock"),
-    (Icon::Person, "Person"),
-    (Icon::Heart, "Heart"),
-    (Icon::Stack, "Stack"),
+    (Icon::Minus, "Minus"),
+    (Icon::Focus, "Focus"),
     (Icon::Trash, "Trash"),
 ];
 

@@ -1,11 +1,11 @@
-// Responsibility: The projected layers of the board — the world transform, the dot grid and the
-// selection ring, each derived from the camera rather than stored.
+// Responsibility: The board's three layers — the world transform, the dot grid, the selection with
+// its resize handles.
 
 //! Nothing here owns state. A layer is a child segment whose closure reads the camera and the shapes
-//! when it paints, which is why panning redraws the grid without asking anyone: the segment is the
+//! when it paints, which is why panning redraws the grid without asking anyone: the segment *is* the
 //! subscription. The day `<plane>` lands, this file is what the plane absorbs — a world transform, a
-//! viewport-space grid and a screen-space ring are exactly the three things a projected subtree has
-//! to compose.
+//! viewport-space grid and a screen-space selection are exactly the three things a projected subtree
+//! has to compose.
 
 use std::rc::Rc;
 
@@ -14,12 +14,20 @@ use riode::paint::props::{fill, rounded, stroke};
 use riode::prelude::*;
 
 use super::chrome::*;
+use super::edit::{Corner, Resize};
 use super::shapes::*;
 
 /// The world → viewport projection, as the transform the world group carries.
 ///
 /// The multiply runs in `f64` and the cast comes last: that ordering is the rebase, and it is why a
 /// shape a hundred million units out would still land on the right pixel.
+///
+/// The linear part is applied about the carrier's **box centre** (`LayoutNode::effective_transform`),
+/// which is why [`World`]'s group is zero-sized: a box of no extent has its centre on the origin, so
+/// the matrix below means what it says — world `p` lands at `(p - origin) · zoom`, with no
+/// viewport-size term to thread and nothing to know about the board's width. A full-bleed carrier
+/// would scale about the middle of the board instead, and every conversion in the UI would have to
+/// subtract that.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "a viewport coordinate is a pixel; the world magnitude was multiplied in f64 first"
@@ -43,7 +51,7 @@ pub fn projection(camera: Camera) -> Transform {
 /// place the demo has to be careful: this is exactly the per-node cost `WorldWindow` exists to avoid
 /// for content, and a grid does not get to be the 4 000-node exception.
 #[component]
-fn DotGrid(camera: Signal<Camera>, board: ElementRef) -> impl IntoElement {
+pub fn DotGrid(camera: Signal<Camera>, board: ElementRef) -> impl IntoElement {
     let segment = ChildSegment::Dynamic(Rc::new(move || {
         let Some(rect) = board.rect() else {
             return Vec::new();
@@ -75,18 +83,20 @@ fn DotGrid(camera: Signal<Camera>, board: ElementRef) -> impl IntoElement {
         }
         dots
     }));
-    view! { <g absolute left=0.0 top=0.0 w="fill" h="fill" hit-test="none" />
-    }
-    .child_segments(vec![segment])
+    view! { <g absolute left=0.0 top=0.0 w="fill" h="fill" hit-test="passthrough" /> }
+        .child_segments(vec![segment])
 }
 
 /// The world group: one transform, and every shape placed in world units inside it.
+///
+/// A shape answers two gestures and nothing else — a press selects it, a drag moves it. Resizing is
+/// the handles' business (`Selection`), because a handle is a screen-space target and a shape is not.
 #[component]
-fn World(
+pub fn World(
     camera: Signal<Camera>,
     shapes: Signal<Vec<Placed>>,
     selected: Signal<Option<usize>>,
-    drag_from: Signal<Option<(f64, f64)>>,
+    move_from: Signal<Option<(f64, f64)>>,
 ) -> impl IntoElement {
     let segment = ChildSegment::Dynamic(Rc::new(move || {
         shapes
@@ -106,10 +116,10 @@ fn World(
                 };
                 let grab = move |_: &DragInfo| {
                     let list = shapes.get();
-                    drag_from.set(list.get(index).map(|s| (s.x, s.y)));
+                    move_from.set(list.get(index).map(|s| (s.x, s.y)));
                 };
                 let move_it = move |event: &DragInfo| {
-                    let Some((x0, y0)) = drag_from.get() else {
+                    let Some((x0, y0)) = move_from.get() else {
                         return;
                     };
                     let zoom = f64::from(camera.get().zoom);
@@ -143,70 +153,111 @@ fn World(
     }));
     view! {
         <g
-        absolute
-        left=0.0
-        top=0.0
-        w="fill"
-        h="fill"
-        transform={use_memo(move || projection(camera.get()))}
-    />
+            key="world"
+            absolute
+            left=0.0
+            top=0.0
+            w=0.0
+            h=0.0
+            transform={use_memo(move || projection(camera.get()))}
+        />
     }
     .child_segments(vec![segment])
 }
 
-/// The selected shape's ring, drawn in screen space so it stays one and a half pixels at any zoom.
+/// The selected shape's ring and its four resize handles, drawn in screen space so they stay one and
+/// a half pixels at any zoom.
+///
+/// A handle is 8 points whatever the camera says, which is the whole reason this layer is not inside
+/// the world: a handle scaled by the projection would be unclickable at 10 % and a slab at 800 %. The
+/// box it describes is still world space, so the drag converts the pointer back through the camera.
 #[component]
-fn SelectionRing(
+pub fn Selection(
     camera: Signal<Camera>,
     shapes: Signal<Vec<Placed>>,
     selected: Signal<Option<usize>>,
+    resizing: Signal<Option<Resize>>,
+    board: ElementRef,
 ) -> impl IntoElement {
     let segment = ChildSegment::Dynamic(Rc::new(move || {
         let Some(index) = selected.get() else {
             return Vec::new();
         };
-        let list = shapes.get();
-        let Some(shape) = list.get(index) else {
+        let Some(shape) = shapes.get().get(index).cloned() else {
             return Vec::new();
         };
         let at = camera.get();
         let corner = at.to_viewport(WorldPoint::new(shape.x, shape.y));
         let far = at.to_viewport(WorldPoint::new(shape.x + shape.w, shape.y + shape.h));
         let (w, h) = (far.x - corner.x, far.y - corner.y);
-        let handle = |x: f32, y: f32| -> Element {
-            view! {
-                <g
-                    absolute
-                    left=x
-                    top=y
-                    w=7.0
-                    h=7.0
-                    rounded=1.5
-                    fill=Color::white_alpha(1.0)
-                    stroke=(1.0, SELECT)
-                />
-            }
-            .into_element()
-        };
-        vec![
-            view! {
-                <g
-                    absolute
-                    left=corner.x
-                    top=corner.y
-                    w=w
-                    h=h
-                    stroke=(1.5, SELECT)
-                />
-            }
-            .into_element(),
-            handle(corner.x - 3.5, corner.y - 3.5),
-            handle(corner.x + w - 3.5, corner.y - 3.5),
-            handle(corner.x - 3.5, corner.y + h - 3.5),
-            handle(corner.x + w - 3.5, corner.y + h - 3.5),
-        ]
+        let mut out = vec![view! {
+            <g
+                key="selection-ring"
+                absolute
+                left=corner.x
+                top=corner.y
+                w=w
+                h=h
+                stroke=(1.5, SELECT)
+                hit-test="passthrough"
+            />
+        }
+        .into_element()];
+        for (order, spot) in Corner::ALL.into_iter().enumerate() {
+            let p = at.to_viewport(spot.at(&shape));
+            // The anchor is read *now*, at build, and copied into the handler: a `Resize` holding a
+            // corner name would re-read the opposite corner of a box that has already moved under
+            // the pointer, and the anchor would drift with the edge it is meant to hold.
+            let anchor = spot.opposite().at(&shape);
+            let grab = move |_: &DragInfo| {
+                resizing.set(Some(Resize { index, anchor }));
+            };
+            let resize = {
+                let board = board.clone();
+                move |event: &DragInfo| {
+                    let Some(job) = resizing.get() else {
+                        return;
+                    };
+                    let Some(rect) = board.rect() else {
+                        return;
+                    };
+                    let local = Point::new(event.position.x - rect.x, event.position.y - rect.y);
+                    let pointer = camera.get().to_world(local);
+                    let (x, y, w, h) = super::edit::boxed(job.anchor, pointer);
+                    shapes.update(|list| {
+                        if let Some(moved) = list.get_mut(job.index) {
+                            moved.x = x;
+                            moved.y = y;
+                            moved.w = w;
+                            moved.h = h;
+                        }
+                    });
+                }
+            };
+            out.push(
+                view! {
+                    <g
+                        key=format!("handle-{order}")
+                        absolute
+                        left={p.x - 4.0}
+                        top={p.y - 4.0}
+                        w=8.0
+                        h=8.0
+                        rounded=1.5
+                        fill=Color::white_alpha(1.0)
+                        stroke=(1.5, SELECT)
+                        cursor="resize_nwse"
+                        role="button"
+                        label="Resize"
+                        on:drag-start=grab
+                        on:drag-step=resize
+                    />
+                }
+                .into_element(),
+            );
+        }
+        out
     }));
-    view! { <g absolute left=0.0 top=0.0 w="fill" h="fill" hit-test="none" />
-    }
-    .child_segments(vec![segment])
+    view! { <g absolute left=0.0 top=0.0 w="fill" h="fill" hit-test="passthrough" /> }
+        .child_segments(vec![segment])
 }

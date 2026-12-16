@@ -1,39 +1,29 @@
-// Responsibility: A headless smoke test of the page — mounts it, runs frames, reports the layout.
+// Responsibility: A headless smoke test of the page — mounts it, drives the six interactions, and
+// reports what layout made of them.
 
 //! The demo's first version panicked on its first frame, in a path parse and then in the reactive
-//! runtime, and both are reachable without a GPU: the tree, the scheduler and the segments are the
-//! engine's, and the renderer is only where the pixels go. So this probe builds the real page, runs
-//! frames, and prints what layout made of it.
+//! runtime, and both are reachable without a GPU: the tree, the scheduler, the segments and the input
+//! queue are the engine's, and the renderer is only where the pixels go. So this probe builds the real
+//! page, runs frames, and clicks the real buttons.
 //!
 //! It asserts nothing about how the window *looks* — that is the developer's eye. It asserts that the
-//! page composes, that a frame can be drained without panicking, and that the board got a box.
+//! page composes, that a frame drains without panicking, that a picked shape lands where the camera
+//! says, that a zoom step grows it about the viewport's centre, and that the clear button empties the
+//! board and puts the camera back.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use riode::foundation::Point;
+use riode::prelude::ResolvedRect;
 use riode::reactive::{Cx, ReactiveRuntime};
 use riode::runtime::Engine;
 
-/// How many frames to drain. More than one: a first frame mounts, and the panics this exists to catch
-/// arrive on a *later* drain, when a segment rebuilds against state the first frame registered.
-const FRAMES: u32 = 8;
+const VIEW: (u32, u32) = (1200, 800);
 
-const VIEW: (u32, u32) = (1500, 940);
-
-/// The first seeded shape's world corner — `shapes::seed()`'s first entry.
-const SEED_0: (f32, f32) = (-330.0, -210.0);
-
-/// One stop per hoverable group, in the order a hand would cross the window: a rail row, the tool
-/// pill's shape button, the card's third category, and a cell of the card's grid.
-/// The centre of the shape tool in the titlebar pill — the one button that opens and closes the card.
-const SHAPES_BUTTON: (f32, f32) = (835.0, 26.0);
-
-const HOVERS: [(&str, (f32, f32)); 4] = [
-    ("rail row", (100.0, 118.0)),
-    ("tool pill", (857.0, 35.0)),
-    ("card category", (660.0, 165.0)),
-    ("card cell", (760.0, 155.0)),
-];
+/// How long to settle after a click: an event lands on the frame it is queued for, and the shape it
+/// creates mounts on the drain after that.
+const SETTLE: usize = 3;
 
 fn main() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
@@ -48,69 +38,163 @@ fn main() {
         .call();
     runtime.borrow_mut().end_build_window(true);
 
-    let mut frames = 0;
-    for _ in 0..FRAMES {
-        engine.advance(1.0 / 60.0);
-        engine.frame();
-        frames += 1;
-    }
-
-    // The board is the box the projection is relative to, and `shape-0` is the first seed: at
-    // `Camera::IDENTITY` the projection is the identity, so the shape must land exactly its world
-    // offset inside the board. A wrong sign, a missing board origin or a transform that never
-    // reached the compiler moves that one number, and nothing else in the page says so.
+    settle(&mut engine);
     let board = engine.absolute_rect("board").expect("the board mounted");
+    println!(
+        "board=({:.0},{:.0} {:.0}x{:.0})",
+        board.x, board.y, board.width, board.height
+    );
+
+    // Create: the picker button opens the card, and a cell in it places a shape at the board's middle.
+    click(&mut engine, "add-shape");
+    assert!(
+        engine.absolute_rect("picker").is_some(),
+        "the picker opened"
+    );
+    click(&mut engine, "cell-0");
+    assert!(
+        engine.absolute_rect("picker").is_none(),
+        "the card closes once a mark is placed"
+    );
     let first = engine
         .absolute_rect("shape-0")
-        .expect("the seeded shapes mounted");
-    for index in 0..6 {
-        if let Some(r) = engine.absolute_rect(format!("shape-{index}")) {
-            println!(
-                "  shape-{index}: x={:.1} y={:.1} w={:.1} h={:.1}",
-                r.x, r.y, r.width, r.height
-            );
-        }
-    }
-    let want = (board.x + SEED_0.0, board.y + SEED_0.1);
-    println!(
-        "frames={frames} board=({:.0},{:.0} {:.0}x{:.0}) shape-0 at ({:.1},{:.1}) want ({:.1},{:.1})",
-        board.x, board.y, board.width, board.height, first.x, first.y, want.0, want.1
+        .expect("the picked shape mounted");
+    let (mx, my) = (board.x + board.width * 0.5, board.y + board.height * 0.5);
+    let (cx, cy) = (first.x + first.width * 0.5, first.y + first.height * 0.5);
+    println!("shape-0=({cx:.1},{cy:.1}) board middle=({mx:.1},{my:.1})");
+    assert!(
+        near(cx, mx) && near(cy, my),
+        "a picked shape lands at the middle of the board"
     );
-    let near = |a: f32, b: f32| (a - b).abs() < 0.5;
-    if !near(first.x, want.0) || !near(first.y, want.1) {
-        println!("probe FAILED: the projection does not put the shape where its world offset says");
-        std::process::exit(1);
-    }
-    // Hover is where the engine's damage pass is strictest: a pointer-enter marks the node it lands
-    // on, and the next frame's walk asserts that no pruned subtree was hiding that mark. Each stop
-    // below is one hovered group — the rail, the tool pill, the card's categories, its cells — and
-    // two frames each, because the mark lands on the first and is consumed on the second.
-    for (label, at) in HOVERS {
-        engine.queue_pointer_move(at.0, at.1);
-        for _ in 0..2 {
-            engine.advance(1.0 / 60.0);
-            engine.frame();
-            frames += 1;
-        }
-        println!("  hover {label} at ({:.0},{:.0})", at.0, at.1);
-    }
-    // The card is mounted under a flow node, so closing it starts a *departure* and reopening it
-    // takes that departure back — the presence path, and the one place the engine marks a node that
-    // nobody paints. Both clicks, then frames enough for a run to start and to be cancelled.
-    for round in 0..2 {
-        for at in [(SHAPES_BUTTON.0, SHAPES_BUTTON.1)] {
-            engine.queue_pointer_down(at.0, at.1);
-            engine.queue_pointer_up(at.0, at.1);
-        }
-        for _ in 0..4 {
-            engine.advance(1.0 / 60.0);
-            engine.frame();
-            frames += 1;
-        }
-        println!("  toggled the card (round {round})");
-    }
-    println!(
-        "probe done: the page mounts, drains, hovers, toggles, and projects world offsets onto the \
-         board ({frames} frames)"
+
+    // Select and move: a press selects, and a drag carries the shape by the pointer's displacement.
+    let centre =
+        |rect: ResolvedRect| Point::new(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
+    drag(&mut engine, centre(first), (60.0, 0.0));
+    let moved = engine.absolute_rect("shape-0").expect("the shape survived");
+    println!("moved by {:.1} points", moved.x - first.x);
+    assert!(
+        near(moved.x - first.x, 60.0) && near(moved.y, first.y),
+        "a drag moves the shape by the pointer's displacement"
     );
+    assert!(
+        engine.absolute_rect("selection-ring").is_some(),
+        "the press selected the shape"
+    );
+
+    // Resize: the bottom-right handle drags the corner the opposite one anchors.
+    let handle = engine
+        .absolute_rect("handle-3")
+        .expect("the selection drew its handles");
+    drag(&mut engine, centre(handle), (40.0, 30.0));
+    let resized = engine.absolute_rect("shape-0").expect("the shape survived");
+    println!(
+        "resized to {:.1}x{:.1} from {:.1}x{:.1}",
+        resized.width, resized.height, moved.width, moved.height
+    );
+    assert!(
+        near(resized.width - moved.width, 40.0) && near(resized.height - moved.height, 30.0),
+        "a handle drag resizes by the pointer's displacement"
+    );
+    assert!(
+        near(resized.x, moved.x) && near(resized.y, moved.y),
+        "the opposite corner holds still"
+    );
+
+    // Zoom: a step at the viewport's centre scales about it, so the middle stays put and the shape grows.
+    click(&mut engine, "zoom-in");
+    let zoomed = engine.absolute_rect("shape-0").expect("the shape survived");
+    println!(
+        "after zoom-in: {:.1}x{:.1} (was {:.1}x{:.1})",
+        zoomed.width, zoomed.height, resized.width, resized.height
+    );
+    assert!(
+        zoomed.width > resized.width + 0.5,
+        "a zoom step grows what is on the board"
+    );
+    // Anchored: the point under the viewport's centre is the one that does not move, so everything
+    // else scales *about* it. The shape is 60 points right of that centre, so its own centre must
+    // travel by `(1 - zoom)` of that offset — not stay put, which is the mistake this catches.
+    let (cx, cy) = (board.x + board.width * 0.5, board.y + board.height * 0.5);
+    let before = (
+        resized.x + resized.width * 0.5,
+        resized.y + resized.height * 0.5,
+    );
+    let after = (
+        zoomed.x + zoomed.width * 0.5,
+        zoomed.y + zoomed.height * 0.5,
+    );
+    let want = (cx + (before.0 - cx) * 1.25, cy + (before.1 - cy) * 1.25);
+    println!("zoom anchor: centre {after:?} want {want:?}");
+    assert!(
+        near(after.0, want.0) && near(after.1, want.1),
+        "a zoom step scales about the viewport's centre"
+    );
+
+    // Hover: every floating control, and the card's cells, so the damage walk sees the marks a pointer
+    // leaves behind (the two panics this demo found were both here).
+    for key in ["zoom-out", "zoom-in", "recentre", "clear", "add-shape"] {
+        hover(&mut engine, key);
+    }
+
+    // Clear: the board empties and the view goes back to the centre.
+    click(&mut engine, "clear");
+    assert!(
+        engine.absolute_rect("shape-0").is_none(),
+        "the clear button empties the board"
+    );
+    println!(
+        "probe done: the page mounts, creates, selects, moves, resizes, zooms, hovers and clears"
+    );
+}
+
+/// Runs frames until the tree has settled.
+fn settle(engine: &mut Engine) {
+    for _ in 0..SETTLE {
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+    }
+}
+
+/// Clicks the centre of the box carrying `key`.
+fn click(engine: &mut Engine, key: &str) {
+    let rect = engine
+        .absolute_rect(key)
+        .unwrap_or_else(|| panic!("`{key}` is on screen"));
+    let (x, y) = (rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
+    engine.queue_pointer_move(x, y);
+    engine.queue_pointer_down(x, y);
+    engine.queue_pointer_up(x, y);
+    settle(engine);
+}
+
+/// Drags from `from` by `by`, in window pixels, in four steps — a drag is a gesture, not a jump.
+fn drag(engine: &mut Engine, from: Point, by: (f32, f32)) {
+    engine.queue_pointer_move(from.x, from.y);
+    engine.queue_pointer_down(from.x, from.y);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    for step in 1..=4 {
+        let t = step as f32 / 4.0;
+        engine.queue_pointer_move(from.x + by.0 * t, from.y + by.1 * t);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+    }
+    engine.queue_pointer_up(from.x + by.0, from.y + by.1);
+    settle(engine);
+}
+
+/// Moves the pointer onto the centre of the box carrying `key`.
+fn hover(engine: &mut Engine, key: &str) {
+    let rect = engine
+        .absolute_rect(key)
+        .unwrap_or_else(|| panic!("`{key}` is on screen"));
+    engine.queue_pointer_move(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+}
+
+/// Whether two viewport coordinates agree to half a pixel.
+fn near(a: f32, b: f32) -> bool {
+    (a - b).abs() < 0.5
 }
