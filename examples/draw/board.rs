@@ -20,6 +20,8 @@ use riode::prelude::*;
 use super::chrome::*;
 use super::controls::*;
 use super::edit::Resize;
+use super::grid::*;
+use super::selection::*;
 use super::shapes::*;
 use super::world::*;
 
@@ -41,6 +43,9 @@ pub fn Board(
     let resizing = use_signal(None::<Resize>);
     // The camera when a pan began.
     let pan_from = use_signal(None::<Camera>);
+    // The next shape id. A counter, not the list length: a shape that leaves must not hand its
+    // identity to the next one placed, or the keyed list would treat it as the same row.
+    let next_id = use_signal(0u64);
 
     // A picked shape lands behind the middle of the board, so it arrives where the eye already is
     // rather than at the world origin, which may be far off screen. Computed here because the board's
@@ -53,8 +58,10 @@ pub fn Board(
                 .map_or(Point::ZERO, |r| Point::new(r.width * 0.5, r.height * 0.5));
             let at = camera.get().to_world(middle);
             let mut placed = 0;
+            let id = next_id.get();
+            next_id.set(id + 1);
             shapes.update(|list| {
-                list.push(Placed::at(kind, at.x, at.y));
+                list.push(Placed::at(id, kind, at.x, at.y));
                 placed = list.len() - 1;
             });
             selected.set(Some(placed));
@@ -102,7 +109,7 @@ pub fn Board(
                 on:drag-step=pan_step
                 on:wheel=wheel
             />
-            <DotGrid camera=camera board=board.clone() />
+            <DotGrid camera=camera />
             <World
                 camera=camera
                 shapes=shapes

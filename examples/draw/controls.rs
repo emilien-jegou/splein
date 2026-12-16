@@ -75,14 +75,14 @@ pub fn ZoomBar(
         <col w="fill" h="fill" justify="end" items="start" p=18.0 hit-test="passthrough">
         <g key="zoom-bar">
             <Pill>
-                <g key="zoom-out"><IconButton icon=Icon::Minus size=28.0 tint=BODY on-press=zoom_out /></g>
+                <g key="zoom-out"><IconButton icon=Icon::Minus size=32.0 tint=BODY on-press=zoom_out /></g>
                 <col w=54.0 h="fill" place="center">
                     <text fs=13.0 fw=500 color=INK>{percent}</text>
                 </col>
-                <g key="zoom-in"><IconButton icon=Icon::Plus size=28.0 tint=BODY on-press=zoom_in /></g>
+                <g key="zoom-in"><IconButton icon=Icon::Plus size=32.0 tint=BODY on-press=zoom_in /></g>
                 <g w=1.0 h=18.0 mx=3.0 fill=hairline() />
-                <g key="recentre"><IconButton icon=Icon::Focus size=28.0 tint=BODY on-press=reset /></g>
-                <g key="clear"><IconButton icon=Icon::Trash size=28.0 tint=BODY on-press=clear /></g>
+                <g key="recentre"><IconButton icon=Icon::Focus size=32.0 tint=BODY on-press=reset /></g>
+                <g key="clear"><IconButton icon=Icon::Trash size=32.0 tint=BODY on-press=clear /></g>
             </Pill>
         </g>
         </col>
@@ -119,7 +119,7 @@ pub fn AddShape(
             >
                 <IconButton
                     icon=Icon::Shapes
-                    size=28.0
+                    size=30.0
                     tint=BODY
                     mark=Mark::On(picker)
                     on-press=toggle

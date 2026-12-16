@@ -89,6 +89,9 @@ impl Mark {
 
 /// A square icon button, with a wash when it is held and a lighter one when the group is hovered.
 ///
+/// `size` is the *button*: the mark inside is always its authored 24 points, centred, so an even
+/// button leaves an integer inset and the strokes land where the icon file put them.
+///
 /// No hook: the wash is a closure over the *group's* signals, evaluated on the paint drain. The
 /// accessible name comes from the mark it draws, so a button cannot be mislabelled.
 #[component]
@@ -121,7 +124,7 @@ pub fn IconButton(
             label={icon.name()}
             on:click={move |_| on_press()}
         >
-            <Glyph icon=icon size=size * 0.58 tint=tint weight=1.7 />
+            <Glyph icon=icon tint=tint />
         </col>
     }
 }

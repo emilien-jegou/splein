@@ -45,6 +45,17 @@ fn main() {
         board.x, board.y, board.width, board.height
     );
 
+    // The grid is the one layer nothing else would notice: it is derived from the camera and the
+    // window size, so the version that read the board's resolved box instead subscribed to nothing,
+    // found the box empty on the first build and stayed empty for the life of the window. It is also
+    // *one* node — a path of subpaths, not a node per dot — and `lattice` has the test that says so.
+    let grid = children(&engine, "grid");
+    println!("grid children={grid}");
+    assert_eq!(
+        grid, 1,
+        "the grid mounted as {grid} nodes; it is one path over the viewport"
+    );
+
     // Create: the picker button opens the card, and a cell in it places a shape at the board's middle.
     click(&mut engine, "add-shape");
     assert!(
@@ -57,8 +68,8 @@ fn main() {
         "the card closes once a mark is placed"
     );
     let first = engine
-        .absolute_rect("shape-0")
-        .expect("the picked shape mounted");
+        .absolute_rect("selection-ring")
+        .expect("the selection drew the new shape's box");
     let (mx, my) = (board.x + board.width * 0.5, board.y + board.height * 0.5);
     let (cx, cy) = (first.x + first.width * 0.5, first.y + first.height * 0.5);
     println!("shape-0=({cx:.1},{cy:.1}) board middle=({mx:.1},{my:.1})");
@@ -71,7 +82,9 @@ fn main() {
     let centre =
         |rect: ResolvedRect| Point::new(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
     drag(&mut engine, centre(first), (60.0, 0.0));
-    let moved = engine.absolute_rect("shape-0").expect("the shape survived");
+    let moved = engine
+        .absolute_rect("selection-ring")
+        .expect("the shape survived");
     println!("moved by {:.1} points", moved.x - first.x);
     assert!(
         near(moved.x - first.x, 60.0) && near(moved.y, first.y),
@@ -87,7 +100,9 @@ fn main() {
         .absolute_rect("handle-3")
         .expect("the selection drew its handles");
     drag(&mut engine, centre(handle), (40.0, 30.0));
-    let resized = engine.absolute_rect("shape-0").expect("the shape survived");
+    let resized = engine
+        .absolute_rect("selection-ring")
+        .expect("the shape survived");
     println!(
         "resized to {:.1}x{:.1} from {:.1}x{:.1}",
         resized.width, resized.height, moved.width, moved.height
@@ -103,7 +118,9 @@ fn main() {
 
     // Zoom: a step at the viewport's centre scales about it, so the middle stays put and the shape grows.
     click(&mut engine, "zoom-in");
-    let zoomed = engine.absolute_rect("shape-0").expect("the shape survived");
+    let zoomed = engine
+        .absolute_rect("selection-ring")
+        .expect("the shape survived");
     println!(
         "after zoom-in: {:.1}x{:.1} (was {:.1}x{:.1})",
         zoomed.width, zoomed.height, resized.width, resized.height
@@ -140,7 +157,7 @@ fn main() {
     // Clear: the board empties and the view goes back to the centre.
     click(&mut engine, "clear");
     assert!(
-        engine.absolute_rect("shape-0").is_none(),
+        engine.absolute_rect("selection-ring").is_none(),
         "the clear button empties the board"
     );
     // Hot reload: the root factory re-runs under the same stable scope, so the page's state is
@@ -162,22 +179,29 @@ fn main() {
         );
         click(&mut engine, "cell-0");
         // State, not merely survival: every earlier round's shape is a value in the page's own
-        // signal, so a reload that lost the signal shows up here as an empty board. The board was
-        // cleared before the first round, so the marks are `shape-0` upward by creation order.
-        for earlier in 0..round {
-            assert!(
-                engine.absolute_rect(&format!("shape-{earlier}")).is_some(),
-                "reload {round} kept shape-{earlier}, which round {} placed",
-                earlier + 1
-            );
-        }
+        // signal, so a reload that lost the signal shows up here as a board that lost its rows.
+        let kept = children(&engine, "world");
+        assert_eq!(
+            kept, round,
+            "reload {round} kept the {round} shapes the rounds before it placed"
+        );
     }
     click(&mut engine, "clear");
     assert!(
-        engine.absolute_rect("shape-0").is_none(),
+        children(&engine, "world") == 0,
         "the controls still drive the page after two reloads"
     );
     println!("probe done: the page mounts, creates, selects, moves, resizes, zooms, hovers, clears and reloads twice");
+}
+
+/// How many child nodes a keyed view holds — one per row of a list, one per dot of the grid.
+fn children(engine: &Engine, key: &str) -> usize {
+    let Some(id) = engine.nodes().id(key) else {
+        return 0;
+    };
+    engine
+        .nodes()
+        .with_arena(|arena, _| arena.children(id).len())
 }
 
 /// Runs frames until the tree has settled.

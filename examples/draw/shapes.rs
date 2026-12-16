@@ -178,6 +178,13 @@ pub fn ShapeMark(kind: ShapeKind, w: f32, h: f32, tint: Color) -> impl IntoEleme
 /// A shape on the board: what it is and where, in world units.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placed {
+    /// What makes this shape this shape, for the keyed list that draws the board.
+    ///
+    /// Not the position: a drag changes that ten times a second, and a list keyed by where a shape is
+    /// would rebuild the row — and its path — on every step. Not the index either: the board is a
+    /// list a shape can leave from the middle, and an index-keyed row would inherit its neighbour's
+    /// state when that happened.
+    pub id: u64,
     /// The mark.
     pub kind: ShapeKind,
     /// Left edge, in world units.
@@ -191,10 +198,11 @@ pub struct Placed {
 }
 
 impl Placed {
-    /// A shape of `kind` centred on a world point.
-    pub fn at(kind: ShapeKind, x: f64, y: f64) -> Self {
+    /// A shape of `kind`, `id`-th of its board, centred on a world point.
+    pub fn at(id: u64, kind: ShapeKind, x: f64, y: f64) -> Self {
         let (w, h) = kind.extent();
         Self {
+            id,
             kind,
             x: x - w * 0.5,
             y: y - h * 0.5,

@@ -41,7 +41,9 @@ rebuilt when the camera moves.
 | :-- | :-- |
 | `view.rs` | the page and every signal the demo owns |
 | `board.rs` | the input that moves the camera, the shapes and the selection; the layer composition |
-| `world.rs` | the three layers: the world transform, the dot grid, the selection and its handles |
+| `world.rs` | the world transform and every shape placed in world units |
+| `grid.rs` | the dot lattice, as one path over the viewport |
+| `selection.rs` | the ring and the four resize handles over the selected shape |
 | `edit.rs` | the editing arithmetic — a corner, the corner that anchors it, the box between them |
 | `controls.rs` | the zoom bar and the button that opens the picker |
 | `picker.rs` | the card of marks |
@@ -52,8 +54,33 @@ rebuilt when the camera moves.
 | `probe.rs` | headless smoke test: mounts, creates, moves, resizes, zooms, hovers, clears, reloads |
 | `paths.rs` | the parse gate: every icon and every mark is accepted by the path parser |
 
-## Four rules this demo learned the hard way
+## Seven rules this demo learned the hard way
 
+- **Lists are the DSL's `for`, not a hand-built `ChildSegment`.** `for (index, shape) in shapes
+  key={|s: &Placed| s.id}` is the reactive keyed list: it names each row's scope, namespaces the row's
+  element keys, and patches the rows whose identity survived instead of rebuilding the list. The
+  hand-rolled `ChildSegment::Dynamic` this file used to carry did none of that — it re-created every
+  row on every write, which is also why the board hitched when a shape was added. Key by the shape's
+  own id: by position, a shape that leaves hands its state to its neighbour; by position *value*, a
+  drag re-keys the row ten times a second.
+- **A row that leaves the tree must not own hook state.** `if picker.get()` between children is a flow
+  node, and its subtree is rebuilt without re-creating what is already painted; a `use_signal` owned
+  inside the card is a slot disposed while its cells still read the handle (`stale SignalId`). The
+  page owns the hover index, and the card is a pure function of it.
+- **A layer derives from signals, never from a resolved box.** `ElementRef::rect()` reads a snapshot
+  the reactive graph does not track, so a layer that reads it subscribes to nothing: the dot grid
+  asked for the board's box on the first build, got `None` because layout had not run, and stayed
+  empty for the life of the window. The grid reads the camera and `use_window_size()` instead, and is
+  right on the first frame.
+- **A grid is one path, not one node per dot.** At a 26-point pitch a 1400 × 900 window holds ~1 400
+  dots. As nodes they sit in the same chunk as the shapes, so every shape change re-stamped all of
+  them — the hitch on `+`. `world::lattice` builds one `PathData` of two-point squares instead, and
+  the tessellator does not care how many subpaths it holds.
+- **A 24-point mark is drawn in a 24-point box, or not at all.** Hugeicons authors every icon in a
+  24-unit box with a 1.5 stroke, and a `<vec>` paints in path units: at one unit per point the stroke
+  is exactly 1.5 and the geometry lands on integers. Handing a mark `size * 0.58` resamples it to 0.68
+  units per point, and a 1.5-point stroke on a fractional offset is the grey mush the chrome used to
+  show. The button is even points larger on each side, and the inset stays integral.
 - **Icons and marks are cubics.** The path parser refuses arcs (`A`), so the Hugeicons sources are
   vendored and their `circle`/`rect`/`line` primitives are converted to cubics — a `circle` is four
   of them, with the 0.5523 handle factor.

@@ -122,6 +122,7 @@ mod tests {
     #[test]
     fn a_corner_reads_its_own_position_and_names_the_one_that_holds() {
         let shape = Placed {
+            id: 0,
             kind: super::super::shapes::ShapeKind::Circle,
             x: 10.0,
             y: 20.0,
