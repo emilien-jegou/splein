@@ -19,7 +19,7 @@ pub const SHAPE_TOOL: usize = 1;
 /// The held mark is the pill's own `Signal<usize>` read per button: a button is told which index to
 /// look for, rather than owning a boolean it keeps in step with its neighbours.
 #[component]
-fn ToolPill(tool: Signal<usize>, picker: Signal<bool>) -> impl IntoElement {
+fn ToolPill(tool: Signal<usize>, hover: Signal<usize>, picker: Signal<bool>) -> impl IntoElement {
     let buttons = TOOLS
         .iter()
         .enumerate()
@@ -36,6 +36,7 @@ fn ToolPill(tool: Signal<usize>, picker: Signal<bool>) -> impl IntoElement {
                     size=28.0
                     tint=BODY
                     mark=Mark::At(tool, index)
+                    hover=Mark::At(hover, index)
                     on-press=press
                 />
             }
@@ -51,7 +52,12 @@ fn ToolPill(tool: Signal<usize>, picker: Signal<bool>) -> impl IntoElement {
 /// A row in the window's flow, with the tool pill laid over its middle: the pill is centred on the
 /// *window*, so it does not drift when the rail opens or the right-hand buttons change width.
 #[component]
-pub fn Titlebar(tool: Signal<usize>, picker: Signal<bool>, sidebar: Signal<bool>) -> impl IntoElement {
+pub fn Titlebar(
+    tool: Signal<usize>,
+    tool_hover: Signal<usize>,
+    picker: Signal<bool>,
+    sidebar: Signal<bool>,
+) -> impl IntoElement {
     let toggle = Rc::new(move || sidebar.set(!sidebar.get())) as Rc<dyn Fn()>;
     view! {
         <g w="fill" h=BAR_HEIGHT>
@@ -71,6 +77,8 @@ pub fn Titlebar(tool: Signal<usize>, picker: Signal<bool>, sidebar: Signal<bool>
                     stroke=(1.0, hairline())
                     place="center"
                     cursor="pointer"
+                    role="button"
+                    label={Icon::Back.name()}
                 >
                     <Glyph icon=Icon::Back size=14.0 tint=BODY weight=1.8 />
                 </row>
@@ -90,7 +98,7 @@ pub fn Titlebar(tool: Signal<usize>, picker: Signal<bool>, sidebar: Signal<bool>
                 />
             </row>
             <row absolute left=0.0 top=9.0 w="fill" place="center" hit-test="passthrough">
-                <ToolPill tool=tool picker=picker />
+                <ToolPill tool=tool hover=tool_hover picker=picker />
             </row>
         </g>
     }

@@ -48,6 +48,8 @@ pub const RAIL_WIDTH: f32 = 214.0;
 pub const BAR_HEIGHT: f32 = 52.0;
 /// The board's grid pitch, in world units.
 pub const GRID: f32 = 26.0;
+/// No entry hovered — the value a group's hover signal holds when the pointer is over none of them.
+pub const NO_ROW: usize = usize::MAX;
 
 /// A hairline, at the alpha a separator wants rather than a colour.
 ///
@@ -143,6 +145,8 @@ pub fn IconButton(
             fill=wash
             place="center"
             cursor="pointer"
+            role="button"
+            label={icon.name()}
             on:click={move |_| on_press()}
         >
             <Glyph icon=icon size=size * 0.58 tint=tint weight=1.7 />

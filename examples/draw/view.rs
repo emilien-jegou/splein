@@ -30,14 +30,16 @@ pub fn Page() -> impl IntoElement {
     let rail = use_signal(true);
     let picker = use_signal(true);
     let tool = use_signal(SHAPE_TOOL);
+    let tool_hover = use_signal(NO_ROW);
+    let rail_hover = use_signal(NO_ROW);
 
     view! {
         <col w="fill" h="fill" fill=WINDOW clip>
-            <Titlebar tool=tool picker=picker sidebar=rail />
+            <Titlebar tool=tool tool-hover=tool_hover picker=picker sidebar=rail />
             <g w="fill" h=1.0 fill=hairline() />
             <row w="fill" h="fill" gap=0>
                 if rail.get() {
-                    <Sidebar />
+                    <Sidebar hover=rail_hover />
                     <g w=1.0 h="fill" fill=hairline() />
                 }
                 <g w="fill" h="fill" clip>

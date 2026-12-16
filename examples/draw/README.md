@@ -26,6 +26,10 @@ the compositor, and a picture of a window is not a window.
 | the picker | a category, or a shape to place it at the middle of the board |
 | the zoom bar | `−`, `+` and fit-to-content, at a 1.25 ratio anchored on the viewport centre |
 
+Every control is a `role="button"` box with an accessible name, and every hover wash is a closure
+reading the group's own index signal on the paint drain — no row owns state, so no row can be
+disposed under a live neighbour.
+
 ## What it is *not* yet
 
 - **No text tool, no pen, no grouping, no undo.** The four tools in the pill set a held state; only

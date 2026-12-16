@@ -63,6 +63,31 @@ pub enum Icon {
 }
 
 impl Icon {
+    /// What the mark is called, for the accessible name of the box that draws it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Sidebar => "Toggle sidebar",
+            Self::Back => "Back to boards",
+            Self::Text => "Text tool",
+            Self::Shapes => "Shape tool",
+            Self::Library => "Library",
+            Self::Pen => "Pen tool",
+            Self::Share => "Share",
+            Self::Edit => "Edit",
+            Self::Search => "Search",
+            Self::Minus => "Zoom out",
+            Self::Plus => "Zoom in",
+            Self::Fit => "Fit to content",
+            Self::Cursor => "Select",
+            Self::Grid => "Grid",
+            Self::Clock => "Recents",
+            Self::Person => "Shared",
+            Self::Heart => "Favorites",
+            Self::Stack => "All boards",
+            Self::Trash => "Recently deleted",
+        }
+    }
+
     /// The mark, as one path in a 24 × 24 unit box.
     pub fn path(self) -> &'static str {
         match self {

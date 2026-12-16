@@ -26,9 +26,6 @@ pub const CATEGORIES: [&str; 13] = [
     "Activities",
 ];
 
-/// No row marked — the value a hover signal holds when the pointer is over none of them.
-pub const NOTHING: usize = usize::MAX;
-
 /// One category label, with the accent pill when it is the held one.
 ///
 /// The card owns two signals — which category is chosen and which row is hovered — and a row reads
@@ -59,7 +56,7 @@ fn Category(
     };
     let leave = move |_: &HoverInfo| {
         if hover.get() == index {
-            hover.set(NOTHING);
+            hover.set(NO_ROW);
         }
         Propagation::Bubble
     };
@@ -72,6 +69,8 @@ fn Category(
             items="center"
             px=8.0
             cursor="pointer"
+            role="button"
+            label={label}
             on:pointer-enter=enter
             on:pointer-leave=leave
             on:click={move |_| chosen.set(index)}
@@ -114,7 +113,7 @@ fn Cell(
     };
     let leave = move |_: &HoverInfo| {
         if hover.get() == index {
-            hover.set(NOTHING);
+            hover.set(NO_ROW);
         }
         Propagation::Bubble
     };
@@ -126,7 +125,8 @@ fn Cell(
             fill=wash
             place="center"
             cursor="pointer"
-            label=kind.name()
+            role="button"
+            label={kind.name()}
             on:pointer-enter=enter
             on:pointer-leave=leave
             on:click={move |_| on_pick(kind)}

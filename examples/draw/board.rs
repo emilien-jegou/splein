@@ -1,16 +1,15 @@
-// Responsibility: The board — the projected world, its grid, the shapes on it, and the input that moves them.
+// Responsibility: The board — the input that moves the camera and the shapes, and the composition
+// of the three layers it holds.
 
-//! The board is the canvas tester, so it is built the way the crate is heading: a `Camera` value, a
-//! transform written from it once, and children placed in **world** units inside the group that
-//! carries it. Nothing here is a special container yet — that is what `<plane>` will become — so the
-//! camera is threaded by hand and the conversions are the demo's own. The shapes of the calls are the
-//! ones the spec freezes: a camera operation takes the camera it replaces
+//! The board is the canvas tester, so it is built the way the crate is heading: a `Camera` value,
+//! a transform written from it once (`world::projection`), and children placed in **world** units
+//! inside the group that carries it. Nothing here is a special container yet — that is what `<plane>`
+//! will become — so the camera is threaded by hand and the conversions are the demo's own. The shapes
+//! of the calls are the ones the spec freezes: a camera operation takes the camera it replaces
 //! (`camera.set(c.zoom_at(point, factor))`), so consecutive wheel notches compose.
 
 use std::rc::Rc;
 
-use riode::dsl::{ChildSegment, ElementRef};
-use riode::paint::props::{fill, rounded, stroke};
 use riode::prelude::*;
 
 use super::chrome::*;
@@ -33,7 +32,7 @@ pub fn Board(
     // runs once, while the card sits in a flow node that is re-evaluated: a handle a rebuilt subtree
     // owns is a handle its rows can outlive. See `Picker`.
     let card_category = use_signal(0usize);
-    let card_hover = use_signal(NOTHING);
+    let card_hover = use_signal(NO_ROW);
     let pan_from = use_signal(None::<Camera>);
     let drag_from = use_signal(None::<(f64, f64)>);
 

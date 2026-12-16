@@ -55,12 +55,37 @@ const ENTRIES: [Entry; 5] = [
 ];
 
 /// One rail row: a badge, a label, and a count that stays right whatever the label's length.
+///
+/// The wash is a closure over the rail's own signals, read where it paints: the row is static, the
+/// rail owns which row is hovered, and neither re-registers a handle the other can outlive.
 #[component]
-fn Row(label: &'static str, count: u32, tint: u32, icon: Icon, selected: bool) -> impl IntoElement {
-    let wash = if selected {
-        Color::hex_alpha(0x000000, 0.06)
-    } else {
-        Color::TRANSPARENT
+fn Row(
+    label: &'static str,
+    count: u32,
+    tint: u32,
+    icon: Icon,
+    index: usize,
+    selected: bool,
+    hover: Signal<usize>,
+) -> impl IntoElement {
+    let wash = move || {
+        Paint::Solid(if selected {
+            held()
+        } else if hover.get() == index {
+            shown()
+        } else {
+            Color::TRANSPARENT
+        })
+    };
+    let enter = move |_: &HoverInfo| {
+        hover.set(index);
+        Propagation::Bubble
+    };
+    let leave = move |_: &HoverInfo| {
+        if hover.get() == index {
+            hover.set(NO_ROW);
+        }
+        Propagation::Bubble
     };
     view! {
         <row
@@ -72,6 +97,10 @@ fn Row(label: &'static str, count: u32, tint: u32, icon: Icon, selected: bool) -
             px=6.0
             gap=10.0
             cursor="pointer"
+            role="button"
+            label={label}
+            on:pointer-enter=enter
+            on:pointer-leave=leave
         >
             <Badge tint=Color::hex(tint) icon=icon />
             <text fs=13.0 fw=500 color=INK>{label}</text>
@@ -83,7 +112,7 @@ fn Row(label: &'static str, count: u32, tint: u32, icon: Icon, selected: bool) -
 
 /// The sidebar: a heading and five rows, on the window's recessed surface.
 #[component]
-pub fn Sidebar() -> impl IntoElement {
+pub fn Sidebar(hover: Signal<usize>) -> impl IntoElement {
     view! {
         <col w=RAIL_WIDTH h="fill" fill=RAIL py=12.0 px=8.0 gap=1 clip>
             <row h=24.0 items="center" px=6.0>
@@ -91,14 +120,17 @@ pub fn Sidebar() -> impl IntoElement {
             </row>
             {ENTRIES
                 .iter()
-                .map(|entry| {
+                .enumerate()
+                .map(|(index, entry)| {
                     view! {
                         <Row
                             label=entry.label
                             count=entry.count
                             tint=entry.tint
                             icon=entry.icon
+                            index=index
                             selected=entry.selected
+                            hover=hover
                         />
                     }
                 })
