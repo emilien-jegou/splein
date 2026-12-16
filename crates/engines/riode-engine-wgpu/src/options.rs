@@ -98,6 +98,25 @@ pub struct RenderOptions {
     pub trace_frame: bool,
     /// Force a full clear instead of the incremental one.
     pub full_clear: bool,
+    /// Whether a frame that meets an uncompiled pipeline may hand it to the compile thread and draw
+    /// nothing, instead of compiling it on the frame and drawing it.
+    ///
+    /// The two arms are a real trade, not a preference. Deferring keeps the frame's own cost at
+    /// zero for a material it has never drawn, and pays for it by showing the *previous* frame until
+    /// the compile answers — an idle page shows stale pixels, a page that just mounted something
+    /// shows nothing at all until it lands. Compiling inline pays the compile on the frame that
+    /// discovered it, inside the damage of a click, and shows the new pixels immediately.
+    /// `RIODE_DEFER=0` is the inline arm, because which of those two a click feels like is answered
+    /// by running it (`bench/draw_canvas`), not by reading this comment.
+    pub defer_materials: bool,
+    /// How many threads compile a material pipeline the frame has not drawn before.
+    ///
+    /// A dial rather than a constant because a pipeline's compile is 10-50 ms of driver work and a
+    /// page that mounts something new misses several at once: one thread serialises them, which is
+    /// what a click measuring 165 ms was paying for. More than one compiled nothing different —
+    /// the signatures are independent and the results are keyed — but it is the machine's cores
+    /// that decide how much of that 165 a click keeps. `RIODE_COMPILE_THREADS` states it.
+    pub compile_threads: usize,
     /// The disk half of pipeline compilation.
     pub pipeline_cache: PipelineCache,
     /// Which swapchain present mode to ask for, when a platform offers more than one.
@@ -163,11 +182,32 @@ impl Default for RenderOptions {
             gpu_time: true,
             trace_frame: false,
             full_clear: false,
+            defer_materials: true,
+            compile_threads: default_compile_threads(),
             pipeline_cache: PipelineCache::Auto,
             present_mode: PresentChoice::Auto,
             frame_latency: DEFAULT_FRAME_LATENCY,
         }
     }
+}
+
+/// The most compile threads a click is worth: the knee, not the ceiling.
+///
+/// Measured on `bench/draw_canvas`, a click that mounts the picker card, click to pixels:
+/// one thread 163/166/174 ms, four 71/79/73, eight 80/70/71. Four is where it stops paying —
+/// a click misses six signatures, four workers cover them in two rounds and the longest single
+/// compile (41 ms) is then the floor either way.
+const MAX_COMPILE_THREADS: usize = 4;
+
+/// The compile threads a renderer starts when nothing says otherwise: the knee, or the machine's
+/// own core count when it has fewer.
+///
+/// Bounded by cores because a compile is CPU work inside the driver, and a machine that has two
+/// cores gains nothing from four threads competing with the frame that is waiting.
+fn default_compile_threads() -> usize {
+    std::thread::available_parallelism()
+        .map_or(MAX_COMPILE_THREADS, usize::from)
+        .min(MAX_COMPILE_THREADS)
 }
 
 /// The swapchain depth a renderer of this shape asks for when nothing says otherwise.
@@ -196,6 +236,8 @@ impl RenderOptions {
             gpu_time: not_off(std::env::var("RIODE_GPU_TIME").ok().as_deref()),
             trace_frame: std::env::var_os("RIODE_TRACE_FRAME").is_some(),
             full_clear: std::env::var_os("RIODE_TEMP_FULL_CLEAR").is_some(),
+            defer_materials: not_off(std::env::var("RIODE_DEFER").ok().as_deref()),
+            compile_threads: compile_threads_from_env(),
             pipeline_cache: if not_off(std::env::var("RIODE_PIPELINE_CACHE").ok().as_deref()) {
                 match std::env::var_os("RIODE_PIPELINE_CACHE_DIR") {
                     Some(dir) => PipelineCache::At(PathBuf::from(dir)),
@@ -248,6 +290,24 @@ fn frame_latency_from_env() -> u32 {
     frame_latency(std::env::var("RIODE_FRAME_LATENCY").ok().as_deref())
 }
 
+/// `RIODE_COMPILE_THREADS`, clamped to `1..=MAX_COMPILE_THREADS`, or the default.
+fn compile_threads_from_env() -> usize {
+    compile_threads(
+        std::env::var("RIODE_COMPILE_THREADS").ok().as_deref(),
+        default_compile_threads(),
+    )
+}
+
+/// The pool size a raw `RIODE_COMPILE_THREADS` states.
+///
+/// Unlike the other dials this one *clamps* its range rather than falling back on a typo: a
+/// request for more threads than the knee is a request for the knee, and a request for zero is a
+/// request for one. What it cannot read at all is the default.
+fn compile_threads(raw: Option<&str>, default: usize) -> usize {
+    raw.and_then(|raw| raw.trim().parse::<usize>().ok())
+        .map_or(default, |threads| threads.clamp(1, MAX_COMPILE_THREADS))
+}
+
 /// The depth a raw `RIODE_FRAME_LATENCY` states, or the default.
 fn frame_latency(raw: Option<&str>) -> u32 {
     raw.and_then(|raw| raw.trim().parse::<u32>().ok())
@@ -298,6 +358,18 @@ mod tests {
         assert_eq!(frame_latency(Some("9")), 2, "past the bound is a typo");
         assert_eq!(frame_latency(Some("0")), 2, "zero images is a typo too");
         assert_eq!(frame_latency(Some("deep")), 2);
+    }
+
+    #[test]
+    fn the_compile_pool_clamps_instead_of_falling_back() {
+        // The one dial whose range is a clamp: asking for more workers than the knee is asking for
+        // the knee, and a pool of zero would be the inline path with a channel in front of it.
+        assert_eq!(compile_threads(None, 3), 3, "unreadable is the machine's own default");
+        assert_eq!(compile_threads(Some("2"), 3), 2);
+        assert_eq!(compile_threads(Some(" 8 "), 3), MAX_COMPILE_THREADS);
+        assert_eq!(compile_threads(Some("0"), 3), 1);
+        assert_eq!(compile_threads(Some("many"), 3), 3);
+        assert!((1..=MAX_COMPILE_THREADS).contains(&default_compile_threads()));
     }
 
     #[test]

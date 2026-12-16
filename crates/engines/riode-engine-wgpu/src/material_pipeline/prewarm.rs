@@ -3,7 +3,7 @@
 
 use rustc_hash::FxHashSet;
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use super::compiled::{Compiled, PipelineKey};
 use super::create::{compile_effect, compile_material};
@@ -44,11 +44,14 @@ impl Request {
     }
 }
 
-/// The compile thread and the two ends of its channel.
+/// The compile threads and the two ends of their channel.
 ///
-/// One thread, not a pool: a frame misses at most a handful of signatures, they are independent of
-/// each other only in principle (they all end in the same driver lock), and a second thread would add
-/// an ordering problem to a cache that currently has none.
+/// A pool, and the number of threads is a dial: one pipeline of a page that has just mounted
+/// something costs 10-50 ms on its own, six of them in a row is what a click measured at 165 ms,
+/// and the driver's compile is the bulk of each. They are independent — one signature is one
+/// module, and the results are keyed, so no thread can file a pipeline under another's name — and
+/// the ordering argument that kept this at one thread was about the *cache*, not the compiles.
+/// `RIODE_COMPILE_THREADS` is the dial so that the claim is measured rather than asserted.
 pub(super) struct Prewarm {
     /// `None` once the thread is gone, or if it never started: a request then reports `false`, and
     /// the cache compiles inline.
@@ -57,9 +60,9 @@ pub(super) struct Prewarm {
     /// Requests handed to the thread and not yet collected. A frame that needs one of these must not
     /// enqueue it again — it must wait for the answer it already asked for.
     in_flight: FxHashSet<PipelineKey>,
-    /// Kept so the thread can be waited for rather than detached: it holds a device handle, and a
+    /// Kept so the threads can be waited for rather than detached: they hold device handles, and a
     /// process that destroys the device under a running compile is a crash, not a shutdown race.
-    worker: Option<std::thread::JoinHandle<()>>,
+    worker: Vec<std::thread::JoinHandle<()>>,
 }
 
 impl Drop for Prewarm {
@@ -68,7 +71,7 @@ impl Drop for Prewarm {
         // after it. A compile in flight delays the drop by its own duration, which is the price of
         // not detaching.
         self.jobs = None;
-        if let Some(worker) = self.worker.take() {
+        for worker in std::mem::take(&mut self.worker) {
             // Its own outcome is not ours to report: it ended because the channel closed.
             worker.join().ok();
         }
@@ -76,22 +79,46 @@ impl Drop for Prewarm {
 }
 
 impl Prewarm {
-    /// Starts the thread for one device.
+    /// Starts `threads` workers for one device.
     ///
     /// A thread that cannot be started is not an error: the sender's channel closes, `request`
-    /// reports `false`, and the cache compiles inline as it always did.
-    pub(super) fn new(device: Arc<wgpu::Device>, cache: Option<wgpu::PipelineCache>) -> Self {
+    /// reports `false`, and the cache compiles inline as it always did. One worker is the floor,
+    /// because a pool of zero would be that same inline path with a channel in front of it.
+    pub(super) fn new(
+        device: Arc<wgpu::Device>,
+        cache: Option<wgpu::PipelineCache>,
+        threads: usize,
+    ) -> Self {
+        let threads = threads.max(1);
         let (jobs, job_rx) = channel::<Request>();
         let (result_tx, done) = channel::<Compiled>();
-        let worker = std::thread::Builder::new()
-            .name("riode-material-compile".to_owned())
-            .spawn(move || worker(&job_rx, &result_tx, &device, cache.as_ref()))
-            .ok();
+        // One queue, many takers: `Receiver` is not shareable, so it travels behind a lock that is
+        // held only around `recv`. The compile itself happens unlocked, which is the whole point of
+        // more than one thread.
+        let queue = Arc::new(Mutex::new(job_rx));
+        let cache = Arc::new(cache);
+        let mut workers = Vec::with_capacity(threads);
+        for index in 0..threads {
+            let queue = Arc::clone(&queue);
+            let done = result_tx.clone();
+            let device = Arc::clone(&device);
+            let cache = Arc::clone(&cache);
+            let spawned = std::thread::Builder::new()
+                .name(format!("riode-material-compile-{index}"))
+                .spawn(move || worker(&queue, &done, &device, cache.as_ref().as_ref()))
+                .ok();
+            match spawned {
+                Some(worker) => workers.push(worker),
+                // The rest of the pool still compiles, so a failed spawn costs parallelism, not
+                // the ability to draw.
+                None => break,
+            }
+        }
         Self {
-            jobs: worker.as_ref().map(|_| jobs),
+            jobs: (!workers.is_empty()).then_some(jobs),
             done,
             in_flight: FxHashSet::default(),
-            worker,
+            worker: workers,
         }
     }
 
@@ -113,6 +140,11 @@ impl Prewarm {
         self.in_flight.contains(&key)
     }
 
+    /// How many compiles the thread still owes: what a deferred frame is waiting for.
+    pub(super) fn in_flight(&self) -> usize {
+        self.in_flight.len()
+    }
+
     /// Every pipeline that landed since the last call.
     pub(super) fn take_ready(&mut self) -> Vec<Compiled> {
         let mut ready = Vec::new();
@@ -126,12 +158,27 @@ impl Prewarm {
 }
 
 fn worker(
-    jobs: &Receiver<Request>,
+    jobs: &Mutex<Receiver<Request>>,
     done: &Sender<Compiled>,
     device: &wgpu::Device,
     cache: Option<&wgpu::PipelineCache>,
 ) {
-    while let Ok(request) = jobs.recv() {
+    loop {
+        // The lock covers the wait for the next job and nothing else: a thread that is compiling
+        // must not keep its peers from taking one.
+        let next = match jobs.lock() {
+            Ok(jobs) => jobs.recv(),
+            // A poisoned lock means a peer panicked mid-compile; this worker has nothing left to
+            // take from a queue nobody else can reach either.
+            Err(_) => break,
+        };
+        let Ok(request) = next else {
+            break;
+        };
+        // What one pipeline costs on the thread that builds it. The frame only learns that it is
+        // missing a pipeline; this is the number that says how long it will be missing.
+        let key = request.key();
+        let started = std::time::Instant::now();
         let compiled = match request {
             Request::Material {
                 key,
@@ -175,6 +222,13 @@ fn worker(
                 ),
             ),
         };
+        // The thread has no frame guard of its own, so this line is `frame=unscoped`: what it
+        // carries is the compile's own duration, and the frame that asked for it is the frame the
+        // dispatch line before it named.
+        riode_core::runtime::frame_trace::event(
+            "prewarm.compiled",
+            format_args!("key={:?} ns={}", key, started.elapsed().as_nanos()),
+        );
         if done.send(compiled).is_err() {
             // The cache is gone; nothing left to compile for.
             break;

@@ -195,6 +195,10 @@ impl WgpuRenderer {
         self.trace_census();
         // After the submit, never before: a pipeline compiled in this frame is only in the cache
         // once the frame that needed it has been encoded. Cheap when nothing was compiled.
+        //
+        // Here as well as on the present path, because this is the only write a caller that drives
+        // the device without a surface ever reaches — an offscreen render has no present frame, and
+        // a probe that reads the file back after one frame is asking for exactly this write.
         self.gpu.pipeline_cache.flush();
 
         riode_core::runtime::frame_trace::event(

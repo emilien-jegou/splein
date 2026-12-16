@@ -100,6 +100,7 @@ impl MaterialPipelineCache {
         let cache = self.cache.clone();
         let entry = Rc::new(create_material_pipeline(spec, cache.as_ref()));
         self.pipelines.insert(slot, entry.clone());
+        self.compiled_inline = true;
         Some(entry)
     }
 
@@ -143,6 +144,7 @@ impl MaterialPipelineCache {
         let cache = self.cache.clone();
         let entry = Rc::new(create_effect_pipeline(spec, cache.as_ref()));
         self.effects.insert(spec.signature, entry.clone());
+        self.compiled_inline = true;
         Some(entry)
     }
 
@@ -155,6 +157,10 @@ impl MaterialPipelineCache {
         if prewarm.is_compiling(key) {
             return true;
         }
+        riode_core::runtime::frame_trace::event(
+            "prewarm.dispatch",
+            format_args!("key={key:?} kind=material wgsl={}", spec.wgsl.len()),
+        );
         prewarm.request(Request::Material {
             key,
             wgsl: spec.wgsl.to_owned(),
@@ -174,6 +180,10 @@ impl MaterialPipelineCache {
         if prewarm.is_compiling(key) {
             return true;
         }
+        riode_core::runtime::frame_trace::event(
+            "prewarm.dispatch",
+            format_args!("key={key:?} kind=effect wgsl={}", spec.wgsl.len()),
+        );
         prewarm.request(Request::Effect {
             key,
             wgsl: spec.wgsl.to_owned(),

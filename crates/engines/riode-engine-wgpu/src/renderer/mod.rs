@@ -180,6 +180,24 @@ impl WgpuRenderer {
         self.gpu.options()
     }
 
+    /// Writes the accumulated pipeline cache back to disk when a compile burst has settled.
+    ///
+    /// Exposed on the renderer rather than reached through [`Self::gpu`] because the caller is the
+    /// per-frame present path, which runs before every early return a frame can take — including
+    /// the one an idle page takes, which is exactly the frame after a burst.
+    pub fn flush_pipeline_cache(&self) {
+        self.gpu.pipeline_cache.flush();
+    }
+
+    /// Writes the pipeline cache back however recent the last compile was: the shutdown path.
+    ///
+    /// Separate from [`Self::flush_pipeline_cache`] because the debounce that keeps a burst from
+    /// being written six times is the same gate that would drop the last burst of a short-lived
+    /// process, and that burst is the one that cost the user a click.
+    pub fn flush_pipeline_cache_on_exit(&self) {
+        self.gpu.pipeline_cache.flush_on_exit();
+    }
+
     /// Current device scale factor used by the renderer.
     #[must_use]
     pub fn scale(&self) -> f32 {

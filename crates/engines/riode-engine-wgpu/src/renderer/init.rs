@@ -147,7 +147,10 @@ impl WgpuRenderer {
             damage_tint: None,
             materials: MaterialPipelineCache::default()
                 .with_cache(gpu.pipeline_cache.handle())
-                .with_prewarm(std::sync::Arc::clone(&gpu.device)),
+                .with_prewarm(
+                    std::sync::Arc::clone(&gpu.device),
+                    gpu.options().compile_threads,
+                ),
             last_glyph: crate::glyph::GlyphStats::default(),
             scroll_scratch,
             gpu_bytes,

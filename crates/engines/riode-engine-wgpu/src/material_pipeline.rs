@@ -253,6 +253,12 @@ pub(crate) struct MaterialPipelineCache {
     may_defer: bool,
     /// Set when a draw of this frame gave up waiting for a pipeline.
     deferred: bool,
+    /// Set when this frame compiled a pipeline itself instead of handing it to the thread.
+    ///
+    /// The disk cache needs it for the same reason it needs `collect_compiled`'s answer: an inline
+    /// compile adds to the cache too, and a write-back that only listened to the thread would leave
+    /// every offscreen render's pipelines unpersisted.
+    compiled_inline: bool,
 }
 
 impl Default for MaterialPipelineCache {
@@ -267,6 +273,7 @@ impl Default for MaterialPipelineCache {
             prewarm: None,
             may_defer: false,
             deferred: false,
+            compiled_inline: false,
         }
     }
 }
@@ -282,8 +289,8 @@ impl MaterialPipelineCache {
     ///
     /// Without this the cache compiles inline, which is what an offscreen render and a cache in a
     /// unit test want: both asked for pixels, and neither has a previous frame to leave up.
-    pub(crate) fn with_prewarm(mut self, device: Arc<wgpu::Device>) -> Self {
-        self.prewarm = Some(Prewarm::new(device, self.cache.clone()));
+    pub(crate) fn with_prewarm(mut self, device: Arc<wgpu::Device>, threads: usize) -> Self {
+        self.prewarm = Some(Prewarm::new(device, self.cache.clone(), threads));
         self
     }
 
@@ -300,17 +307,31 @@ impl MaterialPipelineCache {
         std::mem::take(&mut self.deferred)
     }
 
+    /// Whether any pipeline of this frame was compiled inline, clearing the answer.
+    pub(crate) fn take_inline_compiles(&mut self) -> bool {
+        std::mem::take(&mut self.compiled_inline)
+    }
+
+    /// How many compiles the thread still owes, as of the last frame.
+    pub(crate) fn compiling(&self) -> usize {
+        self.prewarm.as_ref().map_or(0, Prewarm::in_flight)
+    }
+
     /// Files whatever the compile thread finished since the last call.
     ///
     /// Once per frame and before any draw: a pipeline that landed is only useful to a
-    /// `get_or_create` that can see it.
-    pub(crate) fn collect_compiled(&mut self) {
+    /// `get_or_create` that can see it. Reports whether any did, which is the same question the
+    /// disk cache asks before it serialises.
+    pub(crate) fn collect_compiled(&mut self) -> bool {
         let Some(prewarm) = self.prewarm.as_mut() else {
-            return;
+            return false;
         };
-        for compiled in prewarm.take_ready() {
+        let ready = prewarm.take_ready();
+        let landed = !ready.is_empty();
+        for compiled in ready {
             self.ready.insert(compiled.key(), compiled);
         }
+        landed
     }
 }
 

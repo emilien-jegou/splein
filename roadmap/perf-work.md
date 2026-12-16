@@ -503,17 +503,53 @@ the shape to suspect before a fill-rate one.
           0 dropped images**, and `action_to_present` **151–187 ms** (median 165 ms) where it was
           1 016 ms. The owner's read on the real app, same build: "still not instant but it's opening
           way faster now".
-        - **What is left is the deferral itself, and it is unmeasured on the other side.** The card's
-          pixels still arrive ~165 ms after the press because every frame that finds a missing
-          material hands it to the compile thread and drops the whole frame — nothing is drawn while
-          the page waits, so it shows nothing at all until every composition is resident. What the
-          *inline* arm would cost is not known: only its compose step is measured (six compositions,
-          `compose_cpu_ns` 113 548, i.e. 113 µs, on the run before the fix), not the pipeline creation
-          the thread actually performs. The next step is that measurement, not a redesign: one dial
-          that turns `may_defer` off (`material_pipeline/lookup.rs:96`), the same arm run against
-          both, and the smaller number wins. If inline wins, the rule to write is "defer once, then
-          compose inline"; if it does not, the compile thread needs to start before the frame that
-          needs the material rather than during it.
+        - **The remaining 165 ms measured, and it was the compile, not the deferral.** Timestamped
+          trace of the same arm, cold pipeline cache, split from the press dispatch to the frame that
+          presented: input wait **0.03 ms**, tree rebuild and layout of the card's 40 nodes **2 ms**,
+          chunk compile **0.15 ms**, six compositions **0.18 ms**, the six pipeline compiles
+          **149 ms** (27.8 / 40.6 / 26.5 / 11.6 / 11.3 / 31.5, one thread, one after another, across
+          eleven dropped frames), the frame that finally presented **13.1 ms** (532 draws, 12 passes,
+          blit). Inside a compile, `create_shader_module` — our own naga front-end — is 1.0-1.7 ms and
+          everything else is `create_render_pipeline`: 2-5 ms on a pipeline-cache hit and **10-40 ms
+          on a miss**. So the driver's JIT is the whole of it, and the frame is not slow at all.
+        - **Landed: the compile threads became a pool** (`material_pipeline/prewarm.rs`,
+          `RIODE_COMPILE_THREADS`, `RenderOptions::compile_threads`). The one-thread rule was written
+          for the *cache*, whose results are keyed, not for the compiles, which are independent
+          signatures. Click to pixels, trace-derived, three runs an arm: one thread 163.3 / 166.4 /
+          173.9 ms, four 70.6 / 78.5 / 73.1, eight 79.9 / 69.9 / 70.7 — so four is the knee, and the
+          shipped default is that knee bounded by the machine's own core count. The pooled wall time
+          is the longest single compile (41 ms) plus the presenting frame, i.e. the residual is now
+          structural rather than owed to serialisation.
+        - **Landed: the pipelines a click compiles are now persisted**, and they never were. The
+          write-back sat behind two gates that both fail for this burst — it was only reached on a
+          frame that *submits* (a deferred frame returns before it, an idle page never gets there) and
+          it was throttled to one write per 2 s after the previous write. Evidence: three consecutive
+          runs on one cache directory left the blob at **218 385 bytes, byte-identical**, while the
+          page's own five pipelines went 10-33 ms on the first run and 2.6-6 ms on the others, and
+          the card's six stayed **11-51 ms in all three**. With the cache off the page's five degrade
+          to 10-36 ms and the card's six do not move — they were never hits to lose. Now debounced on
+          the last compile *landing* and written from the backend's `Drop`, where the device is still
+          alive: the blob grows to 315 945 bytes, those six cost 3-9 ms, and `pipeline_cache.data` is
+          a trace event so a backend that refuses to hand the cache over says so instead of being
+          silently unpersistable.
+        - **Measured, both arms, `action_to_present`, no trace, 1500×940, RTX 2070 Max-Q:**
+
+          | state | before | after |
+          | :-- | --: | --: |
+          | first click of a process, cold cache | 151-187 (median 165) | **54-59** |
+          | click with the cache warm | 151-187 | **14-16** |
+
+        - **The inline arm was measured too and it does not win.** `RIODE_DEFER=0` (a dial added for
+          this): 140-157 ms with one thread and 138-152 with four, against 151-164 deferred — a wash,
+          and the pool buys nothing there because the frame thread still compiles the six one at a
+          time. Deferral plus a pool is the combination; neither half alone moves it.
+        - **What is left is the shape of the first mount, and only part of it is measured.** A cold
+          click is still ~55 ms and its floor is now the single longest pipeline (41 ms): fewer or
+          smaller composed modules for one card is the lever, and the card currently needs six. The
+          presenting frame's 13.1 ms is the second floor. Neither is a policy change, and the one
+          candidate that would hide the rest — prewarming on hover, where a real press trails the
+          pointer's arrival by a hundred milliseconds — cannot be measured in this workload at all,
+          because the scripted pointer moves and presses on the same frame.
     - **Also visible, and independently wrong:** the app presents **287 frames a second** while
       settled (`0/s rebuilding`, `budget 29612 %`). `FpsLimit::Auto` is documented as "locks
       presentation to display refresh rate" but resolves to `surface.refresh_rate_millihertz()` **or

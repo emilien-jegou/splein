@@ -64,10 +64,15 @@ pub(crate) fn compile_material(
 ) -> CompiledMaterial {
     let build = crate::pipeline::PipelineBuild { device, cache };
     let has_uniforms = uniform_size > 0;
+    // Where a compile's time goes, since the two halves scale with different things: the module is
+    // `naga` reading our composed WGSL on this thread, the pipeline is `naga` emitting SPIR-V and
+    // the driver turning that into a binary. A frame that waits for both cannot tell them apart.
+    let traced = riode_core::runtime::frame_trace::enabled().then(std::time::Instant::now);
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("riode-material-module"),
         source: wgpu::ShaderSource::Wgsl(wgsl.into()),
     });
+    let module_ns = traced.map(|at| at.elapsed().as_nanos());
 
     let geo_layout = geo_layout(device, lane);
     let uniform_layout = has_uniforms.then(|| uniform_layout(device, uniform_size, lane));
@@ -87,7 +92,18 @@ pub(crate) fn compile_material(
     if let Some(ref layout) = accumulated {
         layouts.push(layout);
     }
+    let pipeline_started = traced.map(|_| std::time::Instant::now());
     let pipeline = pipeline(build, &shader, &layouts, target_format, replace);
+    if let (Some(module_ns), Some(pipeline_started)) = (module_ns, pipeline_started) {
+        riode_core::runtime::frame_trace::event(
+            "prewarm.split",
+            format_args!(
+                "module_ns={module_ns} pipeline_ns={} wgsl={}",
+                pipeline_started.elapsed().as_nanos(),
+                wgsl.len()
+            ),
+        );
+    }
 
     CompiledMaterial {
         pipeline,

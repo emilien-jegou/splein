@@ -48,8 +48,13 @@ impl WgpuRenderer {
         let mut capture_share = crate::renderer::scene_pass::CaptureShare::new();
         // What landed on the compile thread since last frame, and whether this frame may hand a miss
         // to it: only a frame with somewhere to leave the previous pixels can.
-        self.materials.collect_compiled();
-        self.materials.set_may_defer(surface.is_some());
+        // A pipeline that landed from the thread is in the cache: the next frame that can write has
+        // to know, because this frame may be the one that defers and never reaches the submit.
+        if self.materials.collect_compiled() {
+            self.gpu.pipeline_cache.mark_compiled();
+        }
+        self.materials
+            .set_may_defer(surface.is_some() && self.gpu.options().defer_materials);
         // What the frame *writes*, as every retention reads it: the erase, and the clips a scroll
         // shift moved. A shift is a write with no rect — the blit moves every pixel inside its clip
         // — so a cache that only read `rects()` saw an untouched backdrop under a moved one (II.5.3).
@@ -151,12 +156,18 @@ impl WgpuRenderer {
             culled_layers: 0,
         }
         .execute(&mut enc, load_op);
+        // Read after the pass, because this is when a frame knows it compiled a pipeline itself
+        // rather than handing it over: the miss happens inside `execute`. Marked before the
+        // deferral return, since a frame that drops its work still compiled it.
+        if self.materials.take_inline_compiles() {
+            self.gpu.pipeline_cache.mark_compiled_inline();
+        }
         if self.materials.take_deferred() {
             // A pipeline this frame draws is still compiling. Nothing below runs and nothing is
             // submitted, so the frame is dropped whole rather than presented half-painted.
             riode_core::runtime::frame_trace::event(
                 "encode.deferred",
-                format_args!("reason=material"),
+                format_args!("reason=material compiling={}", self.materials.compiling()),
             );
             return Ok(Encoded::Deferred);
         }

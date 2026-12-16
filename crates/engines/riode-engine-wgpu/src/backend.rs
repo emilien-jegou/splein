@@ -42,6 +42,16 @@ pub struct WgpuBackend {
     present_interval: Option<Duration>,
 }
 
+impl Drop for WgpuBackend {
+    fn drop(&mut self) {
+        // The device is still alive here — the backend's own fields have not been dropped yet —
+        // which is what makes this the one place a cache can be serialised on the way out. A
+        // process that mounted a drawer and closed a hundred milliseconds later compiled six
+        // pipelines and, without this, persisted none of them.
+        self.renderer.renderer().flush_pipeline_cache_on_exit();
+    }
+}
+
 impl WgpuBackend {
     /// A backend with the default dials.
     pub fn new(
@@ -147,6 +157,13 @@ impl Backend for WgpuBackend {
     fn present(&mut self, frame: Present<'_>) -> Result<PresentOutcome, BackendError> {
         let _frame_trace = riode_core::runtime::frame_trace::enter(frame.frame_index);
         self.present_interval = None;
+        // Every frame, including the ones that draw nothing: a pipeline that landed while the page
+        // was idle is only persisted if a frame that runs at all asks, and an idle page is exactly
+        // the state a burst of first-paint compiles leaves behind. Gated inside on "a compile landed
+        // and its burst is over", so a frame that compiled nothing costs two atomic loads.
+        self.renderer
+            .renderer()
+            .flush_pipeline_cache();
         if !self.renderer.ensure_swapchain() {
             // Window not mapped yet: no surface formats. Try again next frame.
             self.needs_present = true;

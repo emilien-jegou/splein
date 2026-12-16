@@ -6,15 +6,20 @@ use std::time::{Duration, Instant};
 
 use super::imports::counts;
 
-/// How long a write-back waits after the previous one.
+/// How long a write-back waits after a compile *landed*, and the whole reason it is not "every
+/// frame".
 ///
-/// Compilation is bursty — a new paint shape compiles several variants of the same module in one
-/// frame — and the cache is only worth serialising once the burst is over. This is also the
-/// interval `get_data` itself is gated on, because serialising the whole cache every frame would
-/// cost more than the thing it records.
-const WRITE_BACK_INTERVAL: Duration = Duration::from_secs(2);
+/// Compilation is bursty — a new paint shape compiles six variants of itself in one click — and
+/// serialising the whole cache after each one would cost more than the thing it records. Keyed on
+/// the last compile rather than on the last write, because a burst that starts just before the
+/// window closes used to have its debounce outlive the process: a page whose only new pipelines
+/// arrived on a click never persisted them, and the next run recompiled all six from scratch.
+///
+/// A quarter of a second is longer than any burst this engine produces (the widest measured is
+/// 150 ms) and shorter than a page stays alive after one.
+const WRITE_BACK_DEBOUNCE: Duration = Duration::from_millis(250);
 
-/// `u64::MAX` as "never written", so the first burst is not held back by the interval.
+/// `u64::MAX` as "never": no compile waiting to be written, or no write yet.
 const NEVER: u64 = u64::MAX;
 
 /// One process's pipeline cache: the wgpu handle, the file behind it, and how far behind it is.
@@ -29,8 +34,14 @@ pub(crate) struct PipelineCacheFile {
     /// Bytes the file held when the cache was opened. Available even when the backend then
     /// refuses them, which is why it is read here rather than asked back from wgpu.
     seeded: u64,
+    /// The moment this cache is worth writing, `NEVER` while there is nothing to write.
+    ///
+    /// A *when*, not a *whether*: the caller that knows the burst has finished (a frame that
+    /// compiled the pipeline itself) sets it to now, and the one that cannot know (a compile
+    /// landing from the thread, while its peers are still running) sets it a debounce into the
+    /// future. Both then share one gate and one question — `now >= ready_at`.
+    ready_at: AtomicU64,
     written: AtomicU64,
-    last_write: AtomicU64,
     started: Instant,
 }
 
@@ -50,8 +61,8 @@ impl PipelineCacheFile {
             cache: None,
             path: None,
             seeded: 0,
+            ready_at: AtomicU64::new(NEVER),
             written: AtomicU64::new(NEVER),
-            last_write: AtomicU64::new(NEVER),
             started,
         };
         if !device.features().contains(wgpu::Features::PIPELINE_CACHE)
@@ -78,8 +89,8 @@ impl PipelineCacheFile {
             cache: Some(cache),
             path,
             seeded,
+            ready_at: AtomicU64::new(NEVER),
             written: AtomicU64::new(NEVER),
-            last_write: AtomicU64::new(NEVER),
             started,
         }
     }
@@ -98,33 +109,86 @@ impl PipelineCacheFile {
         self.path.as_deref()
     }
 
-    /// Writes the cache back when it grew, at most once per [`WRITE_BACK_INTERVAL`].
+    /// Notes a pipeline that landed **on the compile thread**, which is only half a burst.
     ///
-    /// Called once per frame. The cheap gate — the interval — is checked before `get_data`,
-    /// because that call serialises the whole cache and a frame that composed nothing must not
-    /// pay for it.
+    /// The frame that *draws* a new pipeline is not always the frame that can write: a deferred
+    /// frame returns before the submit, an idle page never reaches it at all, and the write path sat
+    /// behind both. A page whose only new pipelines arrived on a click could therefore run its whole
+    /// life and never persist them, and the next process recompiled them from scratch — 25 ms a
+    /// pipeline, in every run, forever. Hence a mark *and* a per-frame flush that is independent of
+    /// which frame reaches a swapchain image.
+    pub(crate) fn mark_compiled(&self) {
+        let now = counts::nanos(self.started.elapsed().as_millis());
+        self.ready_at
+            .store(now + counts::nanos(WRITE_BACK_DEBOUNCE.as_millis()), Ordering::Relaxed);
+    }
+
+    /// Notes a pipeline **this frame compiled itself**: its burst is already over, so there is
+    /// nothing to debounce. Not a micro-optimisation — an offscreen render has no present frame and
+    /// therefore no other chance to write before its caller reads the file.
+    pub(crate) fn mark_compiled_inline(&self) {
+        self.ready_at
+            .store(counts::nanos(self.started.elapsed().as_millis()), Ordering::Relaxed);
+    }
+
+    /// Writes the cache back once it is worth writing — see [`mark_compiled`](Self::mark_compiled).
+    ///
+    /// Called once per frame from both the render path and the present path. The gate is checked
+    /// before `get_data`, because that call serialises the whole cache and a frame that compiled
+    /// nothing must not pay for it.
     pub(crate) fn flush(&self) {
+        self.write_back(false);
+    }
+
+    /// Writes whatever is left, however recently it landed.
+    ///
+    /// The last burst of a process has no settled state to be written from: an app that mounts
+    /// something and then closes compiles six pipelines and exits a hundred milliseconds later,
+    /// and those six are exactly the ones worth keeping. Called from the backend's `Drop`, where
+    /// the device is still alive — which is the whole reason this is not a `Drop` on the cache.
+    pub(crate) fn flush_on_exit(&self) {
+        self.write_back(true);
+    }
+
+    /// Serialises the cache and replaces the file when what it holds is not what is there.
+    ///
+    /// `at_exit` skips the gate on purpose: a compile can land after the last frame that would
+    /// collect it, so "nothing is ready to write" is then the wrong question — the file being
+    /// shorter than the cache is the right one, which is the length check below.
+    fn write_back(&self, at_exit: bool) {
         let Some(cache) = self.cache.as_ref() else {
             return;
         };
         let Some(path) = self.path.as_ref() else {
             return;
         };
-        let now = counts::nanos(self.started.elapsed().as_millis());
-        let last = self.last_write.load(Ordering::Relaxed);
-        if last != NEVER
-            && now.saturating_sub(last) < counts::nanos(WRITE_BACK_INTERVAL.as_millis()) {
-            return;
+        if !at_exit {
+            let ready_at = self.ready_at.load(Ordering::Relaxed);
+            let now = counts::nanos(self.started.elapsed().as_millis());
+            if ready_at == NEVER || now < ready_at {
+                return;
+            }
         }
         let Some(data) = cache.get_data() else {
+            // A backend reports the cache as *incomplete* by refusing to hand it over — a Vulkan
+            // driver whose scratch buffer is full does exactly this, and everything compiled after
+            // that point is then recompiled by the next process. Silent until now, which is why a
+            // pipeline could cost 25 ms in every run of the same app and never get cheaper.
+            riode_core::runtime::frame_trace::event("pipeline_cache.data", format_args!("none"));
             return;
         };
-        self.last_write.store(now, Ordering::Relaxed);
+        riode_core::runtime::frame_trace::event(
+            "pipeline_cache.data",
+            format_args!("bytes={} seeded={}", data.len(), self.seeded),
+        );
         if data.len() as u64 == self.written.load(Ordering::Relaxed) {
             return;
         }
         if write_atomically(path, &data).is_ok() {
             self.written.store(data.len() as u64, Ordering::Relaxed);
+            // Cleared after the write, so a compile that lands while the file is being replaced
+            // still leaves a reason to write again.
+            self.ready_at.store(NEVER, Ordering::Relaxed);
         }
     }
 }
