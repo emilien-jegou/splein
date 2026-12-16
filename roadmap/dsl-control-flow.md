@@ -129,6 +129,24 @@ erroring. `child_control_flow_probe::the_match_tag_form_builds_the_same_arms` an
   - Gate: a probe flips a branch and asserts the leaver's siblings reflow on the removal frame under
     `Pop`, and do not reflow until the run lands under `Wait`; a second asserts the default is still
     `Wait`, so nothing changes for an author who says nothing.
+- [ ] ♻️ **A re-evaluated segment disposes handles its rows still read** — a live `if` between
+      children is re-evaluated *without* re-creating the rows it already painted, so a `use_signal`
+      owned inside that body is a slot whose generation moves while a painted child still holds the
+      old handle: `stale SignalId: slot N is at generation 1, handle names 0`, thrown from
+      `dispose_signal` during `finish_node_binding` and surfacing on the next paint drain
+      (`GroupElement::prop_with_condition` → the child's `fill` closure). `examples/draw` reproduces it
+      in one line: the shape picker is mounted under `if picker.get()`, and its body ran three times on
+      the first frame while the rows underneath it painted with the previous run's `Signal<usize>`.
+  - Why: the workaround is a rule no author can guess — *never own a hook in a subtree a flow node
+    re-evaluates* — and it pushed the demo's card state up into the board to stay green. Any app that
+    writes the natural thing (`use_signal` in the component under an `if`) crashes on frame one.
+  - Where: `reactive/runtime.rs` (`close_rebuilt_window`'s sweep, `dispose_signal`) and the
+    re-evaluation path in `runtime/scheduler.rs` (`apply_node_binding` → `finish_node_binding`); either
+    the sweep keeps a slot alive while a registered binding can still read it, or re-evaluation
+    re-derives its whole subtree so no painted element outlives its owner.
+  - Gate: the demo's card goes back to owning its own `use_signal`, `cargo run -p draw --bin
+    draw_probe` drains eight frames with no panic, and a probe that rebuilds a branch whose body owns a
+    signal and reads it from a child component paints afterwards.
 - [ ] 🧹 **The children lowering owes the lint gate** — the working tree that carries the
       placement/children work is red on the gate, and the findings are recorded here because the
       lowering is this file's code, not the docs agent's:

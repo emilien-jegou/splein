@@ -5,8 +5,14 @@ is judged on: the zoom percentage, the grid, the picker and the shapes all read 
 when `<plane>` lands this file is the thing that gets shorter, not a rewrite.
 
 ```
-direnv exec . cargo run -p draw
+direnv exec . cargo run -p draw          # the window
+direnv exec . cargo run -p draw --bin draw_probe   # headless: mount, drain, project
+direnv exec . cargo run -p draw --bin draw_paths   # every icon and mark parses
 ```
+
+The window **is** the board's window: a titlebar across the top of the app, a rail down its left, and
+the canvas filling the rest. There is no card drawn on a fake desktop — the traffic lights belong to
+the compositor, and a picture of a window is not a window.
 
 ## What is interactive
 
@@ -39,12 +45,25 @@ direnv exec . cargo run -p draw
 
 | File | Responsibility |
 | :-- | :-- |
-| `view.rs` | the window card and every signal the demo owns |
-| `toolbar.rs` | traffic lights, the board's name, the centred tool pill, share |
+| `view.rs` | the window's own flow and every signal the demo owns |
+| `toolbar.rs` | the rail toggle, back, the board's name, the centred tool pill, share |
 | `sidebar.rs` | the boards rail |
-| `board.rs` | the projected world: grid, shapes, pan/zoom input, selection ring |
+| `board.rs` | the board: pan/zoom input, click-to-place, and the composition of its layers |
+| `world.rs` | the projected layers: the world transform, the dot grid, the selection ring |
 | `controls.rs` | the zoom bar, fit-to-content, the corner cluster |
 | `picker.rs` | the floating shape card: search field, categories, grid |
 | `shapes.rs` | the fifteen-mark catalogue, in the picker and on the board |
 | `icons.rs` | one 24-unit path per mark, drawn by one glyph leaf |
 | `chrome.rs` | the palette, the icon button, the pill, the card shadow |
+| `probe.rs` | headless smoke test: the page mounts, drains, and lands a shape where the camera says |
+| `paths.rs` | the parse gate: every icon path and every mark is accepted by the path parser |
+
+## Two rules this demo learned the hard way
+
+- **Icons and marks are cubics.** The path parser refuses arcs (`A`), so the Hugeicons sources are
+  vendored and their `circle`/`rect`/`line` primitives are converted to cubics — a `circle` is four
+  of them, with the 0.5523 handle factor.
+- **A subtree that a flow node re-evaluates must not own hook state.** `if picker.get()` between
+  children is a flow node, and its subtree is rebuilt without re-creating what is already painted; a
+  `use_signal` owned inside the card is a slot disposed while its rows still read the handle
+  (`stale SignalId`). The board owns the card's two indices, and the card is a pure function of them.

@@ -71,7 +71,11 @@ impl ShapeKind {
             Self::RoundSquare => {
                 "M 34 8 L 66 8 Q 92 8 92 34 L 92 66 Q 92 92 66 92 L 34 92 Q 8 92 8 66 L 8 34 Q 8 8 34 8 Z"
             }
-            Self::Circle => "M 50 6 A 44 44 0 1 0 50 94 A 44 44 0 1 0 50 6 Z",
+            // Four cubics, not two arcs: the parser refuses `A` by name, and the 0.5523 factor is
+            // the standard circle-to-cubic approximation. `draw_paths` is the gate that caught this.
+            Self::Circle => {
+                "M 94 50 C 94 74.3 74.3 94 50 94 C 25.7 94 6 74.3 6 50 C 6 25.7 25.7 6 50 6 C 74.3 6 94 25.7 94 50 Z"
+            }
             Self::Triangle => "M 50 8 L 94 92 L 6 92 Z",
             Self::RightTriangle => "M 10 8 L 10 92 L 92 92 Z",
             Self::ArrowRight => "M 8 38 L 58 38 L 58 16 L 92 50 L 58 84 L 58 62 L 8 62 Z",

@@ -15,27 +15,9 @@ use riode::prelude::*;
 
 use super::chrome::*;
 use super::controls::*;
+use super::picker::*;
 use super::shapes::*;
-
-/// The world → viewport projection, as the transform the world group carries.
-///
-/// The multiply runs in `f64` and the cast comes last: that ordering is the rebase, and it is why a
-/// shape a hundred million units out would still land on the right pixel.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a viewport coordinate is a pixel; the world magnitude was multiplied in f64 first"
-)]
-pub fn projection(camera: Camera) -> Transform {
-    let zoom = f64::from(camera.zoom);
-    Transform {
-        a: camera.zoom,
-        b: 0.0,
-        c: 0.0,
-        d: camera.zoom,
-        tx: (-camera.origin.x * zoom) as f32,
-        ty: (-camera.origin.y * zoom) as f32,
-    }
-}
+use super::world::*;
 
 /// The board. Holds nothing of its own: every signal is the page's, so the zoom bar and the picker
 /// drive the same camera the canvas reads.
@@ -44,10 +26,37 @@ pub fn Board(
     camera: Signal<Camera>,
     shapes: Signal<Vec<Placed>>,
     selected: Signal<Option<usize>>,
+    picker: Signal<bool>,
 ) -> impl IntoElement {
     let board = use_ref();
+    // The card's two indices. They live here rather than in the card because the board's own body
+    // runs once, while the card sits in a flow node that is re-evaluated: a handle a rebuilt subtree
+    // owns is a handle its rows can outlive. See `Picker`.
+    let card_category = use_signal(0usize);
+    let card_hover = use_signal(NOTHING);
     let pan_from = use_signal(None::<Camera>);
     let drag_from = use_signal(None::<(f64, f64)>);
+
+    // A picked shape lands behind the middle of the board, so it arrives where the eye already is
+    // rather than at the world origin, which may be far off screen. Computed here because the board's
+    // own box is what "middle" is measured from.
+    let place = {
+        let board = board.clone();
+        move |kind: ShapeKind| {
+            let middle = board
+                .rect()
+                .map_or(Point::ZERO, |r| Point::new(r.width * 0.5, r.height * 0.5));
+            let at = camera.get().to_world(middle);
+            let mut placed = 0;
+            shapes.update(|list| {
+                list.push(Placed::at(kind, at.x, at.y));
+                placed = list.len() - 1;
+            });
+            selected.set(Some(placed));
+            picker.set(false);
+        }
+    };
+    let dismiss = move || picker.set(false);
 
     let rect = board.clone();
     let down = move |_: &PointerEvent| {
@@ -75,11 +84,13 @@ pub fn Board(
     };
 
     view! {
-        <g w="fill" h="fill" clip fill=CANVAS ref=board.clone()>
+        <g key="board" w="fill" h="fill" clip fill=CANVAS ref=board.clone()>
             <g
+                key="board-pan"
                 absolute
                 w="fill"
                 h="fill"
+                cursor="grab"
                 on:pointer-down=down
                 on:drag-start=start
                 on:drag-step=step
@@ -92,6 +103,24 @@ pub fn Board(
             <g absolute right=18.0 bottom=18.0>
                 <CornerTools />
             </g>
+            if picker.get() {
+                <row
+                    absolute
+                    left=0.0
+                    top=38.0
+                    w="fill"
+                    place="center"
+                    hit-test="passthrough"
+                    z=40
+                >
+                    <Picker
+                        chosen=card_category
+                        hover=card_hover
+                        on-pick={Rc::new(place.clone()) as Rc<dyn Fn(ShapeKind)>}
+                        on-dismiss={Rc::new(dismiss.clone()) as Rc<dyn Fn()>}
+                    />
+                </row>
+            }
         </g>
     }
 }
@@ -103,164 +132,4 @@ fn panned(from: Camera, delta: Point) -> Camera {
         from.origin.x - f64::from(delta.x) / zoom,
         from.origin.y - f64::from(delta.y) / zoom,
     ))
-}
-
-/// The dot grid: one dot per world grid point inside the viewport.
-///
-/// Derived, not stored — a segment recomputes it when the camera or the board's size changes. The
-/// pitch doubles as the camera pulls back so the count stays bounded at any zoom, which is the one
-/// place the demo has to be careful: this is exactly the per-node cost `WorldWindow` exists to avoid
-/// for content, and a grid does not get to be the 4 000-node exception.
-#[component]
-fn DotGrid(camera: Signal<Camera>, board: ElementRef) -> impl IntoElement {
-    let segment = ChildSegment::Dynamic(Rc::new(move || {
-        let Some(rect) = board.rect() else {
-            return Vec::new();
-        };
-        let at = camera.get();
-        let mut pitch = f64::from(GRID) * f64::from(at.zoom);
-        let mut step = f64::from(GRID);
-        while pitch < 22.0 {
-            pitch *= 2.0;
-            step *= 2.0;
-        }
-        let low = at.to_world(Point::new(0.0, 0.0));
-        let high = at.to_world(Point::new(rect.width, rect.height));
-        let mut dots = Vec::new();
-        let mut y = (low.y / step).floor() * step;
-        while y <= high.y {
-            let mut x = (low.x / step).floor() * step;
-            while x <= high.x {
-                let p = at.to_viewport(WorldPoint::new(x, y));
-                dots.push(view! {
-                    <g absolute left=p.x top=p.y w=1.7 h=1.7 rounded=999.0 fill=DOT />
-                }.into_element());
-                x += step;
-            }
-            y += step;
-        }
-        dots
-    }));
-    view! { <g w="fill" h="fill" hit-test="none" /> }.child_segments(vec![segment])
-}
-
-/// The world group: one transform, and every shape placed in world units inside it.
-#[component]
-fn World(
-    camera: Signal<Camera>,
-    shapes: Signal<Vec<Placed>>,
-    selected: Signal<Option<usize>>,
-    drag_from: Signal<Option<(f64, f64)>>,
-) -> impl IntoElement {
-    let segment = ChildSegment::Dynamic(Rc::new(move || {
-        shapes
-            .get()
-            .iter()
-            .enumerate()
-            .map(|(index, shape)| {
-                let (x, y, w, h) = (
-                    shape.x as f32,
-                    shape.y as f32,
-                    shape.w as f32,
-                    shape.h as f32,
-                );
-                let pick = move |_: &PointerEvent| {
-                    selected.set(Some(index));
-                    Propagation::Stop
-                };
-                let grab = move |_: &DragInfo| {
-                    let list = shapes.get();
-                    drag_from.set(list.get(index).map(|s| (s.x, s.y)));
-                };
-                let move_it = move |event: &DragInfo| {
-                    let Some((x0, y0)) = drag_from.get() else {
-                        return;
-                    };
-                    let zoom = f64::from(camera.get().zoom);
-                    let dx = f64::from(event.delta.x) / zoom;
-                    let dy = f64::from(event.delta.y) / zoom;
-                    shapes.update(|list| {
-                        if let Some(shape) = list.get_mut(index) {
-                            shape.x = x0 + dx;
-                            shape.y = y0 + dy;
-                        }
-                    });
-                };
-                view! {
-                    <g
-                        absolute
-                        left=x
-                        top=y
-                        w=w
-                        h=h
-                        on:pointer-down=pick
-                        on:drag-start=grab
-                        on:drag-step=move_it
-                    >
-                        <ShapeMark kind=shape.kind w=w h=h tint=SHAPE />
-                    </g>
-                }
-                .into_element()
-            })
-            .collect()
-    }));
-    view! {
-        <g w="fill" h="fill" transform={camera.map(projection)} />
-    }
-    .child_segments(vec![segment])
-}
-
-/// The selected shape's ring, drawn in screen space so it stays one and a half pixels at any zoom.
-#[component]
-fn SelectionRing(
-    camera: Signal<Camera>,
-    shapes: Signal<Vec<Placed>>,
-    selected: Signal<Option<usize>>,
-) -> impl IntoElement {
-    let segment = ChildSegment::Dynamic(Rc::new(move || {
-        let Some(index) = selected.get() else {
-            return Vec::new();
-        };
-        let list = shapes.get();
-        let Some(shape) = list.get(index) else {
-            return Vec::new();
-        };
-        let at = camera.get();
-        let corner = at.to_viewport(WorldPoint::new(shape.x, shape.y));
-        let far = at.to_viewport(WorldPoint::new(shape.x + shape.w, shape.y + shape.h));
-        let (w, h) = (far.x - corner.x, far.y - corner.y);
-        let handle = |x: f32, y: f32| -> Element {
-            view! {
-                <g
-                    absolute
-                    left=x
-                    top=y
-                    w=7.0
-                    h=7.0
-                    rounded=1.5
-                    fill=Color::white_alpha(1.0)
-                    stroke=(1.0, SELECT)
-                />
-            }
-            .into_element()
-        };
-        vec![
-            view! {
-                <g
-                    absolute
-                    left=corner.x
-                    top=corner.y
-                    w=w
-                    h=h
-                    stroke=(1.5, SELECT)
-                />
-            }
-            .into_element(),
-            handle(corner.x - 3.5, corner.y - 3.5),
-            handle(corner.x + w - 3.5, corner.y - 3.5),
-            handle(corner.x - 3.5, corner.y + h - 3.5),
-            handle(corner.x + w - 3.5, corner.y + h - 3.5),
-        ]
-    }));
-    view! { <g w="fill" h="fill" hit-test="none" /> }.child_segments(vec![segment])
 }

@@ -43,7 +43,7 @@ pub fn ZoomBar(
             camera.set(fitted(&shapes.get(), rect));
         }) as Rc<dyn Fn()>
     };
-    let percent = camera.map(|c| format!("{:.0}%", c.zoom * 100.0));
+    let percent = use_memo(move || format!("{:.0}%", camera.get().zoom * 100.0));
     view! {
         <g absolute left=18.0 bottom=18.0>
             <row
@@ -73,7 +73,7 @@ pub fn ZoomBar(
 pub fn CornerTools() -> impl IntoElement {
     view! {
         <Pill>
-            <IconButton icon=Icon::Axes size=28.0 tint=BODY on-press={Rc::new(|| {}) as Rc<dyn Fn()>} />
+            <IconButton icon=Icon::Cursor size=28.0 tint=BODY on-press={Rc::new(|| {}) as Rc<dyn Fn()>} />
             <IconButton icon=Icon::Grid size=28.0 tint=BODY on-press={Rc::new(|| {}) as Rc<dyn Fn()>} />
         </Pill>
     }

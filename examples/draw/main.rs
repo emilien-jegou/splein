@@ -6,7 +6,7 @@ fn main() {
     let config = App::config()
         .title("Draw")
         .size(1500, 940)
-        .background(0xE9EAEE)
+        .background(0xFBFBFC)
         .backend_factory(riode_engine_wgpu::create_backend)
         .parse_cli()
         .hot_reload(true);

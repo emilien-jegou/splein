@@ -9,6 +9,7 @@ pub mod shapes;
 pub mod sidebar;
 pub mod toolbar;
 pub mod view;
+pub mod world;
 
 pub use view::Page;
 

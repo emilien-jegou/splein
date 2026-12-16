@@ -17,6 +17,16 @@ test = false
 name = "draw"
 path = "main.rs"
 
+[[bin]]
+test = false
+name = "draw_paths"
+path = "paths.rs"
+
+[[bin]]
+test = false
+name = "draw_probe"
+path = "probe.rs"
+
 [dependencies]
 riode = { package = "riode-devkit", path = "../../crates/riode/devkit", version = "0.2.0" }
 riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu", version = "0.2.0" }

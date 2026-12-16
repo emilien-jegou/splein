@@ -57,24 +57,21 @@ const ENTRIES: [Entry; 5] = [
 /// One rail row: a badge, a label, and a count that stays right whatever the label's length.
 #[component]
 fn Row(label: &'static str, count: u32, tint: u32, icon: Icon, selected: bool) -> impl IntoElement {
-    let hover = use_signal(false);
-    let wash = hover.map(move |over| match (selected, over) {
-        (true, _) => Color::hex_alpha(0x000000, 0.06),
-        (false, true) => Color::hex_alpha(0x000000, 0.035),
-        (false, false) => Color::TRANSPARENT,
-    });
+    let wash = if selected {
+        Color::hex_alpha(0x000000, 0.06)
+    } else {
+        Color::TRANSPARENT
+    };
     view! {
         <row
             w="fill"
-            h=26.0
-            rounded=7.0
+            h=29.0
+            rounded=8.0
             fill=wash
             items="center"
             px=6.0
-            gap=9.0
+            gap=10.0
             cursor="pointer"
-            on:pointer-enter={move |_| hover.set(true)}
-            on:pointer-leave={move |_| hover.set(false)}
         >
             <Badge tint=Color::hex(tint) icon=icon />
             <text fs=13.0 fw=500 color=INK>{label}</text>
@@ -88,7 +85,7 @@ fn Row(label: &'static str, count: u32, tint: u32, icon: Icon, selected: bool) -
 #[component]
 pub fn Sidebar() -> impl IntoElement {
     view! {
-        <col w=RAIL_WIDTH h="fill" fill=RAIL py=10.0 px=8.0 gap=1 clip>
+        <col w=RAIL_WIDTH h="fill" fill=RAIL py=12.0 px=8.0 gap=1 clip>
             <row h=24.0 items="center" px=6.0>
                 <text fs=11.5 fw=600 color=MUTED>{"Boards"}</text>
             </row>
