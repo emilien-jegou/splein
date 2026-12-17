@@ -1637,6 +1637,13 @@ pub(crate) fn write_axis_bit(
     target: AxisTarget,
     on: bool,
 ) -> bool {
+    // A chain is a record of a moment, and a node can be gone by the time the record is given back:
+    // a press-activated click mounts its panel under the press, a handler unmounts the box it was on,
+    // and any rebuild replaces the subtree the press landed in. An axis nobody holds is not owed a
+    // write, so a dangling id answers "nothing to give back" rather than the arena's panic.
+    if !arena.is_valid(id) {
+        return false;
+    }
     let Some(handle) = arena
         .get(id)
         .state

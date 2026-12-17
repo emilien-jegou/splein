@@ -139,6 +139,9 @@ mod activation_tests;
 #[path = "activation_moment_tests.rs"]
 mod activation_moment_tests;
 #[cfg(test)]
+#[path = "stale_chain_tests.rs"]
+mod stale_chain_tests;
+#[cfg(test)]
 #[path = "router_propagation_tests.rs"]
 mod router_propagation_tests;
 #[cfg(test)]
