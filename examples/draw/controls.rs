@@ -11,6 +11,7 @@ use super::chrome::*;
 use super::icons::Icon;
 use super::picker::*;
 use super::shapes::{Placed, ShapeKind};
+use super::zoom::*;
 
 /// The camera that puts the world origin in the middle of `rect` at 100 %.
 ///
@@ -37,6 +38,7 @@ pub fn ZoomBar(
     board: ElementRef,
     shapes: Signal<Vec<Placed>>,
     selected: Signal<Option<usize>>,
+    zoom: Zoom,
 ) -> impl IntoElement {
     let centre = {
         let board = board.clone();
@@ -46,15 +48,29 @@ pub fn ZoomBar(
                 .map_or(Point::ZERO, |r| Point::new(r.width * 0.5, r.height * 0.5))
         }
     };
+    // Each press *retargets* rather than writes: the spring keeps its position and velocity, so three
+    // presses in a row are one movement to a further goal instead of three movements that each restart
+    // from wherever the last one had got to.
     let zoom_out = {
+        let zoom = zoom.clone();
         let centre = centre.clone();
-        Rc::new(move || camera.set(camera.get().zoom_at(centre(), 1.0 / 1.25))) as Rc<dyn Fn()>
+        Rc::new(move || zoom.by(1.0 / STEP, centre())) as Rc<dyn Fn()>
     };
-    let zoom_in = Rc::new(move || camera.set(camera.get().zoom_at(centre(), 1.25))) as Rc<dyn Fn()>;
+    let zoom_in = {
+        let zoom = zoom.clone();
+        let centre = centre.clone();
+        Rc::new(move || zoom.by(STEP, centre())) as Rc<dyn Fn()>
+    };
+    // The one zoom that is a statement of where the view *is*, so it lands: the document's origin goes
+    // back to the middle of the board at 100 %, and the spring is snapped to the same 100 % in the
+    // same breath — a glide would be the view moving somewhere it already is.
     let reset = {
         let board = board.clone();
+        let zoom = zoom.clone();
+        let centre = centre.clone();
         Rc::new(move || {
             if let Some(rect) = board.rect() {
+                zoom.land(1.0, centre());
                 camera.set(centred(rect));
             }
         }) as Rc<dyn Fn()>
@@ -69,7 +85,10 @@ pub fn ZoomBar(
             }
         }) as Rc<dyn Fn()>
     };
-    let percent = use_memo(move || format!("{:.0}%", camera.get().zoom * 100.0));
+    let percent = use_memo({
+        let zoom = zoom.clone();
+        move || zoom.percent()
+    });
     view! {
         <g absolute left=0.0 top=0.0 w="fill" h="fill" hit-test="passthrough">
         <col w="fill" h="fill" justify="end" items="start" p=18.0 hit-test="passthrough">

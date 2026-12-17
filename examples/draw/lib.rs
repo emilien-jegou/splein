@@ -11,6 +11,7 @@ pub mod selection;
 pub mod shapes;
 pub mod view;
 pub mod world;
+pub mod zoom;
 
 pub use view::Page;
 

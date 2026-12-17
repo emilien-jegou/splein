@@ -76,7 +76,19 @@ demo's probe asserts the geometry while the developer judges the picture.
     focused-descendant rule.
   - Gate: the demo pans and zooms identically before and after `board.rs`'s wheel and drag closures are
     deleted; a text input inside a plane keeps its own keys.
-  - Needs: `PlaneView` (the pointer anchor is a `window_to_viewport`, which is the view's).
+  - Needs: `PlaneView` (the pointer anchor is a `window_to_viewport`, which is the view's), **and a
+    conditional ticker.** An edge crawl that keeps panning while the pointer is parked needs frames
+    while it runs, and the two wake sources an app has are `use_interval` — which never sleeps, so a
+    zero period pins the loop at full speed — and a spring, which settles. `reactive/ticker.rs` already
+    answers `is_active()` per ticker, which is exactly the predicate; what is missing is the hook that
+    registers one whose activity is a signal (`use_ticker(active, advance)`).
+  - Landed in the demo, and this item is the engine absorbing it: `examples/draw/world.rs` now splits
+    the wheel the way the platform means it (`precise` → pan, `ctrl` → zoom), anchors a pinch at its
+    centroid while panning by its delta, and crawls the camera from the board's edges during a shape
+    drag; `examples/draw/zoom.rs` is the handle wheel, pinch and buttons share — a compounding target
+    on a spring with the anchor as state, so a fourth `+` press stays on the curve the first began
+    instead of restarting from wherever the last one had reached. The crawl advances per pointer
+    event, which is the gap above and not a shortcut: nothing else wakes the loop.
 
   ```rust
   // before — the app keeps a camera snapshot per gesture so a step does not accumulate

@@ -7,7 +7,7 @@ publish = false
 default-run = "draw"
 
 [lib]
-test = false
+test = true
 doctest = false
 crate-type = ["cdylib", "rlib"]
 path = "lib.rs"

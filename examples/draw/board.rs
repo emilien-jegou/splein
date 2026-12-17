@@ -24,6 +24,7 @@ use super::grid::*;
 use super::selection::*;
 use super::shapes::*;
 use super::world::*;
+use super::zoom::*;
 
 /// The board. Holds nothing of its own: every signal is the page's, so the zoom bar and the picker
 /// drive the same camera the canvas reads.
@@ -36,9 +37,11 @@ pub fn Board(
     hover: Signal<usize>,
 ) -> impl IntoElement {
     let board: riode::dsl::ElementRef = use_ref();
-    // Where the shape being moved sat when its drag started; a step adds the gesture's displacement
-    // to it, which is what keeps a long drag from accumulating rounding.
-    let move_from = use_signal(None::<(f64, f64)>);
+    // What the shape drag began from, and the world point it held — see `Grab`.
+    let grab = use_signal(None::<Grab>);
+    // The one handle the wheel, the pinch and the two buttons share: they all scale the view about a
+    // point, and the point is the only thing that differs.
+    let zoom = use_zoom(camera);
     // The resize in flight: which shape, and the world corner holding still under it.
     let resizing = use_signal(None::<Resize>);
     // The next shape id. A counter, not the list length: a shape that leaves must not hand its
@@ -74,7 +77,8 @@ pub fn Board(
                 camera=camera
                 shapes=shapes
                 selected=selected
-                move-from=move_from
+                grab=grab
+                zoom=zoom.clone()
             />
             <Selection
                 camera=camera
@@ -84,7 +88,7 @@ pub fn Board(
                 board=board.clone()
             />
             <AddShape picker=picker hover=hover on-pick={Rc::new(place.clone()) as Rc<dyn Fn(ShapeKind)>} />
-            <ZoomBar camera=camera board=board.clone() shapes=shapes selected=selected />
+            <ZoomBar camera=camera board=board.clone() shapes=shapes selected=selected zoom=zoom />
         </g>
     }
 }
