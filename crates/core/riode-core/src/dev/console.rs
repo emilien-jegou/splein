@@ -10,18 +10,20 @@ use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use parking_lot::Mutex;
 use std::sync::OnceLock;
+use std::thread;
 use std::time::{Duration, Instant};
 
-// Crossterm raw mode disables the terminal's automatic LF-to-CRLF mapping.
-// Emit explicit CRLF so console output stays left-aligned while key controls
-// are active.
+// One finished console line: the write a developer reads, and the copy the
+// journal keeps so a panic can hand the last seconds of output to the clipboard
+// with itself. The newline is a plain `\n` — the console never leaves the
+// terminal's output flags raw, so the kernel expands it (see
+// `app::runner::terminal`).
 macro_rules! writeln {
-    ($writer:expr, $($arg:tt)*) => {
-        std::io::Write::write_fmt(
-            &mut $writer,
-            format_args!("{}\r\n", format_args!($($arg)*)),
-        )
-    };
+    ($writer:expr, $($arg:tt)*) => {{
+        let line = format!($($arg)*);
+        $crate::dev::journal::record(&line);
+        std::io::Write::write_fmt(&mut $writer, format_args!("{line}\n"))
+    }};
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -61,6 +63,7 @@ fn line(mark: &str, heading: &str, detail: Option<String>) {
     let mut spinner = spinner_state()
         .lock();
     let mut stderr = io::stderr().lock();
+    clear_notice(&mut stderr, &mut spinner);
     if spinner.active && spinner.interactive {
         drop(write!(stderr, "\r\x1b[2K"));
     }
@@ -104,6 +107,7 @@ fn completed_line(mark: &str, heading: &str, detail: Option<String>) {
     let mut state = spinner_state()
         .lock();
     let mut stderr = io::stderr().lock();
+    clear_notice(&mut stderr, &mut state);
     erase_build_display(&mut state, &mut stderr);
     let detail = detail.unwrap_or_default();
     drop(writeln!(
@@ -130,6 +134,9 @@ struct SpinnerState {
     diagnostic_rows: usize,
     building_label: &'static str,
     last_failure: Option<Vec<CompactDiagnostic>>,
+    /// Generation of the notice on the last row, or `0` for none. A bump is what
+    /// tells the eraser its notice is still the one on screen.
+    notice: u64,
 }
 
 fn spinner_state() -> &'static Mutex<SpinnerState> {
@@ -150,6 +157,7 @@ fn spinner_state() -> &'static Mutex<SpinnerState> {
             diagnostic_rows: 0,
             building_label: "Building…",
             last_failure: None,
+            notice: 0,
         })
     })
 }
@@ -178,8 +186,56 @@ fn paint_spinner(stderr: &mut io::StderrLock<'_>, state: &SpinnerState, clear_li
     drop(stderr.flush());
 }
 
-pub(crate) fn finish_spinner() {
-    let mut state = spinner_state()
+/// Draws one notice on the row the cursor is on, and takes it back after `ttl`.
+///
+/// A notice is not a log line: it reports something the developer just did — `y`
+/// copied the panic — and it has to be gone before it reads as history. So it
+/// borrows the current row instead of appending one, and anything printed in the
+/// meantime wins: the eraser fires only while its generation is still current,
+/// which [`clear_notice`] resets every time a real line goes out.
+pub(crate) fn notice(success: bool, text: &str, ttl: Duration) {
+    if !terminal_ui() {
+        return;
+    }
+    let generation = {
+        let mut state = spinner_state()
+            .lock();
+        let mut stderr = io::stderr().lock();
+        clear_notice(&mut stderr, &mut state);
+        state.notice = state.notice.wrapping_add(1).max(1);
+        let mark = if success {
+            styled("1;32", "✓")
+        } else {
+            styled("1;31", "✗")
+        };
+        drop(write!(stderr, "\r\x1b[2K  {mark} {}", styled("1", text)));
+        drop(stderr.flush());
+        state.notice
+    };
+    thread::spawn(move || {
+        thread::sleep(ttl);
+        let mut state = spinner_state()
+            .lock();
+        if state.notice != generation {
+            return;
+        }
+        let mut stderr = io::stderr().lock();
+        clear_notice(&mut stderr, &mut state);
+        drop(stderr.flush());
+    });
+}
+
+/// Erases a notice still sitting on the last row, so the next line starts clean.
+fn clear_notice(stderr: &mut impl Write, state: &mut SpinnerState) {
+    if state.notice == 0 {
+        return;
+    }
+    state.notice = 0;
+    let stderr = stderr;
+    drop(write!(stderr, "\r\x1b[2K"));
+}
+
+pub(crate) fn finish_spinner() {    let mut state = spinner_state()
         .lock();
     if state.active && state.interactive {
         let mut stderr = io::stderr().lock();
@@ -276,8 +332,30 @@ fn print_backend_details(stderr: &mut impl Write, backend: &BackendStartupInfo) 
     }
 }
 
-fn print_watching(stderr: &mut impl Write, path: &Path, hot_reload: bool) {
+/// The two rows that place a build: the compiler that produced it, and the
+/// framework version the app is written against.
+///
+/// Both are build-time constants, folded in by `env!` and the build script, so a
+/// bug report from this terminal can be matched to a checkout without a round
+/// trip: a nightly that changed an unwind detail and a released toolchain are
+/// different suspects, and the banner names which one is running.
+fn print_identity(stderr: &mut impl Write) {
     let mut stderr = stderr;
+    drop(writeln!(
+        stderr,
+        "  {} {}",
+        styled("36", &format!("{:<13}", "Toolchain")),
+        option_env!("RIODE_RUSTC_VERSION").unwrap_or("unknown toolchain")
+    ));
+    drop(writeln!(
+        stderr,
+        "  {} {}",
+        styled("36", &format!("{:<13}", "Riode")),
+        env!("CARGO_PKG_VERSION")
+    ));
+}
+
+fn print_watching(stderr: &mut impl Write, path: &Path, hot_reload: bool) {    let mut stderr = stderr;
     drop(writeln!(
         stderr,
         "  {} {}{}",
@@ -344,6 +422,7 @@ pub(crate) fn startup(info: StartupInfo<'_>) {
             styled("36", &format!("{:<13}", "Build engine"))
         ));
     }
+    print_identity(&mut stderr);
     print_backend_details(&mut stderr, backend);
     if let Some(path) = watching {
         print_watching(&mut stderr, path, hot_reload);
@@ -658,7 +737,7 @@ fn compact_diagnostics(log: &[String]) -> Vec<CompactDiagnostic> {
     diagnostics
 }
 
-fn strip_ansi(input: &str) -> String {
+pub(crate) fn strip_ansi(input: &str) -> String {
     let mut output = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();
     while let Some(ch) = chars.next() {
@@ -715,7 +794,7 @@ fn format_duration(duration: Duration) -> String {
 }
 
 #[allow(clippy::multiple_unsafe_ops_per_block)]
-fn local_time() -> String {
+pub(crate) fn local_time() -> String {
     let mut timestamp: libc::time_t = 0;
     // SAFETY: `timestamp` and `local` are fully initialized stack values and
     // both libc calls receive valid, non-aliasing pointers.

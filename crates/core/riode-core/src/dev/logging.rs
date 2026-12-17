@@ -26,6 +26,9 @@ pub fn init_dev_logging(mode: DevConsole) {
 
     let formatting = tracing_subscriber::fmt::layer()
         .with_target(false)
+        // The subscriber formats; the tee keeps a copy of each finished line so a
+        // panic can put the log window on the clipboard with itself.
+        .with_writer(super::journal::Tee)
         .with_filter(filter);
     let subscriber = tracing_subscriber::registry()
         .with(frame_profile::layer())

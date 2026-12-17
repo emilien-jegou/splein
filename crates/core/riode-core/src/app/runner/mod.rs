@@ -60,6 +60,8 @@ mod clipboard_pixels;
 pub mod cursor;
 #[cfg(feature = "desktop")]
 mod console_input;
+#[cfg(feature = "desktop")]
+mod terminal;
 pub mod frame_flow;
 pub mod pacing;
 #[cfg(feature = "desktop")]

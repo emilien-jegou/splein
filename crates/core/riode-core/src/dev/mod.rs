@@ -15,6 +15,10 @@ mod imports {
 }
 
 pub mod console;
+/// The console's `y`: a key only a desktop window's terminal can press.
+#[cfg(feature = "desktop")]
+pub(crate) mod copy_panic;
+pub(crate) mod journal;
 pub mod logging;
 pub mod scrubber;
 

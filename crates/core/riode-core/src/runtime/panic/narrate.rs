@@ -12,10 +12,30 @@ use std::io::IsTerminal;
 /// report nobody can read must not be fatal.
 pub(super) fn report(incident: &Incident) {
     use std::io::Write;
+    let ink = Ink::detect();
+    let block = render(incident, ink);
+    drop(write!(std::io::stderr(), "{block}"));
+    if ink == Ink::Pretty {
+        offer_copy(&block);
+    }
+}
+
+/// Freezes what `y` would copy, and says the key is there.
+///
+/// The block is kept *beside* the log window rather than reconstructed later:
+/// by the time a developer reaches for `y`, five seconds of further output would
+/// have pushed the panic out of the ring, which is exactly the report they
+/// wanted. The hint prints only where the console can read a key — a piped
+/// report has nothing to press.
+fn offer_copy(block: &str) {
+    if !crate::dev::console::input_available() {
+        return;
+    }
+    crate::dev::journal::keep_snapshot(block);
+    use std::io::Write;
     drop(write!(
         std::io::stderr(),
-        "{}",
-        render(incident, Ink::detect())
+        "  \x1b[2mpress \x1b[0m\x1b[1my\x1b[0m\x1b[2m to copy this and the log window before it\x1b[0m\n"
     ));
 }
 
@@ -66,7 +86,7 @@ impl Ink {
 /// only writer for a panic a boundary caught. [`head`] says what that shape is and
 /// what it deliberately cannot reproduce.
 pub(super) fn render(incident: &Incident, ink: Ink) -> String {
-    let mut out = head(incident);
+    let mut out = head(incident, ink);
     if ink == Ink::Pretty {
         out.push_str("\x1b[1;31mriode\x1b[0m · panic context\n");
     } else {
@@ -125,9 +145,16 @@ pub(super) fn render_repeat(incident: &Incident, total: usize, ink: Ink) -> Stri
 /// print the thread *name* in the `thread` row instead of an id we cannot read.
 /// The rest of the shape has been stable for years; if std renames it, this is
 /// the one function to change, and `panic_tests` pins what it produces.
-fn head(incident: &Incident) -> String {
+fn head(incident: &Incident, ink: Ink) -> String {
+    // The escapes wrap whole lines, never a token inside one: `panicked at
+    // file:line:col` has to stay findable as contiguous text by the log greps
+    // and harness parsers that look for it.
+    let (open, close) = match ink {
+        Ink::Pretty => ("\x1b[1;31m", "\x1b[0m"),
+        Ink::Plain => ("", ""),
+    };
     format!(
-        "\nthread '{}' panicked at {}:\n{}\n",
+        "\n{open}thread '{}' panicked at {}:{close}\n{open}{}{close}\n",
         thread_name(incident),
         incident.site.location,
         incident.message
@@ -165,7 +192,10 @@ fn push_stack(out: &mut String, ink: Ink, backtrace: Option<&str>, limit: usize)
     }
     push_row(out, ink, "stack", "");
     for frame in frames.iter().take(limit) {
-        out.push_str(&format!("          {frame}\n"));
+        match ink {
+            Ink::Pretty => out.push_str(&format!("          {}\n", styled_frame(frame))),
+            Ink::Plain => out.push_str(&format!("          {frame}\n")),
+        }
     }
     if frames.len() > limit {
         out.push_str(&format!("          … {} more\n", frames.len() - limit));
@@ -186,9 +216,14 @@ fn frames(backtrace: &str) -> Vec<String> {
         }
         if let Some(rest) = trimmed.strip_prefix("at ") {
             if let Some(last) = out.last_mut() {
-                last.push_str(" (");
-                last.push_str(rest);
-                last.push(')');
+                // A language-internal location is dropped rather than shown: the
+                // symbol above already names which std function, and the path it
+                // came from is a toolchain directory nobody can open.
+                if !language_internal(rest) {
+                    last.push_str(" (");
+                    last.push_str(rest);
+                    last.push(')');
+                }
                 continue;
             }
         }
@@ -196,6 +231,47 @@ fn frames(backtrace: &str) -> Vec<String> {
     }
     trim_to_panic_site(&mut out);
     renumber(&mut out);
+    out
+}
+
+/// Whether a frame's location is the language's own source rather than the app's.
+///
+/// `std`, `core` and `alloc` are compiled into the toolchain, so their paths name
+/// a build directory and a commit hash — `/rustc/<hash>/library/core/src/…`, or
+/// the nix store's `…/lib/rustlib/src/rust/library/…`. Both are unopenable and
+/// both repeat what the symbol on the same line already says, so the report keeps
+/// the symbol and drops the file. Everything else stays: a path under the crate
+/// (`./crates/…`) is the one a reader can click, and a dependency's is how they
+/// learn which version they are looking at.
+fn language_internal(location: &str) -> bool {
+    location.starts_with("/rustc/") || location.contains("/lib/rustlib/src/rust/")
+}
+
+/// A frame as a terminal shows it: the number dim, the location dim-cyan.
+///
+/// The words are untouched — this only wraps them in escapes — so a reader who
+/// pipes the same report gets the same frame, and a grep of a coloured terminal's
+/// scrollback still matches the text it did before.
+fn styled_frame(frame: &str) -> String {
+    let (body, location) = match frame.rsplit_once(" (") {
+        Some((body, location)) => match location.strip_suffix(')') {
+            Some(location) => (body, Some(location)),
+            None => (frame, None),
+        },
+        None => (frame, None),
+    };
+    let mut out = String::with_capacity(frame.len() + 24);
+    match body.split_once(": ") {
+        Some((number, symbol))
+            if !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) =>
+        {
+            out.push_str(&format!("\x1b[2m{number}:\x1b[0m {symbol}"));
+        }
+        _ => out.push_str(body),
+    }
+    if let Some(location) = location {
+        out.push_str(&format!(" \x1b[2;36m({location})\x1b[0m"));
+    }
     out
 }
 

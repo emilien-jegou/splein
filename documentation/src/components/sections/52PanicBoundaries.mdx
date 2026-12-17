@@ -75,6 +75,10 @@ riode: panic context
           … 26 more
 ```
 
+A frame says two things without its file. A location inside the language itself — `/rustc/<hash>/library/core/src/cell.rs`, or the nix store's `…/lib/rustlib/src/rust/library/…` — is dropped, because nobody can open it and the symbol on the same line already names which std function it was; a path under the crate keeps its `file:line`, because that is the frame a reader clicks. On a terminal the head is red, the frame number and the location are dim, and every escape wraps a whole line rather than a token inside one: `panicked at file:line:col` stays contiguous text, so the greps and harness parsers above keep working, and the piped form is unchanged word for word.
+
+`y` — while the console is reading keys — puts the block *and* the five seconds of log before it on the clipboard, then acknowledges with `copied!` for a moment and erases the line again. The log window is what the console and the tracing subscriber printed, kept in a ring that costs one line per line printed and forgets anything older than five seconds; a panic that came seventeen seconds ago is not worth pasting.
+
 A failure that keeps happening does not keep printing. After the block, the second occurrence gets one line, and after that only the powers of ten — 10, 100, 1000 — so a live terminal still shows the loop is running:
 
 ```text

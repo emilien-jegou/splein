@@ -9,7 +9,7 @@ use super::FpsLimit;
 use super::Runner;
 use crate::app::extension::AppExtension;
 use crate::app::window::{OpenWindows, WindowId};
-use crate::dev::{console, DevConsole};
+use crate::dev::{console, copy_panic, DevConsole};
 
 /// Everything the loop carries across events that is not a window.
 pub(crate) struct Surroundings {
@@ -199,6 +199,7 @@ pub(crate) fn console_commands(around: &mut Surroundings, host: &mut dyn Host) {
                 }
             }
             console_input::ConsoleKey::ToggleSummary => console::toggle_summary_mode(),
+            console_input::ConsoleKey::CopyPanic => copy_panic::copy(),
         }
     }
 }

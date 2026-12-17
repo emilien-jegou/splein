@@ -36,4 +36,17 @@ fn main() {
     println!("cargo:rustc-env=RIODE_TOOLCHAIN_ID={id}");
     // P13: old name kept for one release so mixed-version hosts still handshake.
     println!("cargo:rustc-env=AURORA_TOOLCHAIN_ID={id}");
+    // The banner's row: the fingerprint above is one line of everything `-vV` says,
+    // which is the wrong shape to read. `--version` is the same first line a
+    // developer would type, so the two can be compared by eye.
+    let version = std::process::Command::new(&rustc)
+        .arg("--version")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown toolchain".to_string());
+    println!("cargo:rustc-env=RIODE_RUSTC_VERSION={version}");
 }

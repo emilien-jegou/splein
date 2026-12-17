@@ -26,18 +26,19 @@ fn a_terminal_report_leads_with_the_standard_shape() {
     // location where every parser looks for it.
     assert!(
         text.starts_with(
-            "\nthread 'main' panicked at crates/app/src/view.rs:88:9:\n\
-             called `Option::unwrap()` on a `None` value\n"
+            "\n\u{1b}[1;31mthread 'main' panicked at crates/app/src/view.rs:88:9:\u{1b}[0m\n\
+             \u{1b}[1;31mcalled `Option::unwrap()` on a `None` value\u{1b}[0m\n"
         ),
-        "the head is the standard shape: {text:?}"
+        "the head is the standard shape, coloured as whole lines: {text:?}"
     );
     assert!(
         text.contains("\u{1b}[1;31mriode\u{1b}[0m · panic context\n"),
         "the block names itself after the head: {text:?}"
     );
-    // The stack rides the frame that names it, so one frame is one line.
+    // The stack rides the frame that names it, so one frame is one line — and on
+    // a terminal the number and the location are dimmed, the words untouched.
     assert!(
-        text.contains("0: app::view::Card (crates/app/src/view.rs:88)"),
+        text.contains("\u{1b}[2m0:\u{1b}[0m app::view::Card \u{1b}[2;36m(crates/app/src/view.rs:88)\u{1b}[0m"),
         "the location rides its frame: {text:?}"
     );
     assert!(text.contains("chain"), "the chain row is present: {text:?}");
@@ -179,5 +180,42 @@ fn the_stack_starts_where_the_panic_did_not_at_the_hook() {
     assert!(
         !text.contains("std::panicking::") && !text.contains("core::panicking::"),
         "the machinery is not the stack either: {text:?}"
+    );
+}
+
+/// A toolchain's own source is unopenable and repeats the symbol beside it.
+#[test]
+fn a_language_internal_location_is_left_out_of_the_stack() {
+    let stack = "\
+0: <core::cell::RefCell<T>>::borrow_mut
+   at /nix/store/hash-rust-nightly/lib/rustlib/src/rust/library/core/src/cell.rs:1227:25
+1: riode_core::dsl::component::build
+   at ./crates/core/riode-core/src/dsl/component.rs:150:18
+2: alloc::vec::Vec<T>::push
+   at /rustc/0abfedbc7cd4e725f126913880c95800394f7c37/library/alloc/src/vec/mod.rs:22:9";
+    let site = Site {
+        boundary: "frame",
+        chain: "frame".to_string(),
+        origin: String::new(),
+        location: "./crates/core/riode-core/src/dsl/component.rs:150:18".to_string(),
+        thread: "main".to_string(),
+    };
+    let incident = Incident::panic(site, "boom").with_detail(stack);
+    let text = render(&incident, Ink::Plain);
+    assert!(
+        !text.contains("/rustc/"),
+        "the toolchain's build directory is not a path a reader can open: {text:?}"
+    );
+    assert!(
+        !text.contains("lib/rustlib/src/rust"),
+        "nor is the nix store's copy of it: {text:?}"
+    );
+    assert!(
+        text.contains("0: <core::cell::RefCell<T>>::borrow_mut\n"),
+        "the symbol that says which std function it was stays: {text:?}"
+    );
+    assert!(
+        text.contains("1: riode_core::dsl::component::build (./crates/core/riode-core/src/dsl/component.rs:150:18)"),
+        "the app's own frame keeps its path, because that one is clickable: {text:?}"
     );
 }
