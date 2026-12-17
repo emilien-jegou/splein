@@ -181,8 +181,15 @@ demo's probe asserts the geometry while the developer judges the picture.
     feature** (raw-window-handle is unconditional there) while keeping `x11`/`wayland`. Resolution
     against beta.4 fails on exactly that feature, so the bump is: drop `rwh_06`, add the version,
     then fix the event-enum deltas and wire `PinchGesture` into `InputEvent`.
-  - Also owed: whether the compositor advertises the protocol at all (Hyprland; `wayland-info` was
-    not installed here, so unverified).
+  - Verified here against the running compositor: Hyprland advertises **`zwp_pointer_gestures_v1`
+    v3** (probed with a throwaway `wayland-client` registry dump, 74 globals). So the gesture reaches
+    clients; the client side is what is missing.
+  - Measured break, from bumping all four manifests to `0.31.0-beta.5` and checking `riode-core
+    --features desktop`: **25 errors, 15 of them in three files** — `runner/winit_input.rs` (8),
+    `runner/winit_host.rs` (5), `runner/winit_surface.rs` (2). What breaks: `winit::event::Event` is
+    gone (one unified event enum), `EventLoop`/`EventLoopProxy` are no longer generic,
+    `WindowBuilder` is removed, `window::{CursorIcon, Fullscreen, Icon}` moved out of `window`, and
+    `ActiveEventLoop` replaces `EventLoopWindowTarget`. Needs its own change, not a bump.
 
 - [ ] 📊 **Finish the precision assertion** — the rebase is already pinned at one point
   (`camera_tests::the_world_origin_keeps_f32_output_at_pixel_precision`: world 1e8, zoom 8, a 0.05-unit
