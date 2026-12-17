@@ -9,10 +9,6 @@ use smallvec::SmallVec;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-thread_local! {
-    static DEFERRED_DISPOSALS: RefCell<Vec<(Rc<RefCell<ReactiveRuntime>>, SignalId)>> = const { RefCell::new(Vec::new()) };
-}
-
 /// Memoized computed value tracking upstream signal reads and updating lazily.
 ///
 /// The compute closure lives in the runtime's `computed_recompute` registry,
@@ -312,38 +308,11 @@ impl<T: 'static> Drop for Computed<T> {
         if Rc::strong_count(&self._shared) == 1 {
             match self.runtime.try_borrow_mut() {
                 Ok(mut rt) => rt.dispose_computed(self.id),
-                Err(_) => DEFERRED_DISPOSALS
-                    .with(|q| q.borrow_mut().push((Rc::clone(&self.runtime), self.id))),
+                Err(_) => crate::reactive::deferred::defer_computed(
+                    Rc::clone(&self.runtime),
+                    self.id,
+                ),
             }
-        }
-    }
-}
-
-/// Flushes and disposes any derived signals deferred during active runtime borrows.
-///
-/// Pops one entry at a time and releases the queue borrow before disposing:
-/// disposal drops recompute closures that own further handles, and a nested
-/// handle drop must find this queue unborrowed (it re-queues itself here
-/// when the runtime is busy). Holding the borrow across `dispose_computed`
-/// would panic on the nested re-borrow instead.
-pub fn drain_deferred_disposals() {
-    loop {
-        let item = DEFERRED_DISPOSALS.with(|q| q.borrow_mut().pop());
-        let Some((runtime, id)) = item else {
-            break;
-        };
-        // Scoped so the guard (and its borrow of `runtime`) ends before
-        // either branch below moves `runtime` again.
-        let done = match runtime.try_borrow_mut() {
-            Ok(mut rt) => {
-                rt.dispose_computed(id);
-                true
-            }
-            Err(_) => false,
-        };
-        if !done {
-            DEFERRED_DISPOSALS.with(|q| q.borrow_mut().push((runtime, id)));
-            break;
         }
     }
 }

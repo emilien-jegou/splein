@@ -163,7 +163,7 @@ fn deferred_computed_disposals_are_drained_after_runtime_borrows_end() {
     let borrowed_runtime = runtime.borrow_mut();
     drop(computed);
     drop(borrowed_runtime);
-    super::computed::drain_deferred_disposals();
+    super::deferred::drain_deferred_disposals();
 
     assert!(!runtime.borrow().computed_recompute.contains_key(&id));
 }
@@ -368,5 +368,40 @@ fn a_shared_signal_holds_one_edge_per_reader_and_no_more() {
     assert_eq!(
         census.effect_links, 64,
         "the reverse index disposal walks holds the same edges"
+    );
+}
+
+/// An effect whose `Drop` runs under the runtime's own borrow is retired, not a panic.
+///
+/// An effect lives inside its hook cell, and the sweep that drops the cell holds the borrow it needs
+/// to edit the hook table — so `Effect::drop` asking for one used to panic with `RefCell already
+/// borrowed` on the first hot reload that retired a component with an effect. The disposal is queued
+/// beside every other deferred handle instead (`reactive::deferred`), and the next drain is the door
+/// that takes it. Asserted both ways: the effect is still registered right after the drop (nothing
+/// could touch the tables), and gone after the drain.
+#[test]
+fn dropping_an_effect_under_a_runtime_borrow_queues_it_for_the_next_drain() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let source = Signal::new(Rc::clone(&runtime), 0_u32);
+    let effect = Effect::new(Rc::clone(&runtime), move || {
+        source.get();
+    });
+    let id = effect.id();
+    assert!(runtime.borrow().effects.contains_key(&id));
+
+    {
+        let _held = runtime.borrow_mut();
+        drop(effect);
+    }
+
+    assert!(
+        runtime.borrow().effects.contains_key(&id),
+        "a disposal cannot edit the tables it could not borrow"
+    );
+    super::deferred::drain_deferred_disposals();
+    assert!(
+        !runtime.borrow().effects.contains_key(&id),
+        "the next drain pass is the door the queue was waiting for"
     );
 }

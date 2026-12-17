@@ -200,11 +200,21 @@ impl Behavior for DragValue {
         let elastic = self.elastic;
 
         // Grab memory lives across the two callbacks; the start records it.
+        //
+        // The pointer it records is the *press*, not the sample that reported the drag: a drag begins
+        // once the pointer has travelled the router's slop, and `drag-start` reports where it is at
+        // that moment. Taking that as the anchor spends the slop on nothing — the knob then lags the
+        // finger by those points for the rest of the gesture, and a drag shorter than the slop moves
+        // the value not at all while the finger is demonstrably on it.
         let grab_cell = Rc::new(RefCell::new((0.0_f32, 0.0_f32)));
         let drag_start = {
             let grab_cell = Rc::clone(&grab_cell);
             move |info: &DragInfo| {
-                *grab_cell.borrow_mut() = (axis_of(axis, info.position), value.get());
+                let press = Point::new(
+                    info.position.x - info.delta.x,
+                    info.position.y - info.delta.y,
+                );
+                *grab_cell.borrow_mut() = (axis_of(axis, press), value.get());
             }
         };
         let drag_step = {

@@ -651,7 +651,7 @@ pub(crate) fn drop_instance_subtree_state(
     runtime: &Rc<RefCell<ReactiveRuntime>>,
     root: &ScopeIdentity,
 ) {
-    let (removed, callbacks) = {
+    let (removed, keyed, callbacks) = {
         let mut rt = runtime.borrow_mut();
         // Both registries, because an instance may have filed only keyed state: a component whose
         // hooks are all keyed has no `hook_states` entry at all, and discovering scopes through the
@@ -667,11 +667,17 @@ pub(crate) fn drop_instance_subtree_state(
             .into_iter()
             .collect();
         let mut taken = Vec::with_capacity(doomed.len());
+        let mut keyed: Vec<crate::reactive::runtime::KeyedSlot> =
+            Vec::with_capacity(doomed.len());
         for key in doomed {
             if let Some(states) = rt.hook_states.remove(&key) {
                 taken.push(states);
             }
-            rt.keyed_hook_states.remove(&key);
+            // Taken, not left to drop with the `remove`: a keyed slot owns a cell exactly as an
+            // ordinal one does, and dropping it here ran its teardown under this borrow.
+            if let Some(slots) = rt.keyed_hook_states.remove(&key) {
+                keyed.extend(slots.into_values());
+            }
         }
         // The two registries a hook can file into that are *not* hook state, and the reason a
         // component's death has to reach them: a FLIP cell owns a post-layout callback and a
@@ -680,11 +686,12 @@ pub(crate) fn drop_instance_subtree_state(
         // callback to notice its box is gone — is what makes the disposal total.
         let callbacks = rt.retire_post_layout(root);
         rt.retire_tickers(root);
-        (taken, callbacks)
+        (taken, keyed, callbacks)
     };
     // Outside the borrow: each dropped cell runs its teardown, and its `Effect` disposes
     // itself through the runtime. The callbacks are dropped with them and for the same reason.
     drop(removed);
+    drop(keyed);
     drop(callbacks);
 }
 

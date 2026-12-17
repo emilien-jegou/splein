@@ -489,7 +489,7 @@ not dismissed by this pass: decoupling, latest-state queues, coalescing, snapsho
 scheduling, cancellation, late latches and independent composition all rest on a premise nothing has
 measured yet, which makes them unproven rather than irrelevant |
 | P2 | `coverage-shapes.md` | silhouettes as coverage | 1 | 0 | 0 | a shape is one masked surface rather than a tessellated path, and the vocabulary is complete: `box(30%)`, `ellipse`, `polygon(…)`, `stroke(…)`, `inset(…)` and `dots(…)` cover all fifteen catalogue marks *and* the board's dot lattice, a mask cuts the node's surface or the layer it produced depending on whether it has children, and the demo draws every mark and the grid as coverage with nothing left on the CPU per frame. Left: the composer's one-lane-per-argument limitation that makes a variable-length stage spell its lanes out. |
-| P2 | `canvas.md` | the plane — a projected coordinate space | 9 | 0 | 0 | the coordinate-space half: the `x`/`y` diagnostic first (it is the trap `<node>` created beside itself), then `PlaneView`/`ViewRef`, then `Navigation`, then clamping. `<plane>` and `<node>` landed: the board is a plane, a shape is `<node x= y=>` in `f64` world units, and a plane's rebase (`Camera::rebase`, `REBASE_QUANTUM`) is what keeps the 10⁸ gate — the projection alone could not, because a plane's local coordinate *is* a world coordinate. The demo is still the visual gate for every item left. Nothing open in the value layer (`foundation/{camera,world}.rs`, 14 tests + `layout/world_placement_tests`, 3). |
+| P2 | `canvas.md` | the plane — a projected coordinate space | 10 | 0 | 0 | the coordinate-space half: the `x`/`y` diagnostic first (it is the trap `<node>` created beside itself), then `PlaneView`/`ViewRef`, then `Navigation`, then clamping. `<plane>` and `<node>` landed: the board is a plane, a shape is `<node x= y=>` in `f64` world units, and a plane's rebase (`Camera::rebase`, `REBASE_QUANTUM`) is what keeps the 10⁸ gate — the projection alone could not, because a plane's local coordinate *is* a world coordinate. The demo is still the visual gate for every item left. Nothing open in the value layer (`foundation/{camera,world}.rs`, 14 tests + `layout/world_placement_tests`, 3). |
 | P2 | `canvas-window.md` | mounting what is visible — `WorldWindow`, `ItemSet`, its instruments | 5 | 0 | 2 | the window half: the `canvas_plane` workload and `frame.raster_level` first, because the window's own gates are counters, then `WorldWindow`+`ItemSet`, then a11y under windowing. Two deferrals carry their numbers: the batching audit's residue is `perf-work.md`'s "one op per element", and GPU-driven rendering is dismissed at four draws and 0.17-0.33 ms of GPU against a 4.7-8 ms frame. |
 | P1 | `glass-renderer.md` | the effect execution model — capture, the ordered pass chain, damage | 28 | 4 | 5 | the plan and the executor still disagree in a dozen places, and the picture is the only witness; plus the atlas and ring paths |
 | P1 | `layout-dsl.md` | the flexbox/grid/masonry vocabulary on `row`/`col` | 0 | 0 | 1 | the vocabulary is complete (`fit(min)`/`fit(max)` landed 2026-12-20 on both axes). The stated-size question was answered 2026-12-21: a stated pixel size is a **basis**, not a guarantee — CSS's own rule for a `width` on a flex item — so nothing shrinks *past* its floor and `min-w` is how a box refuses. `02Group.mdx` teaches it; `distribute_shrink` already said so in code. One `[PENDING]` left: named regions |
@@ -567,6 +567,17 @@ What is **recorded**, and is the next pass's first item:
 - `[!]` is deferred with its reason at the item. A deferral without a reason is a bug in the file.
 - `justify.md` and `crate.md` show zeros because their work is prose, not flags: a zero in this table
   means "no flags", never "nothing to do" — read the `Now` column.
+
+Re-counted 2026-12-31, when a pass over the demo's canvas interactions added one item to `canvas.md`:
+`examples/draw` was reported as "pan sometimes stops working", a dot grid that never moved, and a crash
+on hot reload, and all three reproduced headless in `draw_probe` — a plane's own hit box was computed
+through its camera (so the clickable canvas walked off the window), a paint prop read as a value
+(`mask={dots.get()}`) froze at build, and `close_rebuilt_window` dropped hook cells under the runtime's
+borrow. The one thing that did **not** land is recorded as a new item: a plane still paints its own
+surface through its camera, which is the same defect on the paint side and needs the box seen. The row
+reads 10 open; counted from the table rather than the prose above, the ledger is **39 rows — 170 open,
+8 unverified, 42 deferred**, three more open than the last stated total because the prose and the table
+had already drifted by two.
 
 ## Keeping it true
 

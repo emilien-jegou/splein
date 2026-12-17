@@ -245,14 +245,24 @@ pub struct Moving {
     pub plane: riode::dsl::ElementRef,
 }
 
-/// Starts a move: the shape's own position, and the world point the pointer holds.
+/// Starts a move: the shape's own position, and the world point the pointer held.
+///
+/// The point is the *press*, not the sample that reported the drag: a drag begins when the pointer has
+/// already travelled the slop the router needs to tell a drag from a click, and `drag-start` reports
+/// where the pointer is at that moment. Taking that as the grab point would spend the slop on nothing
+/// and leave the shape behind the finger by exactly that much — 4 points of travel lost per gesture,
+/// and the first four of a slow drag swallowed whole.
 fn held(index: usize, moving: Moving) -> impl Fn(&DragInfo) + 'static {
     move |event: &DragInfo| {
         let Some(shape) = moving.shapes.get().get(index).map(|shape| (shape.x, shape.y)) else {
             return;
         };
         let now = moving.camera.get();
-        let Some(world) = pointer_world(&now, &moving.plane, event.position) else {
+        let press = Point::new(
+            event.position.x - event.delta.x,
+            event.position.y - event.delta.y,
+        );
+        let Some(world) = pointer_world(&now, &moving.plane, press) else {
             return;
         };
         moving.grab.set(Some(Grab {

@@ -312,8 +312,14 @@ impl ElementNode for SurfaceElement {
         // that holds a rule is a slot the frame has to re-resolve, so a field added to the store is
         // subscribed to by construction — there is no second list here to forget it in.
         let dyn_measure = store.has_dimension_bindings() || store.presence.is_some();
+        // A live paint *value* opens the lane, not only an `if` arm: `mask={dots.get()}` on a `<g>`
+        // names a signal the body never reads, so no scope rebuilds it — the node's own paint
+        // subscriber is the only reader there is. Left out of this gate the bundle is evaluated once,
+        // at the build, and freezes: what a `examples/draw` dot grid did was draw the lattice of the
+        // frame it mounted on and never move again, whatever the camera did.
         let dyn_paint = store.z_index.is_some()
             || store.pose.as_ref().is_some_and(|pose| pose.is_bound())
+            || store.paint.is_some()
             || !p.paint_when.is_empty();
         arena.get_mut(id).state.core.bindings = NodeBindings::from_store(store);
         let m_sub = dyn_measure.then(|| router.measure_sub(id, &mut runtime.borrow_mut()));

@@ -11,19 +11,24 @@
 //! says, that a zoom step grows it about the viewport's centre, and that the clear button empties the
 //! board and puts the camera back.
 
+#[path = "probe_drive.rs"]
+mod drive;
+#[path = "probe_observe.rs"]
+mod observe;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode::foundation::Point;
 use riode::prelude::ResolvedRect;
 use riode::reactive::{Cx, ReactiveRuntime};
+use draw::zoom::STEP;
 use riode::runtime::Engine;
 
-const VIEW: (u32, u32) = (1200, 800);
+use drive::{click, drag, hover, settle};
+use observe::{children, grid_offset, near, path_ops};
 
-/// How long to settle after a click: an event lands on the frame it is queued for, and the shape it
-/// creates mounts on the drain after that.
-const SETTLE: usize = 3;
+const VIEW: (u32, u32) = (1200, 800);
 
 fn main() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
@@ -155,33 +160,45 @@ fn main() {
         )
     };
 
-    // Zoom: a step at the viewport's centre scales about it, so the middle stays put and the shape grows.
+    // Zoom: a step *glides* — the bar retargets the spring and the camera follows it — so the check is
+    // the invariant every frame of the glide has to keep, not the endpoint alone: the board's middle is
+    // the point that does not move, and everything else scales about it. Read against the zoom actually
+    // reached (`scale`, from the ring) rather than the step's nominal 1.25, which a mid-glide frame has
+    // not arrived at yet.
     click(&mut engine, "zoom-in");
+    let (cx, cy) = (board.x + board.width * 0.5, board.y + board.height * 0.5);
+    let mid = |rect: ResolvedRect| (rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
+    let (bx, by) = mid(resized);
+    let mut frames = 0;
+    let mut scale = 1.0;
+    for _ in 0..40 {
+        let ring = engine
+            .absolute_rect("selection-ring")
+            .expect("the shape survived");
+        scale = ring.width / resized.width;
+        let (ax, ay) = mid(ring);
+        let want = (cx + (bx - cx) * scale, cy + (by - cy) * scale);
+        assert!(
+            near(ax, want.0) && near(ay, want.1),
+            "zoom {scale:.3} is not anchored at the board's middle: the shape's centre is \
+             ({ax:.1},{ay:.1}) and the anchor says ({:.1},{:.1})",
+            want.0,
+            want.1
+        );
+        frames += 1;
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+    }
+    println!(
+        "after zoom-in: {scale:.3}x after {frames} frames (nominal {STEP})"
+    );
+    assert!(
+        (scale - STEP).abs() < 0.01,
+        "the glide settled at {scale:.3}, not the {STEP} the button asked for"
+    );
     let zoomed = engine
         .absolute_rect("selection-ring")
         .expect("the shape survived");
-    println!(
-        "after zoom-in: {:.1}x{:.1} (was {:.1}x{:.1})",
-        zoomed.width, zoomed.height, resized.width, resized.height
-    );
-    assert!(
-        zoomed.width > resized.width + 0.5,
-        "a zoom step grows what is on the board"
-    );
-    // Anchored: the point under the viewport's centre is the one that does not move, so everything
-    // else scales *about* it. The shape is 60 points right of that centre, so its own centre must
-    // travel by `(1 - zoom)` of that offset — not stay put, which is the mistake this catches.
-    let (cx, cy) = (board.x + board.width * 0.5, board.y + board.height * 0.5);
-    let before = (
-        resized.x + resized.width * 0.5,
-        resized.y + resized.height * 0.5,
-    );
-    let after = (
-        zoomed.x + zoomed.width * 0.5,
-        zoomed.y + zoomed.height * 0.5,
-    );
-    let want = (cx + (before.0 - cx) * 1.25, cy + (before.1 - cy) * 1.25);
-    println!("zoom anchor: centre {after:?} want {want:?}");
     // The shape itself, not only the chrome: the ring is derived from the camera in the demo, while
     // the shape is projected by the engine, and a plane whose camera binding never fired kept
     // painting the frame it was built with — the handles scaled and the shape did not.
@@ -194,30 +211,48 @@ fn main() {
         near(painted.width, zoomed.width) && near(painted.height, zoomed.height),
         "the shape did not follow the camera the ring followed"
     );
-    assert!(
-        near(after.0, want.0) && near(after.1, want.1),
-        "a zoom step scales about the viewport's centre"
-    );
 
-    // Pan: a drag on empty canvas carries the world with the pointer, so the shape travels *with* it.
+    // Pan: a drag on empty canvas carries the world with the pointer, so the shape travels *with* it,
+    // and so does the dot grid — the lattice's phase is the world origin's projection, so a pan by a
+    // displacement has to move it by exactly that much. Six pans in a row, because a camera that
+    // stops taking writes after a gesture is the failure this names: the demo has been reported as
+    // "panning stops working for no reason", and one drag cannot tell that from a working one.
+    //
     // Nothing observed this until now — the input catcher is a sibling painted *under* the plane, and a
     // plane that swallowed the press would leave the canvas dead while every box still looked right.
     // A press on the canvas deselects, so the shape is read through its *projected* rect rather than
     // through the selection ring: this is the box the renderer paints, which is the thing a pan moves.
     let empty = Point::new(board.x + board.width * 0.5, board.y + 20.0);
-    let before_pan = mark(&engine).expect("the shape is on the board");
-    drag(&mut engine, empty, (100.0, 40.0));
-    let after_pan = mark(&engine).expect("the shape survived the pan");
-    println!(
-        "pan: the world moved by ({:.1},{:.1})",
-        after_pan.x - before_pan.x,
-        after_pan.y - before_pan.y
-    );
-    assert!(
-        near(after_pan.x - before_pan.x, 100.0) && near(after_pan.y - before_pan.y, 40.0),
-        "a drag on empty canvas pans the world with the pointer"
-    );
-    drag(&mut engine, empty, (-100.0, -40.0));
+    for round in 1..=6 {
+        let by = (100.0, 40.0);
+        let before_pan = mark(&engine).expect("the shape is on the board");
+        let grid_before = grid_offset(&engine).expect("the grid's lattice is in the scene");
+        drag(&mut engine, empty, by);
+        let after_pan = mark(&engine).expect("the shape survived the pan");
+        let grid_after = grid_offset(&engine).expect("the grid's lattice is in the scene");
+        println!(
+            "pan {round}: world moved by ({:.1},{:.1}), lattice by ({:.1},{:.1})",
+            after_pan.x - before_pan.x,
+            after_pan.y - before_pan.y,
+            grid_after.0 - grid_before.0,
+            grid_after.1 - grid_before.1
+        );
+        assert!(
+            near(after_pan.x - before_pan.x, by.0) && near(after_pan.y - before_pan.y, by.1),
+            "pan {round} moved the world by ({:.1},{:.1}), not the pointer's ({:.1},{:.1})",
+            after_pan.x - before_pan.x,
+            after_pan.y - before_pan.y,
+            by.0,
+            by.1
+        );
+        assert!(
+            near(grid_after.0 - grid_before.0, by.0) && near(grid_after.1 - grid_before.1, by.1),
+            "pan {round} left the dot grid behind: its lattice moved by ({:.1},{:.1})",
+            grid_after.0 - grid_before.0,
+            grid_after.1 - grid_before.1
+        );
+    }
+    drag(&mut engine, empty, (-600.0, -240.0));
 
     // Hover: every floating control, and the card's cells, so the damage walk sees the marks a pointer
     // leaves behind (the two panics this demo found were both here).
@@ -263,80 +298,4 @@ fn main() {
         "the controls still drive the page after two reloads"
     );
     println!("probe done: the page mounts, creates, selects, moves, resizes, zooms, hovers, clears and reloads twice");
-}
-
-/// How many child nodes a keyed view holds — one per row of a list, one per dot of the grid.
-/// Every path op in the compiled scene — one per path in an SVG document.
-fn path_ops(engine: &Engine) -> usize {
-    engine
-        .scene()
-        .iter()
-        .map(|chunk| {
-            chunk
-                .commands
-                .iter()
-                .filter(|command| matches!(command, riode::scene::SceneCommand::DrawPath { .. }))
-                .count()
-        })
-        .sum()
-}
-
-fn children(engine: &Engine, key: &str) -> usize {
-    let Some(id) = engine.nodes().id(key) else {
-        return 0;
-    };
-    engine
-        .nodes()
-        .with_arena(|arena, _| arena.children(id).len())
-}
-
-/// Runs frames until the tree has settled.
-fn settle(engine: &mut Engine) {
-    for _ in 0..SETTLE {
-        engine.advance(1.0 / 60.0);
-        engine.frame();
-    }
-}
-
-/// Clicks the centre of the box carrying `key`.
-fn click(engine: &mut Engine, key: &str) {
-    let rect = engine
-        .absolute_rect(key)
-        .unwrap_or_else(|| panic!("`{key}` is on screen"));
-    let (x, y) = (rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
-    engine.queue_pointer_move(x, y);
-    engine.queue_pointer_down(x, y);
-    engine.queue_pointer_up(x, y);
-    settle(engine);
-}
-
-/// Drags from `from` by `by`, in window pixels, in four steps — a drag is a gesture, not a jump.
-fn drag(engine: &mut Engine, from: Point, by: (f32, f32)) {
-    engine.queue_pointer_move(from.x, from.y);
-    engine.queue_pointer_down(from.x, from.y);
-    engine.advance(1.0 / 60.0);
-    engine.frame();
-    for step in 1..=4 {
-        let t = step as f32 / 4.0;
-        engine.queue_pointer_move(from.x + by.0 * t, from.y + by.1 * t);
-        engine.advance(1.0 / 60.0);
-        engine.frame();
-    }
-    engine.queue_pointer_up(from.x + by.0, from.y + by.1);
-    settle(engine);
-}
-
-/// Moves the pointer onto the centre of the box carrying `key`.
-fn hover(engine: &mut Engine, key: &str) {
-    let rect = engine
-        .absolute_rect(key)
-        .unwrap_or_else(|| panic!("`{key}` is on screen"));
-    engine.queue_pointer_move(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
-    engine.advance(1.0 / 60.0);
-    engine.frame();
-}
-
-/// Whether two viewport coordinates agree to half a pixel.
-fn near(a: f32, b: f32) -> bool {
-    (a - b).abs() < 0.5
 }

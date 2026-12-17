@@ -81,7 +81,7 @@ pub fn DotGrid(camera: Signal<Camera>) -> impl IntoElement {
             h="fill"
             hit-test="passthrough"
             fill=DOT
-            mask={dots.get()}
+            mask={move || dots.get()}
         />
     }
 }

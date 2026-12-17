@@ -181,7 +181,7 @@ impl FrameScheduler {
         window_constraints: Constraints,
         layout_result: &mut LayoutResult,
     ) -> FrameStats {
-        crate::reactive::computed::drain_deferred_disposals();
+        crate::reactive::deferred::drain_deferred_disposals();
         self.reactive_bindings = 0;
         let t_drain = Instant::now();
         // No epoch bump here by design: the abs-tx memo stays valid across
@@ -554,7 +554,10 @@ impl FrameScheduler {
                 crate::runtime::instances::peek_note_instances_since(outcome.note_mark)
                     .into_iter()
                     .collect();
-            self.runtime.borrow_mut().close_rebuilt_window(&rebuilt);
+            // Dropped outside the borrow: the swept cells own effects whose `Drop` re-enters the
+            // runtime to dispose their subscribers.
+            let retired = self.runtime.borrow_mut().close_rebuilt_window(&rebuilt);
+            drop(retired);
         }
         (!outcome.effective.is_empty()).then_some(outcome.effective)
     }

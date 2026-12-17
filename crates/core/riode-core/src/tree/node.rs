@@ -192,6 +192,25 @@ impl LayoutNode {
                 .multiply(&self.transform),
             None => self.transform,
         };
+        self.about_centre(combined)
+    }
+
+    /// The node's own frame: its pose, and **not** the projection its children are drawn in.
+    ///
+    /// A plane's camera projects what is *inside* it — the children are placed in world units and
+    /// the matrix is what turns those units into window points. The plane's own box is still stated
+    /// in layout space, and geometry that asks "where is this box" has to answer without the
+    /// projection: hit testing a plane through its own camera put the clickable canvas wherever the
+    /// world happened to have been panned to, and after a few pans the pile of screen the pointer
+    /// was over stopped being the plane at all (`examples/draw`: a canvas that stopped panning).
+    #[inline(always)]
+    pub fn own_transform(&self) -> Transform {
+        self.about_centre(self.transform)
+    }
+
+    /// A linear transform about the box's own centre, which is the origin a scale rotates around.
+    #[inline(always)]
+    fn about_centre(&self, combined: Transform) -> Transform {
         let linear = Transform {
             tx: 0.0,
             ty: 0.0,

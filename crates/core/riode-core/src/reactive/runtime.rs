@@ -982,16 +982,25 @@ impl ReactiveRuntime {
     ///
     /// Like `end_build_window`, inner closes only decrement the depth; unmatched closes
     /// are ignored.
-    pub(crate) fn close_rebuilt_window(&mut self, rebuilt: &FxHashSet<Box<str>>) {
+    ///
+    /// Returns the hook cells it retired instead of dropping them: a cell owns an `Effect`, whose
+    /// `Drop` disposes its subscriber through this runtime, and the caller holds the borrow this
+    /// method was reached through. The caller drops the answer once it has released it — the same
+    /// contract [`Self::clear_hook_state`] and [`Self::tear_down`] state, and the reason they answer
+    /// with their values rather than returning `()`.
+    pub(crate) fn close_rebuilt_window(
+        &mut self,
+        rebuilt: &FxHashSet<Box<str>>,
+    ) -> Vec<Rc<dyn Any>> {
         if self.build_depth == 0 {
-            return;
+            return Vec::new();
         }
         self.build_depth -= 1;
         if self.build_depth > 0 {
-            return;
+            return Vec::new();
         }
         let Some(gen) = self.build_tag.take() else {
-            return;
+            return Vec::new();
         };
         // A registration dies here when a newer twin from a rebuilt scope supersedes it,
         // or when its unstable scope guarantees nothing can ever recall it.
@@ -1050,10 +1059,20 @@ impl ReactiveRuntime {
         for id in stale_signals {
             self.release_signal(id);
         }
+        // Collected rather than dropped here: a hook cell owns an `Effect`, whose `Drop` disposes
+        // its subscriber through this same runtime, and this whole sweep runs under the caller's
+        // `borrow_mut`. Dropping them in place panicked with `RefCell already borrowed` on the first
+        // hot reload that swept a component's effects (`examples/draw`: the page's `Board`).
+        let mut retired: Vec<Rc<dyn Any>> = Vec::new();
         for instance in dropped_unstable {
-            self.hook_states.remove(&instance);
-            self.keyed_hook_states.remove(&instance);
+            if let Some(states) = self.hook_states.remove(&instance) {
+                retired.extend(states.into_iter().flatten().map(|entry| entry.into_value()));
+            }
+            if let Some(slots) = self.keyed_hook_states.remove(&instance) {
+                retired.extend(slots.into_values().map(|slot| slot.value));
+            }
         }
+        retired
     }
 
     /// The ownership tag for a registration made right now, if a reload build is running.

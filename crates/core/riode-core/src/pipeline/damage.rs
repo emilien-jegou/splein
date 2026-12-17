@@ -493,8 +493,9 @@ fn assert_untouched(
     if node.contributes_paint() {
         assert!(
             !node.state.core.dirty.contains(DirtyFlags::SUBTREE_DIRTY),
-            "damage pruned a subtree with a write under it: node {:?} is dirty {:?}",
+            "damage pruned a subtree with a write under it: node {:?} ({:?}) is dirty {:?}",
             id,
+            node.key,
             node.state.core.dirty,
         );
     }

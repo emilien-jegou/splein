@@ -122,7 +122,8 @@ demo's probe asserts the geometry while the developer judges the picture.
 ## p2
 
 - [ ] 🧭 **Project world rects for the three readers that assume window rects** — a `<node>`'s absolute
-  rect is a *world* rect. Paint and hit already compose the camera (`input/hit.rs`), but the
+  rect is a *world* rect. Paint and hit both compose the camera for what is *inside* a plane
+  (`input/hit.rs`), but the
   accessibility rect projection (`a11y/tree.rs`), `popup` anchoring through `anchor=`/`within={Boundary}`
   (`dsl/popup.rs`) and the drag ghost under `use_drag_out` all read absolute rects as window rects.
   - Why: today a tooltip on a node inside a 200 % plane is wrong by the zoom factor, and it is the most
@@ -132,6 +133,25 @@ demo's probe asserts the geometry while the developer judges the picture.
     a11y rect and the drag ghost rect back in window coordinates, each within half a pixel. The demo
     gains a label inside its plane so the same claim has a picture.
   - Needs: landed — `<plane>`.
+
+- [ ] 🐛 **A plane paints its own surface through its own camera** — the projection is pushed into
+  the scene before the node's *own* paint (`pipeline/compile/emit.rs`, `enter_node_frame`), so a
+  `<plane fill=…>` draws a box that pans and zooms with the world it holds. Hit testing answers the
+  opposite since the box is stated in layout space (`LayoutNode::own_transform`, `input/hit.rs`), so
+  the two disagree: a filled plane is clickable where it is and painted where its world has travelled.
+  - Why: the `camera` prop's own contract is "the camera this box projects its **children** with", and
+    a background that slides out from under its frame is the first thing an app author puts on a plane.
+    Nothing in `examples/draw` or the benches paints a plane, which is why this survived: every gate
+    looks at shapes *inside* one.
+  - Where: `pipeline/compile/emit.rs` (`enter_node_frame`/`exit_node_frame`), and whatever consumes
+    `NodeLayer::rect`/`extent` there.
+  - Gate: a scene-level test compiles a plane that states `fill=` and asserts the own surface is
+    emitted inside `own_transform` with the projection pushed after it, and the children still arrive
+    projected; `pipeline/damage.rs`'s `assert_untouched` stays green for the same tree.
+  - Not done with the hit fix (2026-12-31) because the split is not a move of one command: the two
+    matrices are centre-corrected separately (`about_centre`), and `A_c·B_c ≠ (A·B)_c` in general, so
+    getting the offsets right needs the box to be laid out and seen. `hit.rs` was the half whose
+    answer is derivable without a frame on screen.
 
 - [ ] 📊 **Finish the precision assertion** — the rebase is already pinned at one point
   (`camera_tests::the_world_origin_keeps_f32_output_at_pixel_precision`: world 1e8, zoom 8, a 0.05-unit

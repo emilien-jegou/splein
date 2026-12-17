@@ -82,6 +82,7 @@ pub mod callback;
 pub mod computed;
 pub mod context;
 pub mod context_scope;
+pub mod deferred;
 pub mod effect;
 pub mod fmt;
 pub mod hooks;

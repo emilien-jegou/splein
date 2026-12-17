@@ -27,7 +27,7 @@ fn clip_bounds_project_the_node_scale() {
     node.style.clip = ClipAxes::BOTH;
     let id = arena.insert(node);
 
-    let (_, _, clip) = node_bounds(&arena, id, Transform::IDENTITY, None);
+    let clip = node_bounds(&arena, id, Transform::IDENTITY, None).clip;
     let clip = clip.expect("clip axes create a clip region");
 
     // Both axes are cut, so the region restricts to the projected box.
@@ -167,5 +167,52 @@ fn a_rounded_box_hands_its_cut_corner_to_what_is_underneath() {
         middle.first().map(|hit| hit.id),
         Some(card),
         "inside the silhouette the card is on top, as painted"
+    );
+}
+
+/// A plane is clicked where the plane is, not where the world inside it has been panned to.
+///
+/// The plane's camera is the projection of its *children*: they are placed in world units and the
+/// matrix is what turns those into window points. Reading the projection into the plane's own box
+/// made the canvas a target only while the world happened to sit under the pointer, and after a few
+/// pans the clickable canvas had walked off the window entirely — the demo's "panning stops working
+/// for no reason", which was this: the press landed on the board behind a plane that had moved.
+#[test]
+fn a_plane_is_hit_where_it_sits_and_not_where_its_camera_has_travelled() {
+    let mut arena = TreeArena::new();
+    let board = arena.insert({
+        let mut node = LayoutNode::new(NodeKind::Group);
+        node.resolved_rect = ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(800.0)
+            .height(600.0)
+            .build();
+        node
+    });
+    let plane = arena.insert({
+        let mut node = LayoutNode::new(NodeKind::Group);
+        node.resolved_rect = ResolvedRect::builder()
+            .x(0.0)
+            .y(0.0)
+            .width(800.0)
+            .height(600.0)
+            .build();
+        // The world has been dragged 600 points right: the projection puts its content well off the
+        // window, and the plane's own box has not moved at all.
+        node.camera = Some(
+            crate::foundation::Camera::IDENTITY.with_origin(crate::foundation::WorldPoint::new(
+                -600.0, 0.0,
+            )),
+        );
+        node
+    });
+    arena.set_children(board, vec![plane]);
+
+    let chain = super::hit_chain(&arena, board, Point::new(120.0, 80.0));
+    assert_eq!(
+        chain.first().map(|hit| hit.id),
+        Some(plane),
+        "the plane covers the window, however far its world has moved"
     );
 }

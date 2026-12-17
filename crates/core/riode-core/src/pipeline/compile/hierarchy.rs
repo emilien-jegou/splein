@@ -321,6 +321,40 @@ pub(crate) fn clear_compiled(node: &mut LayoutNode) {
     );
 }
 
+/// Settles the "something under me changed" witness for a subtree whose chunk was replayed.
+///
+/// A mark lifts `SUBTREE_DIRTY` past chunk boundaries on purpose: the damage walk prunes from the
+/// top, so an ancestor has to know that a descendant somewhere below it moved. Only a bake clears
+/// the flag, and a chunk that replays is never baked — so a child chunk inherited the flag the
+/// frame its subtree changed and then kept it for the rest of the session. Two consequences, both
+/// paid every frame: its subtree could never prune, and the first mark that landed beside it left
+/// the node `SUBTREE|INTERACTION` under an ancestor whose own flag had already been cleared by its
+/// own bake, which is what the damage walk fails the frame on (`examples/draw`: a hover on a
+/// control after a resize).
+///
+/// A replay *is* the emit — the chunk re-streams exactly what it baked, and anything that changed
+/// inside it would have lifted `CONTENT_DIRTY` to this root and denied the replay — so the claim
+/// settles here. The walk stops at a node that does not carry the flag (its own subtree is claimed
+/// to be settled already, which is what the flag means) and at a nested chunk root, which answers
+/// for itself the same way. Cost is the paths to the dirty nodes, not the subtree.
+pub(crate) fn settle_replayed(arena: &mut TreeArena, root: NodeId) {
+    let mut stack = vec![root];
+    while let Some(id) = stack.pop() {
+        let node = arena.get_mut(id);
+        if !node.state.core.dirty.contains(DirtyFlags::SUBTREE_DIRTY) {
+            continue;
+        }
+        node.state.core.dirty.remove(DirtyFlags::SUBTREE_DIRTY);
+        let children = arena.children(id).to_vec();
+        for child in children {
+            // A nested chunk root replayed or baked on its own gate, and settles its own subtree.
+            if arena.chunk_owner(child) == Some(root) {
+                stack.push(child);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "layer_tests.rs"]
 mod tests;

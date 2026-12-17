@@ -48,10 +48,23 @@ impl Effect {
         self.id
     }
 
+    /// Disposes the subscriber, or queues it when this runtime is already borrowed.
+    ///
+    /// The second half is not a nicety: an effect lives inside its hook cell, so the sweep that drops
+    /// the cell runs under the runtime's own `borrow_mut` — a hook table cannot be edited without one.
+    /// `Drop` cannot wait for a release, and a `borrow_mut` there panicked with `RefCell already
+    /// borrowed` on the first hot reload that retired a component holding an effect
+    /// (`examples/draw`: `Page > Board`). The id goes on the runtime's retirement queue instead, and
+    /// the next drain pass disposes it — before any user code runs, because that pass is where the
+    /// frame starts.
     pub fn dispose(&mut self) {
-        if !self.is_disposed {
-            self.runtime.borrow_mut().dispose_effect(self.id);
-            self.is_disposed = true;
+        if self.is_disposed {
+            return;
+        }
+        self.is_disposed = true;
+        match self.runtime.try_borrow_mut() {
+            Ok(mut runtime) => runtime.dispose_effect(self.id),
+            Err(_) => crate::reactive::deferred::defer_effect(Rc::clone(&self.runtime), self.id),
         }
     }
 }

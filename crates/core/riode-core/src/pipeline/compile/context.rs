@@ -124,6 +124,7 @@ pub(crate) fn compile_stacking_context(
     match replay {
         Some(replay) => {
             let t = std::time::Instant::now();
+            super::hierarchy::settle_replayed(arena, ctx.node_id);
             scene.push_chunk(replay);
             scratch.cached_chunks += 1;
             counters.replay_ns += t.elapsed().as_nanos() as u64;

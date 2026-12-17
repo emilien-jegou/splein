@@ -103,23 +103,40 @@ struct ChildLayers {
     flow: Vec<NodeId>,
 }
 
+/// The three frames one node contributes to the walk: where its box is, where its children are, and
+/// where the clip its children inherit lands.
+struct NodeFrame {
+    /// The node's own frame — its pose, and a plane's camera **not** applied.
+    own: Transform,
+    /// The frame its children are placed in, which for a plane is the projection of world units.
+    children: Transform,
+    /// The node's own hit box, in window coordinates.
+    bounds: ResolvedRect,
+    /// The clip the children inherit.
+    clip: Option<Clip>,
+}
+
 fn node_bounds(
     arena: &TreeArena,
     id: NodeId,
     parent_tx: Transform,
     active_clip: Option<Clip>,
-) -> (Transform, ResolvedRect, Option<Clip>) {
+) -> NodeFrame {
     let node = arena.get(id);
     // Where the box is drawn: a gliding node must be clickable where the user
     // sees it, not where layout already put its slot.
     let painted = node.painted_rect();
-    let child_tx = parent_tx
-        .multiply(&Transform::from_translation(painted.x, painted.y))
-        .multiply(&node.effective_transform());
-    let bounds = node.compute_visual_bounds(&child_tx, active_clip);
+    let placed = parent_tx.multiply(&Transform::from_translation(painted.x, painted.y));
+    let children = placed.multiply(&node.effective_transform());
+    // The box the node *is* is in its own frame, never in the one its camera projects: a plane's
+    // hit region is where the plane sits, not where the world inside it has been panned to.
+    let own = placed.multiply(&node.own_transform());
+    let bounds = node.compute_visual_bounds(&own, active_clip);
     let axes = node.style.clip;
     let next_clip = if axes.any() {
-        let box_rect = node.compute_layout_bounds(&child_tx);
+        // A plane's clip cuts the projected content it holds, so the box it is intersected with is
+        // the projected one.
+        let box_rect = node.compute_layout_bounds(&children);
         // A clip that cuts one axis must stay reachable on the other: hit testing reads the same
         // axes the scissor does, or a shadow escaping a horizontally-clipped strip would be drawn
         // and not clickable.
@@ -127,7 +144,12 @@ fn node_bounds(
     } else {
         active_clip
     };
-    (child_tx, bounds, next_clip)
+    NodeFrame {
+        own,
+        children,
+        bounds,
+        clip: next_clip,
+    }
 }
 
 fn child_layers(arena: &TreeArena, id: NodeId) -> ChildLayers {
@@ -187,7 +209,12 @@ fn collect(
     } else {
         active_clip
     };
-    let (child_tx, bounds, next_clip) = node_bounds(arena, id, parent_tx, active_clip);
+    let NodeFrame {
+        own,
+        children: child_tx,
+        bounds,
+        clip: next_clip,
+    } = node_bounds(arena, id, parent_tx, active_clip);
     let ChildLayers { above, below, flow } = child_layers(arena, id);
     // The deepest hit found so far, and whether there was one at all. Only the first
     // sibling subtree hit counts: it is the topmost, so anything after it is beneath.
@@ -218,7 +245,7 @@ fn collect(
         // which is what lets the event reach ancestors. Passthrough nodes never join.
         if !passthrough
             && contains_clipped(&bounds, active_clip, point)
-            && inside_shape(&arena.get(id).style, local_point(child_tx, point), bounds)
+            && inside_shape(&arena.get(id).style, local_point(own, point), bounds)
         {
             out.push(HitNode { id, bounds });
         }
@@ -243,7 +270,7 @@ fn collect(
     }
 
     if contains_clipped(&bounds, active_clip, point)
-        && inside_shape(&arena.get(id).style, local_point(child_tx, point), bounds)
+        && inside_shape(&arena.get(id).style, local_point(own, point), bounds)
     {
         out.push(HitNode { id, bounds });
         return true;
