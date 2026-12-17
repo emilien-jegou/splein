@@ -471,6 +471,25 @@ pub(crate) fn toggle_summary_mode() {
     drop(stderr.flush());
 }
 
+/// Reports that a running build was cut because newer edits arrived.
+///
+/// Worth a line rather than a silent restart: a build that never finishes is
+/// otherwise indistinguishable from a build that is slow, and this is the one
+/// place that says which of the two the developer is watching.
+pub(crate) fn build_cut(mode: DevConsole, elapsed: Duration) {
+    if !mode.enabled() {
+        return;
+    }
+    completed_line(
+        &styled("1;33", "⟲"),
+        &styled("1", "Build cut"),
+        Some(styled(
+            "2",
+            &format!("edited again · {} in", format_duration(elapsed)),
+        )),
+    );
+}
+
 pub(crate) fn build_started(
     mode: DevConsole,
     sources: &[PathBuf],

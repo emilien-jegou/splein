@@ -19,6 +19,7 @@ pub mod events;
 pub mod freshness;
 pub mod noise;
 pub mod orchestrator;
+mod quiet;
 pub mod registry;
 pub mod supervisor;
 pub mod telemetry;

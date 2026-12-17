@@ -7,12 +7,12 @@ use super::events::{SupervisorEvent, SupervisorState};
 use super::freshness::{decide_freshness, max_mtime_under, FreshDecision};
 use super::imports::{console, DevConsole};
 use super::noise::is_temp_noise;
+use super::quiet::{settled, QUIET_PERIOD};
 use super::watcher::{is_build_trigger, FileWatcher};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
 const FRESHNESS_INTERVAL: Duration = Duration::from_secs(1);
-const DEBOUNCE_INTERVAL: Duration = Duration::from_millis(150);
 
 pub struct DevSupervisor {
     runner: Box<dyn BuildRunner>,
@@ -88,7 +88,7 @@ impl DevSupervisor {
             self.dirty_during_build = true;
             self.last_change_time = Some(Instant::now());
         } else {
-            self.last_change_time = Some(Instant::now() - DEBOUNCE_INTERVAL);
+            self.last_change_time = Some(Instant::now() - QUIET_PERIOD);
         }
     }
 
@@ -101,6 +101,9 @@ impl DevSupervisor {
         if self.active_build.is_some() {
             if watcher_hit {
                 self.dirty_during_build = true;
+            }
+            if let Some(event) = self.cut_stale_build() {
+                return event;
             }
             return self.poll_active_build();
         }
@@ -168,11 +171,61 @@ impl DevSupervisor {
             return None;
         }
         let change_time = self.last_change_time?;
-        if change_time.elapsed() < DEBOUNCE_INTERVAL {
-            return Some(SupervisorEvent::Building);
+        if !settled(change_time, Instant::now()) {
+            // Nothing to draw while waiting, so the loop is left to sleep at its
+            // idle cadence instead of spinning a second of frames to watch a clock.
+            return None;
         }
         self.last_change_time = None;
         self.spawn_build("sources changed");
+        self.active_build
+            .is_some()
+            .then_some(SupervisorEvent::Building)
+    }
+
+    /// Cuts a build that newer edits have made obsolete, once the filesystem has
+    /// gone quiet.
+    ///
+    /// Letting it finish costs the compile twice: cargo builds a file that is
+    /// already gone, and the rebuild that follows builds everything again. Cutting
+    /// costs only the work done so far — bounded by the quiet period that
+    /// separates the edits — and the restart compiles the newest content once.
+    ///
+    /// It cannot become a loop, by construction. A cut needs a full quiet period
+    /// since the last change, and the cut clears the change that justified it, so
+    /// another cut needs another change and another period: two cuts are never
+    /// closer together than [`QUIET_PERIOD`].
+    fn cut_stale_build(&mut self) -> Option<SupervisorEvent> {
+        if !self.dirty_during_build {
+            return None;
+        }
+        let Some(change_time) = self.last_change_time else {
+            return None;
+        };
+        if !settled(change_time, Instant::now()) {
+            return Some(SupervisorEvent::Building);
+        }
+        let mut build = self.active_build.take()?;
+        if let Err(error) = build.cancel() {
+            tracing::warn!("riode: could not cut the running build ({error})");
+        }
+        // The handle reaps the child on drop; `cancel` only asks it to stop.
+        drop(build);
+        let elapsed = self
+            .build_started
+            .take()
+            .map(|started| started.elapsed())
+            .unwrap_or_default();
+        console::build_cut(self.console, elapsed);
+        tracing::debug!("riode: cut a build {elapsed:?} in after newer edits; restarting");
+        self.dirty_during_build = false;
+        self.last_change_time = None;
+        for path in std::mem::take(&mut self.build_sources) {
+            if !self.pending_sources.contains(&path) {
+                self.pending_sources.push(path);
+            }
+        }
+        self.spawn_build("sources changed during build");
         self.active_build
             .is_some()
             .then_some(SupervisorEvent::Building)
@@ -182,7 +235,13 @@ impl DevSupervisor {
         // A failed build leaves source mtimes newer than the last loaded
         // library. Do not let the freshness fallback retry that same failure
         // every interval; after failure, wait for a new watcher event.
-        if self.has_failure || self.last_freshness_check.elapsed() < FRESHNESS_INTERVAL {
+        // An edit being debounced is not a missing event: the freshness net exists
+        // for changes the watcher did not report, and a build started here would
+        // bypass the quiet period entirely.
+        if self.has_failure
+            || self.last_change_time.is_some()
+            || self.last_freshness_check.elapsed() < FRESHNESS_INTERVAL
+        {
             return None;
         }
         if let Some(max_src) = self.max_source_mtime() {
@@ -232,14 +291,18 @@ impl DevSupervisor {
                 }
                 self.hot_reload_ready |= loaded || self.loader.is_loaded();
                 if self.dirty_during_build && !self.source_files.is_empty() {
+                    // The edit that landed during this build gets the same quiet
+                    // period as any other: the build that was running may have
+                    // read the file before or after the write, so compile again is
+                    // the only safe answer — but only once the filesystem has
+                    // settled, and the debounce owns that wait.
                     self.dirty_during_build = false;
                     for path in self.build_sources.drain(..) {
                         if !self.pending_sources.contains(&path) {
                             self.pending_sources.push(path);
                         }
                     }
-                    self.spawn_build("sources changed during build");
-                    return SupervisorEvent::Building;
+                    self.last_change_time.get_or_insert_with(Instant::now);
                 }
                 if loaded {
                     self.build_sources.clear();
