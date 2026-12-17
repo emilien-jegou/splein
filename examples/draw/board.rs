@@ -19,6 +19,7 @@ use riode::prelude::*;
 
 use super::chrome::*;
 use super::controls::*;
+use super::drag::*;
 use super::edit::Resize;
 use super::grid::*;
 use super::selection::*;
@@ -79,6 +80,7 @@ pub fn Board(
                 selected=selected
                 grab=grab
                 zoom=zoom.clone()
+                board=board.clone()
             />
             <Selection
                 camera=camera

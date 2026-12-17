@@ -3,6 +3,7 @@
 pub mod board;
 pub mod chrome;
 pub mod controls;
+pub mod drag;
 pub mod edit;
 pub mod grid;
 pub mod icons;

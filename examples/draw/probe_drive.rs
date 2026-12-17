@@ -19,9 +19,17 @@ pub const SETTLE: usize = 3;
 /// Runs frames until the tree has settled.
 pub fn settle(engine: &mut Engine) {
     for _ in 0..SETTLE {
-        engine.advance(1.0 / 60.0);
-        engine.frame();
+        frame(engine);
     }
+}
+
+/// Runs exactly one frame, with a 60 Hz delta.
+///
+/// One at a time is the unit a question about *time* is asked in — "what does a hand held still at
+/// the edge do between two pointer samples" is a question about frames, not about events.
+pub fn frame(engine: &mut Engine) {
+    engine.advance(1.0 / 60.0);
+    engine.frame();
 }
 
 /// Clicks the centre of the box carrying `key`.

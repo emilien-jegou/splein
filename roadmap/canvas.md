@@ -153,6 +153,37 @@ demo's probe asserts the geometry while the developer judges the picture.
     getting the offsets right needs the box to be laid out and seen. `hit.rs` was the half whose
     answer is derivable without a frame on screen.
 
+- [ ] 🐛 **A resize under a zoomed-out camera scales a projected shape back up** — place a square,
+  zoom out (one `zoom-out` click), then resize the window: the square draws larger, at roughly the
+  zoom-1 size, while its selection ring — which the demo derives from the camera in screen space —
+  stays at the zoomed size. A pan restores it, so nothing is recompiled until something dirties.
+  - Evidence: the *core* side is right. `draw_probe`'s zoom-out-then-`Engine::resize` step reads the
+    shape's projected rect back as 260x250 before and 260x250 after, every scene chunk's bounds
+    follow the new viewport (1200 -> 900), and every `SceneChunk::placement` is identity — the
+    camera is baked into the commands, and the commands are fresh. So the disagreement is between
+    the scene and the pixels, in the wgpu engine's viewport-dependent half.
+  - Suspects, in order: the layer target's `device_extent` (`renderer/layers.rs::LayerTarget`, whose
+    `position / device_extent` normalisation rescales everything inside a layer); the retained
+    composite (`layers/retained.rs`); and the ortho uniform upload, whose shadow `Renderer::resize`
+    clears on purpose. `Renderer::resize` does clear `chunks` and `layers`, so a cache that survives
+    the resize is the thing to find.
+  - Gate: extend the probe with the resize step (it is written and was read back as correct at the
+    scene level), then a renderer-side readback of the layer target's extents against the scene
+    bounds for the same frame, both within half a pixel.
+- [ ] ⌨️ **Touchpad pinch needs a winit that speaks the gesture protocol** — `on:pinch` exists and
+  is wired (`examples/draw/world.rs`), but it is fed by multi-touch *pointer* events. A touchpad
+  pinch arrives as `zwp_pointer_gesture_pinch_v1` and never as pointer events.
+  - Verified: winit 0.29.15 exposes `TouchpadMagnify` **macOS only**; 0.30.13 has `PinchGesture` in
+    the event enum but no Linux backend; only **0.31.0-beta.4/5** implements
+    `zwp_pointer_gesture_pinch_v1` (`winit-wayland/src/seat/pointer/pointer_gesture.rs`).
+  - Migration facts: 4 manifests pin `winit = "0.29"` (`riode-core`, `riode-inspector`,
+    `riode-engine-wgpu`, `riode-bench`), 27 direct `winit::` paths, and 0.31 **drops the `rwh_06`
+    feature** (raw-window-handle is unconditional there) while keeping `x11`/`wayland`. Resolution
+    against beta.4 fails on exactly that feature, so the bump is: drop `rwh_06`, add the version,
+    then fix the event-enum deltas and wire `PinchGesture` into `InputEvent`.
+  - Also owed: whether the compositor advertises the protocol at all (Hyprland; `wayland-info` was
+    not installed here, so unverified).
+
 - [ ] 📊 **Finish the precision assertion** — the rebase is already pinned at one point
   (`camera_tests::the_world_origin_keeps_f32_output_at_pixel_precision`: world 1e8, zoom 8, a 0.05-unit
   move staying distinct). What is owed is the sweep — world extent to 1e9 across zoom and device ratio,

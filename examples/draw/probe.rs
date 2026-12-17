@@ -11,6 +11,8 @@
 //! says, that a zoom step grows it about the viewport's centre, and that the clear button empties the
 //! board and puts the camera back.
 
+#[path = "probe_crawl.rs"]
+mod crawl;
 #[path = "probe_drive.rs"]
 mod drive;
 #[path = "probe_observe.rs"]
@@ -26,7 +28,7 @@ use draw::zoom::STEP;
 use riode::runtime::Engine;
 
 use drive::{click, drag, hover, settle};
-use observe::{children, grid_offset, near, path_ops};
+use observe::{children, first_mark, grid_offset, near, path_ops};
 
 const VIEW: (u32, u32) = (1200, 800);
 
@@ -146,20 +148,6 @@ fn main() {
         "the opposite corner holds still"
     );
 
-    // The first shape's *projected* box: its row is keyed `mark`, but every row carries that same
-    // key, so the plane's first child is how the probe names one node in particular.
-    let mark = |engine: &Engine| -> Option<ResolvedRect> {
-        let plane = engine.nodes().id("world")?;
-        let shape = engine
-            .nodes()
-            .with_arena(|arena, _| arena.children(plane).first().copied())?;
-        Some(
-            engine
-                .nodes()
-                .with_arena(|arena, _| arena.node_absolute_layout_rect(shape)),
-        )
-    };
-
     // Zoom: a step *glides* — the bar retargets the spring and the camera follows it — so the check is
     // the invariant every frame of the glide has to keep, not the endpoint alone: the board's middle is
     // the point that does not move, and everything else scales about it. Read against the zoom actually
@@ -202,7 +190,7 @@ fn main() {
     // The shape itself, not only the chrome: the ring is derived from the camera in the demo, while
     // the shape is projected by the engine, and a plane whose camera binding never fired kept
     // painting the frame it was built with — the handles scaled and the shape did not.
-    let painted = mark(&engine).expect("the shape is on the board");
+    let painted = first_mark(&engine).expect("the shape is on the board");
     println!(
         "zoomed shape: {:.1}x{:.1} painted, {:.1}x{:.1} ring",
         painted.width, painted.height, zoomed.width, zoomed.height
@@ -225,10 +213,10 @@ fn main() {
     let empty = Point::new(board.x + board.width * 0.5, board.y + 20.0);
     for round in 1..=6 {
         let by = (100.0, 40.0);
-        let before_pan = mark(&engine).expect("the shape is on the board");
+        let before_pan = first_mark(&engine).expect("the shape is on the board");
         let grid_before = grid_offset(&engine).expect("the grid's lattice is in the scene");
         drag(&mut engine, empty, by);
-        let after_pan = mark(&engine).expect("the shape survived the pan");
+        let after_pan = first_mark(&engine).expect("the shape survived the pan");
         let grid_after = grid_offset(&engine).expect("the grid's lattice is in the scene");
         println!(
             "pan {round}: world moved by ({:.1},{:.1}), lattice by ({:.1},{:.1})",
@@ -253,6 +241,13 @@ fn main() {
         );
     }
     drag(&mut engine, empty, (-600.0, -240.0));
+
+    // The edge crawl: a shape dragged to the board's edge keeps the view travelling while the hand is
+    // *still* — the one part of a drag that is time rather than motion. Six frames with no pointer
+    // event at all stand in for a held hand, and the lattice has to move on every one of them: a
+    // crawl that stops when the hand does is the bug this names.
+    let carried = first_mark(&engine).expect("the shape is on the board");
+    crawl::held_at_the_edge(&mut engine, board, centre(carried));
 
     // Hover: every floating control, and the card's cells, so the damage walk sees the marks a pointer
     // leaves behind (the two panics this demo found were both here).

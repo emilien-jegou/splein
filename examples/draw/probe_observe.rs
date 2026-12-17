@@ -65,3 +65,19 @@ pub fn grid_offset(engine: &Engine) -> Option<(f32, f32)> {
 pub fn near(a: f32, b: f32) -> bool {
     (a - b).abs() < 0.5
 }
+
+/// The first shape's *projected* box, read off the tree.
+///
+/// The shapes' rows are all keyed `mark`, so the key names no row in particular; the plane's first
+/// child is how the probe names one node. The plane itself is `world`.
+pub fn first_mark(engine: &Engine) -> Option<riode::foundation::geometry::ResolvedRect> {
+    let plane = engine.nodes().id("world")?;
+    let shape = engine
+        .nodes()
+        .with_arena(|arena, _| arena.children(plane).first().copied())?;
+    Some(
+        engine
+            .nodes()
+            .with_arena(|arena, _| arena.node_absolute_layout_rect(shape)),
+    )
+}
